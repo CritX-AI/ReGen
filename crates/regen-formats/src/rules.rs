@@ -256,6 +256,50 @@ fn foundation_tables(base: &[&'static Adapter]) -> &'static [Adapter] {
             }).collect()
     })
 }
+#[cfg(feature = "foundation")]
+fn cert_tables(base: &[&'static Adapter]) -> &'static [Adapter] {
+    static TABLES: std::sync::OnceLock<Vec<Adapter>> = std::sync::OnceLock::new();
+    TABLES.get_or_init(|| {
+        let proxy = |p| {
+            if crate::is_foundation(p) || crate::is_cert(p) {
+                Profile::Json
+            } else {
+                p
+            }
+        };
+        crate::CERT_PROFILES
+            .iter()
+            .map(|&p| ("same-profile", p, p))
+            .chain(crate::CERT_CONVERSIONS.iter().copied())
+            .filter(|&(_, a, b)| a.available() && b.available())
+            .map(|(id, source, target)| {
+                let rules = base
+                    .iter()
+                    .find(|table| table.source == proxy(source) && table.target == proxy(target))
+                    .map_or(JSON_FORMAT.rules, |t| t.rules);
+                let rules = crate::cert::projection::rules(source, target).unwrap_or(rules);
+                let round_trip = crate::conversion_mode(target, source).map(|inverse| RoundTrip {
+                    inverse,
+                    preformatted: "bytes",
+                    otherwise: crate::measure::laws::value_relation(source),
+                    except: "only flat non-metric criteria and canonical obligations survive tabular projections; narrowing checks the format",
+                });
+                Adapter {
+                    id,
+                    source,
+                    target,
+                    rules,
+                    round_trip,
+                    held_by: &[HeldBy {
+                        test: "cert_records",
+                        file: "crates/regen-formats/tests/cert.rs",
+                        corpus: "CritX CERT profiles, tabular bridges, and deterministic policy generators",
+                    }],
+                }
+            })
+            .collect()
+    })
+}
 /// Every rule table this build holds, in a fixed order.
 pub fn all() -> &'static [&'static Adapter] {
     static ALL: std::sync::OnceLock<Vec<&'static Adapter>> = std::sync::OnceLock::new();
@@ -312,6 +356,8 @@ pub fn all() -> &'static [&'static Adapter] {
         ]);
         #[cfg(feature = "foundation")]
         all.extend(foundation_tables(&all));
+        #[cfg(feature = "foundation")]
+        all.extend(cert_tables(&all));
         all
     })
 }
@@ -1458,7 +1504,12 @@ mod tests {
             + 2 * usize::from(cfg!(all(feature = "rst", feature = "csv")))
             + super::all()
                 .iter()
-                .filter(|t| crate::is_foundation(t.source) || crate::is_foundation(t.target))
+                .filter(|t| {
+                    crate::is_foundation(t.source)
+                        || crate::is_foundation(t.target)
+                        || crate::is_cert(t.source)
+                        || crate::is_cert(t.target)
+                })
                 .count()
             + 3 * (usize::from(cfg!(feature = "xml")) + usize::from(cfg!(feature = "xhtml")))
     }

@@ -19,9 +19,9 @@ Keep `input.json` and `out/result.toml` for the examples below. A ReGen round tr
 
 ## Supported conversions
 
-Find the source row and target column across the 34 format profiles in the matrix. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
+Find the source row and target column across the 38 format profiles in the matrix. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
 
-For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. Markdown headers (`yaml-frontmatter` and `toml-frontmatter`) stay separate from the 34-profile grid; see [front matter](#markdown-with-front-matter).
+For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. Markdown headers (`yaml-frontmatter` and `toml-frontmatter`) stay separate from the 38-profile grid; see [front matter](#markdown-with-front-matter).
 
 ```regen-include
 format-matrix
@@ -32,13 +32,13 @@ Check which routes your build offers with `regen capabilities --select conversio
 - Direct: `regen convert --from SOURCE --to TARGET --input FILE --output DIR`.
 - Chain: add `--via auto` or the [listed intermediates](#convert-through-an-intermediate-format), such as `--from compose --via k8s --to nixos`.
 - Normalize: `regen normalize --format FORMAT --input FILE --output DIR`. HTML has no normalizer.
-- Disposition and rollout audit: `regen workload` adds a four-tier disposition ledger (`critx.workload-review/2`) and static `--rollout` wave analysis across the ten deployment profiles; see the [deployment guide](deployment.md).
+- Disposition, policy, and rollout audit: `regen workload` adds a four-tier disposition ledger (`critx.workload-review/2`) and static `--rollout` wave analysis across the ten deployment profiles; see [Transform and rebuild deployments](deployment.md) and [Compare projections and derive policies](deployment-audit.md).
 
 A listed route can still refuse values the target cannot represent. See the [format profiles](agents/formats.md) for exact rules.
 
-### Exchange Foundation records
+### Exchange Foundation and CritX CERT records
 
-Use `regen convert --from inventory --to csv --input inventory.json --output rows` to review file bindings in a table, or chain `--via auto` to `html`, `xhtml`, `xml`, `asciidoc`, and `rst`. Convert back from CSV, JSON Lines, or markup tables to write sorted wire entries. Project any deployment stack to `inventory`, `packet`, or `record`, and project `plan` criteria to `rst-needs` or `--via auto` to `reqif`, `needs-json`, `sysml`, `sysml-json`, `csv`, and `jsonl`. A [Foundation profile](formats.md#critx-foundation) checks the selected record before conversion.
+Use `regen convert --from inventory --to csv --input inventory.json --output rows` to review file bindings in a table, or chain `--via auto` to `html`, `xhtml`, `xml`, `asciidoc`, and `rst`. Exchange flat `cert-policy` criteria (`id,check,target_kind,target,pointer,expected`) and `test-discovery` test cases (`producer,suite,status,classname,name,ignored`) bidirectionally with CSV, or project `examination` outputs from `critx-cert assess` into CSV obligation rows, Sphinx-Needs verification records (`rst-needs`), and `inventory` byte bindings. Derive deterministic `cert-policy` artifacts directly from any pinned deployment stack, requirements profile, `plan`, or `assurance-case`; unpinned `:latest` images fail closed with `cert_policy_unpinned_image`, and inputs without machine-checkable criteria fail closed with `cert_policy_empty`. See [CritX Foundation and CritX CERT](formats.md#critx-foundation-and-critx-cert).
 
 ### Edit and restore a file
 
@@ -67,7 +67,7 @@ regen source-index --format yaml-frontmatter < post.md
 
 ### Features and named conversions
 
-The default CLI includes all 34 matrix profiles plus the two front-matter profiles (`yaml-frontmatter` and `toml-frontmatter`). For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
+The default CLI includes all 38 matrix profiles plus the two front-matter profiles (`yaml-frontmatter` and `toml-frontmatter`). For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
 
 Some pairs have several modes. Add `--conversion MODE` to select one:
 
@@ -78,7 +78,7 @@ Some pairs have several modes. Add `--conversion MODE` to select one:
 
 ## Convert through an intermediate format
 
-Use `--via` to pass one writer’s output to another reader. List the intermediate formats in order, separated by commas, or use `--via auto` to select an [advertised chain](intermediate-representations.md). Without `--via`, `convert` uses only a direct operation. It never retries a refused value through another format.
+Use `--via` to pass one writer’s output to another reader. List the intermediate formats in order, separated by commas, or use `--via auto` to select an [advertised chain](decisions.md#connect-adapters-through-an-encoded-format). Without `--via`, `convert` uses only a direct operation. It never retries a refused value through another format.
 
 ReGen installs only the final product. Chains require `--evidence none`. Specify it explicitly if `REGEN_EVIDENCE` selects `summary` or `complete`, or ReGen stops with `chain_evidence`.
 

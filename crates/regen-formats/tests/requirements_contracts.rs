@@ -186,6 +186,14 @@ fn models_are_closed_data_and_equal_the_compiled_kinds() {
                 .iter()
                 .filter(|p| p.available())
                 .count()
+            + regen_formats::CERT_CONVERSIONS
+                .iter()
+                .filter(|(_, a, b)| a.available() && b.available())
+                .count()
+            + regen_formats::CERT_PROFILES
+                .iter()
+                .filter(|p| p.available())
+                .count()
             + 3 * (usize::from(cfg!(feature = "xml")) + usize::from(cfg!(feature = "xhtml")))
     );
     for table in &registered {

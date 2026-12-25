@@ -99,15 +99,13 @@
     .expected code, .fields code { white-space: pre-wrap; }
     .fields {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       margin-block-start: .7rem;
       background: var(--sheet);
       border-block: 1px solid var(--line);
     }
     .fields > div { padding: .48rem .7rem .58rem; }
     .fields > div + div { border-inline-start: 1px solid var(--line); }
-    .fields > div:nth-child(n+5) { border-block-start: 1px solid var(--line); }
-    .fields > div:nth-child(5) { border-inline-start: 0; }
     .fields dd { margin-block-start: .16rem; font-size: .91rem; }
     .reading {
       display: grid;
@@ -132,7 +130,7 @@
     summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
     details[open] summary { background: var(--raised); }
     pre { padding: .7rem; white-space: pre-wrap; background: var(--sheet); }
-    @media (max-width: 50rem) {
+    @media (max-width: 58rem) {
       .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .fields > div:nth-child(odd) { border-inline-start: 0; }
       .fields > div:nth-child(n + 3) { border-block-start: 1px solid var(--line); }
@@ -156,7 +154,7 @@
       h2, .section-note { break-after: avoid; }
       .design, .requirement, .reading > div, tr { break-inside: avoid; }
       .design { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .fields { grid-template-columns: repeat(5, minmax(0, 1fr)); }
       .fields > div:nth-child(n) { border-block-start: 0; }
       .fields > div:nth-child(n + 2) { border-inline-start: 1px solid var(--line); }
       .sources { display: none; }
@@ -168,18 +166,18 @@
     <header class="masthead">
       <div>
         <h1>ReGen 2.2 &amp; CritX CERT verification cell</h1>
-        <p class="lede">The <strong>{{ service }}</strong> accepts signed verification bundles over HTTPS, delegates deterministic transformations and traces to <code>regen-mcp</code>, and commits sealed evidence to <code>bundle-store</code>.</p>
+        <p class="lede">An existing Ansible deployment is checked against frozen release requirements, hardened in Compose, and projected to Kubernetes cluster manifests and Podman Quadlet systemd units. The <strong>{{ service }}</strong> serves verification requests over HTTPS while delegating deterministic transformations to <code>regen-mcp</code> and storing sealed evidence in <code>bundle-store</code>.</p>
       </div>
       <dl class="scope">
         <dt>Review status</dt>
-        <dd>Offline proposal</dd>
-        <dd>Two health checks outstanding</dd>
+        <dd>Offline multi-target build</dd>
+        <dd>Legacy unpinned gap caught</dd>
         <dt>External ingress</dt>
         <dd><code>{{ service }}</code></dd>
       </dl>
     </header>
     <section aria-labelledby="design-heading">
-      <h2 id="design-heading">Health-gated startup</h2>
+      <h2 id="design-heading">Legacy audit and health-gated startup</h2>
       <p class="section-note">{{ rollout_summary }}. Each wave depends on the preceding service passing its probe.</p>
       <dl class="design">
         {% for slot in schedule %}
@@ -191,7 +189,7 @@
     </section>
     <section aria-labelledby="trace-heading">
       <h2 id="trace-heading">Six CERT-verifiable release requirements</h2>
-      <p class="section-note">The generated Terraform HCL reconstructs all Compose values and both health gates. Kubernetes Services remain cluster-internal without an external ingress, and Deployments use the Always restart policy. NixOS systemd ordering still requires live readiness checks.</p>
+      <p class="section-note">Podman Quadlet units preserve every service field and both health gates, reconstructing the hardened Compose specification without loss. Kubernetes Services remain cluster-internal until paired with an ingress controller, and Deployments use the Always restart policy.</p>
       {% for row in rows %}
       <article class="requirement">
         <header>
@@ -205,11 +203,8 @@
           </dl>
         </header>
         <dl class="fields">
-          <div><dt>Compose</dt><dd><code>{{ row.field }}</code></dd></div>
+          <div><dt>Hardened Compose</dt><dd><code>{{ row.field }}</code></dd></div>
           <div><dt>Kubernetes YAML</dt><dd><code>{{ row.k8s }}</code></dd></div>
-          <div><dt>Terraform HCL</dt><dd><code>{{ row.terraform }}</code></dd></div>
-          <div><dt>Ansible Playbook</dt><dd><code>{{ row.ansible }}</code></dd></div>
-          <div><dt>NixOS OCI</dt><dd><code>{{ row.nixos }}</code></dd></div>
           <div><dt>Podman Quadlet</dt><dd><code>{{ row.quadlet }}</code></dd></div>
           <div><dt>Rebuilt Compose</dt><dd><code>{{ row.rebuilt }}</code></dd></div>
           <div><dt>Verification scope</dt><dd>{{ row.metadata }}</dd></div>
@@ -219,23 +214,23 @@
     </section>
 
     <section aria-labelledby="limits-heading">
-      <h2 id="limits-heading">Dispositions, surgical PII redaction, and boundaries</h2>
+      <h2 id="limits-heading">Dispositions, CERT policy criteria, and surgical PII redaction</h2>
       <div class="reading">
         <div>
-          <h3>Field counts by transformation</h3>
-          <p>Each entry lists preserved, reconstructed, context-only, and blocked fields in that order.</p>
+          <h3>Multi-target dispositions and generated CERT policy</h3>
+          <p>Each target lists preserved, reconstructed, context-only, and blocked fields, followed by the generated <code>critx-cert-policy/1</code> criteria count.</p>
           <p><code>{{ disposition_summary }}</code></p>
         </div>
         <div>
-          <h3>Surgical policy redaction and pre-activation scope</h3>
-          <p>Gate policy redaction: <code>{{ edit_summary }}</code>. Before activation, verify image digests against your registry, provision the policy volumes, and confirm both readiness gates on the target runtime.</p>
+          <h3>Surgical TOML policy redaction and pre-activation scope</h3>
+          <p>Gate policy redaction: <code>{{ edit_summary }}</code>. Before activation, verify image digests against your registry, provision the named volumes, and confirm readiness probes on the target runtime.</p>
         </div>
       </div>
     </section>
 
     <section aria-labelledby="files-heading">
       <h2 id="files-heading">Artifact inventory</h2>
-      <p class="section-note">Byte counts and SHA-256 digests identify the exact files recorded for this transformation trace and bound in <code>release-inventory.txt</code> for offline <code>critx-cert audit</code> verification.</p>
+      <p class="section-note">Byte counts and SHA-256 digests identify the exact files recorded for this transformation trace and bound in <code>release-inventory.txt</code> for offline <code>critx-cert audit</code> and <code>critx-cert assess</code> verification.</p>
       <table aria-labelledby="files-heading">
         <colgroup><col class="file-name"><col><col class="file-bytes"></colgroup>
         <thead><tr><th scope="col">File</th><th scope="col">SHA-256</th><th scope="col" class="size">Bytes</th></tr></thead>
@@ -249,17 +244,15 @@
 
     <section class="sources" aria-labelledby="sources-heading">
       <h2 id="sources-heading">Source and transformed outputs</h2>
-      <p class="section-note">Expand any artifact to inspect its exact text alongside the trace.</p>
-      <details><summary>Compose service specification</summary><pre><code>{{ compose_text }}</code></pre></details>
-      <details><summary>Service CSV table (compose-to-csv-checked)</summary><pre><code>{{ service_table_text }}</code></pre></details>
+      <p class="section-note">Expand any artifact to inspect its exact text alongside the requirement trace.</p>
+      <details><summary>Legacy Ansible playbook (refused on unpinned cert-gate:latest)</summary><pre><code>{{ legacy_text }}</code></pre></details>
+      <details><summary>Hardened Compose service specification</summary><pre><code>{{ compose_text }}</code></pre></details>
       <details><summary>Kubernetes Deployment and Service YAML</summary><pre><code>{{ k8s_text }}</code></pre></details>
-      <details><summary>Terraform HCL configuration</summary><pre><code>{{ terraform_text }}</code></pre></details>
-      <details><summary>Ansible Playbook</summary><pre><code>{{ ansible_text }}</code></pre></details>
-      <details><summary>NixOS OCI options JSON</summary><pre><code>{{ options_text }}</code></pre></details>
-      <details><summary>Unevaluated Nix module</summary><pre><code>{{ nix_text }}</code></pre></details>
       <details><summary>Podman Quadlet systemd units</summary><pre><code>{{ quadlet_text }}</code></pre></details>
-      <details><summary>Rebuilt Compose from Terraform</summary><pre><code>{{ rebuilt_text }}</code></pre></details>
-      <details><summary>Redacted CERT gate policy (regen edit)</summary><pre><code>{{ edited_policy_text }}</code></pre></details>
+      <details><summary>Rebuilt Compose from Podman Quadlet</summary><pre><code>{{ rebuilt_text }}</code></pre></details>
+      <details><summary>Service CSV table (compose-to-csv-checked)</summary><pre><code>{{ service_table_text }}</code></pre></details>
+      <details><summary>Generated CritX CERT policy (critx-cert-policy/1)</summary><pre><code>{{ cell_policy_text }}</code></pre></details>
+      <details><summary>Redacted CERT gate policy TOML (regen edit)</summary><pre><code>{{ edited_policy_text }}</code></pre></details>
     </section>
   </main>
 </body>

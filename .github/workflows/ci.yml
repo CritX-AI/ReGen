@@ -498,9 +498,11 @@ jobs:
         if: *rust-suite-ready
         working-directory: ${{ env.PRODUCT }}
         run: |
-          cargo nextest run --locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target" \
-            -p regen-cli -p regen-formats --all-features --all-targets --config-file ci/nextest.toml --profile ci \
-            --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
+          selection=(--locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target"
+            -p regen-cli -p regen-formats --all-features --all-targets --config-file ci/nextest.toml --profile ci)
+          cargo nextest list "${selection[@]}" --message-format json > "$RUNNER_TEMP/regen-full-nextest-list.json"
+          cargo nextest run "${selection[@]}" --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
+          cp .test-chain-nextest/ci/junit.xml "$RUNNER_TEMP/regen-full-junit.xml"
       - name: Run the transformation examples
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
@@ -520,6 +522,20 @@ jobs:
         run: |
           if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
           python -B ci/first-use.py
+      - name: Examine test populations and assurance case offline with CERT
+        if: *rust-suite-ready
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          exe=''
+          if [[ $RUNNER_OS == Windows ]]; then exe=.exe; fi
+          python -B ci/cert_gate.py case --bindings-only --repo .
+          if cargo install --locked critx-cert --version 0.3.0 --features cli --root "$RUNNER_TEMP/cert-tools"; then
+            cert_bin="$RUNNER_TEMP/cert-tools/bin/critx-cert$exe"
+            python -B ci/cert_gate.py junit --cert "$cert_bin" \
+              --discovery "$RUNNER_TEMP/regen-full-nextest-list.json" \
+              --report "$RUNNER_TEMP/regen-full-junit.xml"
+            python -B ci/cert_gate.py case --cert "$cert_bin" --repo .
+          fi
       - name: Record remaining disk
         if: ${{ !cancelled() }}
         run: df -h . / 2>/dev/null || echo 'Disk reading unavailable.'

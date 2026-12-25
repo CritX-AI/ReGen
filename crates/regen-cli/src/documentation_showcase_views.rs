@@ -1158,6 +1158,19 @@ pub(super) fn deployment_adapter_views(
     let refused = |source: &str, code: &str, detail: &str| json!({"label":format!("refused: {code}"),"state":"refused","source":{"label":source},"detail":detail});
     vec![
         json!({
+            "id":"rules-ansible-compose","level":"adapter","title":"Legacy Ansible to Compose rules",
+            "unit":"rules","source":"Ansible Playbook","target":"Compose YAML",
+            "summary":"critx.workload-spec/2 Ansible-to-Compose audit and projection: extracts podman_container and docker_container tasks into canonical services and refuses mutable image tags, shell hooks, or unrendered Jinja templates.",
+            "rules":[
+                carried("podman_container.image","@sha256: pin","preserved","services.<id>.image","Requires an explicit registry and lowercase 64-hex SHA-256 digest pin on every container task."),
+                carried("ports + expose + volume + tmpfs","listeners + mounts","preserved","ports / expose / volumes / tmpfs","Maps published host ports, internal ports, named volumes, and tmpfs paths directly."),
+                carried("user + read_only + cap_drop","hardening","preserved","user / read_only / security_opt / cap_drop","Carries non-root UID:GID, read-only rootfs, no-new-privileges, and dropped capabilities."),
+                carried("healthcheck + notify / labels","probes + waves","reconstructed","healthcheck + depends_on","Reconstructs probe timings and health-gated startup dependencies from task labels and handlers."),
+                refused("unpinned :latest tag","sha256_pin_required","Mutable image tags fail closed at the offending task scalar before writing any Compose candidate."),
+                refused("shell / command / !vault task","imperative_shell_forbidden","Imperative host shell tasks, Ansible Vault inline blobs, and unrendered Jinja templates fail closed.")
+            ]
+        }),
+        json!({
             "id":"rules-compose-k8s","level":"adapter","title":"Compose to Kubernetes rules",
             "unit":"rules","source":"Compose YAML","target":"Kubernetes YAML",
             "summary":"critx.workload-spec/2 Compose-to-Kubernetes projection: emits apps/v1 Deployment plus v1 Service, maps probes and securityContext, and refuses unpinned tags or inline secrets.",
@@ -1172,56 +1185,6 @@ pub(super) fn deployment_adapter_views(
             ]
         }),
         json!({
-            "id":"rules-compose-terraform","level":"adapter","title":"Compose to Terraform HCL rules",
-            "unit":"rules","source":"Compose YAML","target":"Terraform HCL",
-            "summary":"critx.workload-spec/2 Compose-to-Terraform projection: emits tofu fmt-exact kreuzwerker/docker HCL2 and refuses provisioners, external data sources, unpinned tags, or inline secrets.",
-            "rules":[
-                carried("services.<id>.image","@sha256: pin","preserved","docker_container.<id>.image","Carries the exact SHA-256 pinned image reference."),
-                carried("ports + volumes + tmpfs","mappings","preserved","ports / volumes / mounts blocks","Maps published ports, named/bind volumes, and tmpfs mounts to typed HCL2 blocks."),
-                carried("user + read_only + cap_drop","hardening","preserved","user / read_only / security_opts / capabilities","Carries non-root UID/GID, read_only, no-new-privileges, and capabilities.drop."),
-                carried("healthcheck + limits + restart","probe + resources","preserved","healthcheck / cpus / memory / restart","Maps healthcheck block, CPU string, MiB integer memory limit, and restart policy."),
-                refused("replicas > 1 on single host","blocked","Single-host docker_container cannot satisfy multi-replica surge obligations without --allow-loss."),
-                refused("provisioner or unpinned tag","imperative_provisioner_forbidden","Imperative local-exec/remote-exec provisioners and unpinned image tags fail closed.")
-            ]
-        }),
-        json!({
-            "id":"rules-compose-ansible","level":"adapter","title":"Compose to Ansible rules",
-            "unit":"rules","source":"Compose YAML","target":"Ansible Playbook",
-            "summary":"Order Podman tasks by dependency and retain health conditions in labels.",
-            "rules":[
-                carried("image and user","service","preserved","podman_container","Each task carries its pinned image, user and hardening."),
-                carried("expose and ports","listeners","mapped","expose and ports","Only cert-gate publishes its HTTPS verification listener."),
-                carried("depends_on","gates","reconstructed","tasks and labels","Task order alone cannot establish readiness."),
-                carried("healthcheck and limits","resources","mapped","healthcheck, cpus and memory","Read back probe commands, timings and limits for each service.")
-            ]
-        }),
-        json!({
-            "id":"rules-terraform-compose","level":"adapter","title":"Terraform to Compose rules",
-            "unit":"rules","source":"Terraform HCL","target":"Rebuilt Compose",
-            "summary":"Read each docker_container resource and compare the rebuilt service values and startup waves with the original.",
-            "rules":[
-                carried("image and user","service","preserved","image and user","Restore all three image pins and non-root identities."),
-                carried("ports and labels","listeners","reconstructed","ports and expose","Retain internal listeners separately from the published port."),
-                carried("volumes and mounts","storage","mapped","volumes and tmpfs","Restore named volume access and temporary filesystems."),
-                carried("depends_on and labels","startup","reconstructed","service_healthy","Order alone cannot restore the health condition. The label retains it."),
-                carried("memory and cpus","limits","mapped","deploy.resources.limits","Restore MiB and CPU limits and compare the aggregate budget.")
-            ]
-        }),
-        json!({
-            "id":"rules-compose-nixos","level":"adapter","title":"Compose to NixOS OCI rules",
-            "unit":"rules","source":"Compose YAML","target":"NixOS OCI",
-            "summary":"critx.workload-spec/2 Compose-to-NixOS projection: emits virtualisation.oci-containers JSON plus an unevaluated candidate.nix fragment and blocks multi-replica obligations.",
-            "rules":[
-                carried("services.<id>.image","@sha256: pin","preserved","containers.<id>.image","Carries the exact SHA-256 pinned image reference."),
-                carried("ports + volumes","mappings","preserved","containers.<id>.{ports,volumes}","Preserves published ports, mount paths, and :ro flags directly."),
-                carried("read_only + cap_drop + limits","hardening + limits","reconstructed","containers.<id>.extraOptions","Encodes --read-only, --cap-drop=ALL, --security-opt=no-new-privileges, --cpus, and --memory."),
-                carried("healthcheck","CMD + timings","reconstructed","extraOptions --health-*","Encodes healthcheck command, interval, timeout, retries, and start period as Podman flags."),
-                carried("restart","restart policy","reconstructed","autoStart + systemd.services","Maps restart policy to autoStart and systemd.services.podman-<id>.serviceConfig.Restart."),
-                refused("replicas > 1 on single host","blocked","Multi-replica or rolling-surge requirements block unless --allow-loss is explicitly supplied."),
-                refused("unpinned :latest tag","sha256_pin_required","Mutable image tags fail closed with zero candidate bytes written.")
-            ]
-        }),
-        json!({
             "id":"rules-compose-quadlet","level":"adapter","title":"Compose to Quadlet rules",
             "unit":"rules","source":"Compose YAML","target":"Podman Quadlet",
             "summary":"critx.workload-spec/2 Compose-to-Quadlet projection: writes complete [Unit], [Container], and [Service] directives for offline review without enabling or activating systemd units.",
@@ -1233,6 +1196,18 @@ pub(super) fn deployment_adapter_views(
                 carried("limits + restart","resources + service","reconstructed","PodmanArgs= + [Service] Restart=","Places CPU/memory limits in PodmanArgs= and restart policy in [Service]; omits [Install] for non-always services."),
                 refused("replicas > 1 on single host","blocked","Single-host Quadlet cannot satisfy multi-replica surge obligations without --allow-loss."),
                 refused("unpinned :latest tag","sha256_pin_required","Mutable image tags fail closed before emitting any Quadlet file.")
+            ]
+        }),
+        json!({
+            "id":"rules-quadlet-compose","level":"adapter","title":"Quadlet to Compose rules",
+            "unit":"rules","source":"Podman Quadlet","target":"Rebuilt Compose",
+            "summary":"Read each passive .container unit file and reconstruct the hardened Compose services, named volumes, limits, and three health-gated startup waves without loss.",
+            "rules":[
+                carried("Image= + User=/Group=","service identity","preserved","image and user","Restores all three SHA-256 image pins and non-root UID:GID identities."),
+                carried("PublishPort= + ExposeHostPort=","listeners","preserved","ports and expose","Separates cert-gate external HTTPS ingress from internal service ports."),
+                carried("Volume= + Tmpfs=","storage","preserved","volumes and tmpfs","Restores named volumes, read-only flags, and top-level volume declarations."),
+                carried("After= + Requires= + Notify=healthy","startup waves","reconstructed","depends_on: service_healthy","Restores both health-gated dependency edges across the three waves."),
+                carried("PodmanArgs= + Restart=","budget + lifecycle","reconstructed","deploy.resources.limits + restart","Restores CPU and memory limits and on-failure restart policies.")
             ]
         }),
         template_rules_view(
@@ -1254,6 +1229,18 @@ pub(super) fn deployment_adapter_views(
             ]
         }),
         json!({
+            "id":"rules-compose-cert-policy","level":"adapter","title":"Deployment to CritX CERT policy rules",
+            "unit":"rules","source":"critx.workload-spec/2","target":"critx-cert-policy/1",
+            "summary":"Deterministically projects any pinned deployment stack into a Hephaestus critx-cert-policy/1 artifact checking workload.json service identity, SHA-256 image digests, read-only rootfs, and ports.",
+            "rules":[
+                carried("services[i].id","service token","preserved","svc.<id>.id","Emits binding_field_equals on workload.json#/services/<i>/id."),
+                carried("services[i].image","@sha256: pin","preserved","svc.<id>.image","Emits binding_field_equals on workload.json#/services/<i>/image."),
+                carried("services[i].read_only_rootfs","true","preserved","svc.<id>.read_only","Emits binding_field_equals requiring true on workload.json#/services/<i>/read_only."),
+                carried("services[i].ports","non-empty listeners","preserved","svc.<id>.ports","Emits binding_field_equals locking published and internal port mappings."),
+                refused("unpinned :latest or digest-less image","cert_policy_unpinned_image","Refuses policy derivation fail-closed whenever any service lacks a lowercase 64-hex SHA-256 pin.")
+            ]
+        }),
+        json!({
             "id":"rules-compose-inventory","level":"adapter","title":"CritX CERT inventory rules",
             "unit":"rules","source":"Generated artifacts","target":"critx.inventory/1",
             "summary":"Binds every generated deployment target, table, policy trace, and HTML report by portable path, byte length, and lowercase SHA-256 digest for offline critx-cert audit verification.",
@@ -1265,13 +1252,13 @@ pub(super) fn deployment_adapter_views(
             ]
         }),
         json!({
-            "id":"rules-surgical-edit","level":"adapter","title":"Surgical PII redaction rules",
-            "unit":"rules","source":"Gate policy JSON","target":"Redacted policy JSON",
-            "summary":"regen.surgical-edit/1: splices targeted JSON pointers in original UTF-8 coordinates, replaces sensitive fields with salted SHA-256 commitments, and restores exact bytes with private openings.",
+            "id":"rules-surgical-edit","level":"adapter","title":"Surgical TOML PII redaction rules",
+            "unit":"rules","source":"Gate policy TOML","target":"Redacted policy TOML",
+            "summary":"regen.surgical-edit/1: splices targeted TOML pointers in original UTF-8 coordinates, replaces sensitive fields with salted SHA-256 commitments, and restores exact bytes with private openings.",
             "rules":[
-                carried("untouched UTF-8 spans","byte preservation","preserved","identical prefix and suffix bytes","Preserves surrounding formatting, key order, and whitespace byte for byte."),
+                carried("untouched UTF-8 spans","byte preservation","preserved","identical prefix and suffix bytes","Preserves surrounding TOML formatting, key order, and whitespace byte for byte."),
                 carried("/operator_contact","salted commitment","reconstructed","REDACTED:sha256:<digest>","Replaces the sensitive preimage with a salted SHA-256 commitment and records 1 withheld hunk."),
-                carried("private openings + trace","byte reversal","preserved","restored original bytes","Verifies segment hashes and restores the exact original UTF-8 document when openings are supplied."),
+                carried("private openings + trace","byte reversal","preserved","restored original bytes","Verifies segment hashes and restores the exact original UTF-8 TOML document when openings are supplied."),
                 refused("tampered span or commitment","edit_mismatch","Modified untouched spans or mismatched opening preimages fail closed.")
             ]
         }),

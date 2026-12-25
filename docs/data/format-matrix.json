@@ -3,71 +3,16 @@
   "rows": {
     "label": "Source",
     "code": true,
-    "items": [
-      "json",
-      "yaml",
-      "toml",
-      "jsonl",
-      "csv",
-      "commonmark",
-      "asciidoc",
-      "rst",
-      "html",
-      "xhtml",
-      "xml",
-      "sql-pg",
-      "sql-sqlite",
-      "reqif",
-      "rst-needs",
-      "needs-json",
-      "sysml",
-      "sysml-json",
-      "compose",
-      "k8s",
-      "pod",
-      "nixos",
-      "quadlet",
-      "ansible",
-      "terraform",
-      "puppet",
-      "chef",
-      "salt",
-      "inventory",
-      "packet",
-      "binder",
-      "plan",
-      "add-bundle",
-      "record"
-    ],
+    "items": ["json", "yaml", "toml", "jsonl", "csv", "commonmark", "asciidoc", "rst", "html", "xhtml", "xml", "sql-pg", "sql-sqlite", "reqif", "rst-needs", "needs-json", "sysml", "sysml-json", "compose", "k8s", "pod", "nixos", "quadlet", "ansible", "terraform", "puppet", "chef", "salt", "inventory", "packet", "binder", "plan", "add-bundle", "record", "cert-policy", "test-discovery", "assurance-case", "examination"],
     "groups": [
-      [
-        "General data",
-        3
-      ],
-      [
-        "Records",
-        2
-      ],
-      [
-        "Markup",
-        6
-      ],
-      [
-        "SQL dumps",
-        2
-      ],
-      [
-        "Requirements",
-        5
-      ],
-      [
-        "Deployment",
-        10
-      ],
-      [
-        "CritX Foundation",
-        6
-      ]
+      ["General data", 3],
+      ["Records", 2],
+      ["Markup", 6],
+      ["SQL dumps", 2],
+      ["Requirements", 5],
+      ["Deployment", 10],
+      ["CritX Foundation", 6],
+      ["CritX CERT", 4]
     ],
     "hints": {
       "json": "Built in (even with `--no-default-features`)",
@@ -103,77 +48,26 @@
       "binder": "Default feature: `foundation`",
       "plan": "Default feature: `foundation`",
       "add-bundle": "Default feature: `foundation`",
-      "record": "Default feature: `foundation`"
+      "record": "Default feature: `foundation`",
+      "cert-policy": "Default feature: `foundation`",
+      "test-discovery": "Default feature: `foundation`",
+      "assurance-case": "Default feature: `foundation`",
+      "examination": "Default feature: `foundation`"
     }
   },
   "columns": {
     "label": "Target",
     "code": true,
-    "items": [
-      "json",
-      "yaml",
-      "toml",
-      "jsonl",
-      "csv",
-      "commonmark",
-      "asciidoc",
-      "rst",
-      "html",
-      "xhtml",
-      "xml",
-      "sql-pg",
-      "sql-sqlite",
-      "reqif",
-      "rst-needs",
-      "needs-json",
-      "sysml",
-      "sysml-json",
-      "compose",
-      "k8s",
-      "pod",
-      "nixos",
-      "quadlet",
-      "ansible",
-      "terraform",
-      "puppet",
-      "chef",
-      "salt",
-      "inventory",
-      "packet",
-      "binder",
-      "plan",
-      "add-bundle",
-      "record"
-    ],
+    "items": ["json", "yaml", "toml", "jsonl", "csv", "commonmark", "asciidoc", "rst", "html", "xhtml", "xml", "sql-pg", "sql-sqlite", "reqif", "rst-needs", "needs-json", "sysml", "sysml-json", "compose", "k8s", "pod", "nixos", "quadlet", "ansible", "terraform", "puppet", "chef", "salt", "inventory", "packet", "binder", "plan", "add-bundle", "record", "cert-policy", "test-discovery", "assurance-case", "examination"],
     "groups": [
-      [
-        "General data",
-        3
-      ],
-      [
-        "Records",
-        2
-      ],
-      [
-        "Markup",
-        6
-      ],
-      [
-        "SQL dumps",
-        2
-      ],
-      [
-        "Requirements",
-        5
-      ],
-      [
-        "Deployment",
-        10
-      ],
-      [
-        "CritX Foundation",
-        6
-      ]
+      ["General data", 3],
+      ["Records", 2],
+      ["Markup", 6],
+      ["SQL dumps", 2],
+      ["Requirements", 5],
+      ["Deployment", 10],
+      ["CritX Foundation", 6],
+      ["CritX CERT", 4]
     ],
     "hints": {
       "json": "Built in (even with `--no-default-features`)",
@@ -209,26 +103,18 @@
       "binder": "Default feature: `foundation`",
       "plan": "Default feature: `foundation`",
       "add-bundle": "Default feature: `foundation`",
-      "record": "Default feature: `foundation`"
+      "record": "Default feature: `foundation`",
+      "cert-policy": "Default feature: `foundation`",
+      "test-discovery": "Default feature: `foundation`",
+      "assurance-case": "Default feature: `foundation`",
+      "examination": "Default feature: `foundation`"
     }
   },
   "legend": [
-    [
-      "D",
-      "Direct"
-    ],
-    [
-      "C",
-      "Chain"
-    ],
-    [
-      "N",
-      "Normalize"
-    ],
-    [
-      "-",
-      "No listed route"
-    ]
+    ["D", "Direct"],
+    ["C", "Chain"],
+    ["N", "Normalize"],
+    ["-", "No listed route"]
   ],
   "symbols": {
     "D": "right",
@@ -237,40 +123,44 @@
     "-": "dash"
   },
   "cells": {
-    "json": "NDDDDCCDCCDDDDDCDDDDDDDDDDDDDDDDDD",
-    "yaml": "DNDCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDD",
-    "toml": "DDN--CCCCCCDDCCCCCDDDDDDDDDDDDDDDD",
-    "jsonl": "DC-ND-CCCCC--CCCCCDCCCCCCCCCDC---C",
-    "csv": "DC-DN-CCDCC--CDCCCDCCCCCCCCCDC---C",
-    "commonmark": "CCC--NDDDCC-----------------------",
-    "asciidoc": "CCCCCDNDDCC-----------------CC---C",
-    "rst": "DCCCCDDNDCC-----------------CC---C",
-    "html": "CCCCDDDD-DC-------CCCCCCCCCCCC---C",
-    "xhtml": "CCCCCCCCDND-------CCCCCCCCCCCC---C",
-    "xml": "DCCCCCCCCDN-------CCCCCCCCCCCC---C",
-    "sql-pg": "DCD--------ND---------------------",
-    "sql-sqlite": "DCD--------DN---------------------",
-    "reqif": "DCDCC--------NDCDD----------------",
-    "rst-needs": "DCCCD--------DNDDD----------------",
-    "needs-json": "CCCCC--------CDNCC----------------",
-    "sysml": "DCCCC--------DDCND----------------",
-    "sysml-json": "DCCCC--------DDCDN----------------",
-    "compose": "DDDDD---CCC-------NDDDDDDDDDDC---C",
-    "k8s": "DDDCC---CCC-------DNDDDDDDDDCC---C",
-    "pod": "DDDCC---CCC-------DDNDDDDDDDCC---C",
-    "nixos": "DDDCC---CCC-------DDDNDDDDDDCC---C",
-    "quadlet": "DDDCC---CCC-------DDDDNDDDDDCC---C",
-    "ansible": "DDDCC---CCC-------DDDDDNDDDDCC---C",
-    "terraform": "DDDCC---CCC-------DDDDDDNDDDCC---C",
-    "puppet": "DDDCC---CCC-------DDDDDDDNDDCC---C",
-    "chef": "DDDCC---CCC-------DDDDDDDDNDCC---C",
-    "salt": "DDDCC---CCC-------DDDDDDDDDNCC---C",
-    "inventory": "DDDDD-CCCCC-----------------ND---D",
-    "packet": "DDDCC-CCCCC-----------------DN---D",
-    "binder": "DDD---------------------------N--D",
-    "plan": "DDDCC--------CDCCC-------------N-D",
-    "add-bundle": "DDDCC-CCCCC-----------------DD--ND",
-    "record": "DDDCC-CCCCC-----------------DDDDDN"
+    "json": "NDDDDCCDCCDDDDDCDDDDDDDDDDDDDDDDDDDDDD",
+    "yaml": "DNDCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDDDDD",
+    "toml": "DDN--CCCCCCDDCCCCCDDDDDDDDDDDDDDDDDDDD",
+    "jsonl": "DC-ND-CCCCC--CCCCCDCCCCCCCCCDC---CCC--",
+    "csv": "DC-DN-CCDCC--CDCCCDCCCCCCCCCDC---CDD--",
+    "commonmark": "CCC--NDDDCC---------------------------",
+    "asciidoc": "CCCCCDNDDCC-----------------CC---CCC--",
+    "rst": "DCCCCDDNDCC-----------------CC---CCC--",
+    "html": "CCCCDDDD-DC-------CCCCCCCCCCCC---CCC--",
+    "xhtml": "CCCCCCCCDND-------CCCCCCCCCCCC---CCC--",
+    "xml": "DCCCCCCCCDN-------CCCCCCCCCCCC---CCC--",
+    "sql-pg": "DCD--------ND-------------------------",
+    "sql-sqlite": "DCD--------DN-------------------------",
+    "reqif": "DCDCC--------NDCDD----------------D---",
+    "rst-needs": "DCCCD--------DNDDD----------------D---",
+    "needs-json": "CCCCC--------CDNCC----------------D---",
+    "sysml": "DCCCC--------DDCND----------------D---",
+    "sysml-json": "DCCCC--------DDCDN----------------D---",
+    "compose": "DDDDD---CCC-------NDDDDDDDDDDC---CD---",
+    "k8s": "DDDCC---CCC-------DNDDDDDDDDCC---CD---",
+    "pod": "DDDCC---CCC-------DDNDDDDDDDCC---CD---",
+    "nixos": "DDDCC---CCC-------DDDNDDDDDDCC---CD---",
+    "quadlet": "DDDCC---CCC-------DDDDNDDDDDCC---CD---",
+    "ansible": "DDDCC---CCC-------DDDDDNDDDDCC---CD---",
+    "terraform": "DDDCC---CCC-------DDDDDDNDDDCC---CD---",
+    "puppet": "DDDCC---CCC-------DDDDDDDNDDCC---CD---",
+    "chef": "DDDCC---CCC-------DDDDDDDDNDCC---CD---",
+    "salt": "DDDCC---CCC-------DDDDDDDDDNCC---CD---",
+    "inventory": "DDDDD-CCCCC-----------------ND---D----",
+    "packet": "DDDCC-CCCCC-----------------DN---D----",
+    "binder": "DDD---------------------------N--D----",
+    "plan": "DDDCC--------CDCCC-------------N-DD---",
+    "add-bundle": "DDDCC-CCCCC-----------------DD--ND----",
+    "record": "DDDCC-CCCCC-----------------DDDDDNDDDD",
+    "cert-policy": "DDDCD-CCCCC----------------------DN---",
+    "test-discovery": "DDDCD-CCCCC----------------------D-N--",
+    "assurance-case": "DDD------------------------------DD-N-",
+    "examination": "DDDCD-CCCCC--CDCCC----------DC---D---N"
   },
   "hints": {
     "json": {
@@ -347,7 +237,9 @@
       "chef": "`--via compose`. Workload service rows",
       "salt": "`--via compose`. Workload service rows",
       "packet": "`--via inventory`. The intermediate value must pass the receiving profile.",
-      "record": "`--via inventory`. The intermediate value must pass the receiving profile."
+      "record": "`--via inventory`. The intermediate value must pass the receiving profile.",
+      "cert-policy": "`--via csv`. Default (`csv`). CERT policy rows",
+      "test-discovery": "`--via csv`. Default (`csv`). Test discovery rows"
     },
     "csv": {
       "json": "One array preserves the order of the records",
@@ -373,7 +265,8 @@
       "chef": "`--via compose`. Workload service rows",
       "salt": "`--via compose`. Workload service rows",
       "packet": "`--via inventory`. The intermediate value must pass the receiving profile.",
-      "record": "`--via inventory`. The intermediate value must pass the receiving profile."
+      "record": "`--via inventory`. The intermediate value must pass the receiving profile.",
+      "cert-policy": "Flat policy criteria (`id,check,target_kind,target,pointer,expected`)"
     },
     "commonmark": {
       "json": "`--via html,xhtml,xml`. Default (`html-convert`, `xhtml`). Writes the ordered XML tree",
@@ -394,7 +287,9 @@
       "xml": "`--via html,xhtml`. Default (`html-convert`, `xhtml`). Wraps the fragment in an XHTML document",
       "inventory": "`--via html,csv`. Default (`html-convert`, `csv`). Foundation table rows",
       "packet": "`--via html,csv,inventory`. Default (`html-convert`, `csv`). Foundation table rows",
-      "record": "`--via html,csv,inventory`. Default (`html-convert`, `csv`). Foundation table rows"
+      "record": "`--via html,csv,inventory`. Default (`html-convert`, `csv`). Foundation table rows",
+      "cert-policy": "`--via html,csv`. Default (`html-convert`, `csv`). CERT policy rows",
+      "test-discovery": "`--via html,csv`. Default (`html-convert`, `csv`). Test discovery rows"
     },
     "rst": {
       "json": "Use the JSON requirements view",
@@ -409,7 +304,9 @@
       "xml": "`--via html,xhtml`. Default (`html-convert`, `xhtml`). Wraps the fragment in an XHTML document",
       "inventory": "`--via html,csv`. Default (`html-convert`, `csv`). Foundation table rows",
       "packet": "`--via html,csv,inventory`. Default (`html-convert`, `csv`). Foundation table rows",
-      "record": "`--via html,csv,inventory`. Default (`html-convert`, `csv`). Foundation table rows"
+      "record": "`--via html,csv,inventory`. Default (`html-convert`, `csv`). Foundation table rows",
+      "cert-policy": "`--via html,csv`. Default (`html-convert`, `csv`). CERT policy rows",
+      "test-discovery": "`--via html,csv`. Default (`html-convert`, `csv`). Test discovery rows"
     },
     "html": {
       "json": "`--via xhtml,xml`. Default (`xhtml`). Writes the ordered XML tree",
@@ -432,7 +329,9 @@
       "salt": "`--via csv,compose`. Default (`csv`). Workload service table",
       "inventory": "`--via csv`. Default (`csv`). Foundation table rows",
       "packet": "`--via csv,inventory`. Default (`csv`). Foundation table rows",
-      "record": "`--via csv,inventory`. Default (`csv`). Foundation table rows"
+      "record": "`--via csv,inventory`. Default (`csv`). Foundation table rows",
+      "cert-policy": "`--via csv`. Default (`csv`). CERT policy rows",
+      "test-discovery": "`--via csv`. Default (`csv`). Test discovery rows"
     },
     "xhtml": {
       "json": "`--via xml`. Ordered XML tree with namespaces",
@@ -456,7 +355,9 @@
       "salt": "`--via html,csv,compose`. Default (`html-convert`, `csv`). Workload service table",
       "inventory": "`--via html,csv`. Default (`html-convert`, `csv`). Foundation table rows",
       "packet": "`--via html,csv,inventory`. Default (`html-convert`, `csv`). Foundation table rows",
-      "record": "`--via html,csv,inventory`. Default (`html-convert`, `csv`). Foundation table rows"
+      "record": "`--via html,csv,inventory`. Default (`html-convert`, `csv`). Foundation table rows",
+      "cert-policy": "`--via html,csv`. Default (`html-convert`, `csv`). CERT policy rows",
+      "test-discovery": "`--via html,csv`. Default (`html-convert`, `csv`). Test discovery rows"
     },
     "xml": {
       "json": "Ordered XML tree with namespaces",
@@ -481,7 +382,9 @@
       "salt": "`--via xhtml,html,csv,compose`. Default (`xhtml`, `html-convert`, `csv`). Workload service table",
       "inventory": "`--via xhtml,html,csv`. Default (`xhtml`, `html-convert`, `csv`). Foundation table rows",
       "packet": "`--via xhtml,html,csv,inventory`. Default (`xhtml`, `html-convert`, `csv`). Foundation table rows",
-      "record": "`--via xhtml,html,csv,inventory`. Default (`xhtml`, `html-convert`, `csv`). Foundation table rows"
+      "record": "`--via xhtml,html,csv,inventory`. Default (`xhtml`, `html-convert`, `csv`). Foundation table rows",
+      "cert-policy": "`--via xhtml,html,csv`. Default (`xhtml`, `html-convert`, `csv`). CERT policy rows",
+      "test-discovery": "`--via xhtml,html,csv`. Default (`xhtml`, `html-convert`, `csv`). Test discovery rows"
     },
     "sql-pg": {
       "yaml": "`--via json`. Typed dump (regen.db.typed-dump/1)",
@@ -497,7 +400,8 @@
       "toml": "`--conversion reqif-to-needs-config` writes configuration, or `--via json` for the TOML requirements view. Included by default (`rst`).",
       "jsonl": "`--via rst-needs,csv`. Default (`rst`, `csv`). Uniform requirement rows",
       "csv": "`--via rst-needs`. Default (`rst`). Uniform requirement rows",
-      "needs-json": "`--via rst-needs`. Check `--needs-config`"
+      "needs-json": "`--via rst-needs`. Check `--needs-config`",
+      "cert-policy": "Extracts explicit `cert_*` attributes; refuses empty sets fail-closed"
     },
     "rst-needs": {
       "json": "Use the JSON requirements view",
@@ -505,7 +409,8 @@
       "toml": "`--via json`. Use the JSON requirements view",
       "jsonl": "`--via csv`. Default (`csv`). Uniform requirement rows",
       "csv": "Uniform requirement rows (`id,kind,title,status,links,statement`)",
-      "needs-json": "Check `--needs-config`"
+      "needs-json": "Check `--needs-config`",
+      "cert-policy": "Extracts explicit `cert_*` attributes; refuses empty sets fail-closed"
     },
     "needs-json": {
       "json": "`--via rst-needs`. Use the JSON requirements view. Check `--needs-config`",
@@ -516,7 +421,8 @@
       "reqif": "`--via rst-needs`. Supply `--needs-config` and a mapping with `reqif.specification_id` for the unlabelled document",
       "rst-needs": "Check `--needs-config`",
       "sysml": "`--via rst-needs`. Check `--needs-config`",
-      "sysml-json": "`--via rst-needs`. Check `--needs-config`"
+      "sysml-json": "`--via rst-needs`. Check `--needs-config`",
+      "cert-policy": "Extracts explicit `cert_*` attributes; refuses empty sets fail-closed"
     },
     "sysml": {
       "json": "Use the JSON requirements view",
@@ -524,7 +430,8 @@
       "toml": "`--via json`. Use the JSON requirements view",
       "jsonl": "`--via rst-needs,csv`. Default (`rst`, `csv`). Uniform requirement rows",
       "csv": "`--via rst-needs`. Default (`rst`). Uniform requirement rows",
-      "needs-json": "`--via rst-needs`. Check `--needs-config`"
+      "needs-json": "`--via rst-needs`. Check `--needs-config`",
+      "cert-policy": "Extracts explicit `cert_*` attributes; refuses empty sets fail-closed"
     },
     "sysml-json": {
       "json": "Use the JSON requirements view",
@@ -532,7 +439,8 @@
       "toml": "`--via json`. Use the JSON requirements view",
       "jsonl": "`--via rst-needs,csv`. Default (`rst`, `csv`). Uniform requirement rows",
       "csv": "`--via rst-needs`. Default (`rst`). Uniform requirement rows",
-      "needs-json": "`--via rst-needs`. Check `--needs-config`"
+      "needs-json": "`--via rst-needs`. Check `--needs-config`",
+      "cert-policy": "Extracts explicit `cert_*` attributes; refuses empty sets fail-closed"
     },
     "compose": {
       "jsonl": "One JSON object per workload service with lossless `spec` JSON",
@@ -542,7 +450,8 @@
       "xml": "`--via csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "Canonical Compose and Quadlet unit digests (`critx.inventory/1`)",
       "packet": "`--via inventory`. Rendered workload inventory bindings",
-      "record": "`--via inventory`. Rendered workload inventory bindings"
+      "record": "`--via inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "k8s": {
       "jsonl": "`--via compose`. Workload service rows",
@@ -552,7 +461,8 @@
       "xml": "`--via compose,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "`--via compose`. Rendered workload inventory bindings",
       "packet": "`--via compose,inventory`. Rendered workload inventory bindings",
-      "record": "`--via compose,inventory`. Rendered workload inventory bindings"
+      "record": "`--via compose,inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "pod": {
       "jsonl": "`--via compose`. Workload service rows",
@@ -562,7 +472,8 @@
       "xml": "`--via compose,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "`--via compose`. Rendered workload inventory bindings",
       "packet": "`--via compose,inventory`. Rendered workload inventory bindings",
-      "record": "`--via compose,inventory`. Rendered workload inventory bindings"
+      "record": "`--via compose,inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "nixos": {
       "jsonl": "`--via compose`. Workload service rows",
@@ -572,7 +483,8 @@
       "xml": "`--via compose,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "`--via compose`. Rendered workload inventory bindings",
       "packet": "`--via compose,inventory`. Rendered workload inventory bindings",
-      "record": "`--via compose,inventory`. Rendered workload inventory bindings"
+      "record": "`--via compose,inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "quadlet": {
       "jsonl": "`--via compose`. Workload service rows",
@@ -582,7 +494,8 @@
       "xml": "`--via compose,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "`--via compose`. Rendered workload inventory bindings",
       "packet": "`--via compose,inventory`. Rendered workload inventory bindings",
-      "record": "`--via compose,inventory`. Rendered workload inventory bindings"
+      "record": "`--via compose,inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "ansible": {
       "jsonl": "`--via compose`. Workload service rows",
@@ -592,7 +505,8 @@
       "xml": "`--via compose,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "`--via compose`. Rendered workload inventory bindings",
       "packet": "`--via compose,inventory`. Rendered workload inventory bindings",
-      "record": "`--via compose,inventory`. Rendered workload inventory bindings"
+      "record": "`--via compose,inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "terraform": {
       "jsonl": "`--via compose`. Workload service rows",
@@ -602,7 +516,8 @@
       "xml": "`--via compose,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "`--via compose`. Rendered workload inventory bindings",
       "packet": "`--via compose,inventory`. Rendered workload inventory bindings",
-      "record": "`--via compose,inventory`. Rendered workload inventory bindings"
+      "record": "`--via compose,inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "puppet": {
       "jsonl": "`--via compose`. Workload service rows",
@@ -612,7 +527,8 @@
       "xml": "`--via compose,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "`--via compose`. Rendered workload inventory bindings",
       "packet": "`--via compose,inventory`. Rendered workload inventory bindings",
-      "record": "`--via compose,inventory`. Rendered workload inventory bindings"
+      "record": "`--via compose,inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "chef": {
       "jsonl": "`--via compose`. Workload service rows",
@@ -622,7 +538,8 @@
       "xml": "`--via compose,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "`--via compose`. Rendered workload inventory bindings",
       "packet": "`--via compose,inventory`. Rendered workload inventory bindings",
-      "record": "`--via compose,inventory`. Rendered workload inventory bindings"
+      "record": "`--via compose,inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "salt": {
       "jsonl": "`--via compose`. Workload service rows",
@@ -632,7 +549,8 @@
       "xml": "`--via compose,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Workload service table",
       "inventory": "`--via compose`. Rendered workload inventory bindings",
       "packet": "`--via compose,inventory`. Rendered workload inventory bindings",
-      "record": "`--via compose,inventory`. Rendered workload inventory bindings"
+      "record": "`--via compose,inventory`. Rendered workload inventory bindings",
+      "cert-policy": "Derives pinned `workload.json` criteria; refuses unpinned tags fail-closed"
     },
     "inventory": {
       "asciidoc": "`--via csv,html`. Default (`csv`, `html-convert`). Foundation table rows",
@@ -659,7 +577,8 @@
       "rst-needs": "Verification plan criteria projected to Sphinx-Needs `req` directives",
       "needs-json": "`--via rst-needs`. Verification criteria rows",
       "sysml": "`--via rst-needs`. Default (`rst`). Verification criteria rows",
-      "sysml-json": "`--via rst-needs`. Default (`rst`). Verification criteria rows"
+      "sysml-json": "`--via rst-needs`. Default (`rst`). Verification criteria rows",
+      "cert-policy": "Derives evidence binding criteria; refuses empty plans fail-closed"
     },
     "add-bundle": {
       "jsonl": "`--via inventory`. The intermediate value must pass the receiving profile.",
@@ -680,6 +599,43 @@
       "html": "`--via inventory,csv`. Default (`csv`). Foundation table rows",
       "xhtml": "`--via inventory,csv,html`. Default (`csv`, `html-convert`). Foundation table rows",
       "xml": "`--via inventory,csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Foundation table rows"
+    },
+    "cert-policy": {
+      "jsonl": "`--via csv`. Default (`csv`). CERT policy rows",
+      "asciidoc": "`--via csv,html`. Default (`csv`, `html-convert`). CERT policy rows",
+      "rst": "`--via csv,html`. Default (`csv`, `html-convert`). CERT policy rows",
+      "html": "`--via csv`. Default (`csv`). CERT policy rows",
+      "xhtml": "`--via csv,html`. Default (`csv`, `html-convert`). CERT policy rows",
+      "xml": "`--via csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). CERT policy rows",
+      "csv": "Flat non-metric criteria rows; metric policies refuse fail-closed"
+    },
+    "test-discovery": {
+      "jsonl": "`--via csv`. Default (`csv`). Test discovery rows",
+      "asciidoc": "`--via csv,html`. Default (`csv`, `html-convert`). Test discovery rows",
+      "rst": "`--via csv,html`. Default (`csv`, `html-convert`). Test discovery rows",
+      "html": "`--via csv`. Default (`csv`). Test discovery rows",
+      "xhtml": "`--via csv,html`. Default (`csv`, `html-convert`). Test discovery rows",
+      "xml": "`--via csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Test discovery rows",
+      "csv": "Discovered suite and test case rows (`producer,suite,status,classname,name,ignored`)"
+    },
+    "examination": {
+      "jsonl": "`--via csv`. Default (`csv`). Obligation rows",
+      "asciidoc": "`--via csv,html`. Default (`csv`, `html-convert`). Obligation rows",
+      "rst": "`--via csv,html`. Default (`csv`, `html-convert`). Obligation rows",
+      "html": "`--via csv`. Default (`csv`). Obligation rows",
+      "xhtml": "`--via csv,html`. Default (`csv`, `html-convert`). Obligation rows",
+      "xml": "`--via csv,html,xhtml`. Default (`csv`, `html-convert`, `xhtml`). Obligation rows",
+      "csv": "One-way obligation summary rows (`purpose,criterion,target,required,outcome,reason`)",
+      "rst-needs": "Verification obligation records projected to Sphinx-Needs `req` directives",
+      "reqif": "`--via rst-needs`. Default (`rst`). Verification obligation records",
+      "needs-json": "`--via rst-needs`. Default (`rst`). Verification obligation records",
+      "sysml": "`--via rst-needs`. Default (`rst`). Verification obligation records",
+      "sysml-json": "`--via rst-needs`. Default (`rst`). Verification obligation records",
+      "inventory": "Extracts unique subject and obligation evidence file bindings",
+      "packet": "`--via inventory`. Subject and obligation evidence occurrences"
+    },
+    "assurance-case": {
+      "cert-policy": "Derives structure, binding, completeness, and solution evidence criteria"
     }
   }
 }

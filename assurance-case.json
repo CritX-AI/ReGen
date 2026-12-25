@@ -3,7 +3,7 @@
   "case": {
     "id": "regen",
     "title": "ReGen 2.2 conversion and delivery assurance case",
-    "subject": "ReGen 2.2: deterministic two-way conversion and chaining across 36 format profiles, reversible UTF-8 edits, site and diagram rendering, deployment and startup-wave analysis, and file installation for the selected fixtures and profiles",
+    "subject": "ReGen 2.2: deterministic two-way conversion and chaining across 40 format profiles, fail-closed CERT policy derivation, reversible UTF-8 edits, site and diagram rendering, deployment and startup-wave analysis, and file installation for the selected fixtures and profiles",
     "root_goal": "G1",
     "revision": {
       "number": 33,
@@ -158,7 +158,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/measure.rs",
-        "sha256": "sha256:045ac705b24b75ed80e503f3e7cd5a11eef15957f08e20da07a4c3a3068d6268",
+        "sha256": "sha256:8fcbfeb256fc04d6c59007810fec57c13c9c8f274f7f7e4d5c1ea05d3889ec20",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -185,7 +185,7 @@
       "id": "G4",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "The tested site copies assets exactly and its incremental rebuild matches the cold build. The guide covers the 34 matrix profiles alongside both front-matter profiles, lists the advertised operations and MCP tools, and resolves internal links and fragments.",
+      "statement": "The tested site copies assets exactly and its incremental rebuild matches the cold build. The guide covers the 38 matrix profiles alongside both front-matter profiles, lists the advertised operations and MCP tools, and resolves internal links and fragments.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -229,7 +229,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "scripts/check_guide_pages.py",
-        "sha256": "sha256:3708d2d3ad18db87b8c0a48f4c67257eb84107318660513b6c655fcde1e43ea9",
+        "sha256": "sha256:02a156ca4b14181e0901dcb909a4a0ef292693f1f4f1b0a88647984948f42a0a",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -411,7 +411,7 @@
     {
       "id": "S3",
       "kind": "strategy",
-      "statement": "Check arithmetic, launch, stack and startup decisions against the model and CLI fixtures. Examine conversion products, deployment projections, diagram views and report mappings with their respective tests. Check Foundation record bounds, selective disclosure and byte reversal against the cited examples.",
+      "statement": "Check arithmetic, launch, stack and startup decisions against the model and CLI fixtures. Examine conversion products, deployment projections, diagram views and report mappings with their respective tests. Check Foundation and CERT record bounds, deterministic policy derivation, selective disclosure and byte reversal against the cited examples.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -610,13 +610,13 @@
     {
       "id": "Sn53",
       "kind": "solution",
-      "statement": "The CLI tests compare direct and round-trip forward bytes against authored products for all ten deployment sources. They also exercise all 293 advertised chains across data, record, markup, SQL, requirements, deployment, and Foundation groups, explicit intermediates, typed SQL, AsciiDoc and plain RST round trips, UTF-8 occurrence spans, and refusal paths.",
+      "statement": "The CLI tests compare direct and round-trip forward bytes against authored products for all ten deployment sources. They also exercise all 328 advertised chains across data, record, markup, SQL, requirements, deployment, Foundation, and CritX CERT groups, explicit intermediates, typed SQL, AsciiDoc and plain RST round trips, UTF-8 occurrence spans, and refusal paths.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/support/chains.rs",
-        "sha256": "sha256:fad0173567c24b21a956f8e2ed13ab07d3c06c563d614781e795c3d724576400",
+        "sha256": "sha256:92c18f3b97411e179179779a179e87ca481365f3c65bea2a110210418ca9a772",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -656,7 +656,7 @@
       "id": "G27",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "On the cited panel, the six Foundation profiles check the selected record types and preserve canonical bytes on the tested reversible routes. The tested edits restore exact source bytes. The selected private hunk preimages stay outside the public trace.",
+      "statement": "On the cited fixtures, the six Foundation and four CritX CERT profiles check their declared schemas, preserve canonical bytes on reversible routes, and derive fail-closed CERT policies from requirements, plans, deployments, and GSN cases. The tested edits restore exact source bytes while private hunk preimages stay outside the public trace.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -701,6 +701,36 @@
       "evidence": {
         "path": "crates/regen-cli/tests/surgical_edit.rs",
         "sha256": "sha256:e3f6556c1f7b4ef3484c1e345ee9a1f69903d6280c8657a4486201b2d72813eb",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn59",
+      "kind": "solution",
+      "statement": "The format tests check closed schemas for cert-policy, test-discovery, assurance-case, and examination, verify canonical JSON, YAML, TOML, record, CSV, RST-Needs, and inventory routes, test deterministic policy derivation with byte-span provenance, and refuse unpinned images, nested CSV metrics, and prose-only requirement sets.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/tests/cert.rs",
+        "sha256": "sha256:758212c69690ce0628164f90633e7a1c2a9c5b2faa4b1c8950e219e761397e67",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn60",
+      "kind": "solution",
+      "statement": "The CLI interoperability tests exercise all four CritX CERT profiles, surgical policy edits, and fail-closed policy derivation over CLI commands, then evaluate generated deployment, requirement, and GSN policies with critx-cert assess when that executable is present.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-cli/tests/cert.rs",
+        "sha256": "sha256:75f00cb5c371e86119c946c3ad7b587cbc17739bf8132bd0a10e0be9bc375dd9",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -1019,6 +1049,18 @@
       "kind": "supported_by",
       "from": "G27",
       "to": "Sn58"
+    },
+    {
+      "id": "L-G27-Sn59",
+      "kind": "supported_by",
+      "from": "G27",
+      "to": "Sn59"
+    },
+    {
+      "id": "L-G27-Sn60",
+      "kind": "supported_by",
+      "from": "G27",
+      "to": "Sn60"
     }
   ],
   "authority_boundary": {

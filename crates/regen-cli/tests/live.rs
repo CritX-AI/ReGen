@@ -846,10 +846,11 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
             "cert-policy:&#x2F;etc&#x2F;cert:ro",
             "65532:65532",
             "PublishPort=8443:8443&#x2F;tcp",
-            "Terraform HCL",
-            "Ansible Playbook",
+            "Kubernetes YAML",
+            "Podman Quadlet",
             "Rebuilt Compose",
-            "critx-wire.withheld",
+            "critx-cert-policy/1",
+            "REDACTED:sha256:",
             "3 waves",
         ] {
             assert!(html.contains(term), "{stage}: missing {term}");

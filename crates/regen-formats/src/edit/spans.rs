@@ -186,7 +186,7 @@ pub(super) fn parse(p: Profile, input: &str) -> Result<Node> {
             let doc = crate::yaml::Document::parse(b, l)?;
             yaml_tree(&doc, doc.root())
         }
-        _ if p == Profile::Json || crate::is_foundation(p) => {
+        _ if p == Profile::Json || crate::is_foundation(p) || crate::is_cert(p) => {
             Ok(json_tree(json::Document::parse(b, l)?.root()))
         }
         _ => Err(bad()),
@@ -419,7 +419,7 @@ pub(super) fn resolve(
                 closed(op, &["op", "pointer", "marker", "pii"])?;
                 object = match op.get("marker").or(marker).map(data).transpose()? {
                     Some("string") => false,
-                    None => p == Profile::Json || crate::is_foundation(p),
+                    None => p == Profile::Json || crate::is_foundation(p) || crate::is_cert(p),
                     Some("withheld" | "object") if p != Profile::Toml => true,
                     _ => return Err(bad()),
                 };
@@ -485,7 +485,10 @@ pub(super) fn separators(s: &str, profile: Profile, edits: &mut [Change]) -> Res
         {
             b.after.insert_str(0, ", ");
         }
-        if matches!(profile, Profile::Json) || crate::is_foundation(profile) {
+        if matches!(profile, Profile::Json)
+            || crate::is_foundation(profile)
+            || crate::is_cert(profile)
+        {
             // After dropping the last member, an append uses the remaining
             // object's comma only when a member survives.
             if a.op == "remove"

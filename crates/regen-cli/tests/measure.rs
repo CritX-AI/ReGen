@@ -1987,6 +1987,8 @@ fn rules_and_model_print_what_this_build_declares() {
             .filter(|t| {
                 !regen_formats::is_foundation(t.source)
                     && !regen_formats::is_foundation(t.target)
+                    && !regen_formats::is_cert(t.source)
+                    && !regen_formats::is_cert(t.target)
                     && ((t.source == Profile::Rst && t.target == Profile::Rst)
                         || regen_formats::is_requirements(t.source)
                         || regen_formats::is_requirements(t.target)
@@ -2000,6 +2002,12 @@ fn rules_and_model_print_what_this_build_declares() {
             .iter()
             .map(|&p| ("same-profile", p, p))
             .chain(regen_formats::FOUNDATION_CONVERSIONS.iter().copied())
+            .chain(
+                regen_formats::CERT_PROFILES
+                    .iter()
+                    .map(|&p| ("same-profile", p, p)),
+            )
+            .chain(regen_formats::CERT_CONVERSIONS.iter().copied())
             .filter(|(_, a, b)| a.available() && b.available())
             .map(|(mode, a, b)| [mode, a.id(), b.id()]),
     );

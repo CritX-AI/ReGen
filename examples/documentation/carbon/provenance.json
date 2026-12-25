@@ -1,6 +1,6 @@
 {
   "asset": "carbon.svg",
-  "sha256": "0cacf57eb5dcc43a29b6be7076813c89e2af91477bd96428d37c0456a236d950",
+  "sha256": "89e7838d278bf4f01a18a21f3d060cc119ad7a31d22a054aca128ee872a7f490",
   "upstream": {
     "name": "Carbon Design System",
     "repository": "https://github.com/carbon-design-system/carbon",
@@ -45,9 +45,9 @@
   ],
   "curated_source": {
     "file": "symbols-source.json",
-    "sha256": "8d12b149159bdad35528f0528d0cc7b42031f90f4b72acead17da1f854628eca",
+    "sha256": "c8c2b9466f80f8f814801e4ba22b6d0414f2ddcf9ea0a460673bd27a651a67a7",
     "generator": "build-kit.mjs",
-    "symbols": 22
+    "symbols": 23
   },
   "sources": [
     {
@@ -298,6 +298,27 @@
         "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
         "width": 24,
         "height": 24,
+        "view_box": "0 0 32 32",
+        "copyright_notice": "Copyright IBM Corp. 2016, 2023"
+      }
+    },
+    {
+      "symbol_id": "carbon-data-base",
+      "upstream_source": {
+        "url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/data--base.svg",
+        "sha256": "c2cd841ab99505d73aa324e21cf56e664d4dc6aedfec4326a2c76d3ba4498685",
+        "path": "packages/icons/src/svg/32/data--base.svg",
+        "grid": "0 0 32 32"
+      },
+      "distributed_descriptor": {
+        "url": "https://unpkg.com/@carbon/icons@11.91.0/es/data--base/32.js",
+        "archive_member": "package/es/data--base/32.js",
+        "sha256": "b4ba2e85e250f47034d9d0ea284ffbcf253dd21291087e3c2ed72a09b5e4b7e5",
+        "package": "@carbon/icons",
+        "version": "11.91.0",
+        "git_head": "571cd549545dd156e11f06fd046eb14efa6a61c3",
+        "width": 32,
+        "height": 32,
         "view_box": "0 0 32 32",
         "copyright_notice": "Copyright IBM Corp. 2016, 2023"
       }

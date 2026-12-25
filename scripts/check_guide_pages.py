@@ -30,11 +30,10 @@ FORMAT = "regen.guide-page-check/1"
 # id, route, what the page is for
 HUMAN_PAGES = (
     ("architecture", "guide/architecture/index.html", "architecture: crates and data flow"),
-    ("intermediate-representations", "guide/intermediate-representations/index.html", "intermediate representations and transformations"),
     ("crates", "guide/crates/index.html", "crate-first view of internals and interfaces"),
     ("features", "guide/features/index.html", "feature sets"),
     ("reference", "guide/reference/index.html", "command reference with MCP and skills"),
-    ("decisions", "guide/decisions/index.html", "design decisions and trade-offs"),
+    ("decisions", "guide/decisions/index.html", "design decisions, intermediate representations and trade-offs"),
     ("qualification", "guide/qualification/index.html", "qualification, testing and ReGen’s assurance case"),
     ("format-profiles", "guide/formats/index.html", "format profiles"),
     ("metrics", "guide/metrics/index.html", "metrics"),
@@ -53,7 +52,8 @@ HUMAN_PAGES = (
     ("site", "guide/site/index.html", "bilingual site sources"),
     ("requirement-set", "guide/requirement-set/index.html", "lock specification"),
     ("report-mapping", "guide/report-mapping/index.html", "mapped diagnostic"),
-    ("deployment", "guide/deployment/index.html", "deployment projection and blocked stack"),
+    ("deployment", "guide/deployment/index.html", "deployment transformations and multi-target projection"),
+    ("deployment-audit", "guide/deployment-audit/index.html", "projection comparison, blocked stack and policy derivation"),
     ("orchestration", "guide/orchestration/index.html", "startup waves and observation check"),
     ("documentation", "guide/documentation/index.html", "guided story"),
     ("diagrams", "guide/diagrams/index.html", "drawing and exchanging diagrams"),
@@ -78,7 +78,8 @@ SHOWCASE = (r'class="regen-showcase"', r'<a [^>]*data-rgs-select="artifact:[^"]+
                             "prepare-pod", "nixos-options", "podman-quadlet")))
 DEPLOYMENT = (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of \d+ requirements',
               *(f'id="doc-showcase-1~level-{stage}"' for stage in
-                ("k8s-manifest", "terraform-hcl", "ansible-playbook", "reconstruct", "nixos-options", "podman-quadlet", "refuse-unpinned", "render")),
+                ("k8s-manifest", "podman-quadlet", "reconstruct", "service-table", "cell-policy",
+                 "release-inventory", "surgical-edit", "refuse-unpinned", "render")),
               'showcase/deployment-review/report.html')
 EXAMPLES = {
     **dict.fromkeys(("start", "convert", "verify", "trace"), SHOWCASE),
@@ -98,15 +99,18 @@ EXAMPLES = {
     "requirement-set": (*SHOWCASE[:2], r'<h4>REQ-SET-3</h4>', r'<dt>Undeclared</dt><dd>domain, targets</dd>'),
     "report-mapping": (*SHOWCASE[:2], r'<h4>clippy::needless_return</h4>',
                        r'<dt>Reported source range</dt><dd>[^<]+</dd>'),
-    "deployment": (*DEPLOYMENT, *DIAGRAM, 'id="compare-a-launch"', 'id="review-a-stack"'),
+    "deployment": (*DEPLOYMENT, 'id="from-legacy-ansible-to-multi-target-deployment"'),
+    "deployment-audit": (*DIAGRAM, 'id="derive-deterministic-critx-cert-policies"',
+                         'id="compare-a-launch"', 'id="review-a-stack"'),
     "orchestration": (*DIAGRAM, 'id="read-the-dependencies"', 'id="check-the-observations"'),
     "documentation": (r'<article data-rge-moment [^>]+><h\d [^>]+>[^<]+</h\d><p>[^<]+</p>',),
-    "intermediate-representations": ('id="compare-two-conversions-of-the-same-table"',
-                                     r'<code>/links/parent/TEMP\.1/TEMP\.2</code>', '<code>records_identifier</code>'),
     "integration": (*DIAGRAM, 'id="choose-an-integration-seam"', 'id="build-an-import-and-export-pipeline"',
-                    'id="relieve-proprietary-format-lock-in"'),
+                    'id="relieve-proprietary-format-lock-in"', 'id="adopt-regen-step-by-step"'),
     "decisions": ("json_toml_null", r"<th>Decision</th><th>Gives you</th><th>Costs you</th>",
-                  'id="bound-the-work-per-view"', 'id="build-time-and-executable-size"'),
+                  'id="bound-the-work-per-view"', 'id="intermediate-representations"',
+                  'id="compare-two-conversions-of-the-same-table"',
+                  r'<code>/links/parent/TEMP\.1/TEMP\.2</code>', '<code>records_identifier</code>',
+                  'id="build-time-and-executable-size"'),
     "qualification": (*DIAGRAM, 'id="read-the-assurance-case"', 'id="doc-diagram-1-view-regen-v4-node-Sn3"'),
     "assurance-cases": (*DIAGRAM, 'id="argue-a-case"', 'id="follow-a-claim-into-another-case"'),
     "diagrams": (*DIAGRAM, 'id="write-a-book"',
@@ -230,22 +234,23 @@ def check_matrix(matrix, capabilities, record):
     expected = set(names)
     rows, columns, cells = matrix["rows"]["items"], matrix["columns"]["items"], matrix["cells"]
     problems = []
-    if len(names) != 34 or len(expected) != 34:
-        problems.append(f"expected 34 distinct formats in matrix, got {len(expected)} in {len(names)} entries")
+    if len(names) != 38 or len(expected) != 38:
+        problems.append(f"expected 38 distinct formats in matrix, got {len(expected)} in {len(names)} entries")
     for label, items in (("rows", rows), ("columns", columns), ("cells", cells)):
         if len(items) != len(expected) or set(items) != expected:
             problems.append(f"{label}: {len(items)} entries, missing {sorted(expected - set(items))}, "
                             f"unexpected {sorted(set(items) - expected)}")
     groups = [["General data", 3], ["Records", 2], ["Markup", 6], ["SQL dumps", 2],
-              ["Requirements", 5], ["Deployment", 10], ["CritX Foundation", 6]]
+              ["Requirements", 5], ["Deployment", 10], ["CritX Foundation", 6], ["CritX CERT", 4]]
     markup = ["commonmark", "asciidoc", "rst", "html", "xhtml", "xml"]
     requirements = ["reqif", "rst-needs", "needs-json", "sysml", "sysml-json"]
     if (rows != columns or rows[5:11] != markup or rows[13:18] != requirements
             or any(matrix[axis].get("groups") != groups for axis in ("rows", "columns"))):
         problems.append("expected plain RST in Markup and five requirements profiles on both axes")
     foundation = ["inventory", "packet", "binder", "plan", "add-bundle", "record"]
-    if rows[28:] != foundation:
-        problems.append("expected six Foundation profiles after Deployment")
+    cert = ["cert-policy", "test-discovery", "assurance-case", "examination"]
+    if rows[28:34] != foundation or rows[34:] != cert:
+        problems.append("expected six Foundation profiles and four CritX CERT profiles after Deployment")
     routes = {(r["from"], r["to"]): "C" for r in capabilities.get("chains", [])}
     for r in capabilities.get("conversions", []):
         if r["from"] != r["to"]:
@@ -401,6 +406,10 @@ def check(root, capabilities=None):
     record("one command reference", navigation.count("guide/reference/index.html") == 1
            and "guide/commands/index.html" not in navigation and not (root / "guide/commands/index.html").exists(),
            "list the command reference once and keep the former commands page off the reading route")
+    record("merged intermediate representations",
+           "guide/intermediate-representations/index.html" not in navigation
+           and not (root / "guide/intermediate-representations/index.html").exists(),
+           "keep intermediate representations and chain transformations in Design decisions and trade-offs")
     tuning = root / TUNING
     article = tuning.read_text(encoding="utf-8") if tuning.is_file() else ""
     record("size limits in agent navigation",

@@ -888,7 +888,11 @@ impl<'a> Index<'a> {
             });
         self.profile != other.profile
             && cross
-            && (req_family || wl_family || profiles.into_iter().any(crate::is_foundation))
+            && (req_family
+                || wl_family
+                || profiles
+                    .into_iter()
+                    .any(|p| crate::is_foundation(p) || crate::is_cert(p)))
     }
     /// [`Index::carried`] of two nodes, at the same address where `addressed`: the relation of a record conversion of the
     /// requirements formats, JSON on both sides, whose records and items are containers of members each compared on its
@@ -1530,6 +1534,11 @@ impl<'a> Model<'a> {
             #[cfg(feature = "foundation")]
             p if crate::is_foundation(p) => {
                 crate::foundation::read(p, bytes, limits, cancel)?;
+                Self::Json(json::Document::parse_with_cancel(bytes, limits, cancel)?)
+            }
+            #[cfg(feature = "foundation")]
+            p if crate::is_cert(p) => {
+                crate::cert::read(p, bytes, limits, cancel)?;
                 Self::Json(json::Document::parse_with_cancel(bytes, limits, cancel)?)
             }
             Profile::Json => Self::Json(json::Document::parse_with_cancel(bytes, limits, cancel)?),

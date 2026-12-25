@@ -4,12 +4,13 @@
 
 use super::{
     DependencyCondition, DependencySpec, EnvSource, Healthcheck, MAX_LIST_ITEMS, MAX_SERVICES,
-    MountKind, MountSpec, ProbeAction, ResourceLimits, RestartPolicy, ServiceSpec, WorkloadSpec,
-    format_depends_on_label, format_user_spec, healthcheck_cmd_words, invalid,
+    MountKind, MountSpec, ProbeAction, ResourceLimits, RestartPolicy, SPEC_LIMITS, ServiceSpec,
+    WorkloadSpec, format_depends_on_label, format_user_spec, healthcheck_cmd_words, invalid,
     order_services_topologically, parse_depends_on_label, parse_port_short, parse_string_or_list,
     parse_user_str, parse_volume_short, parse_yaml_single_json, quote_shell_word, require, screens,
     split_shell_words, yaml_scalar,
 };
+use crate::yaml;
 use regen_core::Result;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -212,6 +213,80 @@ fn parse_ansible_healthcheck(
     }))
 }
 
+fn ansible_map_field<'a>(
+    doc: &'a yaml::Document<'a>,
+    entries: &[(usize, usize)],
+    name: &str,
+) -> Option<&'a yaml::Node<'a>> {
+    let (_, val_idx) = entries.iter().find(|(k, _)| {
+        doc.node(*k)
+            .is_some_and(|key| matches!(&key.kind, yaml::Kind::String(s) if s == name))
+    })?;
+    doc.node(*val_idx)
+}
+
+fn ansible_task_image_offset(
+    doc: &yaml::Document<'_>,
+    task_entries: &[(usize, usize)],
+    service: &str,
+) -> Option<usize> {
+    for module in CONTAINER_MODULES {
+        let Some(yaml::Node {
+            kind: yaml::Kind::Mapping(params),
+            ..
+        }) = ansible_map_field(doc, task_entries, module)
+        else {
+            continue;
+        };
+        if matches!(
+            ansible_map_field(doc, params, "name"),
+            Some(yaml::Node { kind: yaml::Kind::String(s), .. }) if s == service
+        ) {
+            return ansible_map_field(doc, params, "image").map(|node| node.span.start);
+        }
+    }
+    None
+}
+
+fn ansible_image_offset(input: &[u8], service: &str) -> Option<usize> {
+    let doc = yaml::Document::parse(input, &SPEC_LIMITS).ok()?;
+    let yaml::Kind::Sequence(items) = &doc.root().kind else {
+        return None;
+    };
+    for &item_idx in items {
+        let Some(yaml::Node {
+            kind: yaml::Kind::Mapping(entries),
+            ..
+        }) = doc.node(item_idx)
+        else {
+            continue;
+        };
+        if let Some(offset) = ansible_task_image_offset(&doc, entries, service) {
+            return Some(offset);
+        }
+        for section in ["pre_tasks", "tasks", "post_tasks"] {
+            let Some(yaml::Node {
+                kind: yaml::Kind::Sequence(tasks),
+                ..
+            }) = ansible_map_field(&doc, entries, section)
+            else {
+                continue;
+            };
+            for &task_idx in tasks {
+                if let Some(yaml::Node {
+                    kind: yaml::Kind::Mapping(task_entries),
+                    ..
+                }) = doc.node(task_idx)
+                    && let Some(offset) = ansible_task_image_offset(&doc, task_entries, service)
+                {
+                    return Some(offset);
+                }
+            }
+        }
+    }
+    None
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "J-INTERFACE: parses bounded Ansible playbook container tasks with fail-closed host-task refusal"
@@ -344,7 +419,13 @@ pub(super) fn parse_ansible(input: &[u8]) -> Result<WorkloadSpec> {
                 "Ansible container task requires image",
             )
         })?;
-        screen.validate_image(image)?;
+        screen.validate_image(image).map_err(|error| {
+            if let Some(offset) = ansible_image_offset(input, svc_id) {
+                error.at(offset)
+            } else {
+                error
+            }
+        })?;
 
         let entrypoint = match params.get("entrypoint") {
             Some(v) if !v.is_null() => {

@@ -7,7 +7,7 @@ The capability record of the build in use is the list that counts: `regen capabi
 | Name | Feature | In the default build |
 | --- | --- | --- |
 | `json` | none | Yes |
-| `inventory`, `packet`, `binder`, `plan`, `add-bundle`, `record` | `foundation` | Yes |
+| `inventory`, `packet`, `binder`, `plan`, `add-bundle`, `record`, `cert-policy`, `test-discovery`, `assurance-case`, `examination` | `foundation` | Yes |
 | `csv` | `csv` | Yes |
 | `yaml` | `yaml` | Yes |
 | `toml` | `toml` | Yes |
@@ -39,7 +39,7 @@ A known name this build lacks is refused with `format_feature`, exit 3, `next: {
 - `html-convert` and `xhtml` together exchange an HTML body fragment and an XHTML document. HTML via XHTML checks `document-values`; the reverse conversion has no declared inverse. For CommonMark, AsciiDoc or RST to XML, use `--via html,xhtml`. Reverse the order on return. XML exchanges its ordered tree with JSON. XML and XHTML convert directly for an XHTML root. The XML tree is available to other writers through the JSON intermediate.
 - `sql` exchanges SQL dumps in typed form (`sql-to-json-typed` / `json-typed-to-sql` and `sql-to-toml-typed` / `toml-to-sql-typed`) with JSON and TOML. Select `sql-to-json-rows` for table arrays. Convert the dump to TOML (`sql-to-toml-mapping`, the default mode to TOML) for a starter mapping, then select `json-rows-to-sql` with `--mapping` (`mapping` in MCP) to convert the plain rows to SQL. `--strict` (`strict: true`) refuses omitted dump statements.
 - `reqif`, `rst`, `sysml`, and `sysml-json` convert among `reqif`, `rst-needs`, `needs-json`, `sysml`, `sysml-json`, and `json`; each row of `conversions[]` states its inverse and whether it has a rule table.
-- `workload` converts all ten deployment and CM formats (`compose`, `quadlet`, `k8s`, `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, `salt`) bidirectionally with one another, with `json`, `yaml`, and `toml` (`critx.workload-spec/2`), with `csv`, `jsonl`, `html`, `xhtml`, and `xml` service tables, and forward into Foundation `inventory`, `packet`, and `record`. Legacy `critx-*` names remain accepted as CLI/MCP aliases for the six `foundation` profiles.
+- `workload` converts all ten deployment and CM formats (`compose`, `quadlet`, `k8s`, `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, `salt`) bidirectionally with one another, with `json`, `yaml`, and `toml` (`critx.workload-spec/2`), with `csv`, `jsonl`, `html`, `xhtml`, and `xml` service tables, and forward into Foundation `inventory`, `packet`, and `record`, plus deterministic `cert-policy` (`critx-cert-policy/1`). Under `foundation`, the four CritX CERT profiles (`cert-policy`, `test-discovery`, `assurance-case`, `examination`) also exchange with `json`, `yaml`, `toml`, `record`, and tabular/requirements bridges, while requirements, `plan`, and `assurance-case` derive fail-closed `cert-policy` documents. Legacy `critx-*` names remain accepted as CLI/MCP aliases for the `foundation` profiles.
 - `--conversion MODE` (`conversion` on the tools) names a conversion that the two formats do not select alone, for example a requirements conversion from `json` to `json`. A mode the build does not declare between the two formats is `conversion_profile`, exit 3.
 - Without `--via`, a missing direct pair returns `conversion_profile` (exit 3). Check `chains` in the capability record or measure a supplied candidate (skill `regen-adapter-engineering`).
 

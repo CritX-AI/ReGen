@@ -10,7 +10,7 @@
     {"id":"sarif","tool":"regen_map","server":"rooted","arguments":{"mapping":{"file":"sarif.toml"},"source":{"file":"sample.sarif"},"sources":[{"uri":"file:///C:/work/sample.txt","artifact":{"file":"sample.txt"}}]},"equals":"sarif"},
     {"id":"junit","tool":"regen_map","server":"supplied","arguments":{"mapping":{"file":"junit.toml"},"source":{"file":"junit.xml"},"sources":[{"uri":"counts_cases.py","artifact":{"file":"counts_cases.py"}}]},"equals":"junit"},
     {"id": "capabilities", "tool": "regen_capabilities", "server": "supplied", "arguments": {}, "equals": "capabilities"},
-    {"id": "conversions", "tool": "regen_capabilities", "server": "rooted", "arguments": {"select": ["conversions"], "max_result_bytes": 65536}, "equals": "conversions"},
+    {"id": "conversions", "tool": "regen_capabilities", "server": "rooted", "arguments": {"select": ["conversions"], "max_result_bytes": 131072}, "equals": "conversions"},
     {"id": "route", "tool": "regen_convert", "server": "supplied",
      "arguments": {"from": "yaml", "to": "jsonl", "via": "json", "source": {"file": "rows.yaml"}, "evidence": "none", "detail": "full"}, "equals": "route"},
     {"id": "supplied-convert", "tool": "regen_convert", "server": "supplied",

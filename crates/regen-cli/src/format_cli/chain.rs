@@ -119,7 +119,10 @@ pub(crate) fn select(
         }
     }
     if via == "auto"
-        && (regen_formats::is_foundation(source) || regen_formats::is_foundation(target))
+        && (regen_formats::is_foundation(source)
+            || regen_formats::is_foundation(target)
+            || regen_formats::is_cert(source)
+            || regen_formats::is_cert(target))
         && let Some(route) = Route::select(None, source, target)
         && route.plain().is_some()
     {

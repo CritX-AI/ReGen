@@ -5,7 +5,7 @@ A startup order can put the database ahead of its clients without establishing w
 
 The default build checks host ports, writable mounts and replacement capacity offline without scheduling jobs or starting services. Supported dependency declarations include Compose `depends_on`, systemd `After=` and `Requires=`, Puppet ordering arrows, Chef notifications and Ansible handlers.
 
-CritX Workflow uses deployment transformations to provision runner cells and coordinate verification through `critx-workflow infra` and `critx-workflow delegate`. CritX CERT audits the resulting SHA-256 inventories offline.
+CritX Workflow uses deployment transformations to provision runner cells and coordinate verification through `critx-workflow infra` and `critx-workflow delegate`. CritX CERT audits the resulting inventories and derived policies offline; see [Transform and rebuild deployments](deployment.md) and [Compare projections and derive policies](deployment-audit.md).
 
 ## Analyze a multi-service manifest directly
 
@@ -96,7 +96,7 @@ regen workload --plan examples/deployment/plan.json \
 
 ## Distinguish readiness from rollout safety
 
-A [deployment projection](deployment.md) can preserve every container argument while altering availability during replacement. The [Lean rollout model](../proofs/lean/assessment/OrchestratorRollout.lean) proves two fundamental replacement bounds reflected directly in `rollout_availability`:
+A [deployment transformation](deployment.md) or [disposition audit](deployment-audit.md) can preserve every container argument while altering availability during replacement. The [Lean rollout model](../proofs/lean/assessment/OrchestratorRollout.lean) proves two fundamental replacement bounds reflected directly in `rollout_availability`:
 
 - **Single-slot availability gap (`mandatory_gap`):** Replacing a single replica with zero surge (`desired = 1, surge = 0`) visits admitted counts `1, 0, 0, 1`, forcing a zero-instance gap even though both endpoints reach the new version. Adding one surge slot (`surge = 1`) visits `1, 1, 2, 1`, preserving `floor = 1` throughout.
 - **Zero-surge deadlock (`stalled_is_fair`):** Requiring `floor == desired` with `surge = 0` stalls replacement unless spare capacity exists (`full_overlap_hosts = desired + surge`).

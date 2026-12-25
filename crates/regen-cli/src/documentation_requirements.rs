@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Verify operational verification-cell requirements (`REQ-REL-1..6`) against Compose
-//! and independent readback of five deployment targets and the Compose reconstruction.
+//! Verify operational verification-cell requirements (`REQ-REL-1..6`) against hardened Compose
+//! and independent readback of Kubernetes, Podman Quadlet, and the Compose reconstruction.
 use super::*;
 use regen_core::requirement_set::Requirement;
 use regen_formats::{
@@ -18,14 +18,7 @@ const IDS: [&str; 6] = [
     "REQ-REL-6",
 ];
 pub(super) const NAMES: [&str; 3] = ["bundle-store", "regen-mcp", "cert-gate"];
-const TARGETS: [&str; 6] = [
-    "k8s",
-    "terraform",
-    "ansible",
-    "nixos",
-    "quadlet",
-    "rebuilt-compose",
-];
+const TARGETS: [&str; 3] = ["k8s", "quadlet", "rebuilt-compose"];
 #[derive(Debug)]
 pub(super) struct Requirements {
     rows: [Requirement; 6],
@@ -61,7 +54,7 @@ pub(super) fn import(source: &[u8], limits: &Limits) -> Result<Requirements> {
             })
         {
             return Err(invalid(format!(
-                "{id} must declare deployment and all deployment targets including rebuilt-compose"
+                "{id} must declare deployment and targets k8s, quadlet, rebuilt-compose"
             )));
         }
     }
@@ -243,9 +236,9 @@ impl Requirements {
         Ok(())
     }
 
-    /// Compare all service values, with the two documented runtime differences
-    /// applied to the expected view only. Terraform and rebuilt Compose must
-    /// also restore every top-level declaration.
+    /// Compare all service values against independent readback of each target.
+    /// Kubernetes Deployments normalize container restart policy to `Always`;
+    /// Podman Quadlet and reconstructed Compose restore the full specification.
     pub(super) fn readback(
         &self,
         spec: &WorkloadSpec,
@@ -254,18 +247,13 @@ impl Requirements {
     ) -> Result<[String; 6]> {
         let got = workload_spec::parse_spec(format, bytes)?;
         let mut expected = spec.clone();
-        for svc in &mut expected.services {
-            if format == SpecFormat::K8s {
+        if format == SpecFormat::K8s {
+            for svc in &mut expected.services {
                 svc.restart = workload_spec::RestartPolicy::Always;
-            }
-            if format == SpecFormat::Nixos {
-                for dep in &mut svc.depends_on {
-                    dep.condition = workload_spec::DependencyCondition::ServiceStarted;
-                }
             }
         }
         if got.services != expected.services
-            || (matches!(format, SpecFormat::Terraform | SpecFormat::Compose) && got != expected)
+            || (matches!(format, SpecFormat::Quadlet | SpecFormat::Compose) && got != expected)
         {
             return Err(invalid(format!(
                 "{} readback differs from the expected verification cell specification",
@@ -280,31 +268,7 @@ impl Requirements {
                 "PVCs and volumeMounts",
                 "securityContext",
                 "resources.limits",
-                "Readiness probes and dependency annotations. Deployment restart is Always.",
-            ),
-            SpecFormat::Terraform => (
-                "docker_container images",
-                "ports block",
-                "volumes blocks",
-                "security_opts and capabilities",
-                "cpus and memory",
-                "depends_on orders creation. Labels retain both health gates. Restart on failure.",
-            ),
-            SpecFormat::Ansible => (
-                "Podman images",
-                "ports",
-                "volume",
-                "security_opt and cap_drop",
-                "cpus and memory",
-                "Ordered Podman tasks with probe settings and dependency labels. Restart on failure.",
-            ),
-            SpecFormat::Nixos => (
-                "OCI images",
-                "ports",
-                "volumes",
-                "extraOptions",
-                "Podman limits",
-                "dependsOn, after and requires order startup. Health requires a separate check. Restart on failure.",
+                "Readiness probes and dependency annotations; Deployment restart is Always.",
             ),
             SpecFormat::Quadlet => (
                 "Image",
@@ -312,7 +276,7 @@ impl Requirements {
                 "Volume",
                 "ReadOnly and DropCapability",
                 "PodmanArgs",
-                "After and Requires with Notify=healthy. Restart on failure.",
+                "After and Requires with Notify=healthy; restart on failure.",
             ),
             SpecFormat::Compose => (
                 "services.*.image",
@@ -346,28 +310,30 @@ mod tests {
         let source = fs::read(root.join("examples/documentation/showcase/compose.yaml"))?;
         let spec = workload_spec::parse_spec(SpecFormat::Compose, &source)?;
         req.verify(&spec)?;
-        for format in [
-            SpecFormat::K8s,
-            SpecFormat::Terraform,
-            SpecFormat::Ansible,
-            SpecFormat::Nixos,
-            SpecFormat::Quadlet,
-        ] {
-            let projected = workload_spec::project_spec(
-                SpecFormat::Compose,
-                format,
-                &source,
-                workload_spec::ProjectOptions {
-                    public_data: true,
-                    projection_only: true,
-                    allow_loss: false,
-                },
-            )?;
+        let opts = workload_spec::ProjectOptions {
+            public_data: true,
+            projection_only: true,
+            allow_loss: false,
+        };
+        for format in [SpecFormat::K8s, SpecFormat::Quadlet] {
+            let projected =
+                workload_spec::project_spec(SpecFormat::Compose, format, &source, opts)?;
             let candidate = projected.candidate.ok_or("missing candidate")?;
             let cells = req.readback(&spec, format, &candidate)?;
             assert!(cells.get(1).is_some_and(|v| v.contains("8443:8443/tcp")));
             let changed = std::str::from_utf8(&candidate)?.replace("pg_isready", "wrong_probe");
             assert!(req.readback(&spec, format, changed.as_bytes()).is_err());
+            if format == SpecFormat::Quadlet {
+                let rebuilt = workload_spec::project_spec(
+                    SpecFormat::Quadlet,
+                    SpecFormat::Compose,
+                    &candidate,
+                    opts,
+                )?
+                .candidate
+                .ok_or("missing rebuilt Compose")?;
+                req.readback(&spec, SpecFormat::Compose, &rebuilt)?;
+            }
         }
         Ok(())
     }

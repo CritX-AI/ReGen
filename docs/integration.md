@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Integrate ReGen into third-party tooling
 
-Engineering platforms, editors, and compliance pipelines spend outsized maintenance effort writing brittle one-off importers and exporters while users stay locked behind proprietary vendor file formats. ReGen gives third-party tools a single offline transformation layer across 36 format profiles — with byte-offset refusals, measured loss disclosures, byte-reversible surgical edits, and zero network dependencies.
+Engineering platforms, editors, and compliance pipelines spend outsized maintenance effort writing brittle one-off importers and exporters while users stay locked behind proprietary vendor file formats. ReGen gives third-party tools a single offline transformation layer across 40 compiled format profiles — with byte-offset refusals, measured loss disclosures, byte-reversible surgical edits, deterministic CritX CERT policy derivation, and zero network dependencies.
 
 Rather than maintaining separate pairwise converters between every customer or supplier format, your application keeps one open internal representation and delegates boundary import, export, round-trip verification, and trace generation to ReGen. For low-level host and package invariants, see [Agents: architecture and integration](agents/architecture.md).
 
@@ -64,11 +64,11 @@ Rather than maintaining separate pairwise converters between every customer or s
         {
           "id": "canonical",
           "label": "Canonical application model",
-          "technical": "36 profiles + custom adapters",
+          "technical": "40 profiles + custom adapters",
           "group": "out",
           "child": "proprietary",
           "data": {"kind": "component", "role": "store"},
-          "description": "Open, Git-diffable files across structured data, markup, requirements, SQL dumps, and ten deployment stacks. Open to see proprietary format relief."
+          "description": "Open, Git-diffable files across structured data, markup, requirements, SQL dumps, ten deployment stacks, Foundation records, and CritX CERT artifacts. Open to see proprietary format relief."
         },
         {
           "id": "receipts",
@@ -228,9 +228,17 @@ Proprietary file formats burden engineering organizations long after a tool stop
 
 ReGen lowers the cost and risk of leaving — or coexisting with — a proprietary format by separating extraction from verification:
 
-- **Target one hub profile instead of writing dozens of exporters.** Write a thin extractor (a script, local executable adapter, or compiled `OperationProvider`) from the proprietary export into a single ReGen profile that matches its domain: `reqif` or `json` for requirements, `xml` or `html` for structured documents, `csv` or `jsonl` for tabular records, or `compose` / `json` (`critx.workload-spec/2`) for infrastructure definitions. ReGen immediately connects that single bridge to the rest of the [34-profile support matrix](convert.md#supported-conversions) through direct routes and `--via` chains.
+- **Target one hub profile instead of writing dozens of exporters.** Write a thin extractor (a script, local executable adapter, or compiled `OperationProvider`) from the proprietary export into a single ReGen profile that matches its domain: `reqif` or `json` for requirements, `xml` or `html` for structured documents, `csv` or `jsonl` for tabular records, or `compose` / `json` (`critx.workload-spec/2`) for infrastructure definitions. ReGen immediately connects that single bridge to the rest of the [38-profile support matrix](convert.md#supported-conversions) through direct routes and `--via` chains.
 - **Prove what crosses the boundary before retiring the legacy tool.** Declare the proprietary format's element kinds in `regen.format-model/2` and your intended disposition for every kind (`carried`, `excluded`, or `refused`) in `regen.adapter-rules/2` ([Adapters: add a format](adapters.md)). Run `regen measure --candidate` on a single export and `regen measure --cases` across up to 256 representative project archives; ReGen counts every carried value, flags unmapped vendor metadata, and keeps failed or refused files in the denominator ([Metrics: what ReGen counts](metrics.md)).
-- **Demote proprietary formats from system of record to edge export.** Once measurement confirms that every domain-relevant field and trace link survives into open, Git-tracked files, teams author and review changes in plain text while using ReGen's bidirectional routes ([Convert and check requirements](requirements.md), [Compare deployment inputs](deployment.md)) to generate legacy or partner deliverables whenever a contract still requires them.
+- **Demote proprietary formats from system of record to edge export.** Once measurement confirms that every domain-relevant field and trace link survives into open, Git-tracked files, teams author and review changes in plain text while using ReGen's bidirectional routes ([Convert and check requirements](requirements.md), [Transform and rebuild deployments](deployment.md)) to generate legacy or partner deliverables whenever a contract still requires them.
+
+## Adopt ReGen step by step
+
+Teams rarely overhaul build pipelines and assurance gates in a single afternoon. ReGen scales incrementally so each adoption stage pays for itself before you add the next:
+
+1. **Day 1 — Standalone conversions and surgical file edits.** Run `regen convert`, `regen normalize`, and `regen edit` locally on existing configuration files, tables, markup, or legacy deployment manifests without restructuring your repository. Byte-offset refusals catch unrepresentable values immediately, and `regen edit` patches or redacts sensitive fields in place while preserving surrounding comments and formatting.
+2. **Stage 2 — CI round-trip gates and deterministic policy derivation.** Add `regen roundtrip`, `regen measure`, and `--to cert-policy` to continuous integration so pull requests fail closed on silent field loss, unpinned `:latest` container images (`cert_policy_unpinned_image`), or unmapped requirements (`cert_policy_empty`). Retain `regen-summary.json` or `critx.inventory/1` records alongside build outputs.
+3. **Stage 3 — Multi-repository Assurance-Driven Design with Workflow and CERT.** Connect ReGen outputs into `critx-workflow` for staged infrastructure provisioning, requirement-to-plan coverage, and GSN `/2` assurance-case maintenance (`assurance-case` -> `cert-policy`), then run `critx-cert assess` offline against sealed inventories and import `critx.examination/1` results back into ReGen tables or Sphinx-Needs verification records.
 
 ## Preserve host and licensing boundaries
 

@@ -378,8 +378,9 @@ pub fn apply(p: &Request<'_>, input: &str, patch: &V) -> Result<Product> {
         }
     }
     let mut out = splice(input, &changes, false)?;
-    let masked =
-        p.allow_withheld && crate::is_foundation(p.profile) && changes.iter().any(|c| c.marker);
+    let masked = p.allow_withheld
+        && (crate::is_foundation(p.profile) || crate::is_cert(p.profile))
+        && changes.iter().any(|c| c.marker);
     if masked {
         parse(&out)?;
         validate(p, &splice(input, &changes, true)?)?;
@@ -387,7 +388,10 @@ pub fn apply(p: &Request<'_>, input: &str, patch: &V) -> Result<Product> {
         validate(p, &out)?;
     }
     if p.canonical {
-        if p.profile != Profile::Json && !crate::is_foundation(p.profile) {
+        if p.profile != Profile::Json
+            && !crate::is_foundation(p.profile)
+            && !crate::is_cert(p.profile)
+        {
             return Err(bad());
         }
         let normalized = if p.profile == Profile::Json {

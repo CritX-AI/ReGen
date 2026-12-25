@@ -2368,6 +2368,10 @@ pub fn media_type(profile: Profile) -> &'static str {
         | Profile::CritxPlan
         | Profile::CritxAddBundle
         | Profile::CritxRecord
+        | Profile::CertPolicy
+        | Profile::CertTestDiscovery
+        | Profile::CertAssuranceCase
+        | Profile::CertExamination
         | Profile::Json
         | Profile::NeedsJson
         | Profile::SysmlJson
@@ -2432,6 +2436,10 @@ fn profile_from_id(
         "critx-plan" => Profile::CritxPlan,
         "critx-add-bundle" => Profile::CritxAddBundle,
         "critx-record" => Profile::CritxRecord,
+        "critx-cert-policy" => Profile::CertPolicy,
+        "critx-test-discovery" => Profile::CertTestDiscovery,
+        "critx-assurance-case" => Profile::CertAssuranceCase,
+        "critx-examination" => Profile::CertExamination,
         "workload-salt-v2" => Profile::Salt,
         "commonmark0312-frontmatter" => {
             if mode_hint.is_some_and(|m| m.starts_with("yaml-frontmatter-")) {
@@ -2563,6 +2571,18 @@ pub(crate) fn conversion_bytes(
     #[cfg(feature = "foundation")]
     if crate::FOUNDATION_CONVERSIONS.contains(&(mode, source, target)) {
         return crate::foundation::convert(
+            source,
+            target,
+            bytes,
+            bound,
+            limits,
+            cancel,
+            final_newline,
+        );
+    }
+    #[cfg(feature = "foundation")]
+    if crate::CERT_CONVERSIONS.contains(&(mode, source, target)) {
+        return crate::cert::convert(
             source,
             target,
             bytes,

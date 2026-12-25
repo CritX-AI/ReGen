@@ -34,4 +34,6 @@ def pack(check=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
-    pack(parser.parse_args().check)
+    parser.add_argument('--write', action='store_true')
+    args = parser.parse_args()
+    pack(check=args.check and not args.write)

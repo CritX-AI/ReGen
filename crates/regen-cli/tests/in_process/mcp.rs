@@ -1825,9 +1825,9 @@ mod served {
                 assert_eq!(
                     additions,
                     if cfg!(feature = "sql") {
-                        "csv, asciidoc, rst, html, xml, sql-pg, sql-sqlite, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record"
+                        "csv, asciidoc, rst, html, xml, sql-pg, sql-sqlite, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record, cert-policy, test-discovery, assurance-case, examination"
                     } else {
-                        "csv, asciidoc, rst, html, xml, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record"
+                        "csv, asciidoc, rst, html, xml, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record, cert-policy, test-discovery, assurance-case, examination"
                     }
                 );
                 let formats = session.record("regen_capabilities", json!({"select":["formats"]}));

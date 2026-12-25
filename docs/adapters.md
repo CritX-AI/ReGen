@@ -7,7 +7,7 @@ If ReGen lacks your format, you can measure a sample conversion before registeri
 
 Try two inputs that differ in one way the consumer must observe: an absent field versus `null`, reversed rows or different events between the same states. If both produce the same model, preserve the distinction separately or refuse the conversion.
 
-[Intermediate representations and transformations](intermediate-representations.md) compares two operations on the same CSV table: writing independent rows and resolving links across the table. Use the [adapter decision rules](agents/adapters.md#choose-an-intermediate-representation) to choose a model, then check the [measured losses](metrics.md) against the distinctions your consumer needs.
+[Design decisions and trade-offs](decisions.md#compare-two-conversions-of-the-same-table) compares two operations on the same CSV table: writing independent rows and resolving links across the table. Use the [adapter decision rules](agents/adapters.md#choose-an-intermediate-representation) to choose a model, then check the [measured losses](metrics.md) against the distinctions your consumer needs.
 
 ```regen-diagram
 {

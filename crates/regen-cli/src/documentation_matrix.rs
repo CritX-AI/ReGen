@@ -120,9 +120,9 @@ impl Axis {
 
     fn check(&self, field: &str) -> Result<()> {
         plain_text(field, &self.label, 64)?;
-        if self.items.len() > 36 {
+        if self.items.len() > 40 {
             return Err(Error::limit(format!(
-                "{field} has {} items; split the matrix into groups of at most 36",
+                "{field} has {} items; split the matrix into groups of at most 40",
                 self.items.len()
             )));
         }
@@ -193,9 +193,9 @@ impl Axis {
 }
 
 pub(super) fn check_size(bytes: u64) -> Result<()> {
-    if bytes > 40_960 {
+    if bytes > 49_152 {
         return Err(Error::limit(format!(
-            "regen-matrix fence exceeds 40960 bytes ({bytes} so far); split it into smaller matrices"
+            "regen-matrix fence exceeds 49152 bytes ({bytes} so far); split it into smaller matrices"
         )));
     }
     Ok(())
@@ -652,7 +652,7 @@ mod tests {
         let html = String::from_utf8(fragment(&grouped.to_string(), "m", &limits, true)?)?;
         assert!(html.contains("m-rg31 m-r31 m-cg31 m-c31 m-key-1"));
         for source in [
-            data(37, 1, "A"),
+            data(41, 1, "A"),
             data(1, 9, "A"),
             data(1, 2, &"é".repeat(33)),
         ] {
@@ -721,9 +721,15 @@ mod tests {
         for axis in [&matrix.rows, &matrix.columns] {
             assert_eq!(
                 axis.groups
-                    .last()
+                    .get(6)
                     .map(|(name, count)| (name.as_str(), *count)),
                 Some(("CritX Foundation", 6))
+            );
+            assert_eq!(
+                axis.groups
+                    .last()
+                    .map(|(name, count)| (name.as_str(), *count)),
+                Some(("CritX CERT", 4))
             );
             assert!(
                 axis.items

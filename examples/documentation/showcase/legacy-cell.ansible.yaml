@@ -1,0 +1,86 @@
+---
+- name: Legacy verification cell deployment
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: "Manage container bundle-store"
+      containers.podman.podman_container:
+        name: "bundle-store"
+        image: "ghcr.io/critx-ai/regen-bundle-store:2.2.0@sha256:7f4e9c31b2a804d56e193f7c82a410b9d6e35f18c74a29e0b13d6854c9a27e11"
+        state: "started"
+        user: "70:70"
+        expose:
+          - "5432/tcp"
+        volume:
+          - "release-bundles:/var/lib/postgresql/data"
+        tmpfs:
+          "/tmp": "rw"
+          "/var/run/postgresql": "rw"
+        read_only: true
+        security_opt:
+          - "no-new-privileges:true"
+        cap_drop:
+          - "ALL"
+        cpus: "1.0"
+        memory: "512M"
+        healthcheck: "pg_isready -p 5432"
+        healthcheck_interval: "10s"
+        healthcheck_timeout: "3s"
+        healthcheck_retries: 5
+        healthcheck_start_period: "20s"
+        restart_policy: "on-failure"
+        label:
+          io.critx.workload: "bundle-store"
+    - name: "Manage container regen-mcp"
+      containers.podman.podman_container:
+        name: "regen-mcp"
+        image: "ghcr.io/critx-ai/regen:2.2.0@sha256:3c9a71d4e8025f6b91c4a3e72d805b16f49e2c71a83d06b5e94c12f87a3b60d2"
+        state: "started"
+        command:
+          - "--mcp-http=127.0.0.1:8787"
+          - "--profiles=/etc/regen/profiles.toml"
+        user: "65532:65532"
+        env:
+          PGHOST: "bundle-store"
+        expose:
+          - "8787/tcp"
+        volume:
+          - "regen-profiles:/etc/regen:ro"
+        tmpfs:
+          "/tmp": "rw"
+        read_only: true
+        security_opt:
+          - "no-new-privileges:true"
+        cap_drop:
+          - "ALL"
+        cpus: "0.5"
+        memory: "256M"
+        healthcheck: "/usr/local/bin/regen --health-http=127.0.0.1:8787"
+        healthcheck_interval: "10s"
+        healthcheck_timeout: "3s"
+        healthcheck_retries: 3
+        healthcheck_start_period: "5s"
+        restart_policy: "on-failure"
+        label:
+          io.critx.workload: "regen-mcp"
+          io.critx.depends-on: "bundle-store:service_healthy"
+    - name: "Manage container cert-gate"
+      containers.podman.podman_container:
+        name: "cert-gate"
+        image: "ghcr.io/critx-ai/critx-cert-gate:latest"
+        state: "started"
+        command:
+          - "--listen=0.0.0.0:8443"
+          - "--inventory=/etc/cert/release-inventory.json"
+          - "--upstream=regen-mcp:8787"
+        user: "65532:65532"
+        ports:
+          - "8443:8443/tcp"
+        volume:
+          - "cert-policy:/etc/cert:ro"
+        read_only: false
+        cpus: "0.5"
+        memory: "256M"
+        restart_policy: "on-failure"
+        label:
+          io.critx.workload: "cert-gate"

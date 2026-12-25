@@ -4,9 +4,9 @@
 
 Send a review as one HTML page that opens and prints offline. The report starter embeds its styles, fonts and artwork. For several pages with shared navigation and translations, [build a site](site.md).
 
-The [verification-cell review](deployment.md#from-compose-to-multi-target-review) shows which services can start, how the 1 GiB and 2.0 vCPU budget is partitioned, and how each deployment target expresses the same settings. Follow `REQ-REL-2` from `cert-gate`'s `8443:8443/tcp` port through Kubernetes, Terraform, Ansible, NixOS, Quadlet, and the CSV service table. Open [Rebuild](#doc-showcase-1~level-reconstruct) to compare the original Compose values with the reconstruction from HCL.
+The [verification-cell showcase](deployment.md#from-legacy-ansible-to-multi-target-deployment) audits an existing legacy Ansible playbook against six frozen release requirements, catches an unpinned `cert-gate:latest` image fail-closed, hardens the stack in Compose, and projects it to Kubernetes cluster manifests and Podman Quadlet systemd units. Follow `REQ-REL-2` from `cert-gate`'s `8443:8443/tcp` listener across Kubernetes, Podman Quadlet, the CSV service table, and the generated `critx-cert-policy/1` rules, then open [Rebuild](#doc-showcase-1~level-reconstruct) to compare the hardened Compose values with the reconstruction from Quadlet.
 
-Open [Report](#doc-showcase-1~level-render) to inspect the template expressions and measured HTML byte ranges. Download **Trace report** alongside **CERT inventory** (`release-inventory.txt`) to keep the six requirement rows, disposition counts, redacted gate policy, source files, and SHA-256 bindings together.
+Open [Report](#doc-showcase-1~level-render) to inspect the Tera expressions and measured HTML byte ranges. Download **Trace report** alongside **CERT policy** (`cell-policy.txt`) and **CERT inventory** (`release-inventory.txt`) to keep all six requirement rows, multi-target disposition counts, redacted TOML gate policy, source manifests, and SHA-256 bindings together.
 
 ```regen-showcase
 {"producer":"deployment-review","layout":"stack"}

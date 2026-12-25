@@ -1,0 +1,6 @@
+format = "critx.gate-policy/1"
+cell = "regen-2.2-cert"
+listen = "0.0.0.0:8443"
+upstream = "regen-mcp:8787"
+inventory = "/etc/cert/release-inventory.json"
+operator_contact = "release-desk@example.invalid"

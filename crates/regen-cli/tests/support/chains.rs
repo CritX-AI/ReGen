@@ -89,6 +89,10 @@ fn discovery_requires_every_reader_and_a_non_direct_pair() -> Test {
         ("sysml", "csv", vec!["rst-needs"]),
         ("csv", "sysml", vec!["rst-needs"]),
         ("plan", "sysml", vec!["rst-needs"]),
+        ("cert-policy", "jsonl", vec!["csv"]),
+        ("test-discovery", "html", vec!["csv"]),
+        ("examination", "packet", vec!["inventory"]),
+        ("examination", "sysml", vec!["rst-needs"]),
     ] {
         assert_eq!(
             chains.contains(&json!({"from":from,"to":to,"via":via})),
@@ -1070,6 +1074,107 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
                 };
                 convert("plan", target, &plan_with_criteria, flags, "REQ-REL-1")?;
             }
+        }
+
+        // CritX CERT (`cert-policy`, `test-discovery`, `examination`) advertised chains
+        let cert_policy = serde_json::to_string(&json!({
+            "criteria": [{
+                "check": "binding_field_equals",
+                "expected": true,
+                "id": "svc.gate.read_only",
+                "path": "workload.json",
+                "pointer": "/services/0/read_only"
+            }],
+            "format": "critx-cert-policy/1",
+            "release": "Hephaestus"
+        }))?;
+        let test_disc = serde_json::to_string(&json!({
+            "format": "critx.test-discovery/1",
+            "producer": "cargo-test",
+            "suites": [{
+                "cases": [{
+                    "classname": "cert",
+                    "ignored": false,
+                    "name": "policy_round_trip"
+                }],
+                "status": "listed",
+                "suite": "regen-formats"
+            }]
+        }))?;
+        let sha_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let sha_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let exam = serde_json::to_string(&json!({
+            "basis": "standalone",
+            "checker": "critx-cert/0.3.0",
+            "checks": [],
+            "expected": [],
+            "format": "critx.examination/1",
+            "inventory": {
+                "byte_len": 128,
+                "format": "critx.inventory/1",
+                "key": "inventory.json",
+                "sha256": sha_a
+            },
+            "obligations": [{
+                "check": 1,
+                "criterion": "svc.gate.read_only",
+                "evidence": [{
+                    "byte_len": 512,
+                    "key": "workload.json",
+                    "sha256": sha_b
+                }],
+                "outcome": "pass",
+                "reason": "matched",
+                "required": true,
+                "target": "workload.json#/services/0/read_only"
+            }],
+            "options": {},
+            "policy": {
+                "byte_len": 256,
+                "format": "critx-cert-policy/1",
+                "key": "policy.json",
+                "sha256": sha_a
+            },
+            "profile": null,
+            "purpose": "assess",
+            "readers": [{
+                "build": "pure-rust",
+                "id": "critx-cert-workload-reader",
+                "version": "1.0.0"
+            }],
+            "subjects": [{
+                "byte_len": 512,
+                "key": "workload.json",
+                "sha256": sha_b
+            }]
+        }))?;
+        for peer in ["jsonl", "asciidoc", "rst", "html", "xhtml", "xml"] {
+            if chain_offered("cert-policy", peer) {
+                let fwd = convert("cert-policy", peer, &cert_policy, &[], "workload.json")?;
+                let back = convert(peer, "cert-policy", &fwd, &[], "critx-cert-policy/1")?;
+                assert_eq!(back.trim_end(), cert_policy, "cert-policy <-> {peer}");
+            }
+            if chain_offered("test-discovery", peer) {
+                let fwd = convert("test-discovery", peer, &test_disc, &[], "regen-formats")?;
+                let back = convert(peer, "test-discovery", &fwd, &[], "critx.test-discovery/1")?;
+                assert_eq!(back.trim_end(), test_disc, "test-discovery <-> {peer}");
+            }
+            if chain_offered("examination", peer) {
+                convert("examination", peer, &exam, &[], "workload.json")?;
+            }
+        }
+        for target in ["reqif", "needs-json", "sysml", "sysml-json"] {
+            if chain_offered("examination", target) {
+                let flags: &[&str] = if matches!(target, "reqif" | "sysml" | "sysml-json") {
+                    &["--mapping", "orig-mapping.json"]
+                } else {
+                    &[]
+                };
+                convert("examination", target, &exam, flags, "OBL-1")?;
+            }
+        }
+        if chain_offered("examination", "packet") {
+            convert("examination", "packet", &exam, &[], "workload.json")?;
         }
     }
     assert_eq!(exercised.len(), paths.len(), "duplicate route");

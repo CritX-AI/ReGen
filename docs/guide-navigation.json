@@ -7,9 +7,9 @@
     "pages": [
       "home",
       "map",
+      "assumptions",
       "start",
-      "convert",
-      "assumptions"
+      "convert"
     ]
   },
   {
@@ -26,10 +26,11 @@
   {
     "id": "deployment",
     "label": "Deployment and orchestration",
-    "icon": "flow-data",
+    "icon": "data-base",
     "track": "guide",
     "pages": [
       "deployment",
+      "deployment-audit",
       "orchestration"
     ]
   },
@@ -75,7 +76,6 @@
     "track": "guide",
     "pages": [
       "architecture",
-      "intermediate-representations",
       "crates",
       "features",
       "format-profiles",

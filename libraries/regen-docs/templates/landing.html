@@ -264,27 +264,28 @@
         </ul>
         {{ page.data.showcase | safe }}
         <p id="verification-cell" class="support-note">
-          In this ReGen 2.2 and CritX CERT verification cell, <code>bundle-store</code>
-          starts first; <code>regen-mcp</code> waits for store health, and
-          <code>cert-gate</code> waits for <code>regen-mcp</code> before serving
-          HTTPS on port 8443. Open <strong>Explore</strong> to trace the published
-          listener across five deployment targets, a CSV service table, a surgical
-          PII policy edit, and a CritX CERT inventory.
+          In this ReGen 2.2 and CritX CERT verification cell, an existing legacy
+          Ansible playbook is audited against six release requirements, catching
+          its unpinned <code>cert-gate:latest</code> image fail-closed before
+          the stack is hardened in Compose across three health-gated startup waves.
+          Open <strong>Explore</strong> to trace every requirement across
+          Kubernetes, Podman Quadlet, a CSV service table, a surgical TOML PII
+          policy redaction, a deterministic Hephaestus CERT policy, and a sealed
+          CERT inventory.
         </p>
         <p class="support-note">
           <strong><a href="guide/assets/showcase/deployment-review/report.html">Open the verification-cell transformation report</a></strong>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/deployment/index.html" %}
-          or <a href="{{ guide.href }}#from-compose-to-multi-target-review">rebuild it from the Compose stack</a>{% endif %}{% endfor %}{% endif %}.
+          or <a href="{{ guide.href }}#from-legacy-ansible-to-multi-target-deployment">transform and rebuild the stack</a>{% endif %}{% endfor %}{% endif %}.
           Compare the
-          <a href="guide/assets/showcase/deployment-review/compose.txt">Compose YAML</a>,
-          <a href="guide/assets/showcase/deployment-review/service-table.txt">Service CSV</a>,
+          <a href="guide/assets/showcase/deployment-review/legacy-cell.txt">Legacy Ansible</a>,
+          <a href="guide/assets/showcase/deployment-review/refusal.txt">Refusal record</a>,
+          <a href="guide/assets/showcase/deployment-review/compose.txt">Hardened Compose</a>,
           <a href="guide/assets/showcase/deployment-review/k8s-manifest.txt">Kubernetes YAML</a>,
-          <a href="guide/assets/showcase/deployment-review/terraform-hcl.txt">Terraform HCL</a>,
-          <a href="guide/assets/showcase/deployment-review/ansible-playbook.txt">Ansible Playbook</a>,
-          <a href="guide/assets/showcase/deployment-review/nixos-options.txt">NixOS OCI</a>,
-          <a href="guide/assets/showcase/deployment-review/nixos-module.txt">Nix module</a>,
           <a href="guide/assets/showcase/deployment-review/podman-quadlet.txt">Podman Quadlet</a>,
           <a href="guide/assets/showcase/deployment-review/rebuilt-compose.txt">Rebuilt Compose</a>,
-          <a href="guide/assets/showcase/deployment-review/edited-policy.txt">Redacted gate policy</a>,
+          <a href="guide/assets/showcase/deployment-review/service-table.txt">Service CSV</a>,
+          <a href="guide/assets/showcase/deployment-review/cell-policy.txt">CERT policy</a>,
+          <a href="guide/assets/showcase/deployment-review/edited-policy.txt">Redacted TOML policy</a>,
           and <a href="guide/assets/showcase/deployment-review/release-inventory.txt">CERT inventory</a>.
         </p>
         <h2 id="keep-exploring">Keep exploring</h2>
@@ -331,7 +332,7 @@
             <span class="explore-note"
               >Install ReGen 2.2 for deterministic two-way conversions,
               multi-hop --via chains, surgical edits, round-trip checks, and
-              byte-span traces across 34 matrix profiles and two front-matter profiles.</span
+              byte-span traces across 38 matrix profiles and two front-matter profiles.</span
             >
           </a>
           <a class="explore-entry" href="guide/verify/index.html">
@@ -561,8 +562,99 @@
               ReqIF into a SysML v2 model.</span
             >
           </a>
+          {% set_global has_deployment = false %}
+          {% set_global has_deployment_audit = false %}
+          {% if page.data.guides is defined %}
+            {% for guide in page.data.guides %}
+              {% if guide.href == "guide/deployment/index.html" %}{% set_global has_deployment = true %}{% endif %}
+              {% if guide.href == "guide/deployment-audit/index.html" %}{% set_global has_deployment_audit = true %}{% endif %}
+            {% endfor %}
+          {% endif %}
           <a
-            class="explore-entry explore-entry--half"
+            class="explore-entry{% if not has_deployment %} explore-entry--half{% endif %}"
+            href="guide/edit-from-browser/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true">
+              <span class="fig-pair">
+                <span class="fig-pane" data-name="Rendered index.html">
+                  <span class="fig-code">
+                    <i class="q">Home / Guide</i>
+                    <span class="fig-inspected">
+                      Where to change<br />this page
+                      <svg width="14" height="18" viewBox="0 0 16 22" focusable="false">
+                        <path d="M1.5 1.5 15 15Q6 13 1.5 20.5Z" />
+                      </svg>
+                    </span>
+                    <i class="q">Edit from preview</i>
+                  </span>
+                </span>
+                <span class="fig-step"
+                  ><span class="fig-code">Ctrl+click</span></span
+                >
+                <span class="fig-pane" data-name="home.json">
+                  <span class="fig-code"
+                    >{<i class="k">"data"</i>: {<br />
+                    &nbsp;&nbsp;<i class="k">"heading"</i>:
+                    <span class="fig-source"><i class="s">"Where to change<br />&nbsp;&nbsp;&nbsp;this page"</i></span>
+                    }}</span
+                  >
+                </span>
+              </span>
+            </span>
+            <span
+              class="explore-title"
+              data-guide-group="build"
+              data-icon-end="search"
+              >Browser extension</span
+            >
+            <span class="explore-note"
+              >Ctrl+click a preview element to edit its content in VSCodium.
+              Alt+click opens the template.</span
+            >
+          </a>
+          {% if has_deployment %}
+          <a
+            class="explore-entry explore-entry--wide"
+            href="guide/deployment/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true">
+              <span class="fig-pair">
+                <span class="fig-pane" data-name="compose.yaml">
+                  <span class="fig-code">
+                    <i class="k">cert-gate</i>:<br />
+                    &nbsp;&nbsp;<i class="k">image</i>: <i class="s">"…@sha256:9e2d…"</i><br />
+                    &nbsp;&nbsp;<i class="k">ports</i>: [<i class="s">"8443:8443/tcp"</i>]<br />
+                    &nbsp;&nbsp;<i class="k">read_only</i>: <i class="n">true</i>
+                  </span>
+                </span>
+                <span class="fig-step">
+                  <span class="fig-code"><b>regen</b> convert</span>
+                </span>
+                <span class="fig-stack">
+                  <span class="fig-pane" data-name="result.k8s.yaml">
+                    <span class="fig-code"><i class="k">kind</i>: <i class="s">"Deployment"</i>, <i class="k">readOnlyRootFilesystem</i>: <i class="n">true</i></span>
+                  </span>
+                  <span class="fig-pane" data-name="result.container">
+                    <span class="fig-code"><i class="k">[Container]</i> PublishPort=<i class="s">8443:8443/tcp</i></span>
+                  </span>
+                </span>
+              </span>
+            </span>
+            <span
+              class="explore-title"
+              data-guide-group="deployment"
+              data-icon-end="data-base"
+              >Transform and rebuild deployments</span
+            >
+            <span class="explore-note"
+              >Audit legacy Ansible tasks, harden the stack in Compose, and
+              project directly to Kubernetes, Podman Quadlet, and eight other
+              deployment profiles.</span
+            >
+          </a>
+          {% endif %}
+          <a
+            class="explore-entry {% if has_deployment_audit %}explore-entry--wide{% else %}explore-entry--half{% endif %}"
             href="guide/site/index.html"
           >
             <span class="explore-figure" aria-hidden="true">
@@ -608,66 +700,37 @@
               and shared assets.</span
             >
           </a>
+          {% if has_deployment_audit %}
           <a
-            class="explore-entry explore-entry--half"
-            href="guide/edit-from-browser/index.html"
+            class="explore-entry"
+            href="guide/deployment-audit/index.html"
           >
             <span class="explore-figure" aria-hidden="true">
-              <span class="fig-pair">
-                <span class="fig-pane" data-name="Rendered index.html">
-                  <span class="fig-code">
-                    <i class="q">Home / Guide</i>
-                    <span class="fig-inspected">
-                      Where to change<br />this page
-                      <svg width="14" height="18" viewBox="0 0 16 22" focusable="false">
-                        <path d="M1.5 1.5 15 15Q6 13 1.5 20.5Z" />
-                      </svg>
-                    </span>
-                    <i class="q">Edit from preview</i>
-                  </span>
+              <span class="fig-stack fig-trace">
+                <span class="fig-pane" data-name="critx.workload-review/2">
+                  <span class="fig-code"><i class="k">preserved</i>: <i class="n">27</i>, <i class="k">reconstructed</i>: <i class="n">12</i>, <i class="k">blocked</i>: <i class="n">0</i></span>
                 </span>
-                <span class="fig-step"
-                  ><span class="fig-code">Ctrl+click</span></span
-                >
-                <span class="fig-pane" data-name="home.json">
-                  <span class="fig-code"
-                    >{<i class="k">"data"</i>: {<br />
-                    &nbsp;&nbsp;<i class="k">"heading"</i>:
-                    <span class="fig-source"><i class="s">"Where to change<br />&nbsp;&nbsp;&nbsp;this page"</i></span>
-                    }}</span
-                  >
+                <span class="trace-route">--to cert-policy</span>
+                <span class="fig-pane" data-name="critx-cert-policy/1">
+                  <span class="fig-code"><i class="k">"release"</i>: <i class="s">"Hephaestus"</i>, <i class="k">"criteria"</i>: [<i class="n">12</i>]</span>
                 </span>
               </span>
             </span>
             <span
               class="explore-title"
-              data-guide-group="build"
-              data-icon-end="search"
-              >Browser extension</span
+              data-guide-group="deployment"
+              data-icon-end="data-base"
+              >Compare projections and derive policies</span
             >
             <span class="explore-note"
-              >Ctrl+click a preview element to edit its content in VSCodium.
-              Alt+click opens the template.</span
+              >Check four-tier field dispositions, refuse unpinned images or
+              secrets, and derive deterministic CritX CERT policies.</span
             >
           </a>
+          {% endif %}
         </nav>
         {% if page.data.format_matrix is defined and page.data.format_matrix %}
-        <h2 id="supported-formats">Supported formats</h2>
-        <p class="support-note">
-          The 34-profile support matrix covers <code>regen convert</code>, <code>regen workload</code>, and <code>regen edit</code>:
-          18 data, record, markup, SQL, and requirements profiles, 10 deployment and configuration-management profiles
-          (<code>compose</code>, <code>k8s</code>, <code>pod</code>, <code>nixos</code>, <code>quadlet</code>,
-          <code>ansible</code>, <code>terraform</code>, <code>puppet</code>, <code>chef</code>, and <code>salt</code> with 90 directed pairs),
-          and 6 CritX Foundation profiles (<code>inventory</code>, <code>packet</code>, <code>binder</code>,
-          <code>plan</code>, <code>add-bundle</code>, and <code>record</code>).
-          Separate Markdown front-matter profiles (<code>yaml-frontmatter</code> and <code>toml-frontmatter</code>) remain available in the CLI and MCP tools without crowding the matrix grid.
-          Plain reStructuredText belongs to Markup, while Sphinx-Needs and its JSON exchange belong to Requirements; select a cell for the route and its limits.
-          {% if page.data.guides is defined %}{% for guide in page.data.guides %}
-          {% if guide.href == "guide/deployment/index.html" %}<a href="{{ guide.href }}">Compare deployment inputs</a>.
-          {% elif guide.href == "guide/orchestration/index.html" %}<a href="{{ guide.href }}">Plan startup waves</a>.
-          {% endif %}{% endfor %}{% endif %}
-        </p>
-        <section class="landing-support" aria-labelledby="supported-formats">
+        <section id="supported-formats" class="landing-support" aria-label="Supported formats">
           <div class="landing-formats">
             {{ page.data.format_matrix | safe }}
           </div>

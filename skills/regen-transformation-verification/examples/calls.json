@@ -10,7 +10,7 @@
      "limits",
      "conversions"
     ],
-    "max_result_bytes": 65536
+    "max_result_bytes": 131072
    },
    "equals": "features"
   },

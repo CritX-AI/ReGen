@@ -84,6 +84,10 @@ optional_formats!(
     ("plan", "foundation", CritxPlan),
     ("add-bundle", "foundation", CritxAddBundle),
     ("record", "foundation", CritxRecord),
+    ("cert-policy", "foundation", CertPolicy),
+    ("test-discovery", "foundation", CertTestDiscovery),
+    ("assurance-case", "foundation", CertAssuranceCase),
+    ("examination", "foundation", CertExamination),
 );
 /// The name the commands give a profile's format.
 pub(super) fn format_name(profile: Profile) -> Option<&'static str> {
@@ -359,12 +363,27 @@ impl BoundResources {
             .next()
             .zip(peers.next())
             .is_some_and(|(a, b)| regen_formats::rst_markup_pair(a, b));
+        let needs_cert_default = self.0[0].is_none()
+            && profiles
+                .clone()
+                .into_iter()
+                .any(|p| p == Some(Profile::CertPolicy))
+            && profiles
+                .clone()
+                .into_iter()
+                .any(|p| matches!(p, Some(Profile::RstNeeds | Profile::NeedsJson)));
         let needs_default = self.0[0].is_none()
+            && !needs_cert_default
             && profiles.clone().into_iter().any(|p| p == Some(Profile::RstNeeds))
             && profiles.clone().into_iter().any(|p| {
                 matches!(
                     p,
-                    Some(Profile::Csv | Profile::Jsonl | Profile::CritxPlan)
+                    Some(
+                        Profile::Csv
+                            | Profile::Jsonl
+                            | Profile::CritxPlan
+                            | Profile::CertExamination
+                    )
                 )
             });
         regen_formats::Context {
@@ -385,6 +404,7 @@ impl BoundResources {
             needs_configuration: self
                 .0[0]
                 .as_deref()
+                .or_else(|| needs_cert_default.then_some(regen_formats::DEFAULT_CERT_NEEDS_CONFIG))
                 .or_else(|| needs_default.then_some(regen_formats::DEFAULT_NEEDS_CONFIG)),
             mapping,
             loss: self.0[2].as_deref(),
@@ -400,6 +420,10 @@ pub(super) fn destination(profile: Profile) -> &'static str {
         | Profile::CritxPlan
         | Profile::CritxAddBundle
         | Profile::CritxRecord
+        | Profile::CertPolicy
+        | Profile::CertTestDiscovery
+        | Profile::CertAssuranceCase
+        | Profile::CertExamination
         | Profile::Json => "result.json",
         Profile::Jsonl => "result.jsonl",
         Profile::Csv => "result.csv",

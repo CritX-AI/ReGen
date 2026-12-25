@@ -137,9 +137,17 @@ if (typeof window !== 'undefined') window.RegenContainScroll ??= (pane,signal) =
       return;
     }
     if (!e.deltaY) return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? pane.clientHeight : 1;
+    const dy = e.deltaY * unit;
+    let blockedInner = false;
     for (let n=start; pane.contains(n); n=n.parentElement) {
-      if (n.scrollHeight>n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)
-          && (e.deltaY<0 ? n.scrollTop>0 : n.scrollTop+n.clientHeight<n.scrollHeight-1)) return;
+      if (n.scrollHeight>n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)) {
+        if (dy<0 ? n.scrollTop>0 : n.scrollTop+n.clientHeight<n.scrollHeight-1) {
+          if (blockedInner) { e.preventDefault(); n.scrollBy(0, dy); }
+          return;
+        }
+        blockedInner = true;
+      }
     }
     e.preventDefault();
   },{passive:false,signal});

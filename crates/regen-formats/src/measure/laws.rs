@@ -10,6 +10,7 @@ use regen_core::{Cancellation, Result, contracts::Limits};
 pub fn value_relation(profile: Profile) -> &'static str {
     match profile {
         p if crate::is_foundation(p) => "foundation-values",
+        p if crate::is_cert(p) => "cert-values",
         Profile::Json => "json-values",
         Profile::Toml => "toml-values",
         Profile::Yaml => "yaml-values",

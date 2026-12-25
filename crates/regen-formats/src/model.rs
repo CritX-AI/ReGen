@@ -122,7 +122,7 @@ pub fn declared_beside(profile: Profile, peer: Option<Profile>) -> Option<Model>
         });
     }
     let kinds = match profile {
-        p if p == Profile::Json || crate::is_foundation(p) => JSON.as_slice(),
+        p if p == Profile::Json || crate::is_foundation(p) || crate::is_cert(p) => JSON.as_slice(),
         #[cfg(feature = "sql")]
         Profile::SqlPg | Profile::SqlSqlite => &[("document", "document")],
         #[cfg(feature = "csv")]

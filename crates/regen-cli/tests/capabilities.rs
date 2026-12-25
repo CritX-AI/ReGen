@@ -129,7 +129,16 @@ fn the_record_is_what_the_build_does() {
         let is_foundation = |f: &str| {
             matches!(
                 f,
-                "inventory" | "packet" | "binder" | "plan" | "add-bundle" | "record"
+                "inventory"
+                    | "packet"
+                    | "binder"
+                    | "plan"
+                    | "add-bundle"
+                    | "record"
+                    | "cert-policy"
+                    | "test-discovery"
+                    | "assurance-case"
+                    | "examination"
             )
         };
         let (model, plain) = match (from, to, mode) {

@@ -302,6 +302,10 @@ pub fn models() -> Vec<crate::model::Model> {
         Profile::CritxPlan,
         Profile::CritxAddBundle,
         Profile::CritxRecord,
+        Profile::CertPolicy,
+        Profile::CertTestDiscovery,
+        Profile::CertAssuranceCase,
+        Profile::CertExamination,
     ]
     .into_iter()
     .filter_map(crate::model::declared)

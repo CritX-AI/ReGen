@@ -164,7 +164,7 @@
  .rgs-reader>.rgs-switch{grid-column:2}
  @container rgs (max-width:38rem){.rgs-reader>.rgs-legend,.rgs-reader>.rgs-switch{grid-column:1 / -1}.rgs-reader>.rgs-switch{justify-self:start}}
  .rgs-viewport{min-width:0;min-height:0;box-sizing:border-box;overflow:auto;overflow-anchor:none}
- .rgs-viewport:has(>dialog[open]){overflow:hidden}
+ .rgs-viewport:has(>dialog[open]),.rgs-viewport:has(>.rgs-flows):not(:has(>dialog[open])){overflow:hidden}
  .rgs-viewport:has(.rgs-flows,.rgs-sheet[open]),.rgs-standalone:has(.rgx-dialog[open]){block-size:min(max(18rem,calc(var(--rgs-map-height,24rem) + 7rem)),80svh)}
  .rgs-reader[data-rg-full]>.rgs-viewport{block-size:100%}
  .rgs-reader[data-rg-full]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto}
@@ -278,7 +278,7 @@
 .rgs-sheet{padding:0}
 .rgs-sheet-bar .rgs-status{position:static;clip-path:none;overflow:hidden;width:auto;height:auto;margin-block:0}
 .rgs-sheet-body{flex:1 1 auto;min-height:0;overflow:auto;scrollbar-width:thin;padding:.85rem 1.25rem 1.5rem}
-.rgs-sheet .rgs-record pre{max-height:none;overflow-x:auto;overflow-y:visible;overscroll-behavior-x:contain;overscroll-behavior-y:auto}
+.rgs-sheet .rgs-record pre{max-height:none;overflow:visible}
 /* Host manuals restyle pre and code; exact content still wraps inside the component. */
 .regen-showcase .rgs-record pre,.regen-showcase .rgs-record pre code{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal}
 .rgs-record{min-width:0;scroll-margin-block:2rem}

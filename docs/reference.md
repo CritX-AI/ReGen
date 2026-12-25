@@ -14,7 +14,7 @@ Choose a command by the result you need. Run `regen --help` for common commands 
 | [`convert`](#convert-and-normalize) | Convert one format into another | `result.EXT` and any requested companion |
 | [`normalize`](#convert-and-normalize) | Rewrite a document in the same format | `result.EXT` and any requested companion |
 | [`roundtrip`](#roundtrip) | Compare a reconstruction with the input | `forward.EXT`, `reconstructed.EXT`, `regen-roundtrip.json` |
-| [`workload`](#workload) | [Compare deployment inputs](deployment.md), identify missing stack obligations or [plan startup waves](orchestration.md) | JSON review; optional inert candidate directory for launch comparison only |
+| [`workload`](#workload) | [Compare projections and derive policies](deployment-audit.md), identify missing stack obligations or [plan startup waves](orchestration.md) | JSON review; optional inert candidate directory for launch comparison only |
 | [`measure`](verify.md) | Count what was carried, kept the same and restored | `regen-metrics.json` for one conversion, plus any requested trace, explorer or companion |
 | [`trace`](trace.md) | Follow elements through a conversion or chain | Element trace on standard output |
 | [`source-index`, `map`](report-mapping.md) | Locate source nodes or import tool findings | Byte ranges or mapped findings |

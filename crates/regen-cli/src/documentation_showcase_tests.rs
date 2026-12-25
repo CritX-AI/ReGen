@@ -1731,15 +1731,13 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
     let find = |id: &str| artifacts.iter().find(|a| a["id"] == id).unwrap();
     for id in [
         "requirements",
+        "legacy-cell",
         "compose",
         "k8s-manifest",
-        "terraform-hcl",
-        "ansible-playbook",
-        "rebuilt-compose",
-        "nixos-options",
-        "nixos-module",
         "podman-quadlet",
+        "rebuilt-compose",
         "service-table",
+        "cell-policy",
         "gate-policy",
         "edited-policy",
         "edit-trace",
@@ -1748,16 +1746,12 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
         "report",
         "rollout-review",
         "k8s-receipt",
-        "terraform-receipt",
-        "ansible-receipt",
-        "rebuilt-receipt",
-        "nixos-receipt",
         "quadlet-receipt",
+        "rebuilt-receipt",
         "render-coverage",
         "report-template",
         "render-policy",
         "report-observations",
-        "unpinned-compose",
         "refusal",
         "metrics",
         "element-trace",
@@ -1766,16 +1760,15 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
     }
     let refusal: Value = serde_json::from_str(find("refusal")["content"].as_str().unwrap())?;
     assert_eq!(refusal["code"], "sha256_pin_required");
+    assert_eq!(refusal["policy_refusal_code"], "cert_policy_unpinned_image");
     assert_eq!(refusal["target_produced"], false);
     let views = model["views"].as_array().ok_or("views")?;
     for id in [
         "k8s-manifest",
-        "terraform-hcl",
-        "ansible-playbook",
-        "reconstruct",
-        "nixos-options",
         "podman-quadlet",
+        "reconstruct",
         "service-table",
+        "cell-policy",
         "release-inventory",
         "surgical-edit",
         "refuse-unpinned",
@@ -1783,13 +1776,12 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
         "render-rows",
         "render-files",
         "render-sources",
+        "rules-ansible-compose",
         "rules-compose-k8s",
-        "rules-compose-terraform",
-        "rules-compose-ansible",
-        "rules-terraform-compose",
-        "rules-compose-nixos",
         "rules-compose-quadlet",
+        "rules-quadlet-compose",
         "rules-compose-csv",
+        "rules-compose-cert-policy",
         "rules-compose-inventory",
         "rules-surgical-edit",
         "rules-template",
@@ -1823,15 +1815,7 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
                 }
             }
         }
-        if matches!(
-            id,
-            "terraform-hcl"
-                | "ansible-playbook"
-                | "nixos-options"
-                | "nixos-module"
-                | "podman-quadlet"
-                | "k8s-manifest"
-        ) {
+        if matches!(id, "podman-quadlet" | "k8s-manifest") {
             let (start, end, duration) = ranges["/services/cert-gate/healthcheck/start_period"];
             let (_, interval_end, _) = ranges["/services/cert-gate/healthcheck/interval"];
             assert!(start >= interval_end, "{id} overlaps the interval");
@@ -1841,14 +1825,9 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
                 .last()
                 .ok_or("empty line")?;
             assert!(
-                [
-                    "start_period",
-                    "initialDelaySeconds",
-                    "--health-start-period",
-                    "HealthStartPeriod"
-                ]
-                .iter()
-                .any(|key| line.contains(key)),
+                ["initialDelaySeconds", "HealthStartPeriod"]
+                    .iter()
+                    .any(|key| line.contains(key)),
                 "{id}: {line}"
             );
             assert_ne!(
@@ -1863,16 +1842,16 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
         .iter()
         .find(|row| row["check"]["view"] == "reconstruct")
         .ok_or("missing reconstruction")?;
-    assert_eq!(reconstruction["from"], "terraform-hcl");
+    assert_eq!(reconstruction["from"], "podman-quadlet");
     assert_eq!(reconstruction["to"], "rebuilt-compose");
     assert_eq!(reconstruction["check"]["reversible"], "values");
     assert_eq!(refusal["target_bytes"], 0);
-    let unpinned = find("unpinned-compose")["content"]
+    let legacy = find("legacy-cell")["content"]
         .as_str()
-        .ok_or("unpinned input")?;
+        .ok_or("legacy Ansible input")?;
     assert_eq!(
         refusal["offset"].as_u64(),
-        unpinned
+        legacy
             .find("\"ghcr.io/critx-ai/critx-cert-gate:latest\"")
             .map(|n| n as u64)
     );
@@ -1894,10 +1873,10 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
             .as_array()
             .ok_or("coverage per layer")?
             .len(),
-        9
+        6
     );
-    assert_eq!(metrics["population"]["cases"], 13);
-    assert_eq!(metrics["population"]["completed"], 12);
+    assert_eq!(metrics["population"]["cases"], 10);
+    assert_eq!(metrics["population"]["completed"], 9);
     assert_eq!(metrics["population"]["refused"], 1);
     let scene =
         regen_render::explorer::from_records(Some(trace_bytes), Some(metrics_str.as_bytes()), &[])?
@@ -1961,8 +1940,8 @@ fn deployment_record_tracks_changed_requirements_and_rejects_an_omitted_column()
         DEPLOYMENT.record(&root, &limits).is_err(),
         "mismatched requirements.md and compose.yaml must fail closed"
     );
-    // Updating compose.yaml to match propagates 9443:8443/tcp to every projected target and report.
-    let compose_path = directory.0.join(deployment::INPUTS[1]);
+    // Updating compose.yaml to match propagates 9443:8443/tcp to every projected target, CERT policy, and report.
+    let compose_path = directory.0.join(deployment::INPUTS[2]);
     let changed_compose =
         fs::read_to_string(&compose_path)?.replace("8443:8443/tcp", "9443:8443/tcp");
     fs::write(&compose_path, changed_compose)?;
@@ -1973,20 +1952,17 @@ fn deployment_record_tracks_changed_requirements_and_rejects_an_omitted_column()
     let products = record["model"]["artifacts"].as_array().ok_or("products")?;
     for id in [
         "k8s-manifest",
-        "terraform-hcl",
-        "ansible-playbook",
-        "rebuilt-compose",
-        "nixos-options",
-        "nixos-module",
         "podman-quadlet",
+        "rebuilt-compose",
         "service-table",
+        "cell-policy",
         "field-trace",
         "report",
     ] {
         let text = std::str::from_utf8(content(products, id)?)?;
         assert!(text.contains("9443"), "{id}");
     }
-    let template = directory.0.join(deployment::INPUTS[2]);
+    let template = directory.0.join(deployment::INPUTS[4]);
     fs::write(
         &template,
         fs::read_to_string(&template)?.replace("{{ row.quadlet }}", "{{ row.k8s }}"),

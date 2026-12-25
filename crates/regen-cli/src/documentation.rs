@@ -5645,10 +5645,10 @@ mod tests {
                 " ".repeat(size - example.len() - 1)
             )
         };
-        assert!(rendered(&padded(40_960)).contains("<dt>Archive</dt>"));
-        let (dir, args) = generic_consumer(&padded(40_961), &[]);
+        assert!(rendered(&padded(49_152)).contains("<dt>Archive</dt>"));
+        let (dir, args) = generic_consumer(&padded(49_153), &[]);
         assert!(
-            matches!(run(&args), Err(e) if e.code == "limit_exceeded" && e.message.contains("40960"))
+            matches!(run(&args), Err(e) if e.code == "limit_exceeded" && e.message.contains("49152"))
         );
         assert!(!dir.0.join("stage/guide").exists());
         let (dir, args) = generic_consumer(&fence.repeat(17), &[]);

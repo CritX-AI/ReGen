@@ -35,7 +35,7 @@ test('each advertised workload command exports the independent target fixture', 
     const input = `examples/deployment/source.${extension}`;
     const fixture = new URL(`../../../${input}`, import.meta.url);
     copyFileSync(fixture, join(root, input));
-    return [format, {candidate, fixture}];
+    return [format, {input, candidate, fixture}];
   }));
   const legacy = new Set(['pod','nixos','quadlet']);
   const projection = {
@@ -44,13 +44,15 @@ test('each advertised workload command exports the independent target fixture', 
     args:['inspect','--mode=offline','--limit=2'],
     env:{PUBLIC_LEVEL:'info', PUBLIC_REGION:'eu-test'}
   };
-  for (const from of fixtures.keys()) {
+  for (const [from, source] of fixtures) {
     for (const [to, target] of fixtures) {
       if (from === to) continue;
       const route = `${from} to ${to}`;
-      const command = matrix.hints[from][to].match(/`(regen workload [^`]+)`/);
-      assert.ok(command, `missing command for ${route}`);
-      const args = command[1].split(/\s+/).slice(1);
+      assert.equal(matrix.cells[from][matrix.columns.items.indexOf(to)], 'D', route);
+      const hint = matrix.hints[from]?.[to]?.match(/`(regen workload [^`]+)`/);
+      const args = hint
+        ? hint[1].split(/\s+/).slice(1)
+        : ['workload','--from',from,'--to',to,'--input',source.input,'--public-data','--ack-projection-only','--json'];
       const output = `${from}-to-${to}`;
       const report = run([...args,'--root',root,'--output',output]);
       assert.equal(report.source.format, from, route);
@@ -103,7 +105,7 @@ test('plain RST exposes both markup paths and keeps the five requirements profil
   const page = await browser.newPage({...phone, hasTouch:true});
   await page.goto(url);
   const rows = page.locator('.rgm-scroll tr').filter({has:page.locator('td')});
-  assert.equal(await rows.count(),36);
+  assert.equal(await rows.count(),38);
   const names = matrix.columns.items;
   assert.equal(names.indexOf('rst'),7);
   for (const [from,to,pattern] of [

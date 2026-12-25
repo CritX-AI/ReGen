@@ -3,15 +3,15 @@
 
 Choose a profile for each side of a conversion. It sets the grammar, number representation and source locations. For example, a [CSV table](#csv-tables) treats `007` as text, while a [SQL dump](#sql-dumps) can carry a column type as well as a value. To compare launch declarations across platforms, use [deployment review](#review-deployment-configurations).
 
-## CritX Foundation
+## CritX Foundation and CritX CERT
 
-Use `inventory` for file bindings, `packet` for occurrences and relations, and `binder` for attestations and disclosure records. Select `plan` or `add-bundle` to check a work plan or handoff. The default `foundation` feature also provides `record` for any of the [21 supported records](agents/formats.md#critx-foundation); legacy `critx-*` format names remain accepted as CLI and MCP aliases.
+Use `inventory` for file bindings, `packet` for occurrences and relations, and `binder` for attestations and disclosure records. Select `plan` or `add-bundle` to check a work plan or handoff. The default `foundation` feature also provides `record` across all supported CritX Foundation and CERT records, plus four dedicated CritX CERT profiles: `cert-policy` (`critx-cert-policy/1`, `release: "Hephaestus"`), `test-discovery` (`critx.test-discovery/1`), `assurance-case` (`critx.assurance-case/2`), and `examination` (`critx.examination/1`).
 
-Convert through JSON, YAML, or TOML, exchange file-binding rows with CSV, JSON Lines, and markup tables, project deployment stacks into `inventory`, or project `plan` criteria into `rst-needs`. TOML cannot carry null. Projecting a packet to an inventory keeps complete bindings and drops packet metadata. Use [surgical edits](convert.md#edit-and-restore-a-file) when you need the exact original spelling back.
+Exchange any Foundation or CERT profile bidirectionally with JSON, YAML, TOML, and `record`. Exchange flat `cert-policy` rules and `test-discovery` suites bidirectionally with CSV (chaining via CSV to JSON Lines and markup tables), project `examination` obligations into CSV, Sphinx-Needs verification items (`rst-needs`), or `inventory` bindings, and derive deterministic `cert-policy` files fail-closed from requirements, `plan`, any of the ten deployment profiles, or `assurance-case`. Use [surgical edits](convert.md#edit-and-restore-a-file) when you need exact original formatting preserved.
 
 ## Find a checked conversion
 
-List the 36 conversion profiles your build reads. The default build, release archives, and container include every profile below — structured data, CSV, SQL dumps, markup (including plain reStructuredText, AsciiDoc and front matter), requirements, all ten deployment and configuration-management profiles, and six CritX Foundation profiles. For a smaller Cargo build, check the [required features](features.md).
+List the 40 compiled conversion profiles your build reads (38 matrix profiles plus `yaml-frontmatter` and `toml-frontmatter`). The default build, release archives, and container include every profile below — structured data, CSV, SQL dumps, markup (including plain reStructuredText, AsciiDoc, and front matter), requirements, ten deployment and configuration-management profiles, six CritX Foundation profiles, and four CritX CERT profiles. For a smaller Cargo build, check the [required features](features.md).
 
 ```sh
 regen capabilities --select formats
@@ -156,7 +156,7 @@ The five requirements profiles are `reqif`, `rst-needs`, `needs-json`, `sysml` a
 
 ## Review deployment configurations
 
-All ten deployment and configuration-management profiles (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`) ship in the default build as first-class `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, and `regen measure` profiles. Every pair among the ten formats (90 direct two-way routes), every pair with `json`, `yaml`, and `toml` (60 direct two-way `critx.workload-spec/2` routes), bidirectional service-table routes with `csv`, `jsonl`, `html`, `xhtml`, and `xml`, and projections into `inventory`, `packet`, and `record` run deterministically offline; use `regen workload` when you also want a four-tier disposition receipt (`critx.workload-review/2`), the unevaluated `candidate.nix` module supplement, or static `--rollout` wave analysis ([Compare deployment inputs](deployment.md)).
+All ten deployment and configuration-management profiles (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`) ship in the default build as first-class `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, and `regen measure` profiles. Every pair among the ten formats (90 direct two-way routes), every pair with `json`, `yaml`, and `toml` (60 direct two-way `critx.workload-spec/2` routes), bidirectional service-table routes with `csv`, `jsonl`, `html`, `xhtml`, and `xml`, and projections into `cert-policy`, `inventory`, `packet`, and `record` run deterministically offline; see [Transform and rebuild deployments](deployment.md) and [Compare projections and derive policies](deployment-audit.md).
 
 ReGen never applies an output, evaluates Nix, or starts a service; `critx-workflow` consumes ReGen's deterministic outputs to stage and provision runner and verification infrastructure.
 

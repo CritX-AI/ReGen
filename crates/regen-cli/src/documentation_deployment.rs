@@ -9,15 +9,18 @@ use regen_formats::{
 };
 use regen_render::template;
 
-pub(super) const INPUTS: [&str; 4] = [
+pub(super) const INPUTS: [&str; 6] = [
     requirements::INPUT,
+    "examples/documentation/showcase/legacy-cell.ansible.yaml",
     "examples/documentation/showcase/compose.yaml",
+    "examples/documentation/showcase/gate-policy.toml",
     "examples/documentation/showcase/deployment-report.html",
     "examples/documentation/showcase/render-policy.json",
 ];
 
 const TRACE_TITLE: &str = "ReGen 2.2 & CritX CERT verification cell";
-const TRACE_SUMMARY: &str = "Follow three health-gated services from Compose to five deployment targets, a CSV service table, a surgical PII policy edit, a CritX CERT inventory, and a measured HTML report. Inspect the unpinned image refusal separately.";
+const TRACE_SUMMARY: &str = "Audit an existing legacy Ansible deployment against six release requirements, catch its unpinned cert-gate image fail-closed, harden the cell in Compose, redact operator PII in the TOML gate policy, and project the stack to Kubernetes, Podman Quadlet, a CSV service table, a CritX CERT policy, a CERT inventory, and a traced HTML report.";
+
 fn bad(message: impl Into<String>) -> Error {
     Error::invalid("docs_showcase", message)
 }
@@ -52,7 +55,7 @@ fn scalar_indices(layer: &trace::Layer) -> Vec<u64> {
         .collect()
 }
 
-/// Extract exact cell byte spans for REQ-DEP-1 through REQ-DEP-6 from `requirements.md`.
+/// Extract exact cell byte spans for REQ-REL-1 through REQ-REL-6 from `requirements.md`.
 fn requirements_layer(source: &[u8], rows: &[Requirement; 6]) -> Result<trace::Layer> {
     let text = std::str::from_utf8(source)
         .map_err(|error| bad(format!("requirements.md is not UTF-8: {error}")))?;
@@ -302,7 +305,7 @@ struct Target {
     adapter: &'static str,
 }
 
-const OUTPUTS: [Target; 6] = [
+const OUTPUTS: [Target; 3] = [
     Target {
         format: SpecFormat::K8s,
         id: "k8s-manifest",
@@ -310,30 +313,6 @@ const OUTPUTS: [Target; 6] = [
         column: "k8s",
         verb: "Kubernetes",
         adapter: "rules-compose-k8s",
-    },
-    Target {
-        format: SpecFormat::Terraform,
-        id: "terraform-hcl",
-        label: "Terraform HCL",
-        column: "terraform",
-        verb: "Terraform",
-        adapter: "rules-compose-terraform",
-    },
-    Target {
-        format: SpecFormat::Ansible,
-        id: "ansible-playbook",
-        label: "Ansible Playbook",
-        column: "ansible",
-        verb: "Ansible",
-        adapter: "rules-compose-ansible",
-    },
-    Target {
-        format: SpecFormat::Nixos,
-        id: "nixos-options",
-        label: "NixOS OCI",
-        column: "nixos",
-        verb: "NixOS",
-        adapter: "rules-compose-nixos",
     },
     Target {
         format: SpecFormat::Quadlet,
@@ -349,17 +328,10 @@ const OUTPUTS: [Target; 6] = [
         label: "Rebuilt Compose",
         column: "rebuilt",
         verb: "Rebuild",
-        adapter: "rules-terraform-compose",
+        adapter: "rules-quadlet-compose",
     },
 ];
-const NIX: Target = Target {
-    format: SpecFormat::Nixos,
-    id: "nixos-module",
-    label: "Nix module",
-    column: "nixos",
-    verb: "Nix module",
-    adapter: "rules-compose-nixos",
-};
+
 const ROWS: [&str; 6] = [
     "Image pins",
     "Host boundary",
@@ -396,6 +368,20 @@ fn field_path(path: &str) -> Result<(&str, &str)> {
 fn as_text(bytes: &[u8]) -> Result<&str> {
     std::str::from_utf8(bytes).map_err(|e| bad(e.to_string()))
 }
+fn convert_checked(from: Profile, to: Profile, bytes: &[u8], limits: &Limits) -> Result<Vec<u8>> {
+    let mode = regen_formats::conversion_mode(from, to)
+        .ok_or_else(|| bad(format!("missing conversion mode {} -> {}", from.id(), to.id())))?;
+    regen_formats::convert_plain(
+        mode,
+        from,
+        to,
+        bytes,
+        &regen_formats::Context::default(),
+        limits,
+        &NeverCancel,
+        true,
+    )
+}
 fn native_layer(
     id: &str,
     label: &str,
@@ -417,6 +403,7 @@ fn native_layer(
             media_type: match profile {
                 Profile::Yaml => "application/yaml",
                 Profile::Csv => "text/csv",
+                Profile::Toml => "application/toml",
                 _ => "application/json",
             },
             bytes,
@@ -428,28 +415,14 @@ fn native_layer(
 
 /// Locate an occurrence only in its own generated service stanza. A missing
 /// field or ambiguous stanza invalidates the recording.
-fn stanza<'a>(text: &'a str, target: Target, name: &str, systemd: bool) -> Result<&'a str> {
-    use SpecFormat::{Ansible, K8s, Nixos, Quadlet, Terraform};
+fn stanza<'a>(text: &'a str, target: Target, name: &str) -> Result<&'a str> {
+    use SpecFormat::{K8s, Quadlet};
     let (begin, end) = match target.format {
-        Terraform => (
-            format!("resource \"docker_container\" \"{name}\" {{"),
-            "\n}",
-        ),
-        Ansible => (
-            format!("    - name: \"Manage container {name}\""),
-            "\n    - name:",
-        ),
         Quadlet => (format!("# --- unit: {name}.container ---"), "\n# --- unit:"),
         K8s => (
             format!("kind: \"Deployment\"\nmetadata:\n  name: \"{name}\""),
             "\n---\napiVersion: \"apps/v1\"",
         ),
-        Nixos if target.id == NIX.id && systemd => {
-            (format!("\"podman-{name}\".serviceConfig.Restart"), "\n")
-        }
-        Nixos if target.id == NIX.id => (format!("      \"{name}\" = {{"), "\n      };"),
-        Nixos if systemd => (format!("      \"podman-{name}\": {{"), "\n      }"),
-        Nixos => (format!("    \"{name}\": {{"), "\n    }"),
         _ => return Err(bad("expected generated target stanza")),
     };
     let (prefix, body) = text
@@ -472,8 +445,8 @@ fn target_span(
     path: &str,
     value: &str,
 ) -> Result<(trace::Span, String)> {
-    use SpecFormat::{Ansible, K8s, Nixos, Quadlet, Terraform};
-    let group = stanza(text, target, name, path == "restart")?;
+    use SpecFormat::{K8s, Quadlet};
+    let group = stanza(text, target, name)?;
     let field = path.split('/').next().unwrap_or_default();
     let fail = || {
         bad(format!(
@@ -483,45 +456,16 @@ fn target_span(
     };
     let part = |n| value.split(':').nth(n).ok_or_else(fail);
     let dep = path.split('/').nth(1).unwrap_or_default();
-    // Durations can share digits or suffixes (5s and 15s). Resolve
-    // them by the emitted property name, even inside a Podman option.
     let timing = match path {
-        "healthcheck/interval" => Some([
-            "periodSeconds:",
-            "interval",
-            "healthcheck_interval:",
-            "--health-interval=",
-            "HealthInterval=",
-        ]),
-        "healthcheck/timeout" => Some([
-            "timeoutSeconds:",
-            "timeout",
-            "healthcheck_timeout:",
-            "--health-timeout=",
-            "HealthTimeout=",
-        ]),
-        "healthcheck/retries" => Some([
-            "failureThreshold:",
-            "retries",
-            "healthcheck_retries:",
-            "--health-retries=",
-            "HealthRetries=",
-        ]),
-        "healthcheck/start_period" => Some([
-            "initialDelaySeconds:",
-            "start_period",
-            "healthcheck_start_period:",
-            "--health-start-period=",
-            "HealthStartPeriod=",
-        ]),
+        "healthcheck/interval" => Some(["periodSeconds:", "HealthInterval="]),
+        "healthcheck/timeout" => Some(["timeoutSeconds:", "HealthTimeout="]),
+        "healthcheck/retries" => Some(["failureThreshold:", "HealthRetries="]),
+        "healthcheck/start_period" => Some(["initialDelaySeconds:", "HealthStartPeriod="]),
         _ => None,
     };
-    let (key, needle) = if let Some([k8s, hcl, ansible, nix, quadlet]) = timing {
+    let (key, needle) = if let Some([k8s, quadlet]) = timing {
         match target.format {
             K8s => (k8s, value.trim_end_matches('s')),
-            Terraform => (hcl, value),
-            Ansible => (ansible, value),
-            Nixos => (nix, value),
             Quadlet => (quadlet, value),
             _ => return Err(fail()),
         }
@@ -539,24 +483,7 @@ fn target_span(
             (K8s, "healthcheck", "healthcheck/test/0") => ("readinessProbe:", "exec:"),
             (K8s, "healthcheck", _) => ("readinessProbe:", value),
             (K8s, "deploy", _) => ("limits:", value),
-            (Terraform, "volumes", _) => ("container_path", part(1)?),
-            (Terraform, "ports", _) => ("external", part(0)?),
-            (Terraform, "expose", _) => ("io.critx.expose", value),
-            (Terraform, "deploy", "deploy/resources/limits/memory") => {
-                ("memory", value.trim_end_matches('M'))
-            }
-            (Terraform, "read_only", _) => ("read_only", value),
-            (Terraform, "healthcheck", _) => ("healthcheck {", value),
-            (Ansible, "healthcheck", "healthcheck/test/0") => ("", "healthcheck:"),
-            (Ansible, "healthcheck", _) => ("healthcheck:", value),
-            (Ansible | Nixos | Quadlet, "volumes", _) => ("", value.trim_end_matches(":rw")),
-            (Nixos, "depends_on", _) => ("dependsOn", dep),
-            (Nixos, "security_opt", _) => ("", "--security-opt=no-new-privileges"),
-            (Nixos, "read_only", _) => ("", "--read-only"),
-            (Nixos, "healthcheck", "healthcheck/test/0") => ("", "--health-cmd"),
-            (Nixos, "healthcheck", _) => ("--health-cmd=", value),
-            (Nixos, "deploy", "deploy/resources/limits/cpus") => ("--cpus=", value),
-            (Nixos, "deploy", _) => ("--memory=", value),
+            (Quadlet, "volumes", _) => ("", value.trim_end_matches(":rw")),
             (Quadlet, "user", _) => ("User=", part(0)?),
             (Quadlet, "depends_on", _) => ("After=", dep),
             (Quadlet, "read_only", _) => ("ReadOnly=", value),
@@ -564,10 +491,8 @@ fn target_span(
             (Quadlet, "healthcheck", "healthcheck/test/0") => ("", "HealthCmd="),
             (Quadlet, "healthcheck", _) => ("HealthCmd=", value),
             (Quadlet, "deploy", _) => ("PodmanArgs=", value),
-            (_, "deploy", "deploy/resources/limits/cpus") => ("cpus", value),
             (_, "depends_on", _) => ("io.critx.depends-on", value),
             (_, "command", _) => ("", value),
-            (_, "read_only", _) => ("read_only:", value),
             (_, "environment", _) => ("PGHOST", value),
             _ => ("", value),
         }
@@ -628,7 +553,7 @@ fn generated_layer(
             let class = match token.as_str() {
                 "true" | "false" => "boolean",
                 _ if token.bytes().all(|b| b.is_ascii_digit())
-                    && !matches!(target.format, SpecFormat::Quadlet | SpecFormat::Nixos) =>
+                    && !matches!(target.format, SpecFormat::Quadlet) =>
                 {
                     "number"
                 }
@@ -671,16 +596,11 @@ fn generated_layer(
         id: target.id.to_owned(),
         label: target.label.to_owned(),
         role: "intermediate".to_owned(),
-        rank: if target.id == NIX.id { 2 } else { 1 },
+        rank: 1,
         lane,
         artifact: trace::LayerArtifact {
             id: target.id.to_owned(),
-            media_type: if target.id == NIX.id {
-                "text/plain"
-            } else {
-                target.format.media_type()
-            }
-            .to_owned(),
+            media_type: target.format.media_type().to_owned(),
             profile: Some(target.format.as_str().to_owned()),
             bytes: bytes.len() as u64,
             sha256: sha256(bytes),
@@ -892,9 +812,9 @@ fn projection_view(target: Target, values: &[String; 6], compose: &[String; 6]) 
         .collect::<Vec<_>>();
     json!({"id":if rebuilt{"reconstruct"}else{target.id},"level":"transformation",
         "title":if rebuilt{"Reconstruct Compose"}else{target.label},
-        "source":if rebuilt{"Original Compose"}else{"Compose"},"target":target.label,
+        "source":if rebuilt{"Podman Quadlet"}else{"Hardened Compose"},"target":target.label,
         "unit":"requirements","adapter":target.adapter,"rules":rules,
-        "summary":if rebuilt {"ReGen reads the generated Terraform HCL and writes a new Compose file. Every service field and both health gates match the original Compose specification."}else{"Read back all three services and compare each requirement with its target representation. Review restart and health gate semantics before deployment."}})
+        "summary":if rebuilt {"ReGen reads the generated Podman Quadlet systemd units and writes a new Compose file. Every service field and both health gates match the hardened Compose specification."}else{"Read back all three services and compare each requirement with its target representation. Review restart and health gate semantics before deployment."}})
 }
 
 fn deployment_relation(
@@ -909,23 +829,20 @@ fn deployment_relation(
         SpecFormat::K8s => {
             "Services are cluster-only. Annotations retain the gates and Deployments restart with Always."
         }
-        SpecFormat::Nixos => "Systemd orders startup. Check readiness separately.",
         SpecFormat::Compose => "Full Compose values and both health gates match the source.",
-        SpecFormat::Ansible => "Tasks follow the three waves. Labels retain both gates.",
-        SpecFormat::Terraform => "Dependencies order creation. Labels retain both gates.",
         _ => "After and Requires order the units with Notify=healthy.",
     };
     let mut check = json!({"view":if rebuilt{"reconstruct"}else{target.id},
-        "title":if rebuilt{"Compose values restored from Terraform".to_owned()}else{format!("{} readback",target.label)},
+        "title":if rebuilt{"Compose values restored from Podman Quadlet".to_owned()}else{format!("{} readback",target.label)},
         "outcome":"held","summary":format!("Reviewed six requirements across three services. {caveat}"),
-        "measure":{"covered":6,"total":6,"unit":"requirements"},"evidence":if target.format==SpecFormat::Nixos{NIX.id}else{receipt},
-        "facts":[fact("From",if rebuilt{"Terraform HCL"}else{"Compose YAML"}),fact("Output",target.format.candidate_name()),
+        "measure":{"covered":6,"total":6,"unit":"requirements"},"evidence":receipt,
+        "facts":[fact("From",if rebuilt{"Podman Quadlet"}else{"Compose YAML"}),fact("Output",target.format.candidate_name()),
         fact("Dispositions",format!("{preserved} preserved, {reconstructed} reconstructed, {context} context only, {blocked} blocked")),
         fact("Output SHA-256",digest)]});
-    if rebuilt || target.format == SpecFormat::Terraform {
+    if rebuilt || target.format == SpecFormat::Quadlet {
         check["reversible"] = json!("values");
     }
-    json!({"from":if rebuilt{"terraform-hcl"}else{"compose"},"to":target.id,"label":target.verb,"check":check})
+    json!({"from":if rebuilt{"podman-quadlet"}else{"compose"},"to":target.id,"label":target.verb,"check":check})
 }
 
 fn schedule_review(bytes: &[u8]) -> Result<(Vec<Value>, Vec<u8>)> {
@@ -968,13 +885,10 @@ fn report_survival(record: &trace::Trace) -> Result<Metric> {
     for id in [
         "compose",
         "k8s-manifest",
-        "terraform-hcl",
-        "ansible-playbook",
-        "nixos-options",
-        "nixos-module",
         "podman-quadlet",
         "rebuilt-compose",
         "service-table",
+        "cell-policy",
     ] {
         let layer = record
             .layers
@@ -989,7 +903,7 @@ fn report_survival(record: &trace::Trace) -> Result<Metric> {
         let total = scalars.len() as u64;
         if count != total || total == 0 {
             return Err(bad(format!(
-                "{id} has service values without a report path"
+                "{id} has service values without a report path ({count} of {total})"
             )));
         }
         if id == "compose" {
@@ -1012,9 +926,18 @@ fn report_survival(record: &trace::Trace) -> Result<Metric> {
     reason = "J-INTERFACE: one closed recording binds all artifacts, native projections and measured template outputs"
 )]
 pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
-    let [req_path, compose_path, template_path, policy_path] = INPUTS;
+    let [
+        req_path,
+        legacy_path,
+        compose_path,
+        gate_policy_path,
+        template_path,
+        policy_path,
+    ] = INPUTS;
     let req_bytes = read(req_path)?;
+    let legacy_bytes = read(legacy_path)?;
     let compose_bytes = read(compose_path)?;
+    let gate_policy_bytes = read(gate_policy_path)?;
     let template_bytes = read(template_path)?;
     let policy_bytes = read(policy_path)?;
     let policy_record: template::Policy =
@@ -1028,9 +951,60 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         projection_only: true,
         allow_loss: false,
     };
+
+    // 1. Audit existing legacy Ansible deployment against requirements & policy generation:
+    // fail closed on unpinned cert-gate:latest before emitting any Compose or CERT policy bytes.
+    let legacy_layer = native_layer(
+        "legacy-cell",
+        "Legacy Ansible",
+        &legacy_bytes,
+        Profile::Yaml,
+        0,
+        2,
+        limits,
+    )?;
+    let legacy_image_path = "/0/tasks/2/containers.podman.podman_container/image";
+    let legacy_img_idx = elem_index(&legacy_layer, "value", legacy_image_path)?;
+    let image_offset = legacy_layer
+        .elements
+        .get(legacy_img_idx as usize)
+        .and_then(|e| e.span)
+        .ok_or_else(|| bad("missing legacy Ansible image span"))?
+        .start;
+    let policy_refusal =
+        match convert_checked(Profile::Ansible, Profile::CertPolicy, &legacy_bytes, limits) {
+            Err(err) if err.code == "cert_policy_unpinned_image" => err.code,
+            Err(err) => return Err(err),
+            Ok(_) => return Err(bad("unpinned legacy Ansible produced a CERT policy")),
+        };
+    let rejection = match workload_spec::project_spec(
+        SpecFormat::Ansible,
+        SpecFormat::Compose,
+        &legacy_bytes,
+        opts,
+    ) {
+        Err(error) if error.code == "sha256_pin_required" && error.offset == Some(image_offset) => {
+            json!({
+                "format":"regen.documentation-refusal/1",
+                "disposition":error.disposition,
+                "code":error.code,
+                "policy_refusal_code":policy_refusal,
+                "message":error.to_string(),
+                "offset":image_offset,
+                "field":legacy_image_path,
+                "native_owner":"regen_formats::workload_spec::project_spec",
+                "target_produced":false,
+                "target_bytes":0
+            })
+        }
+        Err(error) => return Err(error),
+        Ok(_) => return Err(bad("unpinned legacy Ansible produced a Compose candidate")),
+    };
+    let refusal_bytes = encode(&rejection)?;
+
     let compose_layer = native_layer(
         "compose",
-        "Compose",
+        "Hardened Compose",
         &compose_bytes,
         Profile::Yaml,
         0,
@@ -1047,8 +1021,15 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             &req_bytes,
         )?,
         artifact(
+            "legacy-cell",
+            "Legacy Ansible",
+            "input",
+            "application/yaml",
+            &legacy_bytes,
+        )?,
+        artifact(
             "compose",
-            "Compose",
+            "Hardened Compose",
             "input",
             "application/yaml",
             &compose_bytes,
@@ -1080,10 +1061,13 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         .collect::<Vec<_>>();
     let mut columns = vec![("compose", "field")];
     let mut report_sources = Vec::new();
+
+    // 2. Project hardened Compose to two distinct target deployment technologies
+    // (Kubernetes YAML and Podman Quadlet systemd units), plus Quadlet -> Compose reconstruction.
     for (lane, target) in OUTPUTS.into_iter().enumerate() {
         let rebuilt = target.format == SpecFormat::Compose;
         let (from, source) = if rebuilt {
-            (SpecFormat::Terraform, content(&artifacts, "terraform-hcl")?)
+            (SpecFormat::Quadlet, content(&artifacts, "podman-quadlet")?)
         } else {
             (SpecFormat::Compose, compose_bytes.as_slice())
         };
@@ -1147,60 +1131,31 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             &receipt_id,
         ));
         let layer = if rebuilt {
-            native_layer(target.id, target.label, &bytes, Profile::Yaml, 2, 0, limits)?
+            native_layer(target.id, target.label, &bytes, Profile::Yaml, 2, 1, limits)?
         } else {
             generated_layer(&compose_layer, &compose_bytes, target, &bytes, lane as u64)?
         };
         let prior = if rebuilt {
             layers
                 .iter()
-                .find(|l| l.id == "terraform-hcl")
-                .ok_or_else(|| bad("missing HCL layer"))?
+                .find(|l| l.id == "podman-quadlet")
+                .ok_or_else(|| bad("missing Quadlet layer"))?
         } else {
             &compose_layer
         };
         steps.push(connect(prior, &layer, target, &receipt_id, &receipt_bytes)?);
-        if target.format == SpecFormat::Nixos {
-            let nix = projected
-                .supplement
-                .ok_or_else(|| bad("missing candidate.nix"))?;
-            if receipt["supplement"]["sha256"] != sha256(&nix) {
-                return Err(bad("Nix module digest"));
-            }
-            let module = generated_layer(&compose_layer, &compose_bytes, NIX, &nix, 1)?;
-            steps.push(connect(&layer, &module, NIX, &receipt_id, &receipt_bytes)?);
-            layers.push(module);
-            artifacts.push(artifact(NIX.id, NIX.label, "output", "text/plain", &nix)?);
-        }
         layers.push(layer);
-        if target.format == SpecFormat::K8s {
+        if matches!(target.format, SpecFormat::K8s | SpecFormat::Quadlet) {
             report_sources.push(target.id);
         }
     }
 
-    // Cross-group Compose <-> CSV service table (`compose-to-csv-checked` and `csv-to-compose-checked`).
-    let service_csv_bytes = regen_formats::convert_plain(
-        "compose-to-csv-checked",
-        Profile::Compose,
-        Profile::Csv,
-        &compose_bytes,
-        &regen_formats::Context::default(),
-        limits,
-        &NeverCancel,
-        true,
-    )?;
-    let restored_from_csv = regen_formats::convert_plain(
-        "csv-to-compose-checked",
-        Profile::Csv,
-        Profile::Compose,
-        &service_csv_bytes,
-        &regen_formats::Context::default(),
-        limits,
-        &NeverCancel,
-        true,
-    )?;
+    // 3. Cross-group Compose <-> CSV service table (`compose-to-csv-checked` and `csv-to-compose-checked`).
+    let service_csv_bytes = convert_checked(Profile::Compose, Profile::Csv, &compose_bytes, limits)?;
+    let restored_from_csv =
+        convert_checked(Profile::Csv, Profile::Compose, &service_csv_bytes, limits)?;
     if workload_spec::parse_spec(SpecFormat::Compose, &restored_from_csv)? != spec {
-        return Err(bad("service CSV round-trip differed from original Compose"));
+        return Err(bad("service CSV round-trip differed from hardened Compose"));
     }
     let service_layer = native_layer(
         "service-table",
@@ -1208,7 +1163,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         &service_csv_bytes,
         Profile::Csv,
         1,
-        5,
+        2,
         limits,
     )?;
     let mut csv_links = Vec::new();
@@ -1258,14 +1213,161 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         Evidence::of("provenance", "service-table", &service_csv_bytes),
     ));
 
-    // Surgical byte-reversible PII redaction on the CERT gate policy (`regen.surgical-edit/1`).
-    let gate_policy_str = "{\n  \"format\": \"critx.gate-policy/1\",\n  \"cell\": \"regen-2.2-cert\",\n  \"listen\": \"0.0.0.0:8443\",\n  \"upstream\": \"regen-mcp:8787\",\n  \"inventory\": \"/etc/cert/release-inventory.json\",\n  \"operator_contact\": \"release-desk@example.invalid\"\n}\n";
-    let gate_policy_bytes = gate_policy_str.as_bytes();
+    // 4. Deterministic CritX CERT policy (`critx-cert-policy/1`, `release: "Hephaestus"`)
+    // derived from hardened Compose, verified invariant across Kubernetes and Quadlet, and CSV round-tripped.
+    let cell_policy_bytes =
+        convert_checked(Profile::Compose, Profile::CertPolicy, &compose_bytes, limits)?;
+    for (profile, target_id) in [
+        (Profile::K8s, "k8s-manifest"),
+        (Profile::Quadlet, "podman-quadlet"),
+    ] {
+        let derived = convert_checked(
+            profile,
+            Profile::CertPolicy,
+            content(&artifacts, target_id)?,
+            limits,
+        )?;
+        if derived != cell_policy_bytes {
+            return Err(bad(format!(
+                "{target_id} derived CERT policy differed from Compose policy"
+            )));
+        }
+    }
+    let policy_csv =
+        convert_checked(Profile::CertPolicy, Profile::Csv, &cell_policy_bytes, limits)?;
+    let policy_restored =
+        convert_checked(Profile::Csv, Profile::CertPolicy, &policy_csv, limits)?;
+    if policy_restored != cell_policy_bytes {
+        return Err(bad("CERT policy CSV round-trip differed"));
+    }
+    let cell_policy_val: Value =
+        serde_json::from_slice(&cell_policy_bytes).map_err(|e| bad(e.to_string()))?;
+    let criteria_count = cell_policy_val["criteria"]
+        .as_array()
+        .map_or(0, Vec::len);
+    if criteria_count != 12 {
+        return Err(bad("expected 12 deterministic CERT policy criteria"));
+    }
+    let cell_policy_layer = native_layer(
+        "cell-policy",
+        "CERT policy",
+        &cell_policy_bytes,
+        Profile::CertPolicy,
+        1,
+        3,
+        limits,
+    )?;
+    let mut policy_links = Vec::new();
+    let first_svc_key = elem_index(&compose_layer, "name", "/services/bundle-store")?;
+    for env_ptr in ["/format", "/release"] {
+        policy_links.push(link(
+            0,
+            first_svc_key,
+            elem_index(&cell_policy_layer, "value", env_ptr)?,
+            0,
+        ));
+    }
+    for (svc_idx, svc) in spec.services.iter().enumerate() {
+        let base = svc_idx * 4;
+        let svc_key = elem_index(&compose_layer, "name", &format!("/services/{}", svc.id))?;
+        let img_val = elem_index(
+            &compose_layer,
+            "value",
+            &format!("/services/{}/image", svc.id),
+        )?;
+        let ro_val = elem_index(
+            &compose_layer,
+            "value",
+            &format!("/services/{}/read_only", svc.id),
+        )?;
+        let port_val = elem_index(
+            &compose_layer,
+            "value",
+            if svc.id == "cert-gate" {
+                "/services/cert-gate/ports/0"
+            } else if svc.id == "bundle-store" {
+                "/services/bundle-store/expose/0"
+            } else {
+                "/services/regen-mcp/expose/0"
+            },
+        )?;
+        for (offset, from, rule_idx) in [
+            (0usize, svc_key, 0usize),
+            (1, img_val, 1),
+            (2, ro_val, 2),
+            (3, port_val, 3),
+        ] {
+            let c_idx = base + offset;
+            for meta in ["id", "check", "path", "pointer"] {
+                policy_links.push(link(
+                    0,
+                    from,
+                    elem_index(&cell_policy_layer, "value", &format!("/criteria/{c_idx}/{meta}"))?,
+                    rule_idx,
+                ));
+            }
+            if offset < 3 {
+                policy_links.push(link(
+                    0,
+                    from,
+                    elem_index(
+                        &cell_policy_layer,
+                        "value",
+                        &format!("/criteria/{c_idx}/expected"),
+                    )?,
+                    rule_idx,
+                ));
+            } else {
+                for port_field in ["target", "protocol"] {
+                    policy_links.push(link(
+                        0,
+                        from,
+                        elem_index(
+                            &cell_policy_layer,
+                            "value",
+                            &format!("/criteria/{c_idx}/expected/0/{port_field}"),
+                        )?,
+                        rule_idx,
+                    ));
+                }
+                if svc.id == "cert-gate" {
+                    policy_links.push(link(
+                        0,
+                        from,
+                        elem_index(
+                            &cell_policy_layer,
+                            "value",
+                            &format!("/criteria/{c_idx}/expected/0/published"),
+                        )?,
+                        rule_idx,
+                    ));
+                }
+            }
+        }
+    }
+    steps.push(step(
+        "cell-policy",
+        "CERT policy",
+        vec![compose_layer.id.clone()],
+        &cell_policy_layer.id,
+        &[
+            "Service identity criteria",
+            "SHA-256 image digest criteria",
+            "Read-only rootfs criteria",
+            "Published and internal port criteria",
+        ],
+        policy_links,
+        Evidence::of("provenance", "cell-policy", &cell_policy_bytes),
+    ));
+    report_sources.push("cell-policy");
+
+    // 5. Surgical byte-reversible PII redaction on the TOML gate policy (`regen.surgical-edit/1`).
+    let gate_policy_str = as_text(&gate_policy_bytes)?;
     let edit_seed = "22".repeat(32);
     let edit_product = regen_formats::edit::apply(
         &regen_formats::edit::Request {
-            profile: Profile::Json,
-            format: "json",
+            profile: Profile::Toml,
+            format: "toml",
             canonical: false,
             allow_withheld: false,
             hide_original_digest: true,
@@ -1299,10 +1401,10 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         || public_edit_audit.original_bound
         || opened_edit_audit.restored.as_deref() != Some(gate_policy_str)
     {
-        return Err(bad("surgical edit PII verification or byte reversal failed"));
+        return Err(bad("surgical TOML edit PII verification or byte reversal failed"));
     }
     let edit_summary = format!(
-        "1 redacted pointer (/operator_contact), {} withheld hunk, {} segments, exact {}-byte UTF-8 restoration verified",
+        "gate-policy.toml /operator_contact redacted, {} withheld hunk, {} segments, exact {}-byte UTF-8 restoration verified",
         public_edit_audit.withheld_hunks,
         opened_edit_audit.segments,
         gate_policy_bytes.len()
@@ -1317,17 +1419,24 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             &service_csv_bytes,
         )?,
         artifact(
-            "gate-policy",
-            "Gate policy",
-            "input",
+            "cell-policy",
+            "CERT policy",
+            "output",
             "application/json",
-            gate_policy_bytes,
+            &cell_policy_bytes,
+        )?,
+        artifact(
+            "gate-policy",
+            "Gate policy TOML",
+            "input",
+            "application/toml",
+            &gate_policy_bytes,
         )?,
         artifact(
             "edited-policy",
             "Redacted policy",
             "output",
-            "application/json",
+            "application/toml",
             edited_policy_bytes,
         )?,
         artifact(
@@ -1339,58 +1448,6 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         )?,
     ]);
 
-    // Replace only the cert-gate image scalar, preserving all other input bytes.
-    let image_path = "/services/cert-gate/image";
-    let at = elem_index(&compose_layer, "value", image_path)?;
-    let span = compose_layer
-        .elements
-        .get(at as usize)
-        .and_then(|e| e.span)
-        .ok_or_else(|| bad("missing cert-gate image span"))?;
-    let gateway = requirements::service(&spec, "cert-gate")?;
-    let repo = gateway
-        .image
-        .split_once("@sha256:")
-        .and_then(|(name, _)| name.rsplit_once(':'))
-        .ok_or_else(|| bad("expected pinned cert-gate tag"))?
-        .0;
-    let mut unpinned_compose = compose_bytes.clone();
-    unpinned_compose.splice(
-        span.start as usize..span.end as usize,
-        format!("\"{repo}:latest\"").bytes(),
-    );
-    let unpinned_layer = native_layer(
-        "unpinned-compose",
-        "Unpinned Compose",
-        &unpinned_compose,
-        Profile::Yaml,
-        0,
-        2,
-        limits,
-    )?;
-    let unpinned_img_idx = elem_index(&unpinned_layer, "value", image_path)?;
-    let image_offset = unpinned_layer
-        .elements
-        .get(unpinned_img_idx as usize)
-        .and_then(|e| e.span)
-        .ok_or_else(|| bad("missing unpinned image span"))?
-        .start;
-    let rejection = match workload_spec::project_spec(
-        SpecFormat::Compose,
-        SpecFormat::K8s,
-        &unpinned_compose,
-        opts,
-    ) {
-        Err(error) if error.code == "sha256_pin_required" && error.offset == Some(image_offset) => {
-            json!({
-                "format":"regen.documentation-refusal/1","disposition":error.disposition,"code":error.code,"message":error.to_string(),
-                "offset":image_offset,"field":image_path,"native_owner":"regen_formats::workload_spec::project_spec","target_produced":false,"target_bytes":0
-            })
-        }
-        Err(error) => return Err(error),
-        Ok(_) => return Err(bad("unpinned cert-gate produced a candidate")),
-    };
-    let refusal_bytes = encode(&rejection)?;
     let files = artifacts
         .iter()
         .map(|file| {
@@ -1409,19 +1466,21 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         object.retain(|key, _| columns.iter().any(|(_, col)| key == col));
     }
     let sources = [
+        ("legacy-cell", "legacy_text"),
         ("compose", "compose_text"),
         ("k8s-manifest", "k8s_text"),
-        ("terraform-hcl", "terraform_text"),
-        ("ansible-playbook", "ansible_text"),
-        ("nixos-options", "options_text"),
-        ("nixos-module", "nix_text"),
         ("podman-quadlet", "quadlet_text"),
         ("rebuilt-compose", "rebuilt_text"),
         ("service-table", "service_table_text"),
+        ("cell-policy", "cell_policy_text"),
         ("edited-policy", "edited_policy_text"),
     ];
+    let disposition_summary = format!(
+        "{}; {criteria_count} Hephaestus critx-cert-policy/1 criteria invariant across Compose, Kubernetes, and Quadlet",
+        counts.join(", ")
+    );
     let mut audited =
-        json!({"targets":audit_rows,"files":files,"disposition_summary":counts.join(", ")});
+        json!({"targets":audit_rows,"files":files,"disposition_summary":disposition_summary});
     for (id, key) in sources {
         audited[key] = json!(as_text(content(&artifacts, id)?)?);
     }
@@ -1435,18 +1494,14 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         0,
         limits,
     )?;
-    // The trace contract admits four input layers per step. Both audits
-    // write distinct columns of the same readback table.
-    let audit_columns = columns
-        .iter()
-        .copied()
-        .chain([(NIX.id, NIX.column)])
-        .collect::<Vec<_>>();
-    for (batch, inputs) in audit_columns.chunks(4).enumerate() {
+
+    // Batch 1 (`target-audit`): four deployment layers (`compose`, `k8s-manifest`,
+    // `podman-quadlet`, `rebuilt-compose`) populate the requirement readback matrix.
+    {
         let mut audit_sources = Vec::new();
         let mut links = Vec::new();
         let mut audit_names = Vec::new();
-        for &(id, col) in inputs {
+        for &(id, col) in &columns {
             let layer = layers
                 .iter()
                 .find(|l| l.id == id)
@@ -1491,12 +1546,8 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             audit_names.push(id);
         }
         steps.push(step(
-            if batch == 0 {
-                "target-audit"
-            } else {
-                "host-audit"
-            },
-            if batch == 0 { "Audit" } else { "Host audit" },
+            "target-audit",
+            "Audit",
             audit_sources,
             &audit.id,
             &audit_names,
@@ -1504,6 +1555,50 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             Evidence::of("provenance", "target-audit", &audit_bytes),
         ));
     }
+
+    // Batch 2 (`policy-audit`): link every scalar of `service-table` and `cell-policy`
+    // into `target-audit` so both tables trace end to end into `report.html`.
+    {
+        let mut policy_audit_links = Vec::new();
+        for (src_pos, layer, text_key) in [
+            (0usize, &service_layer, "service_table_text"),
+            (1usize, &cell_policy_layer, "cell_policy_text"),
+        ] {
+            let text_to = elem_index(&audit, "value", &format!("/{text_key}"))?;
+            let file = artifacts
+                .iter()
+                .position(|f| f["id"] == layer.id)
+                .ok_or_else(|| bad("unlisted policy/table file"))?;
+            let mut file_dests = Vec::with_capacity(3);
+            for field in ["name", "bytes", "sha256"] {
+                file_dests.push(elem_index(
+                    &audit,
+                    "value",
+                    &format!("/files/{file}/{field}"),
+                )?);
+            }
+            let scalars = scalar_indices(layer);
+            for &idx in &scalars {
+                policy_audit_links.push(link(src_pos, idx, text_to, src_pos));
+            }
+            if let Some(&first_idx) = scalars.first() {
+                for to in file_dests {
+                    policy_audit_links.push(link(src_pos, first_idx, to, src_pos));
+                }
+            }
+        }
+        steps.push(step(
+            "policy-audit",
+            "Policy audit",
+            vec![service_layer.id.clone(), cell_policy_layer.id.clone()],
+            &audit.id,
+            &["service-table", "cell-policy"],
+            policy_audit_links,
+            Evidence::of("provenance", "target-audit", &audit_bytes),
+        ));
+    }
+
+    let gateway = requirements::service(&spec, "cert-gate")?;
     let mut data = audited;
     data.as_object_mut()
         .ok_or_else(|| bad("invalid target audit"))?
@@ -1512,7 +1607,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
     data["rows"] = json!(rows);
     data["schedule"] = json!(schedule);
     data["rollout_summary"] = json!(format!(
-        "{} waves, 0 cycles, 0 port or mount conflicts",
+        "{} waves, 0 cycles, 0 port or mount conflicts; legacy-cell.ansible.yaml refused fail-closed on unpinned cert-gate:latest",
         schedule.len()
     ));
     data["budget"] = json!(reqs.rows()[4].acceptance);
@@ -1599,11 +1694,11 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         }
     }
 
-    let unpinned_scalars = scalar_indices(&unpinned_layer);
-    let unwritten_count = unpinned_scalars.len().saturating_sub(1) as u64;
-    let mut refuse_ends = Vec::with_capacity(unpinned_scalars.len());
+    let legacy_scalars = scalar_indices(&legacy_layer);
+    let unwritten_count = legacy_scalars.len().saturating_sub(1) as u64;
+    let mut refuse_ends = Vec::with_capacity(legacy_scalars.len());
     refuse_ends.push(trace::Terminal {
-        element: Some(unpinned_img_idx),
+        element: Some(legacy_img_idx),
         state: "refused".to_owned(),
         rule: Some(0),
         count: 1,
@@ -1614,8 +1709,8 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         ),
         ..trace::Terminal::default()
     });
-    for element in unpinned_scalars {
-        if element == unpinned_img_idx {
+    for element in legacy_scalars {
+        if element == legacy_img_idx {
             continue;
         }
         refuse_ends.push(trace::Terminal {
@@ -1624,7 +1719,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             rule: Some(1),
             count: 1,
             reason: Some(
-                "Projection stops on sha256_pin_required before emitting any target bytes."
+                "Projection stops on sha256_pin_required before emitting any Compose or policy bytes."
                     .to_owned(),
             ),
             ..trace::Terminal::default()
@@ -1632,20 +1727,20 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
     }
     let refuse_step = trace::Step {
         id: "refuse-unpinned".to_owned(),
-        label: "Refuse".to_owned(),
+        label: "Check legacy".to_owned(),
         disposition: "unsupported".to_owned(),
-        sources: vec!["unpinned-compose".to_owned()],
+        sources: vec!["legacy-cell".to_owned()],
         target: None,
-        adapter: "critx.workload-spec/2:compose-to-k8s".to_owned(),
+        adapter: "critx.workload-spec/2:ansible-to-compose".to_owned(),
         scope: trace::Scope {
             universe: "scalar_values".to_owned(),
             measured: refuse_ends.len() as u64,
-            outside: unpinned_layer
+            outside: legacy_layer
                 .elements
                 .len()
                 .saturating_sub(refuse_ends.len()) as u64,
             reason: Some(
-                "Measured over all Compose scalars; projection stops at services.cert-gate.image."
+                "Measured over all legacy Ansible task scalars; projection stops at cert-gate image."
                     .to_owned(),
             ),
         },
@@ -1682,8 +1777,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         evidence: vec![Evidence::of("refusal", "refusal", &refusal_bytes)],
     };
 
-    // The general renderer bundles repeated template text. Expand each
-    // observed emit in this closed case so even the fixed markup is selectable.
+    // Expand each observed template text emit so fixed markup stays selectable in Explore.
     let report = render_measured
         .measured
         .target
@@ -1773,12 +1867,12 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         &refuse_step,
         "transform",
         vec![artifact_ref(
-            "unpinned-compose",
-            "Unpinned Compose",
+            "legacy-cell",
+            "Legacy Ansible",
             "source",
             Some(Profile::Yaml.id()),
             "application/yaml",
-            &unpinned_compose,
+            &legacy_bytes,
         )],
         None,
         vec![Evidence::of("refusal", "refusal", &refusal_bytes)],
@@ -1811,7 +1905,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
                 .from(&["refusal", "source_bytes"])
                 .step("refuse-unpinned"),
             exercise_metric(&refuse_step),
-            Metric::count("size.source_bytes", unpinned_compose.len() as u64, "bytes")
+            Metric::count("size.source_bytes", legacy_bytes.len() as u64, "bytes")
                 .from(&["source_bytes"])
                 .step("refuse-unpinned"),
         ],
@@ -1859,7 +1953,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         &rollout_bytes,
         Profile::Json,
         1,
-        6,
+        4,
         limits,
     )?;
     let plan_value: Value =
@@ -1921,12 +2015,6 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         1,
     ));
     trace_sources.push(plan.id.clone());
-    let csv_source_pos = trace_sources.len();
-    let csv_text_to = elem_index(&field_trace, "value", "/service_table_text")?;
-    for from in scalar_indices(&service_layer) {
-        links.push(link(csv_source_pos, from, csv_text_to, 4));
-    }
-    trace_sources.push(service_layer.id.clone());
     steps.push(step(
         "field-trace",
         "Trace",
@@ -1935,14 +2023,20 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         &[
             "Readback cells",
             "Requirements",
-            "Inventory and source text",
+            "Inventory, CERT policy, and source text",
             "Startup waves",
-            "Service CSV",
         ],
         links,
         Evidence::of("provenance", "rollout-review", &rollout_bytes),
     ));
-    layers.extend([plan, service_layer, audit, field_trace, unpinned_layer]);
+    layers.extend([
+        plan,
+        service_layer,
+        cell_policy_layer,
+        audit,
+        field_trace,
+        legacy_layer,
+    ]);
     for step in &mut steps {
         let primary = step
             .sources
@@ -1987,9 +2081,8 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
     let trace_bytes = traced.to_bytes()?;
     artifacts.extend(receipts);
 
-    // Build canonical Foundation `critx.inventory/1` binding every installed sibling file
-    // in `guide/assets/showcase/deployment-review/` for offline `critx-cert audit` verification,
-    // and also verify direct `compose-to-critx-inventory-checked` + `inventory <-> csv` round-trip.
+    // 6. Build canonical Foundation `critx.inventory/1` binding every installed sibling file
+    // in `guide/assets/showcase/deployment-review/` for offline `critx-cert audit` verification.
     let direct_workload_inv = regen_formats::convert_plain(
         "compose-to-critx-inventory-checked",
         Profile::Compose,
@@ -2008,21 +2101,20 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         &NeverCancel,
     )?;
     let mut bound_siblings: Vec<(&str, &[u8])> = vec![
-        ("ansible-playbook.txt", content(&artifacts, "ansible-playbook")?),
+        ("cell-policy.txt", &cell_policy_bytes),
         ("compose.txt", &compose_bytes),
         ("edit-trace.txt", edit_trace_bytes),
         ("edited-policy.txt", edited_policy_bytes),
-        ("gate-policy.txt", gate_policy_bytes),
+        ("gate-policy.txt", &gate_policy_bytes),
         ("k8s-manifest.txt", content(&artifacts, "k8s-manifest")?),
-        ("nixos-module.txt", content(&artifacts, "nixos-module")?),
-        ("nixos-options.txt", content(&artifacts, "nixos-options")?),
+        ("legacy-cell.txt", &legacy_bytes),
         ("podman-quadlet.txt", content(&artifacts, "podman-quadlet")?),
         ("rebuilt-compose.txt", content(&artifacts, "rebuilt-compose")?),
+        ("refusal.txt", &refusal_bytes),
         ("report.html", &rendered.bytes),
         ("requirements.txt", &req_bytes),
         ("rollout-review.txt", &rollout_bytes),
         ("service-table.txt", &service_csv_bytes),
-        ("terraform-hcl.txt", content(&artifacts, "terraform-hcl")?),
     ];
     bound_siblings.sort_unstable_by_key(|(name, _)| *name);
     let inv_entries: Vec<Value> = bound_siblings
@@ -2137,13 +2229,6 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             &observations,
         )?,
         artifact(
-            "unpinned-compose",
-            "Unpinned Compose",
-            "input",
-            "application/yaml",
-            &unpinned_compose,
-        )?,
-        artifact(
             "refusal",
             "Refusal",
             "evidence",
@@ -2171,7 +2256,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             "id": "service-table",
             "level": "transformation",
             "title": "Service CSV",
-            "source": "Compose",
+            "source": "Hardened Compose",
             "target": "Service CSV",
             "unit": "services",
             "adapter": "rules-compose-csv",
@@ -2212,6 +2297,50 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             ]
         }),
         json!({
+            "id": "cell-policy",
+            "level": "transformation",
+            "title": "CERT policy",
+            "source": "Hardened Compose",
+            "target": "CERT policy",
+            "unit": "criteria",
+            "adapter": "rules-compose-cert-policy",
+            "summary": "Derive 12 deterministic Hephaestus critx-cert-policy/1 criteria from the hardened Compose stack, verify identical policy output from Kubernetes and Quadlet, and round-trip through CSV.",
+            "rules": [
+                {
+                    "label": "Service identity bindings",
+                    "state": "mapped",
+                    "count": 3,
+                    "source": {"label": "bundle-store, cert-gate, regen-mcp"},
+                    "target": {"label": "svc.<id>.id -> /services/<i>/id"},
+                    "detail": "Locks service ordering and logical service identifiers in workload.json."
+                },
+                {
+                    "label": "SHA-256 image digest bindings",
+                    "state": "mapped",
+                    "count": 3,
+                    "source": {"label": "services.*.image (@sha256:...)"},
+                    "target": {"label": "svc.<id>.image -> /services/<i>/image"},
+                    "detail": "Requires exact 64-hex SHA-256 image pins across all three containers."
+                },
+                {
+                    "label": "Read-only rootfs bindings",
+                    "state": "mapped",
+                    "count": 3,
+                    "source": {"label": "services.*.read_only = true"},
+                    "target": {"label": "svc.<id>.read_only -> /services/<i>/read_only"},
+                    "detail": "Verifies immutable root filesystems on bundle-store, cert-gate, and regen-mcp."
+                },
+                {
+                    "label": "Published and internal port bindings",
+                    "state": "mapped",
+                    "count": 3,
+                    "source": {"label": "5432/tcp, 8443:8443/tcp, 8787/tcp"},
+                    "target": {"label": "svc.<id>.ports -> /services/<i>/ports"},
+                    "detail": "Enforces that only cert-gate publishes 8443:8443/tcp while upstream services stay internal."
+                }
+            ]
+        }),
+        json!({
             "id": "release-inventory",
             "level": "transformation",
             "title": "CERT inventory",
@@ -2219,26 +2348,26 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             "target": "CERT inventory",
             "unit": "files",
             "adapter": "rules-compose-inventory",
-            "summary": "Seal all 15 verification-cell inputs, projected deployment targets, CSV table, surgical edit trace, and rendered HTML report into a canonical critx.inventory/1 record for offline critx-cert audit.",
+            "summary": "Seal all 14 verification-cell inputs, projected Kubernetes and Quadlet targets, CSV table, CERT policy, surgical TOML edit trace, and rendered HTML report into critx.inventory/1.",
             "rules": [
                 {
-                    "label": "Deployment manifests",
+                    "label": "Legacy, hardened, and projected manifests",
                     "state": "mapped",
-                    "count": 8,
-                    "source": {"label": "Compose + 6 targets + Nix module"},
+                    "count": 5,
+                    "source": {"label": "legacy-cell, compose, k8s, quadlet, rebuilt"},
                     "target": {"label": "entries[*].{key,byte_len,sha256}"},
-                    "detail": "Binds compose.txt, k8s-manifest.txt, terraform-hcl.txt, ansible-playbook.txt, nixos-options.txt, nixos-module.txt, podman-quadlet.txt, and rebuilt-compose.txt."
+                    "detail": "Binds legacy-cell.txt, compose.txt, k8s-manifest.txt, podman-quadlet.txt, and rebuilt-compose.txt."
                 },
                 {
-                    "label": "Requirements and rollout",
+                    "label": "Requirements, CERT policy, and rollout",
                     "state": "mapped",
-                    "count": 3,
-                    "source": {"label": "requirements, rollout, service CSV"},
+                    "count": 5,
+                    "source": {"label": "requirements, cell-policy, refusal, rollout, CSV"},
                     "target": {"label": "entries[*].{key,byte_len,sha256}"},
-                    "detail": "Binds requirements.txt, rollout-review.txt, and service-table.txt."
+                    "detail": "Binds requirements.txt, cell-policy.txt, refusal.txt, rollout-review.txt, and service-table.txt."
                 },
                 {
-                    "label": "Surgical policy redaction",
+                    "label": "Surgical TOML policy redaction",
                     "state": "mapped",
                     "count": 3,
                     "source": {"label": "gate-policy, edited-policy, edit-trace"},
@@ -2259,19 +2388,19 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             "id": "surgical-edit",
             "level": "transformation",
             "title": "Redact PII",
-            "source": "Gate policy",
+            "source": "Gate policy TOML",
             "target": "Redacted policy",
             "unit": "fields",
             "adapter": "rules-surgical-edit",
-            "summary": "Redact /operator_contact in the CERT gate policy JSON with a salted SHA-256 commitment while keeping surrounding bytes untouched, then verify exact UTF-8 byte restoration.",
+            "summary": "Redact /operator_contact in gate-policy.toml with a salted SHA-256 commitment while keeping surrounding TOML bytes untouched, then verify exact UTF-8 byte restoration.",
             "rules": [
                 {
-                    "label": "Untouched policy spans",
+                    "label": "Untouched TOML policy spans",
                     "state": "mapped",
                     "count": 5,
                     "source": {"label": "format, cell, listen, upstream, inventory"},
                     "target": {"label": "identical UTF-8 spans"},
-                    "detail": "Preserves surrounding formatting, key order, and whitespace byte for byte."
+                    "detail": "Preserves surrounding TOML formatting, key order, and line breaks byte for byte."
                 },
                 {
                     "label": "Salted PII commitment",
@@ -2279,7 +2408,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
                     "count": 1,
                     "source": {"label": "/operator_contact"},
                     "target": {"label": "REDACTED:sha256:<digest>"},
-                    "detail": "Seals the private contact string behind 1 withheld hunk with hidden original digest."
+                    "detail": "Seals the private contact address behind 1 withheld hunk with hidden original digest."
                 },
                 {
                     "label": "Opened byte restoration",
@@ -2287,34 +2416,34 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
                     "count": 1,
                     "source": {"label": "edit-trace + private openings"},
                     "target": {"label": "original UTF-8 bytes"},
-                    "detail": "Restores all original policy bytes identically when verified with private openings."
+                    "detail": "Restores all original TOML policy bytes identically when verified with private openings."
                 }
             ]
         }),
         json!({
             "id": "refuse-unpinned",
             "level": "transformation",
-            "title": "Refuse",
-            "source": "Unpinned Compose",
+            "title": "Check legacy",
+            "source": "Legacy Ansible",
             "target": "No output",
             "unit": "values",
-            "adapter": "rules-compose-k8s",
+            "adapter": "rules-ansible-compose",
             "summary": clip(&format!(
-                "Projection reaches services.cert-gate.image at byte {image_offset}, stops with sha256_pin_required, and writes no candidate bytes."
+                "Legacy Ansible audit reaches cert-gate image at byte {image_offset}, stops with sha256_pin_required (and cert_policy_unpinned_image), and writes zero candidate bytes."
             ), 280),
             "rules": [
                 {
                     "label": "refused: sha256_pin_required",
                     "state": "refused",
                     "count": 1,
-                    "source": {"label": "services.cert-gate.image", "kind": "string"},
-                    "detail": "Mutable tag :latest fails closed before writing any deployment candidate."
+                    "source": {"label": "tasks[2].podman_container.image", "kind": "string"},
+                    "detail": "Mutable tag :latest on cert-gate fails closed before emitting Compose or CERT policy bytes."
                 },
                 {
                     "label": "not written",
                     "state": "omitted",
                     "count": unwritten_count,
-                    "source": {"label": "Every other Compose scalar"},
+                    "source": {"label": "Every other Ansible task scalar"},
                     "detail": "Projection stops at the first refusal, so zero target bytes are written."
                 }
             ]
@@ -2370,6 +2499,25 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         }),
         json!({
             "from": "compose",
+            "to": "cell-policy",
+            "label": "CERT policy",
+            "check": {
+                "view": "cell-policy",
+                "title": "Deterministic Hephaestus CERT policy derived",
+                "outcome": "held",
+                "reversible": "bytes",
+                "summary": "Derived 12 critx-cert-policy/1 criteria from Compose, reproduced identical bytes from Kubernetes and Quadlet, and round-tripped via CSV.",
+                "measure": {"covered": criteria_count, "total": criteria_count, "unit": "criteria"},
+                "facts": [
+                    fact("Format", "critx-cert-policy/1"),
+                    fact("Release", "Hephaestus"),
+                    fact("Target invariance", "Compose = K8s = Quadlet"),
+                    fact("Policy SHA-256", sha256(&cell_policy_bytes))
+                ]
+            }
+        }),
+        json!({
+            "from": "compose",
             "to": "release-inventory",
             "label": "Inventory",
             "check": {
@@ -2377,7 +2525,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
                 "title": "CritX CERT release inventory bound",
                 "outcome": "held",
                 "reversible": "values",
-                "summary": "Sealed 15 verification-cell deliverables into canonical critx.inventory/1 JSON and verified lossless CSV table round-trip.",
+                "summary": "Sealed 14 verification-cell deliverables into canonical critx.inventory/1 JSON and verified lossless CSV table round-trip.",
                 "measure": {"covered": bound_count, "total": bound_count, "unit": "files"},
                 "facts": [
                     fact("Format", "critx.inventory/1"),
@@ -2393,11 +2541,11 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
             "label": "Redact PII",
             "check": {
                 "view": "surgical-edit",
-                "title": "Operator contact redacted and byte-restored",
+                "title": "Operator contact redacted in TOML and byte-restored",
                 "outcome": "held",
                 "reversible": "bytes",
                 "evidence": "edit-trace",
-                "summary": "Spliced /operator_contact to a salted SHA-256 commitment while preserving surrounding bytes and verified exact byte restoration.",
+                "summary": "Spliced /operator_contact in gate-policy.toml to a salted SHA-256 commitment while preserving surrounding bytes and verified exact byte restoration.",
                 "measure": {"covered": 6, "total": 6, "unit": "fields"},
                 "facts": [
                     fact("Trace format", "regen.surgical-edit/1"),
@@ -2417,17 +2565,17 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         relations.push(relation);
     }
     relations.push(json!({
-        "from":"unpinned-compose","to":"refusal","label":"Refuse",
-        "check":{"view":"refuse-unpinned","title":"Unpinned cert-gate refused","outcome":"refused",
-            "summary":format!("cert-gate uses :latest at byte {image_offset}. ReGen refused the image and wrote zero candidate bytes."),
-            "evidence":"refusal","facts":[fact("Refusal code","sha256_pin_required"),fact("Offending field","services.cert-gate.image"),fact("Offset",image_offset.to_string()),fact("Target bytes","0")]}
+        "from":"legacy-cell","to":"refusal","label":"Check legacy",
+        "check":{"view":"refuse-unpinned","title":"Unpinned legacy cert-gate refused","outcome":"refused",
+            "summary":format!("legacy-cell.ansible.yaml uses cert-gate:latest at byte {image_offset}. ReGen refused projection and policy derivation with zero candidate bytes."),
+            "evidence":"refusal","facts":[fact("Refusal code","sha256_pin_required"),fact("Policy refusal","cert_policy_unpinned_image"),fact("Offset",image_offset.to_string()),fact("Target bytes","0")]}
     }));
     Case::capture(json!({
         "format":"regen.static-showcase/1","title":TRACE_TITLE,"summary":TRACE_SUMMARY,
         "artifacts":artifacts,"views":views,"explore":{"trace":"element-trace","metrics":"metrics"},"relations":relations,
-        "notes":["bundle-store starts first; regen-mcp waits for store health, and cert-gate waits for regen-mcp before serving HTTPS on 8443.",
-        "The three services fit within 1 GiB of memory and 2.0 vCPUs, and only cert-gate publishes a host port.",
-        "Terraform reconstruction and CSV service-table exchange restore the Compose values; surgical policy redaction restores exact UTF-8 bytes with private openings.",
-        "release-inventory.txt binds all 15 generated deliverables in critx.inventory/1 so critx-cert audit verifies the cell offline without activating services."]
+        "notes":["legacy-cell.ansible.yaml fails closed on cert-gate:latest with sha256_pin_required and cert_policy_unpinned_image before any Compose or policy candidate is written.",
+        "Hardened compose.yaml pins all three images by SHA-256 digest, runs non-root with read-only root filesystems inside a 1 GiB / 2.0 vCPU budget, and orders startup across three health-gated waves.",
+        "Kubernetes and Podman Quadlet projections satisfy all six release requirements; Quadlet reconstruction and CSV service exchange restore the Compose values, and Compose, Kubernetes, and Quadlet emit identical critx-cert-policy/1 bytes.",
+        "Surgical TOML policy redaction restores exact UTF-8 bytes with private openings, and release-inventory.txt seals all 14 deliverables in critx.inventory/1 for offline critx-cert audit and assess verification."]
     }))
 }

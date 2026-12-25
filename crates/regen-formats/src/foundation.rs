@@ -118,6 +118,10 @@ fn validate(p: P, mut v: V, size: usize) -> Result<V> {
             "select the profile matching the record format",
         ));
     }
+    if p == P::CritxRecord && crate::cert::is_cert_format(f) {
+        crate::cert::validate_for_record(f, &v, size)?;
+        return Ok(v);
+    }
     if (f == ADD || f.starts_with("critx-wire.")) && size > MIB {
         return Err(invalid());
     }
@@ -151,7 +155,7 @@ fn validate(p: P, mut v: V, size: usize) -> Result<V> {
     }
     Ok(v)
 }
-pub(super) fn read(p: P, bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<V> {
+pub(crate) fn read(p: P, bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<V> {
     if bytes.len() > 64 * MIB || p == P::CritxAddBundle && bytes.len() > MIB {
         return Err(invalid());
     }

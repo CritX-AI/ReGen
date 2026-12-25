@@ -1,0 +1,33 @@
+{
+  "format": "regen.grammar-profiles/1",
+  "profiles": [
+    {
+      "id": "critx-cert-policy",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX CERT critx-cert-policy/1 unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    },
+    {
+      "id": "critx-test-discovery",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX CERT critx.test-discovery/1 unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    },
+    {
+      "id": "critx-assurance-case",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX CERT critx.assurance-case/2 unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    },
+    {
+      "id": "critx-examination",
+      "version": "1.0.0",
+      "feature": "foundation",
+      "grammar": "CritX CERT critx.examination/1 unique-key UTF-8 JSON",
+      "media_type": "application/json"
+    }
+  ]
+}

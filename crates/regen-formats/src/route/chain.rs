@@ -83,6 +83,31 @@ impl Chain {
             // CritX Foundation (plan) -> Requirements & Records
             (Profile::CritxPlan, Reqif | NeedsJson | Sysml | SysmlJson | Csv) => &[RstNeeds],
             (Profile::CritxPlan, Jsonl) => &[RstNeeds, Csv],
+            // CritX CERT (cert-policy, test-discovery) <-> Records & Markup tables (via csv, html, xhtml)
+            (
+                Profile::CertPolicy | Profile::CertTestDiscovery,
+                Jsonl | Html,
+            )
+            | (
+                Jsonl | Html,
+                Profile::CertPolicy | Profile::CertTestDiscovery,
+            ) => &[Csv],
+            (
+                Profile::CertPolicy | Profile::CertTestDiscovery,
+                AsciiDoc | Rst | Xhtml,
+            ) => &[Csv, Html],
+            (
+                AsciiDoc | Rst | Xhtml,
+                Profile::CertPolicy | Profile::CertTestDiscovery,
+            ) => &[Html, Csv],
+            (Profile::CertPolicy | Profile::CertTestDiscovery, Xml) => &[Csv, Html, Xhtml],
+            (Xml, Profile::CertPolicy | Profile::CertTestDiscovery) => &[Xhtml, Html, Csv],
+            // CritX CERT (examination) -> Records, Markup tables, Requirements & Foundation packet
+            (Profile::CertExamination, Jsonl | Html) => &[Csv],
+            (Profile::CertExamination, AsciiDoc | Rst | Xhtml) => &[Csv, Html],
+            (Profile::CertExamination, Xml) => &[Csv, Html, Xhtml],
+            (Profile::CertExamination, Reqif | NeedsJson | Sysml | SysmlJson) => &[RstNeeds],
+            (Profile::CertExamination, Profile::CritxPacket) => &[Profile::CritxInventory],
             // Deployment (all 10 profiles) -> CritX Foundation (inventory, packet, record)
             (Profile::Compose, Profile::CritxPacket | Profile::CritxRecord) => {
                 &[Profile::CritxInventory]
@@ -226,6 +251,7 @@ impl Chain {
                             | Profile::CritxInventory
                             | Profile::CritxPacket
                             | Profile::CritxRecord
+                            | Profile::CertPolicy
                     )
             });
         let records_via_jsonl = matches!(
@@ -238,7 +264,14 @@ impl Chain {
         let requirements_hops = all_nodes().any(crate::is_requirements)
             && all_nodes().all(|p| {
                 crate::is_requirements(p)
-                    || matches!(p, Profile::Csv | Profile::Jsonl | Profile::CritxPlan)
+                    || matches!(
+                        p,
+                        Profile::Csv
+                            | Profile::Jsonl
+                            | Profile::CritxPlan
+                            | Profile::CertPolicy
+                            | Profile::CertExamination
+                    )
             });
         let markup_family = all_nodes().all(|p| {
             matches!(
@@ -255,9 +288,10 @@ impl Chain {
                     | Profile::Jsonl
             )
         });
-        let foundation_family = all_nodes().any(crate::is_foundation)
+        let foundation_family = all_nodes().any(|p| crate::is_foundation(p) || crate::is_cert(p))
             && all_nodes().all(|p| {
                 crate::is_foundation(p)
+                    || crate::is_cert(p)
                     || matches!(
                         p,
                         Profile::Json
@@ -375,7 +409,7 @@ impl Chain {
                     r.key(),
                     (_, Reqif | Sysml | SysmlJson, RstNeeds)
                         | (_, RstNeeds, Reqif | Sysml | Profile::Csv)
-                )
+                ) || (crate::is_requirements(r.key().1) && r.key().2 == Profile::CertPolicy)
             })
         {
             return Err(Error::invalid(
@@ -498,9 +532,21 @@ impl Chain {
                 let default_needs_context;
                 let step_context = if context.needs_configuration.is_none()
                     && (from == Profile::RstNeeds || to == Profile::RstNeeds)
+                    && (to == Profile::CertPolicy || self.target == Profile::CertPolicy)
+                {
+                    default_needs_context = Context {
+                        needs_configuration: Some(crate::DEFAULT_CERT_NEEDS_CONFIG),
+                        ..*context
+                    };
+                    &default_needs_context
+                } else if context.needs_configuration.is_none()
+                    && (from == Profile::RstNeeds || to == Profile::RstNeeds)
                     && (matches!(
                         self.source,
-                        Profile::Csv | Profile::Jsonl | Profile::CritxPlan
+                        Profile::Csv
+                            | Profile::Jsonl
+                            | Profile::CritxPlan
+                            | Profile::CertExamination
                     ) || matches!(self.target, Profile::Csv | Profile::Jsonl))
                 {
                     default_needs_context = Context {

@@ -14,8 +14,14 @@ import { createHash } from 'node:crypto';
 
 const check = process.argv.includes('--check');
 const root = new URL('./', import.meta.url);
-const stylesheet = '../docs.css';
-const templates = ['../page.html', '../landing.html', '../api.html'];
+const stylesheet = '../../../libraries/regen-docs/docs.css';
+const templates = [
+  '../../../libraries/regen-docs/templates/page.html',
+  '../../../libraries/regen-docs/templates/landing.html',
+  '../../../libraries/regen-docs/templates/skill.html',
+  '../api.html',
+  '../../../docs/guide-navigation.json',
+];
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const sourceBytes = await readFile(new URL('symbols-source.json', root));
 const source = JSON.parse(sourceBytes);
@@ -85,7 +91,10 @@ await emit(stylesheet, css.slice(0, start) + block + css.slice(stop + end.length
 const used = new Set([...authored.matchAll(/var\(--carbon-([a-z0-9-]+)\)/g)].map(match => match[1]));
 for (const name of templates) {
   const text = await readFile(new URL(name, root), 'utf8');
-  for (const match of text.matchAll(/data-icon(?:-end)?="([a-z0-9-]+)"/g)) {
+  const pattern = name.endsWith('.json')
+    ? /"icon"\s*:\s*"([a-z0-9-]+)"/g
+    : /data-icon(?:-end)?="([a-z0-9-]+)"/g;
+  for (const match of text.matchAll(pattern)) {
     if (!names.includes(match[1])) throw new Error(`${name} references unknown symbol: ${match[1]}`);
     used.add(match[1]);
   }

@@ -30,6 +30,9 @@ pub const COMMONMARK_HTML_POLICY_BYTES: &[u8] =
 /// tabular records (`csv`, `jsonl`) or `critx.plan/1` without an explicit `--needs-config`.
 pub const DEFAULT_NEEDS_CONFIG: &[u8] =
     b"[needs]\nid_required = true\nid_regex = \"^[A-Za-z_][A-Za-z0-9_.:-]*$\"\ntitle_optional = true\n";
+/// Default Sphinx-Needs TOML configuration applied when deriving `critx-cert-policy/1`
+/// criteria from `rst-needs` or `needs-json` without an explicit `--needs-config`.
+pub const DEFAULT_CERT_NEEDS_CONFIG: &[u8] = b"[needs]\nid_required = true\nid_regex = \"^[A-Za-z_][A-Za-z0-9_.:-]*$\"\ntitle_optional = true\nextra_options = [\"cert_check\", \"cert_path\", \"cert_pointer\", \"cert_expected\", \"cert_artifact\", \"check\", \"path\", \"pointer\", \"expected\", \"artifact_id\"]\n";
 #[cfg(feature = "json")]
 pub mod addressed_tree;
 #[cfg(feature = "json")]
@@ -1065,6 +1068,307 @@ pub const FOUNDATION_CONVERSIONS: &[(&str, Profile, Profile)] = &[
         Profile::RstNeeds,
     ),
 ];
+
+#[cfg(feature = "foundation")]
+pub mod cert;
+#[must_use]
+pub const fn is_cert(p: Profile) -> bool {
+    matches!(
+        p,
+        Profile::CertPolicy
+            | Profile::CertTestDiscovery
+            | Profile::CertAssuranceCase
+            | Profile::CertExamination
+    )
+}
+pub const CERT_PROFILES: &[Profile] = &[
+    Profile::CertPolicy,
+    Profile::CertTestDiscovery,
+    Profile::CertAssuranceCase,
+    Profile::CertExamination,
+];
+pub const CERT_CONVERSIONS: &[(&str, Profile, Profile)] = &[
+    (
+        "critx-cert-policy-to-json-checked",
+        Profile::CertPolicy,
+        Profile::Json,
+    ),
+    (
+        "critx-cert-policy-to-yaml-checked",
+        Profile::CertPolicy,
+        Profile::Yaml,
+    ),
+    (
+        "critx-cert-policy-to-toml-checked",
+        Profile::CertPolicy,
+        Profile::Toml,
+    ),
+    (
+        "critx-test-discovery-to-json-checked",
+        Profile::CertTestDiscovery,
+        Profile::Json,
+    ),
+    (
+        "critx-test-discovery-to-yaml-checked",
+        Profile::CertTestDiscovery,
+        Profile::Yaml,
+    ),
+    (
+        "critx-test-discovery-to-toml-checked",
+        Profile::CertTestDiscovery,
+        Profile::Toml,
+    ),
+    (
+        "critx-assurance-case-to-json-checked",
+        Profile::CertAssuranceCase,
+        Profile::Json,
+    ),
+    (
+        "critx-assurance-case-to-yaml-checked",
+        Profile::CertAssuranceCase,
+        Profile::Yaml,
+    ),
+    (
+        "critx-assurance-case-to-toml-checked",
+        Profile::CertAssuranceCase,
+        Profile::Toml,
+    ),
+    (
+        "critx-examination-to-json-checked",
+        Profile::CertExamination,
+        Profile::Json,
+    ),
+    (
+        "critx-examination-to-yaml-checked",
+        Profile::CertExamination,
+        Profile::Yaml,
+    ),
+    (
+        "critx-examination-to-toml-checked",
+        Profile::CertExamination,
+        Profile::Toml,
+    ),
+    (
+        "json-to-critx-cert-policy-checked",
+        Profile::Json,
+        Profile::CertPolicy,
+    ),
+    (
+        "yaml-to-critx-cert-policy-checked",
+        Profile::Yaml,
+        Profile::CertPolicy,
+    ),
+    (
+        "toml-to-critx-cert-policy-checked",
+        Profile::Toml,
+        Profile::CertPolicy,
+    ),
+    (
+        "json-to-critx-test-discovery-checked",
+        Profile::Json,
+        Profile::CertTestDiscovery,
+    ),
+    (
+        "yaml-to-critx-test-discovery-checked",
+        Profile::Yaml,
+        Profile::CertTestDiscovery,
+    ),
+    (
+        "toml-to-critx-test-discovery-checked",
+        Profile::Toml,
+        Profile::CertTestDiscovery,
+    ),
+    (
+        "json-to-critx-assurance-case-checked",
+        Profile::Json,
+        Profile::CertAssuranceCase,
+    ),
+    (
+        "yaml-to-critx-assurance-case-checked",
+        Profile::Yaml,
+        Profile::CertAssuranceCase,
+    ),
+    (
+        "toml-to-critx-assurance-case-checked",
+        Profile::Toml,
+        Profile::CertAssuranceCase,
+    ),
+    (
+        "json-to-critx-examination-checked",
+        Profile::Json,
+        Profile::CertExamination,
+    ),
+    (
+        "yaml-to-critx-examination-checked",
+        Profile::Yaml,
+        Profile::CertExamination,
+    ),
+    (
+        "toml-to-critx-examination-checked",
+        Profile::Toml,
+        Profile::CertExamination,
+    ),
+    (
+        "critx-cert-policy-to-critx-record-checked",
+        Profile::CertPolicy,
+        Profile::CritxRecord,
+    ),
+    (
+        "critx-record-to-critx-cert-policy-checked",
+        Profile::CritxRecord,
+        Profile::CertPolicy,
+    ),
+    (
+        "critx-test-discovery-to-critx-record-checked",
+        Profile::CertTestDiscovery,
+        Profile::CritxRecord,
+    ),
+    (
+        "critx-record-to-critx-test-discovery-checked",
+        Profile::CritxRecord,
+        Profile::CertTestDiscovery,
+    ),
+    (
+        "critx-assurance-case-to-critx-record-checked",
+        Profile::CertAssuranceCase,
+        Profile::CritxRecord,
+    ),
+    (
+        "critx-record-to-critx-assurance-case-checked",
+        Profile::CritxRecord,
+        Profile::CertAssuranceCase,
+    ),
+    (
+        "critx-examination-to-critx-record-checked",
+        Profile::CertExamination,
+        Profile::CritxRecord,
+    ),
+    (
+        "critx-record-to-critx-examination-checked",
+        Profile::CritxRecord,
+        Profile::CertExamination,
+    ),
+    (
+        "critx-cert-policy-to-csv-checked",
+        Profile::CertPolicy,
+        Profile::Csv,
+    ),
+    (
+        "csv-to-critx-cert-policy-checked",
+        Profile::Csv,
+        Profile::CertPolicy,
+    ),
+    (
+        "critx-test-discovery-to-csv-checked",
+        Profile::CertTestDiscovery,
+        Profile::Csv,
+    ),
+    (
+        "csv-to-critx-test-discovery-checked",
+        Profile::Csv,
+        Profile::CertTestDiscovery,
+    ),
+    (
+        "critx-examination-to-csv-checked",
+        Profile::CertExamination,
+        Profile::Csv,
+    ),
+    (
+        "critx-examination-to-rst-needs-checked",
+        Profile::CertExamination,
+        Profile::RstNeeds,
+    ),
+    (
+        "critx-examination-to-critx-inventory-checked",
+        Profile::CertExamination,
+        Profile::CritxInventory,
+    ),
+    (
+        "reqif-to-critx-cert-policy-checked",
+        Profile::Reqif,
+        Profile::CertPolicy,
+    ),
+    (
+        "rst-needs-to-critx-cert-policy-checked",
+        Profile::RstNeeds,
+        Profile::CertPolicy,
+    ),
+    (
+        "needs-json-to-critx-cert-policy-checked",
+        Profile::NeedsJson,
+        Profile::CertPolicy,
+    ),
+    (
+        "sysml-to-critx-cert-policy-checked",
+        Profile::Sysml,
+        Profile::CertPolicy,
+    ),
+    (
+        "sysml-json-to-critx-cert-policy-checked",
+        Profile::SysmlJson,
+        Profile::CertPolicy,
+    ),
+    (
+        "critx-plan-to-critx-cert-policy-checked",
+        Profile::CritxPlan,
+        Profile::CertPolicy,
+    ),
+    (
+        "compose-to-critx-cert-policy-checked",
+        Profile::Compose,
+        Profile::CertPolicy,
+    ),
+    (
+        "quadlet-to-critx-cert-policy-checked",
+        Profile::Quadlet,
+        Profile::CertPolicy,
+    ),
+    (
+        "k8s-to-critx-cert-policy-checked",
+        Profile::K8s,
+        Profile::CertPolicy,
+    ),
+    (
+        "pod-to-critx-cert-policy-checked",
+        Profile::Pod,
+        Profile::CertPolicy,
+    ),
+    (
+        "nixos-to-critx-cert-policy-checked",
+        Profile::Nixos,
+        Profile::CertPolicy,
+    ),
+    (
+        "ansible-to-critx-cert-policy-checked",
+        Profile::Ansible,
+        Profile::CertPolicy,
+    ),
+    (
+        "terraform-to-critx-cert-policy-checked",
+        Profile::Terraform,
+        Profile::CertPolicy,
+    ),
+    (
+        "puppet-to-critx-cert-policy-checked",
+        Profile::Puppet,
+        Profile::CertPolicy,
+    ),
+    (
+        "chef-to-critx-cert-policy-checked",
+        Profile::Chef,
+        Profile::CertPolicy,
+    ),
+    (
+        "salt-to-critx-cert-policy-checked",
+        Profile::Salt,
+        Profile::CertPolicy,
+    ),
+    (
+        "critx-assurance-case-to-critx-cert-policy-checked",
+        Profile::CertAssuranceCase,
+        Profile::CertPolicy,
+    ),
+];
 /// Checked data, markup, frontmatter and deployment conversions, including feature-gated profiles.
 pub fn data_conversions() -> impl Iterator<Item = &'static (&'static str, Profile, Profile)> {
     let pairs = DATA_CONVERSIONS
@@ -1075,7 +1379,8 @@ pub fn data_conversions() -> impl Iterator<Item = &'static (&'static str, Profil
         .chain(XML_CONVERSIONS)
         .chain(WORKLOAD_CONVERSIONS)
         .chain(REQUIREMENTS_RECORD_CONVERSIONS)
-        .chain(FOUNDATION_CONVERSIONS);
+        .chain(FOUNDATION_CONVERSIONS)
+        .chain(CERT_CONVERSIONS);
     #[cfg(feature = "sql")]
     let pairs = pairs.chain(sql::PAIRS);
     pairs
@@ -1153,6 +1458,10 @@ pub enum Profile {
     CritxPlan,
     CritxAddBundle,
     CritxRecord,
+    CertPolicy,
+    CertTestDiscovery,
+    CertAssuranceCase,
+    CertExamination,
 }
 struct ProfileDocument {
     bytes: &'static [u8],
@@ -1204,6 +1513,11 @@ impl Profile {
                 ProfileDocument::new(include_bytes!("../contracts/foundation-profiles.json"));
             return &FOUNDATION;
         }
+        if is_cert(self) {
+            static CERT: ProfileDocument =
+                ProfileDocument::new(include_bytes!("../contracts/cert-profiles.json"));
+            return &CERT;
+        }
         if is_workload(self) {
             static WORKLOAD: ProfileDocument =
                 ProfileDocument::new(include_bytes!("../contracts/workload-profiles.json"));
@@ -1228,6 +1542,10 @@ impl Profile {
             Self::CritxPlan => "critx-plan",
             Self::CritxAddBundle => "critx-add-bundle",
             Self::CritxRecord => "critx-record",
+            Self::CertPolicy => "critx-cert-policy",
+            Self::CertTestDiscovery => "critx-test-discovery",
+            Self::CertAssuranceCase => "critx-assurance-case",
+            Self::CertExamination => "critx-examination",
             Self::Json => "json-rfc8259-unique-utf8",
             Self::Yaml => "yaml12-core-single-string-keys",
             Self::Toml => "toml11",
@@ -1284,7 +1602,7 @@ impl Profile {
             Self::TomlFrontmatter => cfg!(feature = "markdown") && cfg!(feature = "toml"),
             Self::Xml => cfg!(feature = "xml"),
             Self::Xhtml => cfg!(feature = "xhtml"),
-            p if is_foundation(p) => cfg!(feature = "foundation"),
+            p if is_foundation(p) || is_cert(p) => cfg!(feature = "foundation"),
             p if is_workload(p) => cfg!(feature = "workload"),
             // A requirements profile is available once its feature is selected and its package has implemented it.
             #[cfg(feature = "requirements")]
@@ -1469,6 +1787,8 @@ pub fn check(
     match profile {
         #[cfg(feature = "foundation")]
         p if is_foundation(p) => foundation::read(p, bytes, limits, cancel).map(drop),
+        #[cfg(feature = "foundation")]
+        p if is_cert(p) => cert::read(p, bytes, limits, cancel).map(drop),
         #[cfg(feature = "json")]
         Profile::Json => json::check(bytes, limits, cancel),
         #[cfg(feature = "csv")]
@@ -1689,7 +2009,7 @@ fn source_units_as(
                     xml::inventory::values(&doc, bytes, &mut inventory, &mut semantic::Ignore, None)
                 }
                 #[cfg(feature = "json")]
-                p if p == Profile::Json || is_foundation(p) => {
+                p if p == Profile::Json || is_foundation(p) || is_cert(p) => {
                     json::Document::parse_with_cancel(bytes, limits, cancel)
                         .and_then(|d| json_support::inventory(&d, 0, &mut inventory))
                 }
@@ -1786,6 +2106,10 @@ pub fn compare_in(
         p if is_foundation(p) => Ok(foundation::normalize(p, left, limits, cancel)?
             == foundation::normalize(p, right, limits, cancel)?),
         #[cfg(feature = "json")]
+        #[cfg(feature = "foundation")]
+        p if is_cert(p) => Ok(cert::normalize(p, left, limits, cancel)?
+            == cert::normalize(p, right, limits, cancel)?),
+        #[cfg(feature = "json")]
         Profile::Json => json_support::compare(left, right, policy, limits, cancel),
         #[cfg(feature = "csv")]
         Profile::Csv => csv::equal(left, right, limits, cancel),
@@ -1866,6 +2190,9 @@ pub fn serialize_in(
         #[cfg(feature = "json")]
         #[cfg(feature = "foundation")]
         p if is_foundation(p) => return foundation::normalize(p, bytes, limits, cancel),
+        #[cfg(feature = "json")]
+        #[cfg(feature = "foundation")]
+        p if is_cert(p) => return cert::normalize(p, bytes, limits, cancel),
         #[cfg(feature = "json")]
         Profile::Json => json_support::serialize(bytes, limits, cancel),
         #[cfg(feature = "csv")]

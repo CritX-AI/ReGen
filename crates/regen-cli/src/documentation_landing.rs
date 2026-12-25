@@ -129,6 +129,7 @@ pub(super) fn render(
                 "home",
                 "map",
                 "deployment",
+                "deployment-audit",
                 "orchestration",
                 "diagrams",
                 "architecture",
@@ -152,6 +153,7 @@ pub(super) fn render(
                 | "convert/index.html"
                 | "diagrams/index.html"
                 | "deployment/index.html"
+                | "deployment-audit/index.html"
                 | "qualification/index.html"
         ) {
             regen_render::html::fragment_identifiers(

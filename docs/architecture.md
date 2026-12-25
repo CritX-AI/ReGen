@@ -299,7 +299,7 @@ Select a step to see which [crates](glossary.md#crate) handle the bytes and wher
 
 The input and output formats alone do not tell you how much memory a conversion needs. ReGen can stream CSV rows into a JSON array. To import the same table as requirements, it may need to resolve a link from the first row to the last.
 
-For a direct route, match `mode`, `from` and `to` in `regen capabilities --select conversions`. `representation.model` names the working model; `representation.plain` describes file output without evidence. [Intermediate representations and transformations](intermediate-representations.md) follows both CSV conversions through the Rust code and explains what each keeps in memory.
+For a direct route, match `mode`, `from` and `to` in `regen capabilities --select conversions`. `representation.model` names the working model; `representation.plain` describes file output without evidence. [Design decisions and trade-offs](decisions.md#intermediate-representations) follows both CSV conversions through the Rust code and explains what each keeps in memory.
 
 ### Connecting adapters
 

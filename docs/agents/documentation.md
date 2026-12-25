@@ -133,7 +133,7 @@ A per-generation cache shares the static case across pages. After editing an inp
 
 ## Stage checks
 
-The landing page and the deployment and report chapters use [deployment-review](../deployment.md#from-compose-to-multi-target-review). Its four inputs are `requirements.md`, `compose.yaml`, `deployment-report.html`, and `render-policy.json`.
+The landing page and the deployment and report chapters use [deployment-review](../deployment.md#from-legacy-ansible-to-multi-target-deployment). Its inputs include `legacy-cell.ansible.yaml`, `requirements.md`, `compose.yaml`, `gate-policy.toml`, `deployment-report.html`, and `render-policy.json`.
 
 - `workload_spec::project_spec` projects `bundle-store`, `regen-mcp`, and `cert-gate` into `k8s-manifest`, `terraform-hcl`, `ansible-playbook`, `nixos-options`, and `podman-quadlet`. Each projection retains a `critx.workload-review/2` receipt, and the NixOS supplement is an unevaluated module. `compose-to-csv-checked` and `csv-to-compose-checked` exchange and verify `service-table`.
 - `reconstruct` reads the generated HCL as Terraform and projects it back to Compose. Recording compares the normalized specification and both `service_healthy` edges. `rollout::review_manifest` must yield three ordered slots, two ready dependencies, and no port or mount conflicts; health remains unobserved.

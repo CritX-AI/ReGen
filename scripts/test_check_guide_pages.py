@@ -19,7 +19,8 @@ SHOW = (f'<section class="regen-showcase">{STAGES}{ARTIFACT_CHIP}'
         '<a class="rgs-edge" aria-label="Convert: 12 of 12 values">Convert</a></section>')
 REVIEW = ('<section class="regen-showcase">' + ARTIFACT_CHIP +
           ''.join(f'<div id="doc-showcase-1~level-{stage}"></div>'
-                  for stage in ('k8s-manifest', 'terraform-hcl', 'ansible-playbook', 'reconstruct', 'nixos-options', 'podman-quadlet', 'refuse-unpinned', 'render')) +
+                  for stage in ('k8s-manifest', 'podman-quadlet', 'reconstruct', 'service-table', 'cell-policy',
+                                'release-inventory', 'surgical-edit', 'refuse-unpinned', 'render')) +
           '<a class="rgs-edge" aria-label="Kubernetes: 6 of 6 requirements">Kubernetes</a>'
           '<a href="../assets/showcase/deployment-review/report.html">Report</a></section>')
 
@@ -41,7 +42,7 @@ class GuidePageCheck(unittest.TestCase):
         names = ("json yaml toml jsonl csv commonmark asciidoc rst yaml-frontmatter toml-frontmatter html xhtml xml "
                  "sql-pg sql-sqlite reqif rst-needs needs-json sysml sysml-json compose k8s pod nixos quadlet "
                  "ansible terraform puppet chef salt inventory packet binder plan "
-                 "add-bundle record").split()
+                 "add-bundle record cert-policy test-discovery assurance-case examination").split()
         self.capabilities = {"formats": [{"name": name} for name in names],
                              "operations": [{"id": "regen.convert", "class": "transform", "cli": "regen convert",
                                              "mcp": "regen_convert"}]}
@@ -72,18 +73,22 @@ class GuidePageCheck(unittest.TestCase):
             "edit-from-browser": '<h2 id="prepare-a-static-site">Site</h2><h2 id="prepare-a-live-guide">Guide</h2>'
                                  '<h2 id="attach-and-pair">Pair</h2><h2 id="disconnect">Disconnect</h2>',
             "report-mapping": SHOW + '<h4>clippy::needless_return</h4><dt>Reported source range</dt><dd>src/lib.rs [24, 36)</dd>',
-            "deployment": REVIEW + BOOK + '<h2 id="compare-a-launch">Launch</h2><h2 id="review-a-stack">Stack</h2>',
+            "deployment": REVIEW + '<h2 id="from-legacy-ansible-to-multi-target-deployment">Multi-target</h2>',
+            "deployment-audit": BOOK + '<h2 id="derive-deterministic-critx-cert-policies">Policies</h2>'
+                                '<h2 id="compare-a-launch">Launch</h2><h2 id="review-a-stack">Stack</h2>',
             "orchestration": BOOK + '<h2 id="read-the-dependencies">Plan</h2><h2 id="check-the-observations">Evidence</h2>',
             "requirement-set": SHOW + '<h4>REQ-SET-3</h4><dt>Undeclared</dt><dd>domain, targets</dd>',
             "documentation": '<article data-rge-moment id="observe"><h4 data-rge-heading>Observe</h4><p>Read the record.</p></article>',
-            "intermediate-representations": '<h2 id="compare-two-conversions-of-the-same-table">Conversions</h2>'
-                                            '<code>/links/parent/TEMP.1/TEMP.2</code><code>records_identifier</code>',
             "integration": BOOK + '<h2 id="choose-an-integration-seam">Seams</h2>'
                            '<h2 id="build-an-import-and-export-pipeline">Pipeline</h2>'
-                           '<h2 id="relieve-proprietary-format-lock-in">Proprietary</h2>',
+                           '<h2 id="relieve-proprietary-format-lock-in">Proprietary</h2>'
+                           '<h2 id="adopt-regen-step-by-step">Stepwise</h2>',
             "decisions": ('<pre><code>regen: conversion: json_toml_null: JSON null has no native TOML value</code></pre>'
                           '<table><tr><th>Decision</th><th>Gives you</th><th>Costs you</th></tr></table>'
                           '<h3 id="bound-the-work-per-view">Bound the work per view</h3>'
+                          '<h2 id="intermediate-representations">IR</h2>'
+                          '<h3 id="compare-two-conversions-of-the-same-table">Conversions</h3>'
+                          '<code>/links/parent/TEMP.1/TEMP.2</code><code>records_identifier</code>'
                           '<h3 id="build-time-and-executable-size">Build time and executable size</h3>'),
             "qualification": '<h2 id="read-the-assurance-case">Read the assurance case</h2>' + BOOK +
                              '<section id="doc-diagram-1-view-regen-v4-node-Sn3">Evidence</section>',
@@ -154,7 +159,7 @@ class GuidePageCheck(unittest.TestCase):
                 self.put("guide/extra/index.html", f'<a id="local" href="{href}">Broken</a>')
                 self.assertEqual(self.missing(), {"internal links and fragments"})
 
-    def test_matrix_requires_all_thirty_four_formats_on_both_axes_and_in_every_row(self):
+    def test_matrix_requires_all_thirty_eight_formats_on_both_axes_and_in_every_row(self):
         matrix = json.loads((agent_index.ROOT / pages.MATRIX).read_bytes())
         for key in ("columns", "rows", "cells"):
             changed = json.loads(json.dumps(matrix))
@@ -272,6 +277,9 @@ class GuidePageCheck(unittest.TestCase):
         self.put(route, article)
         self.put("guide/commands/index.html", article)
         self.assertEqual(self.missing(), {"one command reference"})
+        (self.root / "guide/commands/index.html").unlink()
+        self.put("guide/intermediate-representations/index.html", "<p>Old route</p>")
+        self.assertEqual(self.missing(), {"merged intermediate representations"})
 
     def test_retired_route_cannot_reappear_as_an_extra_guide(self):
         self.put("guide/index.html", '<nav aria-label="Documentation"><a href="release/">Old notes</a></nav>')

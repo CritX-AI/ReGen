@@ -3,7 +3,7 @@
 
 A [trace](glossary.md#trace) answers two different questions. Which requirement explains a value, and which source bytes supplied it?
 
-In the [verification-cell review](deployment.md#from-compose-to-multi-target-review), open **Explore** and search for `cert-gate.ports`. Follow `services.cert-gate.ports[0]` to `PublishPort=8443:8443/tcp` in Quadlet, into the CSV service table, or through Terraform HCL to **Rebuilt Compose**. The target audit links these values to the `REQ-REL-2` report row; select a report range to inspect its UTF-8 byte offsets.
+In the [verification-cell review](deployment.md#from-legacy-ansible-to-multi-target-deployment), open **Explore** and search for `cert-gate.ports`. Follow `services.cert-gate.ports[0]` to `PublishPort=8443:8443/tcp` in Podman Quadlet, into Kubernetes YAML and the CSV service table, and back to **Rebuilt Compose**. The target audit links these values to the `REQ-REL-2` report row; select a report range to inspect its UTF-8 byte offsets.
 
 `regen-mcp` and `cert-gate` each carry a `256M` memory limit. Search by service name to distinguish their source ranges, then follow each value to the budget check in `REQ-REL-5`. The refusal branch locates `cert-gate`'s mutable `:latest` tag in a separate input.
 

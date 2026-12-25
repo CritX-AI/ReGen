@@ -100,7 +100,14 @@ impl Route {
         };
         let model = match (key.1, key.2) {
             (SqlPg | SqlSqlite, _) | (_, SqlPg | SqlSqlite) => Model::SqlTables,
-            (p, q) if crate::is_foundation(p) || crate::is_foundation(q) => Model::SourceTree,
+            (p, q)
+                if crate::is_foundation(p)
+                    || crate::is_foundation(q)
+                    || crate::is_cert(p)
+                    || crate::is_cert(q) =>
+            {
+                Model::SourceTree
+            }
             (p, q) if crate::is_workload(p) || crate::is_workload(q) => Model::WorkloadSpec,
             (Csv, Html) | (Html, Csv) => Model::HtmlFragment,
             (RstNeeds, Csv) | (Csv, RstNeeds) => Model::RequirementsView,
