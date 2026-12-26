@@ -155,4 +155,4 @@ In PowerShell, `$m = Get-Content -Raw measured/regen-metrics.json | ConvertFrom-
 
 Resolve any file mismatch before checking the [metrics](agents/metrics.md). Compare values, including the integer digit for digit. Keep the judgment with the files. An [offline review page](../crates/regen-render/README.md#review-pages) can show notes beside the lines they address.
 
-For the expected JSON-to-TOML counts, see [Sn3 in the assurance case](qualification.md#doc-diagram-1-view-regen-v4-node-Sn3). To use a separate inverse or a domain-specific comparator in your application, see [assurance experiments](agents/assurance.md#when-an-experiment-is-needed).
+Compare the [expected JSON-to-TOML counts](../examples/transformations/expected/measure-json-to-toml.json) with your measurement of the same input. For a separate inverse or a domain-specific comparator, see [assurance experiments](agents/assurance.md#when-an-experiment-is-needed).
