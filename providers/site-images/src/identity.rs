@@ -30,13 +30,13 @@ pub const CODECS: [Codec; 8] = [
     Codec {
         name: "regen-vendor-image",
         version: "0.25.10-regen.1",
-        source_sha256: "13dd6c2bd30e9c2fe6a78552b8eec5eb8ff1890a626859631c0894da331a94be",
+        source_sha256: "661e94347ca819a0e3348beffb1a626ec236b102110638b0f2d9091463b46c5f",
         license: "MIT OR Apache-2.0",
     },
     Codec {
         name: "regen-vendor-zune-jpeg",
         version: "0.5.15-regen.1",
-        source_sha256: "70f9b3adf55f765a55d8c52e3846e6e8709039dc722c8d3637cae5d1deb31afc",
+        source_sha256: "b6c4d6e7eccdaf22a2d7779a914823e8d8c5c2d12d3905dba7a59fc50a0d3b02",
         license: "MIT OR Apache-2.0 OR Zlib",
     },
     Codec {
