@@ -140,6 +140,44 @@ A reader can accept a document that the target writer cannot represent. [Format 
 | TOML to YAML | Negative NaN or float overflow | `toml_yaml_nonfinite` |
 | JSON to JSON Lines | A root other than an array | `json_jsonl_root` |
 
+### Choose the operation for a format family
+
+Check the route’s declared inverse before relying on a return conversion. A requirements view can preserve identifiers and directed links even when the writer changes the document layout. [Report mapping](report-mapping.md) and [diagram rendering](diagrams.md) produce findings and views with their own source references.
+
+```regen-diagram
+{
+  "format":"regen.diagram/1", "id":"profile-families", "root":"families",
+  "title":"Format families and projections",
+  "description":"Select a family to inspect what its reader preserves.",
+  "views":[{
+    "id":"families", "title":"Typed profiles and declared inverses", "size":"fit",
+    "description":"Conversion routes specify the values an inverse can recover. Report readers and diagram renderers have separate output contracts.",
+    "layout":{"kind":"architecture","direction":"right"},
+    "nodes":[
+      {"id":"reports","label":"Report mappers","technical":"regen map","description":"Import tool reports, telemetry samples and instrumented decisions as JSON findings with source byte ranges."},
+      {"id":"data","label":"Structured data","technical":"JSON, YAML, TOML, CSV, SQL","description":"Check the root type, exact number range and table shape for the chosen pair."},
+      {"id":"markup","label":"Markup","technical":"CommonMark, HTML, XML","description":"Writers work with document blocks, inline content or ordered trees. Check the supported elements before selecting an inverse."},
+      {"id":"requirements","label":"Requirements","technical":"ReqIF, Sphinx-Needs, SysML","description":"A shared requirements view carries IDs, typed fields and directed link endpoints."},
+      {"id":"workload","label":"Deployment and orchestration","technical":"critx.workload-spec/2","description":"A workload projection carries service declarations. Review startup order and observed readiness separately."},
+      {"id":"records","label":"Foundation and CERT","technical":"Inventory, policy, case","description":"Record profiles check schema and binding fields. A derived policy retains selected criteria."},
+      {"id":"views","label":"Architecture and GSN","technical":"regen diagram, regen gsn","description":"Render architecture models or project a linked set of assurance cases. Keep the originals for inspection."},
+      {"id":"route","label":"Typed conversion profiles","technical":"regen convert","focal":true,"description":"A route pairs a specific reader and writer. Check its mapping, representable values and loss rules."},
+      {"id":"inverse","label":"Reversible projections","technical":"regen roundtrip","description":"For a route with an inverse, compare the reconstructed values and the original bytes separately."}
+    ],
+    "edges":[
+      {"id":"import","from":"reports","to":"data","label":"Findings"},
+      {"id":"values","from":"data","to":"route","label":"Values"},
+      {"id":"blocks","from":"markup","to":"route","label":"Document"},
+      {"id":"links","from":"requirements","to":"route","label":"IDs and links"},
+      {"id":"services","from":"workload","to":"route","label":"Services"},
+      {"id":"schemas","from":"records","to":"route","label":"Records"},
+      {"id":"argument","from":"records","to":"views","label":"GSN case"},
+      {"id":"return","from":"route","to":"inverse","label":"Inverse"}
+    ]
+  }]
+}
+```
+
 ## Convert plain reStructuredText
 
 Select `rst` for Docutils markup and `rst-needs` for Sphinx-Needs directives. Plain RST exchanges headings, paragraphs, inline markup, links, images, nested lists, quotes, code, admonitions and transitions with CommonMark, AsciiDoc and HTML. For tables, use HTML or AsciiDoc. Unsupported directives, computed roles and substitutions stop the conversion.

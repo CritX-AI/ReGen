@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Compare projections and derive policies
 
-Transforming a manifest is only half of a deployment review; reviewers also need to know which runtime settings were reconstructed, which obligations remain blocked on single-host targets, and which machine-checkable criteria lock the stack for release audit. ReGen emits four-tier disposition receipts through `regen workload` and derives deterministic `critx-cert-policy/1` policies directly from pinned deployments, requirements, plans, and assurance cases.
+Use `regen workload` to check which settings a target can run and which obligations remain blocked. Derive a CERT policy from a pinned deployment to check the service settings in a release inventory.
 
 If you are migrating or rebuilding container definitions across formats first, start with [Transform and rebuild deployments](deployment.md). For startup-wave scheduling, port or mount conflict checks, and replacement availability bounds, see [Plan startup waves](orchestration.md).
 
@@ -127,3 +127,44 @@ regen workload --input proofs/lean/stack.json --launch examples/deployment/sourc
 ```
 
 Expect exit `4` and `BLOCKED` on both routes, with a null candidate and all eight unresolved obligations (`configBinding`, `credentials`, `launchPolicy`, `placement`, `readiness`, `replicas`, `rollout`, and `service`). See the [CLI contract](agents/cli.md#workload-review) for schemas and limits, and [Lean agreement](agents/qualification.md#lean-agreement) for the formal correspondence checks.
+
+## Select fields for a release check
+
+Use a [surgical edit](convert.md#edit-and-restore-a-file) to redact private values before sharing a review copy. Keep the original and the undo data private. For a deployment, retain the image digest and replace inline credentials with supported secret handles. A reader that detects a literal secret refuses the input before creating a receipt.
+
+```regen-diagram
+{
+  "format":"regen.diagram/1", "id":"policy-review", "root":"policy",
+  "title":"From redaction to release criteria",
+  "description":"Review the target representation before choosing a pinned manifest for policy derivation.",
+  "views":[{
+    "id":"policy", "title":"Workload dispositions and CERT gates", "size":"fit",
+    "description":"The technical label on each disposition names its receipt field. Only a pinned deployment supplies the service criteria.",
+    "layout":{"kind":"architecture","direction":"right"},
+    "nodes":[
+      {"id":"edit","label":"Surgical redaction","technical":"regen edit","description":"Replace the selected private value. Keep the original bytes and private openings outside the review package."},
+      {"id":"review","label":"Check the projection","technical":"regen workload","focal":true,"description":"Inspect each field against the selected target and compare the candidate on readback."},
+      {"id":"carried","label":"carried","technical":"preserved","description":"The target carries a native counterpart, such as a pinned service image."},
+      {"id":"lowered","label":"lowered","technical":"reconstructed","description":"Check the target construct. A port can require both a Service and a container port."},
+      {"id":"screened_out","label":"screened_out","technical":"context_only","description":"Exclude review metadata from runtime expectations. The receipt still records it."},
+      {"id":"unsupported","label":"unsupported","technical":"blocked","description":"An unmet obligation blocks a complete projection. A partial review leaves the obligation open.","data":{"kind":"component","role":"boundary"}},
+      {"id":"manifest","label":"Pinned target manifest","description":"Select the reviewed deployment with its service IDs, image digests, ports and read-only settings."},
+      {"id":"gates","label":"Derived CERT gates","technical":"critx-cert-policy/1","focal":true,"description":"Each binding_field_equals criterion compares a service field in workload.json with its expected value."}
+    ],
+    "edges":[
+      {"id":"public","from":"edit","to":"review","label":"Public input"},
+      {"id":"direct","from":"review","to":"carried","label":"Native"},
+      {"id":"adapt","from":"review","to":"lowered","label":"Rebuilt"},
+      {"id":"context","from":"review","to":"screened_out","label":"Context"},
+      {"id":"stop","from":"review","to":"unsupported","label":"Unmet"},
+      {"id":"native-value","from":"carried","to":"manifest","label":"Value"},
+      {"id":"checked-value","from":"lowered","to":"manifest","label":"Readback"},
+      {"id":"derive","from":"manifest","to":"gates","label":"Service fields"}
+    ]
+  }]
+}
+```
+
+In this review, `screened_out` means excluded from execution. The receipt retains that information under `context_only`. An unsupported obligation stays open even when a partial projection produces a candidate.
+
+Pass the pinned manifest to `regen convert --to cert-policy`. The [policy generator](../crates/regen-formats/src/cert/policy_gen.rs) derives criteria from the service declarations. Keep the disposition receipt alongside the policy to account for obligations outside those criteria.

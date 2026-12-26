@@ -42,7 +42,7 @@ An overview allows 9 nodes and 12 edges, and specialized layouts impose tighter 
 
 ## Intermediate representations
 
-A CSV export can list a child requirement before its parent. Copying the parent ID into a plain JSON array only needs the current row; checking that the parent exists requires every ID in the table. Both conversions start with CSV and end with JSON, yet they choose different intermediate representations (IRs) so memory use scales only with what the operation must verify.
+The checks on a conversion determine its intermediate representation. A record stream suffices when each output depends only on the current row. A reference to a later row requires an index of the possible endpoints. The same source and target formats can support both operations.
 
 ### Compare two conversions of the same table
 
@@ -97,9 +97,43 @@ Shared models appear only where multiple syntaxes denote the same domain structu
 
 ### Connect adapters through an encoded format
 
-A [conversion chain](convert.md#convert-through-an-intermediate-format) connects existing verified readers and writers by passing actual canonical encoded bytes from one step to the next rather than inventing an unchecked pairwise shortcut. Passing JSON Lines `--via json` to YAML transmits a JSON array of records; passing SysML `--via json` to YAML transmits a JSON requirements view whose package and link structure the SysML writer can reconstruct on the return trip.
+A [conversion chain](convert.md#convert-through-an-intermediate-format) reuses checked routes. With a separate adapter for each ordered pair, *N* formats would require *N* × (*N* − 1) adapters, each with its own interpretation of the same values. ReGen admits a chain only when the chosen steps agree on the shape of the intermediate data.
 
-[`Chain::convert`](../crates/regen-formats/src/route/chain.rs) holds the current buffer only while constructing the next step's bytes, then drops the prior buffer while retaining its byte length and SHA-256 digest. Every intermediate product counts against the run's output byte ceiling even though ReGen installs only the final file, and any refusal at any hop halts the chain immediately without retrying another route. Pass `--via auto` to pick an advertised route from `chains[]`, and use [`regen trace --steps`](convert.md#trace-a-chain) or [`regen measure`](metrics.md) when you need per-hop provenance and rule counts.
+```regen-diagram
+{
+  "format":"regen.diagram/1", "id":"chain-identity", "root":"chain",
+  "title":"Value identity across a chain",
+  "description":"The intermediate bytes are the first writer’s output and the next reader’s input.",
+  "views":[{
+    "id":"chain", "title":"Two checked steps with --via", "size":"fit",
+    "description":"Each byte range belongs to one encoding. The intermediate digest identifies the common file at the boundary.",
+    "layout":{"kind":"architecture","direction":"right"},
+    "nodes":[
+      {"id":"source","label":"Source values","technical":"Records or linked requirements","data":{"kind":"component","role":"input"},"description":"The source profile determines the value types and their original byte ranges."},
+      {"id":"first","label":"First conversion","description":"The selected writer must represent the source values under the route’s mapping and loss rules."},
+      {"id":"via","label":"Encoded intermediate","technical":"--via json","focal":true,"data":{"kind":"component","role":"store"},"description":"A JSON array of records and a JSON requirements view have different shapes. The next reader must accept the selected shape."},
+      {"id":"second","label":"Second conversion","description":"The reader parses the exact intermediate bytes. The target writer checks its own representation limits."},
+      {"id":"output","label":"Final product","data":{"kind":"component","role":"store"},"description":"Installation begins only after the last conversion succeeds."},
+      {"id":"trace","label":"Per-step value links","technical":"regen trace --steps","description":"Follow the source span to the intermediate span, then follow that value to its target span."},
+      {"id":"refuse","label":"Stop before installation","technical":"Prior output stays in place","data":{"kind":"component","role":"boundary"},"description":"An unrepresentable value or an exhausted budget ends the selected chain."}
+    ],
+    "edges":[
+      {"id":"read","from":"source","to":"first","label":"Typed input"},
+      {"id":"encode","from":"first","to":"via","label":"Bytes"},
+      {"id":"decode","from":"via","to":"second","label":"Same bytes"},
+      {"id":"write","from":"second","to":"output","label":"Accepted"},
+      {"id":"first-link","from":"first","to":"trace","label":"First spans","relation":"reference"},
+      {"id":"second-link","from":"second","to":"trace","label":"Next spans","relation":"reference"},
+      {"id":"first-stop","from":"first","to":"refuse","label":"Refusal"},
+      {"id":"second-stop","from":"second","to":"refuse","label":"Refusal"}
+    ]
+  }]
+}
+```
+
+[`Chain::convert`](../crates/regen-formats/src/route/chain.rs) drops the previous buffer once the next step has written its bytes. It retains the length and SHA-256 digest of each input. Intermediate products count against the output byte ceiling even though ReGen installs only the final file.
+
+Use `--via auto` to select an advertised route from `chains[]`. Follow a value through [`regen trace --steps`](convert.md#trace-a-chain) or compare the values and rule counts with [`regen measure`](metrics.md). Offsets can change at every step, even when the value stays the same.
 
 ## What ReGen writes
 
