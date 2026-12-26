@@ -263,7 +263,7 @@ The default build enables every feature below except `executable`; combine
 | `graph` | Read-only graph presentation over supplied data (`regen graph`) |
 | `watch`, `watch-http` | Document/site source watch and output-only loopback preview (`preview`, `watch --http`, `inspect`) |
 | `diagram`, `diagram-png` | `regen diagram`, `regen gsn`, `measure --explore`, and PNG export |
-| `imports` | `requirement-set` and `map` (specification and report imports, including built-in `lcov`, `cobertura`, `llvm-cov`, `gcc-json`, `otr`, and `cyclonedx@1.6`) |
+| `imports` | `requirement-set` and `map` for specifications, tool reports, `telemetry-csv` measurements and `instrumentation-jsonl` traces. Run `regen map --help` for the full list of readers. |
 | `workload` | Offline 5-format deployment projection (`compose`, `k8s`, `pod`, `nixos`, `quadlet`), stack obligations, and manifest/plan rollout analysis (enabled by default) |
 | `evidence-zip` | Complete run archives (`--evidence complete` and `regen evidence`) |
 | `mcp` | `regen mcp`: the operations of `regen capabilities` as twelve MCP tools; adds no dependency |

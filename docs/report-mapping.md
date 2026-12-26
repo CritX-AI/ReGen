@@ -1,6 +1,6 @@
 # Import a tool report
 
-Trace a diagnostic back to the bytes that reported it. To check the code it refers to, supply the source file the tool analyzed as well as the report.
+Trace a diagnostic, measurement or runtime decision to the bytes that reported it. To check a diagnostic against the code, supply the file the tool analyzed as well as the report.
 
 Use `regen map --format FORMAT` for a built-in reader or `--mapping FILE` for a TOML mapping. Both read existing reports offline and write `regen.mapped-report/1` to standard output. The exit code tells you whether the import succeeded. Read the rows and any completion or omission fields to assess the run.
 
@@ -9,6 +9,76 @@ Use `regen map --format FORMAT` for a built-in reader or `--mapping FILE` for a 
 ```
 
 Choose **Explore** to follow a Clippy finding into the report. The reported source location refers to a separate file, not supplied here. Byte ranges in both files use zero-based offsets and exclude the end byte.
+
+## Map measurements and runtime decisions
+
+Use the same report format to compare readings from an embedded target, a hardware test bench and a simulation. Match samples by the producer’s sequence number or timestamp. For instrumented runs, match decisions and outputs by stimulus ID.
+
+```regen-diagram
+{
+  "format":"regen.diagram/1", "id":"report-origins", "root":"findings",
+  "title":"From report bytes to findings",
+  "description":"Each invocation reads one report with the selected reader.",
+  "views":[{
+    "id":"findings", "title":"Select a reader with regen map --format", "size":"fit",
+    "description":"Follow a result back to its original record. A reported file location has a separate source binding.",
+    "layout":{"kind":"data_flow",
+      "lanes":[{"id":"build","label":"Build tools"},{"id":"bench","label":"Test bench"},{"id":"probe","label":"Runtime probes"},{"id":"regen","label":"ReGen"}],
+      "steps":[{"id":"capture","label":"Capture"},{"id":"read","label":"Read"},{"id":"map","label":"Map"},{"id":"locate","label":"Locate"}]},
+    "nodes":[
+      {"id":"tools","group":"build","stage":"capture","label":"Tool reports","technical":"GCC, Cppcheck, LCOV, CBMC","description":"Select the reader for the compiler, analyzer, coverage tool or prover that produced the file."},
+      {"id":"tool-row","group":"build","stage":"read","label":"Reported finding","description":"A diagnostic can also name a line in a separate source file. Bind that file to check the location."},
+      {"id":"samples","group":"bench","stage":"capture","label":"Channel readings","technical":"telemetry-csv","description":"A quoted cell may span several physical lines."},
+      {"id":"sample","group":"bench","stage":"read","label":"One sample per record","description":"Column names identify the original text values. The status sets the severity."},
+      {"id":"trace","group":"probe","stage":"capture","label":"Execution trace","technical":"instrumentation-jsonl","description":"Each stimulus ID selects one recorded decision and its outputs."},
+      {"id":"decision","group":"probe","stage":"read","label":"One decision per stimulus","description":"A latched fault or nonzero exit code raises a warning."},
+      {"id":"row","group":"regen","stage":"map","label":"Located findings","technical":"regen.mapped-report/1","focal":true,"description":"Read the rule, severity and message alongside the selected values."},
+      {"id":"span","group":"regen","stage":"locate","label":"Original report bytes","technical":"[start, end)","description":"Slice the original bytes at the row or field range before decoding text."}
+    ],
+    "edges":[
+      {"id":"tool-input","from":"tools","to":"tool-row","label":"Report"},
+      {"id":"bench-input","from":"samples","to":"sample","label":"CSV"},
+      {"id":"probe-input","from":"trace","to":"decision","label":"JSON Lines"},
+      {"id":"tool-output","from":"tool-row","to":"row","label":"Rule"},
+      {"id":"bench-output","from":"sample","to":"row","label":"Values"},
+      {"id":"probe-output","from":"decision","to":"row","label":"Outputs"},
+      {"id":"origin","from":"row","to":"span","label":"Byte range","relation":"read"}
+    ]
+  }]
+}
+```
+
+| `--format` | Required input | Severity |
+| --- | --- | --- |
+| `telemetry-csv` | At least two distinct, nonblank ASCII column names and one or more records of that width. Quoted cells can contain commas, doubled quotes and line breaks. | A `status` of `fault`, `fail` or `error` gives `error`. Both `warn` and `degraded` give `warning`. |
+| `instrumentation-jsonl` | One JSON object per nonblank line with a unique `stimulus_id` and a `decision`, both nonblank strings. | A true `fault_latched` or a nonzero `exit_code` gives `warning`. |
+
+Both readers default to `info` in `fields.severity.value`, which corresponds to SARIF level `note`. Read `result.message.text` for a summary and `fields.data.value` for the complete record. The `report` entry in `sources` identifies the input by length and SHA-256. A malformed record prevents the entire import.
+
+### Locate a sample and its recorded decision
+
+Save these bench readings as `bench.csv`. The first sample records the measured speed before the drive stops.
+
+```csv
+seq,subsystem,channel,value,unit,status
+007,drive,speed,1500,rpm,ok
+008,drive,speed,0,rpm,fault
+```
+
+Save the corresponding probe record as `run.jsonl`. Here the bench and probe both use the same sequence identifier.
+
+```json
+{"stimulus_id":"008","decision":"stop","outputs":{"speed":0},"final_state":"safe","fault_latched":true,"exit_code":0,"elapsed_us":42,"probe_events":3}
+```
+
+```sh
+regen map --format telemetry-csv --input bench.csv > samples.json
+regen map --format instrumentation-jsonl --input run.jsonl > decisions.json
+jq '.rows[] | select(.fields.data.value.seq == "008") | .fields.data.member_bytes["/value"]' samples.json
+jq '.rows[] | select(.result.ruleId == "008") | .fields.data.value' decisions.json
+```
+
+The sample has rule `drive:speed` and a one-based `fields.row_index.value` of `2`. The producer’s `seq` remains the string `008`. The trace warns about the latched fault even though the program exited successfully. Compare the recorded outputs and final states across runs before concluding that the implementations agree.
 
 ## Trace a Clippy rule to the report
 
