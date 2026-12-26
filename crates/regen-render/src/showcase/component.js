@@ -318,7 +318,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       reader.addEventListener('rg-full-resize',arrange);
     }
     const order = [...store.children], records = new Map(order.map(record => [record.dataset.rgsRecord, record]));
-    const trace = root.querySelector('[data-rgs-trace]'), traced = [...root.querySelectorAll('[data-rgs-traced]')];
+    const trace = root.querySelector('[data-rgs-trace]');
     let tracing = false, focused = null, selected = null, origin = null, trail = [], step = null;
     // Result rows are links without script and buttons with it.
     for (const link of root.querySelectorAll('a.rgs-result')) {
@@ -432,7 +432,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       step = key; opened = into ? [into] : []; origins = into ? [null] : []; mark(); rove(); render();
       path.querySelector('a').focus({ preventScroll: true }); };
     const enter = (id, from = null) => { const next = levels.get(id); if (!next) return false;
-      if (selected) { shut(); settle(); trail = []; }
+      if (selected) tracingTo(false);
       const at = opened.indexOf(next);
       if (at >= 0) { opened.length = at + 1; origins.length = at + 1; }
       else {
@@ -483,15 +483,15 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         } else pill.removeAttribute('aria-current');
       }
     };
-    const shut = () => { sheet.open = false; };
-    const settle = () => {
+    const closeRecord = () => {
+      sheet.open = false;
       for (const d of autoOpened) d.open = false;
       autoOpened.clear();
       syncTabs(null);
-      store.append(...order); selected = null; body.replaceChildren();
+      store.append(...order); selected = null; trail = []; body.replaceChildren();
+      history.replaceState(history.state, '', location.pathname + location.search);
     };
-    const present = () => { sheet.open = true; };
-    const open = (key, inside) => {
+    const open = key => {
       const next = records.get(key); if (!next) return;
       for (const d of autoOpened) d.open = false;
       autoOpened.clear();
@@ -500,10 +500,10 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         for (const d of next.querySelectorAll('details')) if (!d.open) { d.open = true; autoOpened.add(d); }
       }
       body.replaceChildren(next); back.hidden = !trail.length;
-      sheet.removeAttribute('data-rgs-info');sheetInfo.hidden=false;sheetInfo.setAttribute('aria-expanded','false');
+      sheet.removeAttribute('data-rgs-info');sheetInfo.setAttribute('aria-expanded','false');
       const title = next.querySelector('h3').textContent; sheet.setAttribute('aria-label', title); status.textContent = title;
       sheet.scrollTop = 0; body.scrollTop = 0;
-      mark(); present(); syncTabs(key);
+      mark(); sheet.open = true; syncTabs(key);
       history.replaceState(history.state, '', `#${encodeURIComponent(next.id)}`);
       next.querySelector('h3').focus({preventScroll:true});
     };
@@ -518,28 +518,24 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       // While raw bytes are traced a selection opens its record; otherwise a transformation opens the overlay and an artifact lights the figure.
       if (!tracing && over && key.startsWith('relation:')) { showStep(key); return; }
       hideOver(); mark(); rove();
-      if (tracing) open(key, inside);
+      if (tracing) open(key);
     };
     const clear = ({ refocus = true } = {}) => {
       if (!focused && !selected && !step) return;
-      const had = !!selected, key = step; hideOver(); shut(); settle(); focused = null; trail = []; mark(); rove();
-      if (tracing && had) showBrowse();
-      if (had) history.replaceState(history.state, '', location.pathname + location.search);
-      if (refocus) (shown(origin) ? origin : key ? edgeOf(key) : null)?.focus({ preventScroll: true }); origin = null;
-    };
-    const browse = traced.filter(item => item.matches('.rgs-browse,.rgs-notes'));
-    const showBrowse = () => {
-      syncTabs(null);
-      body.replaceChildren(...browse); back.hidden = true;sheetInfo.hidden=true;status.textContent='Retained artifacts and reading notes';sheet.setAttribute('aria-label',status.textContent);
-      sheet.scrollTop = 0; body.scrollTop = 0; present();
+      const key = step, fallback = selected ? trace : null;
+      hideOver(); focused = null; tracingTo(false); rove();
+      if (refocus) (shown(origin) ? origin : key ? edgeOf(key) : fallback)?.focus({ preventScroll: true });
+      origin = null;
     };
     const tracingTo = on => {
+      if (on && !focused) {
+        focused = (root.querySelector('a.rgs-chip[data-rgs-entry]') || root.querySelector('a.rgs-chip'))?.dataset.rgsSelect || order[0]?.dataset.rgsRecord;
+        if (!focused) return;
+        origin = trace;
+      }
       tracing = on; trace?.setAttribute('aria-pressed', String(on));
-      for (const item of traced) item.hidden = !on;
-      if (!on) { const had = !!selected; shut(); settle(); trail = []; if (had) history.replaceState(history.state, '', location.pathname + location.search); }
-      if (on && step) hideOver();
-      mark();
-      if (on && focused) open(focused, false); else if (on) showBrowse();
+      if (on) { hideOver(); open(focused); }
+      else { if (selected) closeRecord(); mark(); }
     };
     // Arrow keys follow a transformation in that direction first, then the nearest chip.
     const toward = (chip, arrow) => {
@@ -562,9 +558,9 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     };
     root.addEventListener('click', event => {
       const target = event.target instanceof Element ? event.target : null; if (!target || event.defaultPrevented) return;
-      if (target.closest('.rgs-close,.rgs-over-close')) { if (tracing && !selected) { tracingTo(false); trace.focus({preventScroll:true}); } else clear(); return; }
-      if (target.closest('.rgs-back')) { const key = trail.pop(); if (key) open(key, true); return; }
-      if (trace && target.closest('[data-rgs-trace]')) { tracingTo(!tracing); return; }
+      if (target.closest('.rgs-close,.rgs-over-close')) { clear(); return; }
+      if (target.closest('.rgs-back')) { const key = trail.pop(); if (key) open(key); return; }
+      if (trace && target.closest('[data-rgs-trace]')) { if (tracing) clear(); else tracingTo(true); return; }
       const plain = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
       // Inside the overlay or a record, a link or a grouped rule opens a level; the first breadcrumb closes the overlay.
       const into = target.closest('[data-rgs-into]');
@@ -576,7 +572,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       event.preventDefault();
       if (item.classList.contains('rgs-sheet-tab')) {
         focused = item.dataset.rgsSelect; trail = [];
-        open(focused, false); rove();
+        open(focused); rove();
         return;
       }
       const inside = !!item.closest('[data-rgs-record]');
@@ -587,7 +583,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       if (!chip || event.defaultPrevented) return;
       event.preventDefault();
       origin = chip; focused = chip.dataset.rgsSelect; trail = [];
-      if (!tracing) tracingTo(true); else open(focused, false);
+      tracingTo(true);
     });
     root.addEventListener('focusin', event => { const chip = event.target instanceof Element ? event.target.closest('a.rgs-chip') : null; if (chip) rove(chip);
       const rule = event.target instanceof Element ? event.target.closest('a.rgs-rule') : null; if (rule) roveRules(rule.closest('[data-rgs-level]'), rule); glance(event, true); });
@@ -600,9 +596,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     // A modal sheet reports Escape as cancel: back one level, like the key elsewhere. Should the browser close it anyway, the selection goes with it.
     over?.addEventListener('cancel', event => { event.preventDefault(); leave(); });
     over?.addEventListener('close', () => { if (step && !over.open && !is(over, ':popover-open')) clear(); });
-    addEventListener('beforeprint', () => {
-      clear({refocus:false}); tracingTo(false); store.before(...browse);
-    });
+    addEventListener('beforeprint', () => clear({refocus:false}));
+    reader.addEventListener('rg-full-escape', event => { if (sheet.open) event.preventDefault(); });
     // A modal sheet reports Escape as cancel; otherwise the page listens.
     sheet.addEventListener('cancel', event => { event.preventDefault(); clear(); });
     document.addEventListener('keydown', event => {
@@ -615,19 +610,19 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       }
       // Escape goes back one level before it releases a selection.
       // Handling the key here also keeps a modal sheet from closing itself; its cancel event covers other close requests.
-      if (event.key === 'Escape' && sheet.open && !selected) { event.preventDefault(); tracingTo(false); trace.focus({preventScroll:true}); return; }
+      if (event.key === 'Escape' && sheet.open) { event.preventDefault(); clear(); return; }
       if (event.key === 'Escape' && step) { event.preventDefault(); leave(); return; }
       const rule = event.target instanceof Element && root.contains(event.target) ? event.target.closest('a.rgs-rule') : null;
       if (rule && event.key.startsWith('Arrow') && !event.shiftKey) { event.preventDefault();
         const all = rules(rule.closest('[data-rgs-level]')); all[all.indexOf(rule) + (event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1)]?.focus({ preventScroll: true }); return; }
-      if (event.key === 'Escape' && (focused || selected) && !is(sheet, ':modal')) { event.preventDefault(); clear(); return; }
+      if (event.key === 'Escape' && focused) { event.preventDefault(); clear(); }
     });
     flow?.addEventListener('keydown', event => {
       const chip=event.target.closest('a.rgs-chip');
       if (chip && event.key === 'Enter' && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
         origin = chip; focused = chip.dataset.rgsSelect; trail = [];
-        if (!tracing) tracingTo(true); else open(focused, false);
+        tracingTo(true);
         return;
       }
       if (!chip || !event.key.startsWith('Arrow') || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -644,9 +639,10 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       if (!id && step) { clear(); return; }
       const record = order.find(item => item.id === id); if (!record) return;
       viewport.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      focused = record.dataset.rgsRecord; if (!tracing) tracingTo(true); else open(focused, false);
+      focused = record.dataset.rgsRecord; trail = []; tracingTo(true);
     };
     root.classList.add('rgs-scripted'); store.hidden = true; if (trace) trace.hidden = false;
+    for (const item of root.querySelectorAll('[data-rgs-traced]')) item.hidden = true;
     tracingTo(false); rove(); route(); addEventListener('hashchange', route);
   }
 })();

@@ -406,6 +406,24 @@ export async function showcaseSelectionReload(page, url) {
   const restored = await page.evaluate(() => { const root = document.querySelector('[data-regen-showcase]'), sheet = root.querySelector('dialog[data-rgs-detail]');
     return { fragment:location.hash, sheet:sheet.getClientRects().length > 0, record:sheet.querySelector('[data-rgs-record]')?.dataset.rgsRecord, pressed:root.querySelector('[data-rgs-trace]').getAttribute('aria-pressed') }; });
   require(restored.fragment === traced.fragment && restored.sheet && restored.record === key && restored.pressed === 'true', 'A link to a record must reopen it with tracing on.');
+  const closed = async () => {
+    const now = await state();
+    require(!now.sheet && !now.record && !now.over && !now.focused && !now.fragment && now.traced && now.pressed === 'false',
+      'One dismissal must return to the lineage with tracing off.');
+    require(await page.evaluate(() => document.activeElement === document.querySelector('[data-regen-showcase] [data-rgs-trace]')),
+      'With no originating chip, dismissal must focus the trace button.');
+  };
+  await page.keyboard.press('Escape');
+  await closed();
+  const entry = await page.evaluate(() => {
+    const root = document.querySelector('[data-regen-showcase]');
+    return (root.querySelector('a.rgs-chip[data-rgs-entry]') || root.querySelector('a.rgs-chip')).dataset.rgsSelect;
+  });
+  await page.click('[data-regen-showcase] [data-rgs-trace]');
+  const initial = await state();
+  require(initial.sheet && initial.record === entry && initial.pressed === 'true', 'Tracing without a selection must open the entry artifact.');
+  await page.click('[data-regen-showcase] .rgs-close');
+  await closed();
   return restored;
 }
 

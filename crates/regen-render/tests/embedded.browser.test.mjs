@@ -2283,9 +2283,11 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
             await page.setViewportSize({width,height:900});await settled();
           }
           await capture(name,null);await page.keyboard.press('Escape');
-          // In raw trace mode Escape returns first to the artifact listing.
-          if(takeover==='trace')await page.keyboard.press('Escape');
-          else assert.ok(await row.evaluate(el=>document.activeElement===el));
+          assert.ok(await row.evaluate(el=>document.activeElement===el));
+          if(takeover==='trace')assert.ok(await row.evaluate(el=>{
+            const root=el.closest('[data-regen-showcase]');
+            return !root.querySelector('dialog[open]') && root.querySelector('[data-rgs-trace]').getAttribute('aria-pressed')==='false' && !location.hash;
+          }));
           assert.deepEqual((await snapshot()).metadata,before.metadata);return open;
         }
         const list=first('.rgs-results');
@@ -2300,7 +2302,17 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           await page.setViewportSize({width,height:900}); await settled();
         }
         await click('a.rgs-chip');await click('[data-rgs-trace]');await click('.rgs-close');
-        await click('[data-rgs-trace]'); // Return to lineage navigation before opening a level.
+        const lineage=()=>root.evaluate(el=>!el.querySelector('dialog[open]') && !el.hasAttribute('data-rgs-focused') &&
+          el.querySelector('[data-rgs-trace]').getAttribute('aria-pressed')==='false' && !location.hash && document.activeElement.matches('a.rgs-chip'));
+        assert.ok(await lineage(),'Close returns directly to the selected chip');
+        await first('a.rgs-chip').dblclick();
+        assert.ok(await first('.rgs-sheet[open] [data-rgs-record]').count());
+        await click('.rgs-close');
+        assert.ok(await lineage(),'One click closes the double-clicked artifact');
+        await first('a.rgs-chip').press('Shift+Enter');
+        assert.ok(await first('.rgs-sheet[open] [data-rgs-record]').count());
+        await page.keyboard.press('Escape');
+        assert.ok(await lineage(),'One Escape closes the keyboard-opened artifact');
         await click('a.rgs-edge[data-rgs-into] .rgs-verb');await hover('.rgs-over a.rgs-rule .rgs-row');await click('.rgs-over a.rgs-rule:not([data-rgs-into]) .rgs-row');await click('.rgs-over-close');
         await fullScreen('reader','.rgs-flow',()=>first('a.rgs-chip').getAttribute('data-rgs-select'),async()=>{
           assert(await first('.rgs-reader [data-rgs-part="key"]').evaluate(n=>{const rect=n.getBoundingClientRect();return rect.top>=n.closest('.rgs-reader').querySelector('.rgs-viewport').getBoundingClientRect().bottom-1&&rect.bottom<=innerHeight+1}),'Full-screen legend follows the drawing');
