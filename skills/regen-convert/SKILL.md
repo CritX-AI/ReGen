@@ -35,7 +35,7 @@ Check `regen capabilities` for the [40 default profiles](references/options.md) 
 
 ## Map a report
 
-Select `regen map --format FORMAT --input REPORT` or pass `format` and `source` to `regen_map`. C, C++ and Rust verification readers include `ctest-xml`, `cppcheck-xml`, `clang-tidy`, `cbmc-json` and `kani-json`. Other readers include `lcov`, `cobertura`, `llvm-cov`, `gcc-json`, `otr` and `cyclonedx@1.6`. Use `--mapping` for Clippy, SARIF or JUnit.
+Select `regen map --format FORMAT --input REPORT` or pass `format` and `source` to `regen_map`. Verification readers include `ctest-xml`, `cppcheck-xml`, `clang-tidy`, `cbmc-json` and `kani-json`. Other readers include `lcov`, `cobertura`, `llvm-cov`, `gcc-json`, `otr`, `cyclonedx@1.6`, `telemetry-csv` and `instrumentation-jsonl`. Use `--mapping` for Clippy, SARIF or JUnit.
 
 Diagnostic coordinates resolve only against files bound with `--source URI=FILE` or `sources`. Never open report URIs as paths.
 

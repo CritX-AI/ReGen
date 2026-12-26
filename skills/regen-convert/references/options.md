@@ -78,8 +78,11 @@ Choose one built-in reader with `regen map --format FORMAT --input REPORT` or pa
 | C, C++ and Rust verification | `ctest-xml`, `cppcheck-xml`, `clang-tidy`, `cbmc-json`, `kani-json` |
 | Coverage | `lcov`, `cobertura`, `llvm-cov` |
 | Compiler diagnostics, test events and component inventories | `gcc-json`, `otr`, `cyclonedx@1.6` |
+| Target or simulation samples and instrumented execution traces | `telemetry-csv`, `instrumentation-jsonl` |
 
 For CTest, check omissions as well as outcomes. For CBMC and Kani, inspect each obligation and its status. A successful import can contain failed checks.
+
+For telemetry, match the producer’s sequence or timestamp across captures. For instrumentation, match the unique `stimulus_id` across runs. Compare `fields.data.value` and locate each original value with `fields.data.member_bytes`. A trace can report a latched fault even when the exit code is zero.
 
 Bind analyzed files with `--source URI=FILE` or `sources: [{"uri": URI, "artifact": ARTIFACT}]`. ReGen matches diagnostic URIs literally and never opens a reported path. Without a binding, verification diagnostics retain reported coordinates. Only bound source bytes can establish source offsets. The report's `bytes` spans always refer to the report.
 
