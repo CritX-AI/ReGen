@@ -15,6 +15,7 @@ mod lines;
 mod native;
 mod region;
 mod template;
+mod verification;
 use grammar::{Path, Plan, Slot, Step};
 pub use industrial::{BuiltinFormat, COVERAGE_REPORT_FORMAT, coverage_report, map_builtin};
 use native::Node;
@@ -88,6 +89,26 @@ pub struct Report {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub omissions: Option<Vec<Selected>>,
 }
+impl Report {
+    fn empty(dialect: String, limits: MapLimits) -> Self {
+        Self {
+            format: "regen.mapped-report/1",
+            limits,
+            sources: Vec::new(),
+            column_units: Vec::new(),
+            newline_rules: Vec::new(),
+            failed_invocations: Vec::new(),
+            junit_line_base: None,
+            junit_implicit_pass: None,
+            ignored_case_children: BTreeMap::new(),
+            dialect,
+            rows: Vec::new(),
+            completion: None,
+            completed_subjects: None,
+            omissions: None,
+        }
+    }
+}
 fn context(mut e: Error, line: usize, at: Option<usize>) -> Error {
     let at = at.filter(|_| e.disposition != regen_core::contracts::Disposition::Cancelled);
     e.mapping_line = Some(line);
@@ -124,6 +145,24 @@ struct Eval<'a> {
     used: BTreeMap<String, region::Source>,
     bases: BTreeMap<String, Option<String>>,
     lines: BTreeMap<String, lines::Lines<'a>>,
+}
+impl<'a> Eval<'a> {
+    fn new(
+        limits: &'a MapLimits,
+        sources: &'a BTreeMap<String, Vec<u8>>,
+        cancel: &'a dyn Cancellation,
+    ) -> Self {
+        Self {
+            limits,
+            cancel,
+            remaining: limits.output_bytes,
+            work: limits.work.into(),
+            sources,
+            used: BTreeMap::new(),
+            bases: BTreeMap::new(),
+            lines: BTreeMap::new(),
+        }
+    }
 }
 impl Eval<'_> {
     fn visit(&self, line: usize, node: Node<'_>) -> Result<()> {
@@ -451,22 +490,7 @@ impl Eval<'_> {
         run: &BTreeMap<String, Slot>,
         root: Node<'_>,
     ) -> Result<Report> {
-        let mut report = Report {
-            format: "regen.mapped-report/1",
-            limits: *self.limits,
-            sources: Vec::new(),
-            column_units: Vec::new(),
-            newline_rules: Vec::new(),
-            failed_invocations: Vec::new(),
-            junit_line_base: None,
-            junit_implicit_pass: None,
-            ignored_case_children: BTreeMap::new(),
-            dialect,
-            rows: Vec::new(),
-            completion: None,
-            completed_subjects: None,
-            omissions: None,
-        };
+        let mut report = Report::empty(dialect, *self.limits);
         for (k, s) in run {
             match k.as_str() {
                 "completion" => report.completion = self.values(s, root, false)?.pop(),
@@ -665,16 +689,7 @@ impl Compiled {
             let at = e.offset.and_then(|n| usize::try_from(n).ok());
             context(e, line, at).in_phase(DiagnosticPhase::Input)
         };
-        let mut eval = Eval {
-            limits,
-            cancel,
-            remaining: limits.output_bytes,
-            work: limits.work.into(),
-            sources,
-            used: BTreeMap::new(),
-            bases: BTreeMap::new(),
-            lines: BTreeMap::new(),
-        };
+        let mut eval = Eval::new(limits, sources, cancel);
         let report = match plan.source.as_str() {
             #[cfg(feature = "xml")]
             "junit" => {

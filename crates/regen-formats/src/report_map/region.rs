@@ -388,7 +388,7 @@ impl<'a> Eval<'a> {
             Entry::Vacant(entry) => entry.insert(Lines::new(source, line, at)?),
         })
     }
-    fn resolve(
+    pub(super) fn resolve(
         &mut self,
         file: &str,
         source: &'a [u8],

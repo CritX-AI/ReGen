@@ -114,25 +114,27 @@ impl Serialize for Sites<'_> {
                     .and_then(|s| s.value.as_u64())
                     .ok_or_else(invalid)
             };
-            let byte_offset = offset("byte_start")?;
+            // An unbound diagnostic can still report a file and line.
+            let region = if let Some(r) = site.get("reported_region") {
+                Some(Region::Reported(&r.value))
+            } else if site.contains_key("basis") {
+                None
+            } else {
+                let byte_offset = offset("byte_start")?;
+                Some(Region::Bytes {
+                    byte_offset,
+                    byte_length: offset("byte_end")?
+                        .checked_sub(byte_offset)
+                        .ok_or_else(invalid)?,
+                })
+            };
             seq.serialize_element(&Site {
                 physical_location: Physical {
                     artifact_location: Artifact {
                         uri: &site.get("file").ok_or_else(invalid)?.value,
                         base: site.get("uriBaseId").map(|s| &s.value),
                     },
-                    region: if let Some(r) = site.get("reported_region") {
-                        Some(Region::Reported(&r.value))
-                    } else if site.contains_key("basis") {
-                        None
-                    } else {
-                        Some(Region::Bytes {
-                            byte_offset,
-                            byte_length: offset("byte_end")?
-                                .checked_sub(byte_offset)
-                                .ok_or_else(invalid)?,
-                        })
-                    },
+                    region,
                 },
             })?;
         }

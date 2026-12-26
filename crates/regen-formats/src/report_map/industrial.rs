@@ -6,6 +6,7 @@ use super::{
     Fields, MapLimits, Report, Row, fault, limit,
     lines::Lines,
     region::{Source, selected},
+    verification,
 };
 use regen_core::{
     Cancellation, Error, MapLimit, Result,
@@ -26,6 +27,8 @@ pub enum BuiltinFormat {
     Cobertura,
     LlvmCov,
     GccJson,
+    CTestXml,
+    CppcheckXml,
     Otr,
     CycloneDx,
 }
@@ -39,6 +42,8 @@ impl BuiltinFormat {
             "cobertura" => Some(Self::Cobertura),
             "llvm-cov" => Some(Self::LlvmCov),
             "gcc-json" => Some(Self::GccJson),
+            "ctest-xml" => Some(Self::CTestXml),
+            "cppcheck-xml" => Some(Self::CppcheckXml),
             "otr" => Some(Self::Otr),
             "cyclonedx@1.6" | "cyclonedx" => Some(Self::CycloneDx),
             _ => None,
@@ -53,6 +58,8 @@ impl BuiltinFormat {
             Self::Cobertura => "cobertura",
             Self::LlvmCov => "llvm-cov",
             Self::GccJson => "gcc-json",
+            Self::CTestXml => "ctest-xml",
+            Self::CppcheckXml => "cppcheck-xml",
             Self::Otr => "otr",
             Self::CycloneDx => "cyclonedx@1.6",
         }
@@ -77,7 +84,7 @@ struct FileCoverage {
     declared_brh: Option<usize>,
 }
 
-fn check_size(raw: &[u8], limits: &MapLimits) -> Result<()> {
+pub(super) fn check_size(raw: &[u8], limits: &MapLimits) -> Result<()> {
     if raw.len() > limits.report_bytes {
         return Err(limit(1, Some(limits.report_bytes), MapLimit::ReportBytes)
             .in_phase(DiagnosticPhase::Input));
@@ -1411,8 +1418,7 @@ fn map_cyclonedx(raw: &[u8], limits: &MapLimits, cancel: &dyn Cancellation) -> R
     })
 }
 
-/// Apply a built-in industrial format mapper (`lcov`, `cobertura`, `llvm-cov`, `gcc-json`,
-/// `otr`, or `cyclonedx@1.6`) to supplied bytes, returning `regen.mapped-report/1`.
+/// Map supplied bytes to `regen.mapped-report/1` using the selected [`BuiltinFormat`].
 ///
 /// # Errors
 /// Refuses invalid inputs, exceeded bounds, missing `xml` feature for XML formats, or
@@ -1449,6 +1455,25 @@ pub fn map_builtin(
             build_coverage_outputs(format, raw, files, sources, limits)?.0
         }
         BuiltinFormat::GccJson => map_gcc_json(raw, sources, limits, cancel)?,
+        BuiltinFormat::CTestXml | BuiltinFormat::CppcheckXml => {
+            #[cfg(feature = "xml")]
+            {
+                let reader = if format == BuiltinFormat::CTestXml {
+                    verification::ctest
+                } else {
+                    verification::cppcheck
+                };
+                verification::map(raw, sources, limits, cancel, reader)?
+            }
+            #[cfg(not(feature = "xml"))]
+            {
+                return Err(Error::new(
+                    regen_core::contracts::Disposition::Unsupported,
+                    "xml_unavailable",
+                    "enable the xml feature to read CTest or Cppcheck XML",
+                ));
+            }
+        }
         BuiltinFormat::Otr => {
             #[cfg(feature = "xml")]
             {
