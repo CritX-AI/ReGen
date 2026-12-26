@@ -172,7 +172,7 @@ pub(crate) const EXAMINATION_TO_CSV: &[Rule] = &[
     Rule {
         source: None,
         universe: "typed_values",
-        when: "examination envelope fields",
+        when: "unprojected record fields",
         effect: Effect::Excluded,
     },
     SPELLING[0],
@@ -192,17 +192,17 @@ pub(crate) const EXAMINATION_TO_CSV: &[Rule] = &[
 pub(crate) const EXAMINATION_TO_RST_NEEDS: &[Rule] = &[
     value(&[], &[]),
     Rule {
-        when: "obligation criterion id",
+        when: "projected identifier",
         ..rewrite(JSON_STR, &["rst", "item-id"])
     },
     Rule {
-        when: "obligation summary title",
+        when: "projected title",
         ..rewrite(JSON_STR, &["rst", "title"])
     },
     Rule {
         source: None,
         universe: "typed_values",
-        when: "examination envelope fields",
+        when: "unprojected record fields",
         effect: Effect::Excluded,
     },
     SPELLING[0],
@@ -394,8 +394,9 @@ pub(crate) fn rules(source: P, target: P) -> Option<&'static [Rule]> {
         (P::Csv, P::CertTestDiscovery) => Some(CSV_TO_DISCOVERY),
         (P::CertExamination, P::Csv) => Some(EXAMINATION_TO_CSV),
         #[cfg(feature = "rst")]
-        (P::CertExamination, P::RstNeeds) => Some(EXAMINATION_TO_RST_NEEDS),
-        (P::CertExamination, P::CritxInventory) => Some(EXAMINATION_TO_INVENTORY),
+        (P::CertExamination | P::CertAssuranceCase | P::CertPolicy, P::RstNeeds) => Some(EXAMINATION_TO_RST_NEEDS),
+        (P::CertExamination | P::CertAssuranceCase, P::CritxInventory) => Some(EXAMINATION_TO_INVENTORY),
+        (P::CertAssuranceCase, P::Csv) => Some(EXAMINATION_TO_CSV),
         (P::CritxPlan, P::CertPolicy) => Some(PLAN_TO_POLICY),
         (P::CertAssuranceCase, P::CertPolicy) => Some(ASSURANCE_CASE_TO_POLICY),
         #[cfg(feature = "workload")]

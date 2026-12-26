@@ -1107,6 +1107,41 @@ pub const CERT_PROFILES: &[Profile] = &[
 ];
 pub const CERT_CONVERSIONS: &[(&str, Profile, Profile)] = &[
     (
+        "csv-to-critx-plan-checked",
+        Profile::Csv,
+        Profile::CritxPlan,
+    ),
+    (
+        "csv-to-critx-examination-checked",
+        Profile::Csv,
+        Profile::CertExamination,
+    ),
+    (
+        "csv-to-critx-assurance-case-checked",
+        Profile::Csv,
+        Profile::CertAssuranceCase,
+    ),
+    (
+        "critx-assurance-case-to-csv-checked",
+        Profile::CertAssuranceCase,
+        Profile::Csv,
+    ),
+    (
+        "critx-assurance-case-to-critx-inventory-checked",
+        Profile::CertAssuranceCase,
+        Profile::CritxInventory,
+    ),
+    (
+        "critx-assurance-case-to-rst-needs-checked",
+        Profile::CertAssuranceCase,
+        Profile::RstNeeds,
+    ),
+    (
+        "critx-cert-policy-to-rst-needs-checked",
+        Profile::CertPolicy,
+        Profile::RstNeeds,
+    ),
+    (
         "critx-cert-policy-to-json-checked",
         Profile::CertPolicy,
         Profile::Json,

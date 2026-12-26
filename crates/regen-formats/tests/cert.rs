@@ -730,3 +730,27 @@ Manual Only
 
     Ok(())
 }
+
+#[cfg(feature = "csv")]
+#[test]
+fn flat_nodes_keep_citations_without_inventing_support() -> Test {
+    let source = serde_json::to_vec(&assurance_case_witness())?;
+    let table = convert(P::CertAssuranceCase, P::Csv, &source)?;
+    assert!(table.starts_with(b"id,kind,status,statement,evidence,sha256\n"));
+    assert!(std::str::from_utf8(&table)?.contains("evidence/workload.json,sha256:"));
+    let projected = convert(P::Csv, P::CertAssuranceCase, &table)?;
+    let case: Value = serde_json::from_slice(&projected)?;
+    assert_eq!(case["links"], json!([]));
+    assert_eq!(case["authority_boundary"]["external_authority"],false);
+    assert_eq!(convert(P::CertAssuranceCase,P::Csv,&projected)?,table);
+    let resolve = |digest: &str| {
+        let map = json!({"format":"critx.inventory/1","entries":[{"key":"evidence/workload.json","byte_len":91,"sha256":digest}]}).to_string();
+        convert_plain("critx-assurance-case-to-critx-inventory-checked", P::CertAssuranceCase, P::CritxInventory, &source, &Context {mapping:Some(map.as_bytes()),..Context::default()}, &Limits::bounded(), &NeverCancel, false)
+    };
+    let inv: Value = serde_json::from_slice(&resolve(SHA_A)?)?;
+    assert_eq!(inv["entries"][0]["byte_len"],91);
+    assert!(resolve(SHA_B).is_err());
+    assert!(convert(P::CertAssuranceCase,P::CritxInventory,&source).is_err());
+    assert!(convert(P::Csv,P::CertAssuranceCase,b"id,kind,status,statement,evidence,sha256\nG1,goal,supported,Claim,bad,").is_err());
+    Ok(())
+}

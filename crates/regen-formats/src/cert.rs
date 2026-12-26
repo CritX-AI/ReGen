@@ -2,6 +2,7 @@
 //! CritX CERT profiles (`cert-policy`, `test-discovery`, `assurance-case`, `examination`),
 //! tabular projections, and deterministic fail-closed policy generation.
 
+mod exchange;
 pub(crate) mod policy_gen;
 pub(crate) mod projection;
 pub(crate) mod validate;
@@ -712,7 +713,8 @@ fn examination_to_csv(
 }
 
 #[cfg(feature = "rst")]
-fn examination_to_rst_needs(
+fn to_rst_needs(
+    profile: P,
     v: &Value,
     ctx: &Context<'_>,
     limits: &Limits,
@@ -721,10 +723,12 @@ fn examination_to_rst_needs(
     use crate::requirements::view::{
         Content, Document as OutlineDoc, Item, Node, Spanned, TextNode, Title, View,
     };
-    let obligations = v
-        .get("obligations")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
+    let (field, doc_id) = match profile {
+        P::CertAssuranceCase => ("nodes", "AssuranceCase"),
+        P::CertPolicy => ("criteria", "Policy"),
+        _ => ("obligations", "CertExamination"),
+    };
+    let obligations = v.get(field).and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     if obligations.is_empty() {
         return Err(unsupported(
             "cert_examination_empty_obligations",
@@ -743,46 +747,40 @@ fn examination_to_rst_needs(
     let config = crate::rst::configuration(&with_cfg, limits, cancel)?;
     let single_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
     let purpose = single_line(v.get("purpose").and_then(Value::as_str).unwrap_or("assess"));
-    let doc_title = format!("CERT {purpose} obligations");
+    let doc_title = match profile {
+        P::CertAssuranceCase => "Assurance case nodes".to_owned(),
+        P::CertPolicy => "Policy criteria".to_owned(),
+        _ => format!("CERT {purpose} obligations"),
+    };
 
     let mut items = Vec::with_capacity(obligations.len());
     let mut outline = Vec::with_capacity(obligations.len());
     let ptr_seg = |s: &str| s.replace('~', "~0").replace('/', "~1");
     for (i, ob) in obligations.iter().enumerate() {
-        let id = format!("OBL-{}", i + 1);
-        let criterion = single_line(
-            ob.get("criterion")
-                .and_then(Value::as_str)
-                .unwrap_or_default(),
-        );
-        let target = single_line(ob.get("target").and_then(Value::as_str).unwrap_or_default());
-        let outcome = single_line(
-            ob.get("outcome")
-                .and_then(Value::as_str)
-                .unwrap_or_default(),
-        );
-        let reason = single_line(ob.get("reason").and_then(Value::as_str).unwrap_or_default());
-        let required = ob
-            .get("required")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let title_text = format!("{criterion} ({outcome})");
-        let stmt = format!(
-            "Purpose: {purpose}. Target: {target}. Required: {required}. Outcome: {outcome}. Reason: {reason}."
-        );
-
+        let text = |key| single_line(ob.get(key).and_then(Value::as_str).unwrap_or_default());
+        let (id, title_text, stmt) = match profile {
+            P::CertAssuranceCase => (text("id"), format!("{} ({})",text("kind"),text("status")),text("statement")),
+            P::CertPolicy => (text("id"), text("check"), ob.to_string()),
+            _ => {
+                let id = format!("OBL-{}", i + 1);
+                let criterion = text("criterion");
+                let target = text("target");
+                let outcome = text("outcome");
+                let reason = text("reason");
+                let required = ob.get("required").and_then(Value::as_bool).unwrap_or(false);
+                (id, format!("{criterion} ({outcome})"),
+                    format!("Purpose: {purpose}. Target: {target}. Required: {required}. Outcome: {outcome}. Reason: {reason}."))
+            }
+        };
         if ctx.excluded.is_some() {
             let esc = ptr_seg(&id);
-            ctx.moved(
-                &format!("/obligations/{i}/criterion"),
-                &format!("/items/{esc}"),
-                1,
-            );
-            ctx.moved(
-                &format!("/obligations/{i}/outcome"),
-                &format!("/items/{esc}/title"),
-                2,
-            );
+            let (identifier, title) = match profile {
+                P::CertAssuranceCase => ("id","kind"),
+                P::CertPolicy => ("id","check"),
+                _ => ("criterion","outcome"),
+            };
+            ctx.moved(&format!("/{field}/{i}/{identifier}"), &format!("/items/{esc}"), 1);
+            ctx.moved(&format!("/{field}/{i}/{title}"), &format!("/items/{esc}/title"), 2);
         }
 
         items.push(Item {
@@ -811,7 +809,7 @@ fn examination_to_rst_needs(
         items,
         links: Vec::new(),
         documents: vec![OutlineDoc {
-            id: Some(Spanned::derived("CertExamination".to_owned())),
+            id: Some(Spanned::derived(doc_id.to_owned())),
             title: Some(Spanned::derived(doc_title)),
             kind: None,
             outline,
@@ -961,6 +959,21 @@ pub(crate) fn convert(
             read(to, &canonical, limits, cancel)?;
             return crate::finish_lines(canonical, false, b.len(), limits, cancel);
         }
+        (P::CertAssuranceCase, P::Csv) => {
+            let case = read(from, b, limits, cancel)?;
+            let out = exchange::nodes(&case, ctx, limits, cancel)?;
+            return crate::finish_lines(out, lf, b.len(), limits, cancel);
+        }
+        (P::Csv, P::CertAssuranceCase | P::CertExamination | P::CritxPlan) => {
+            let value = exchange::from_table(to, b, limits, cancel)?;
+            let canonical = crate::canonical(value)?;
+            if to == P::CritxPlan {
+                crate::foundation::read(to, &canonical, limits, cancel)?;
+            } else {
+                read(to, &canonical, limits, cancel)?;
+            }
+            return crate::finish_lines(canonical, false, b.len(), limits, cancel);
+        }
         (P::CertExamination, P::Csv) => {
             let v = read(from, b, limits, cancel)?;
             let out = examination_to_csv(&v, ctx, limits, cancel)?;
@@ -970,15 +983,17 @@ pub(crate) fn convert(
     }
 
     #[cfg(feature = "rst")]
-    if (from, to) == (P::CertExamination, P::RstNeeds) {
+    if matches!(from, P::CertExamination | P::CertAssuranceCase | P::CertPolicy) && to == P::RstNeeds {
         let v = read(from, b, limits, cancel)?;
-        let out = examination_to_rst_needs(&v, ctx, limits, cancel)?;
+        let out = to_rst_needs(from, &v, ctx, limits, cancel)?;
         return crate::finish_lines(out, lf, b.len(), limits, cancel);
     }
 
-    if (from, to) == (P::CertExamination, P::CritxInventory) {
+    if matches!(from, P::CertExamination | P::CertAssuranceCase) && to == P::CritxInventory {
         let v = read(from, b, limits, cancel)?;
-        let inv = examination_to_inventory(&v, ctx)?;
+        let inv = if from == P::CertAssuranceCase {
+            exchange::citations(&v, ctx, limits, cancel)?
+        } else { examination_to_inventory(&v, ctx)? };
         let canonical = crate::canonical(inv)?;
         crate::foundation::read(to, &canonical, limits, cancel)?;
         return crate::finish_lines(canonical, false, b.len(), limits, cancel);
