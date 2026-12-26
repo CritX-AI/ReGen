@@ -24,7 +24,7 @@ where
     node.serialize(&mut ser, opts.traversal_scope)
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct SerializeOpts {
     /// Is scripting enabled? Default: true
     pub scripting_enabled: bool,
@@ -60,6 +60,14 @@ pub struct HtmlSerializer<Wr: Write> {
     pub writer: Wr,
     opts: SerializeOpts,
     stack: Vec<ElemInfo>,
+}
+
+impl<Wr: Write> core::fmt::Debug for HtmlSerializer<Wr> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("HtmlSerializer")
+            .field("depth", &self.stack.len())
+            .finish_non_exhaustive()
+    }
 }
 
 fn tagname(name: &QualName) -> LocalName {

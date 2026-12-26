@@ -20,7 +20,7 @@ use std::io;
 
 //§ serializing-html-fragments
 /// Used as a parameter to `serialize`, telling it if we want to skip the parent.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum TraversalScope {
     /// Include the parent node when serializing.
     IncludeNode,

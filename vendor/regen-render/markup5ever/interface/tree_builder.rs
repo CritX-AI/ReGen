@@ -29,6 +29,15 @@ pub enum NodeOrText<Handle> {
     AppendText(StrTendril),
 }
 
+impl<Handle> core::fmt::Debug for NodeOrText<Handle> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::AppendNode(..) => "AppendNode(..)",
+            Self::AppendText(..) => "AppendText(..)",
+        })
+    }
+}
+
 /// A document's quirks mode, for compatibility with old browsers. See [quirks mode on wikipedia]
 /// for more information.
 ///
@@ -44,7 +53,7 @@ pub enum QuirksMode {
 }
 
 /// Special properties of an element, useful for tagging elements with this information.
-#[derive(Default)]
+#[derive(Default, Debug)]
 #[non_exhaustive]
 pub struct ElementFlags {
     /// A document fragment should be created, associated with the element,

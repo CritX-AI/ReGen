@@ -43,7 +43,7 @@ mod rules;
 mod types;
 
 /// Tree builder options, with an impl for Default.
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 pub struct TreeBuilderOpts {
     /// Report all parse errors described in the spec, at some
     /// performance penalty? Default: false
@@ -139,6 +139,14 @@ pub struct TreeBuilder<Handle, Sink> {
     // safety!
     //
     // FIXME: Auto-generate the trace hooks like Servo does.
+}
+
+impl<Handle, Sink> core::fmt::Debug for TreeBuilder<Handle, Sink> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("TreeBuilder")
+            .field("opts", &self.opts)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<Handle, Sink> TreeBuilder<Handle, Sink>
@@ -594,6 +602,14 @@ pub struct ActiveFormattingIter<'a, Handle: 'a> {
     iter: Rev<Enumerate<slice::Iter<'a, FormatEntry<Handle>>>>,
 }
 
+impl<Handle> core::fmt::Debug for ActiveFormattingIter<'_, Handle> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ActiveFormattingIter")
+            .field("remaining", &self.iter.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'a, Handle> Iterator for ActiveFormattingIter<'a, Handle> {
     type Item = (usize, &'a Handle, &'a Tag);
     fn next(&mut self) -> Option<(usize, &'a Handle, &'a Tag)> {
@@ -604,6 +620,7 @@ impl<'a, Handle> Iterator for ActiveFormattingIter<'a, Handle> {
     }
 }
 
+#[derive(Debug)]
 pub enum PushFlag {
     Push,
     NoPush,
