@@ -92,7 +92,7 @@ const BLOCKS: &[Adapter] = &[
                 "rst_table_row",
                 "inconsistent column count"
             ),
-            stop(&["rst", "table-cell"], "rst_table_cell", "empty cell")
+            stop(&["rst", "table-cell"], "rst_table_cell", "empty pipe header")
         ]
     ),
     blocks_adapter!(CommonMark, Rst, "commonmark", "rst", "document-values", []),
@@ -595,7 +595,7 @@ fn table(lines: &[Line<'_>], budget: &mut Budget<'_>) -> Result<(Block, usize)> 
         let mut cells = Vec::new();
         let mut add = |s: &str| -> Result<()> {
             let value = s.trim();
-            if value.is_empty() {
+            if value.is_empty() && pipe && n == 1 {
                 return Err(fail().with_code("rst_table_cell"));
             }
             let start = line.start + (value.as_ptr() as usize - line.text.as_ptr() as usize);
@@ -644,7 +644,7 @@ fn table(lines: &[Line<'_>], budget: &mut Budget<'_>) -> Result<(Block, usize)> 
             let mut cursor = 0;
             let mut chars = line.text.char_indices().peekable();
             for col in &columns {
-                while cursor < col.start {
+                while cursor < col.start && chars.peek().is_some() {
                     if chars.next().is_none_or(|(_, ch)| ch != ' ') {
                         return Err(fail());
                     }

@@ -78,6 +78,11 @@ fn discovery_requires_every_reader_and_a_non_direct_pair() -> Test {
         ("toml-frontmatter", "yaml", vec!["json"]),
         ("needs-json", "yaml", vec!["rst-needs", "json"]),
         ("sql-sqlite", "yaml", vec!["json"]),
+        ("xml", "sysml", vec!["xhtml", "html", "csv", "rst-needs"]),
+        ("html", "reqif", vec!["csv", "rst-needs"]),
+        ("commonmark", "jsonl", vec!["html", "csv"]),
+        ("sql-pg", "packet", vec!["csv", "inventory"]),
+        ("sql-sqlite", "k8s", vec!["csv", "compose"]),
         ("csv", "xhtml", vec!["html"]),
         ("csv", "xml", vec!["html", "xhtml"]),
         ("jsonl", "html", vec!["csv"]),
@@ -102,9 +107,8 @@ fn discovery_requires_every_reader_and_a_non_direct_pair() -> Test {
     }
     for (from, to) in [
         ("jsonl", "toml"),
-        ("xml", "sysml"),
-        ("html", "reqif"),
-        ("commonmark", "jsonl"),
+        ("compose", "sysml"),
+        ("reqif", "k8s"),
         ("yaml-frontmatter", "html"),
         ("toml-frontmatter", "xml"),
         ("sql-pg", "csv"),
@@ -343,7 +347,7 @@ fn selection_and_stage_refusals_leave_the_previous_tree_intact() -> Test {
         assert_eq!(out.status.code(), Some(2), "{from} {via} {to}");
     }
     #[cfg(feature = "toml")]
-    for (from, to, via) in [("yaml", "jsonl", "toml,json"), ("jsonl", "toml", "auto")] {
+    for (from, to, via) in [("yaml", "jsonl", "toml,json"), ("jsonl", "toml", "xml")] {
         let unavailable = run(from, to, &["--via", via, "--evidence", "none"])?;
         let refusal: Value = serde_json::from_slice(&unavailable.stdout)?;
         assert_eq!(unavailable.status.code(), Some(3), "{refusal}");
@@ -568,7 +572,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         "convert",
         &[
             "--from",
-            "sql-pg",
+            "compose",
             "--via",
             "auto",
             "--to",
@@ -585,7 +589,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
     assert_eq!(
         malformed.status.code(),
         Some(3),
-        "do not substitute an unapproved SQL-to-requirements chain"
+        "do not substitute a deployment-to-requirements chain"
     );
     dir.write("in", b"- count: 7\n");
     let refused = dir.run(
@@ -861,21 +865,42 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
             .any(|p| p.get("from") == Some(&json!(from)) && p.get("to") == Some(&json!(to)))
     };
 
-    // Records (csv, jsonl) <-> Markup (asciidoc, rst, html, xhtml, xml)
+    let markup_profiles = ["commonmark", "asciidoc", "rst", "html", "xhtml", "xml"];
+    let tables = [
+        "commonmark",
+        "asciidoc",
+        "rst",
+        "html",
+        "xhtml",
+        "xml",
+        "sql-pg",
+        "sql-sqlite",
+    ];
+    // Ordered records, including SQL and the six markup encodings.
     let csv_sample = "sku,label\n005,Clock\n";
     let jsonl_sample = "{\"sku\":\"005\",\"label\":\"Clock\"}\n";
-    for markup in ["asciidoc", "rst", "xhtml", "xml"] {
+    for markup in ["commonmark", "asciidoc", "rst", "xhtml", "xml"] {
         if chain_offered("csv", markup) {
             let m = convert("csv", markup, csv_sample, &[], "Clock")?;
             let restored = convert(markup, "csv", &m, &[], "Clock")?;
             assert_eq!(restored, csv_sample, "csv <-> {markup}");
         }
     }
-    for markup in ["html", "asciidoc", "rst", "xhtml", "xml"] {
+    for markup in tables {
         if chain_offered("jsonl", markup) {
             let m = convert("jsonl", markup, jsonl_sample, &[], "Clock")?;
             let restored = convert(markup, "jsonl", &m, &[], "Clock")?;
             assert_eq!(restored, jsonl_sample, "jsonl <-> {markup}");
+        }
+    }
+
+    for sql in ["sql-sqlite", "sql-pg"] {
+        let dump = convert("jsonl", sql, jsonl_sample, &[], "Clock")?;
+        for markup in markup_profiles {
+            if chain_offered(sql, markup) {
+                let table = convert(sql, markup, &dump, &[], "Clock")?;
+                assert_eq!(convert(markup, sql, &table, &[], "Clock")?, dump);
+            }
         }
     }
 
@@ -904,7 +929,12 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         "--loss",
         "loss-reduce.json",
     ];
-    let req_sources: [(&str, &str, &[&str]); 4] = [
+    let req_sources: [(&str, &str, &[&str]); 5] = [
+        (
+            "rst-needs",
+            ".. req:: Timer\n   :id: TIME17\n\n   Read the clock.\n",
+            &[],
+        ),
         ("reqif", &lock_reqif, reqif_out_flags),
         ("needs-json", exchange, &[]),
         (
@@ -939,6 +969,18 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         let row_csv =
             "id,kind,title,status,links,statement\nTIME17,req,Timer,approved,,Read the clock.\n";
         let row_jsonl = "{\"id\":\"TIME17\",\"kind\":\"req\",\"title\":\"Timer\",\"status\":\"approved\",\"links\":\"\",\"statement\":\"Read the clock.\"}\n";
+        for peer in tables {
+            if chain_offered(req_fmt, peer) {
+                convert(req_fmt, peer, req_sample, out_flags, marker)?;
+                let encoded = convert("jsonl", peer, row_jsonl, &[], "TIME17")?;
+                convert(peer, req_fmt, &encoded, in_flags, "TIME17")?;
+            }
+        }
+        for target in ["assurance-case", "plan", "examination"] {
+            if chain_offered(req_fmt, target) {
+                convert(req_fmt, target, req_sample, out_flags, marker)?;
+            }
+        }
         if chain_offered(req_fmt, "csv") {
             convert(req_fmt, "csv", req_sample, out_flags, marker)?;
             convert("csv", req_fmt, row_csv, in_flags, "TIME17")?;
@@ -992,7 +1034,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
                     convert(rec, wl, &rows, &[], "api")?;
                 }
             }
-            for markup in ["html", "xhtml", "xml"] {
+            for markup in tables {
                 if chain_offered(wl, markup) {
                     let table = convert(wl, markup, &wl_sample, &[], "api")?;
                     convert(markup, wl, &table, &[], "api")?;
@@ -1004,7 +1046,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
                 }
             }
         }
-        for markup in ["html", "xhtml", "xml"] {
+        for markup in tables {
             if chain_offered("compose", markup) {
                 let table = convert("compose", markup, single_compose, &[], "api")?;
                 let restored = convert(markup, "compose", &table, &[], "api")?;
@@ -1041,7 +1083,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
             convert(format, "packet", &projected, &[], "doc/readme")?;
             convert("add-bundle", format, add, &[], "graph")?;
         }
-        for markup in ["html", "asciidoc", "rst", "xhtml", "xml"] {
+        for markup in tables {
             if chain_offered("inventory", markup) {
                 let table = convert("inventory", markup, inventory, &[], "src/a")?;
                 let restored = convert(markup, "inventory", &table, &[], "src/a")?;
@@ -1083,79 +1125,37 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
             }
         }
 
-        // CritX CERT (`cert-policy`, `test-discovery`, `examination`) advertised chains
-        let cert_policy = serde_json::to_string(&json!({
-            "criteria": [{
-                "check": "binding_field_equals",
-                "expected": true,
-                "id": "svc.gate.read_only",
-                "path": "workload.json",
-                "pointer": "/services/0/read_only"
-            }],
-            "format": "critx-cert-policy/1",
-            "release": "Hephaestus"
-        }))?;
-        let test_disc = serde_json::to_string(&json!({
-            "format": "critx.test-discovery/1",
-            "producer": "cargo-test",
-            "suites": [{
-                "cases": [{
-                    "classname": "cert",
-                    "ignored": false,
-                    "name": "policy_round_trip"
-                }],
-                "status": "listed",
-                "suite": "regen-formats"
-            }]
-        }))?;
-        let sha_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-        let sha_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-        let exam = serde_json::to_string(&json!({
-            "basis": "standalone",
-            "checker": "critx-cert/0.3.0",
-            "checks": [],
-            "expected": [],
-            "format": "critx.examination/1",
-            "inventory": {
-                "byte_len": 128,
-                "format": "critx.inventory/1",
-                "key": "inventory.json",
-                "sha256": sha_a
-            },
-            "obligations": [{
-                "check": 1,
-                "criterion": "svc.gate.read_only",
-                "evidence": [{
-                    "byte_len": 512,
-                    "key": "workload.json",
-                    "sha256": sha_b
-                }],
-                "outcome": "pass",
-                "reason": "matched",
-                "required": true,
-                "target": "workload.json#/services/0/read_only"
-            }],
-            "options": {},
-            "policy": {
-                "byte_len": 256,
-                "format": "critx-cert-policy/1",
-                "key": "policy.json",
-                "sha256": sha_a
-            },
-            "profile": null,
-            "purpose": "assess",
-            "readers": [{
-                "build": "pure-rust",
-                "id": "critx-cert-workload-reader",
-                "version": "1.0.0"
-            }],
-            "subjects": [{
-                "byte_len": 512,
-                "key": "workload.json",
-                "sha256": sha_b
-            }]
-        }))?;
-        for peer in ["jsonl", "asciidoc", "rst", "html", "xhtml", "xml"] {
+        let [cert_policy, test_disc, exam, case] = review_inputs()?;
+        let sha_a = "a".repeat(64);
+        let citations = json!({"format":"critx.inventory/1","entries":[{"key":"clock.log","byte_len":12,"sha256":sha_a}]});
+        dir.write("citations.json", &serde_json::to_vec(&citations)?);
+        if chain_offered("assurance-case", "packet") {
+            convert(
+                "assurance-case",
+                "packet",
+                &case,
+                &["--mapping", "citations.json"],
+                "clock.log",
+            )?;
+        }
+        for target in ["plan", "examination"] {
+            if chain_offered("assurance-case", target) {
+                convert("assurance-case", target, &case, &[], "G1")?;
+            }
+        }
+        for peer in tables.into_iter().chain(["jsonl"]) {
+            if chain_offered("plan", peer) {
+                let fwd = convert("plan", peer, &plan_with_criteria, &[], "REQ-REL-1")?;
+                convert(peer, "plan", &fwd, &[], "critx.verification-recipe/1")?;
+            }
+            if chain_offered("assurance-case", peer) {
+                let fwd = convert("assurance-case", peer, &case, &[], "clock.log")?;
+                let back = convert(peer, "assurance-case", &fwd, &[], "clock.log")?;
+                assert_eq!(
+                    serde_json::from_str::<Value>(&back)?["nodes"][1]["evidence"]["sha256"],
+                    format!("sha256:{sha_a}")
+                );
+            }
             if chain_offered("policy", peer) {
                 let fwd = convert("policy", peer, &cert_policy, &[], "workload.json")?;
                 let back = convert(peer, "policy", &fwd, &[], "critx-cert-policy/1")?;
@@ -1167,7 +1167,8 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
                 assert_eq!(back.trim_end(), test_disc, "test-discovery <-> {peer}");
             }
             if chain_offered("examination", peer) {
-                convert("examination", peer, &exam, &[], "workload.json")?;
+                let table = convert("examination", peer, &exam, &[], "workload.json")?;
+                convert(peer, "examination", &table, &[], "svc.gate.read_only")?;
             }
         }
         for target in ["reqif", "needs-json", "sysml", "sysml-json"] {
@@ -1178,12 +1179,19 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
                     &[]
                 };
                 convert("examination", target, &exam, flags, "OBL-1")?;
+                convert("assurance-case", target, &case, flags, "G1")?;
+                convert("policy", target, &cert_policy, flags, "GATE_R1")?;
             }
         }
         if chain_offered("examination", "packet") {
             convert("examination", "packet", &exam, &[], "workload.json")?;
         }
     }
+    let missing: Vec<_> = paths
+        .iter()
+        .filter(|row| !exercised.contains(&row.to_string()))
+        .collect();
+    assert!(missing.is_empty(), "unexercised paths {missing:?}");
     assert_eq!(exercised.len(), paths.len(), "duplicate route");
     assert_eq!(exercised, paths.iter().map(Value::to_string).collect());
 
@@ -2015,5 +2023,369 @@ fn pipe_tables_and_html_normalization() -> Test {
         success(run("html", "html", src));
         assert_eq!(product()?, html);
     }
+    Ok(())
+}
+
+#[cfg(all(
+    feature = "foundation",
+    feature = "yaml",
+    feature = "toml",
+    feature = "csv",
+    feature = "xhtml",
+    feature = "sql",
+    feature = "reqif",
+    feature = "rst",
+    feature = "sysml-json"
+))]
+fn review_inputs() -> serde_json::Result<[String; 4]> {
+    let cert_policy = serde_json::to_string(&json!({
+        "criteria": [{
+            "check": "binding_field_equals",
+            "expected": true,
+            "id": "GATE_R1",
+            "path": "workload.json",
+            "pointer": "/services/0/read_only"
+        }],
+        "format": "critx-cert-policy/1",
+        "release": "Hephaestus"
+    }))?;
+    let test_disc = serde_json::to_string(&json!({
+        "format": "critx.test-discovery/1",
+        "producer": "cargo-test",
+        "suites": [{
+            "cases": [{
+                "classname": "cert",
+                "ignored": false,
+                "name": "policy_round_trip"
+            }],
+            "status": "listed",
+            "suite": "regen-formats"
+        }]
+    }))?;
+    let sha_a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    let sha_b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    let exam = serde_json::to_string(&json!({
+        "basis": "standalone",
+        "checker": "critx-cert/0.3.0",
+        "checks": [],
+        "expected": [],
+        "format": "critx.examination/1",
+        "inventory": {
+            "byte_len": 128,
+            "format": "critx.inventory/1",
+            "key": "inventory.json",
+            "sha256": sha_a
+        },
+        "obligations": [{
+            "check": 1,
+            "criterion": "svc.gate.read_only",
+            "evidence": [{
+                "byte_len": 512,
+                "key": "workload.json",
+                "sha256": sha_b
+            }],
+            "outcome": "pass",
+            "reason": "matched",
+            "required": true,
+            "target": "workload.json#/services/0/read_only"
+        }],
+        "options": {},
+        "policy": {
+            "byte_len": 256,
+            "format": "critx-cert-policy/1",
+            "key": "policy.json",
+            "sha256": sha_a
+        },
+        "profile": null,
+        "purpose": "assess",
+        "readers": [{
+            "build": "pure-rust",
+            "id": "critx-cert-workload-reader",
+            "version": "1.0.0"
+        }],
+        "subjects": [{
+            "byte_len": 512,
+            "key": "workload.json",
+            "sha256": sha_b
+        }]
+    }))?;
+    let case = json!({
+            "format":"critx.assurance-case/2",
+            "case":{"id":"clock","root_goal":"G1","subject":"Timing","title":"Clock",
+                    "revision":{"number":1,"predecessor_sha256":null}},
+            "nodes":[
+                {"id":"G1","kind":"goal","claim_kind":"observed","status":"supported","statement":"Read the clock.","undeveloped":false,"uninstantiated":false},
+                {"id":"Sn1","kind":"solution","status":"supported","statement":"Observed clock.","undeveloped":false,"uninstantiated":false,
+                  "evidence":{"class":"technical_check","kind":"observed","dimension":"observed_execution","property":"Timing","path":"clock.log","sha256":format!("sha256:{sha_a}")}}
+            ],
+            "links":[{"id":"L1","kind":"supported_by","from":"G1","to":"Sn1"}]
+        }).to_string();
+    Ok([cert_policy, test_disc, exam, case])
+}
+
+/// Execute the default adapter in every direct cell. Specialized views get
+/// their own input, including a non-null revision for the TOML writer.
+#[cfg(all(
+    feature = "foundation",
+    feature = "workload",
+    feature = "html-convert",
+    feature = "yaml",
+    feature = "toml",
+    feature = "csv",
+    feature = "xhtml",
+    feature = "sql",
+    feature = "reqif",
+    feature = "rst",
+    feature = "sysml-json"
+))]
+#[test]
+fn every_direct_matrix_cell_has_a_cli_witness() -> Test {
+    use std::collections::BTreeSet;
+    let matrix: Value =
+        serde_json::from_str(include_str!("../../../../docs/data/format-matrix.json"))?;
+    let names = matrix["columns"]["items"].as_array().ok_or("axis")?;
+    let mut remaining = BTreeSet::new();
+    for (from, cells) in matrix["cells"].as_object().ok_or("cells")? {
+        for (to, mark) in names.iter().zip(cells.as_str().ok_or("row")?.chars()) {
+            if mark == 'D' {
+                remaining.insert((from.as_str(), to.as_str().ok_or("name")?));
+            }
+        }
+    }
+    let dir = Directory::new();
+    let mut direct = |a: &'static str,
+                      b: &'static str,
+                      src: &str,
+                      flags: &[&str]|
+     -> Result<String, Box<dyn std::error::Error>> {
+        dir.write("source", src.as_bytes());
+        let args = [
+            "--from",
+            a,
+            "--to",
+            b,
+            "--input",
+            "source",
+            "--output",
+            "out",
+            "--destination",
+            "data",
+            "--evidence",
+            "none",
+            "--json",
+        ];
+        let result = dir.run("convert", &[&args[..], flags].concat());
+        assert!(
+            result.status.success(),
+            "{a} -> {b}: {}",
+            String::from_utf8_lossy(&result.stdout)
+        );
+        let out = std::fs::read_to_string(dir.0.join("out/data"))?;
+        assert!(!out.is_empty(), "{a} -> {b}");
+        if !flags.contains(&"--conversion") {
+            remaining.remove(&(a, b));
+        }
+        Ok(out)
+    };
+
+    for (a, src) in [
+        ("json", r#"{"id":"005"}"#),
+        ("yaml", "id: '005'"),
+        ("toml", "id='005'"),
+    ] {
+        for b in ["json", "yaml", "toml"] {
+            if a != b {
+                direct(a, b, src, &[])?;
+            }
+        }
+    }
+    let csv = "sku,label\n005,Clock\n";
+    for peer in ["json", "jsonl", "toml", "html", "sql-pg", "sql-sqlite"] {
+        let encoded = direct("csv", peer, csv, &[])?;
+        assert_eq!(direct(peer, "csv", &encoded, &[])?, csv);
+    }
+    for peer in ["json", "toml"] {
+        let lines = "{\"id\":12}\n";
+        let encoded = direct("jsonl", peer, lines, &[])?;
+        assert_eq!(direct(peer, "jsonl", &encoded, &[])?, lines);
+    }
+    for (a, b) in [("sql-pg", "sql-sqlite"), ("sql-sqlite", "sql-pg")] {
+        let sql = "CREATE TABLE ticks(v integer); INSERT INTO ticks VALUES(17);";
+        direct(a, b, sql, &[])?;
+        let typed = direct(a, "json", sql, &[])?;
+        direct("json", a, &typed, &[])?;
+        direct(a, "toml", sql, &[])?;
+        let typed = direct(a, "toml", sql, &["--conversion", "sql-to-toml-typed"])?;
+        direct("toml", a, &typed, &[])?;
+    }
+    for (a, input) in [
+        ("commonmark", "Clock\n"),
+        ("asciidoc", "Clock\n"),
+        ("rst", "Clock\n"),
+        ("html", "<p>Clock</p>"),
+    ] {
+        for b in ["commonmark", "asciidoc", "rst", "html"] {
+            if a != b {
+                assert!(direct(a, b, input, &[])?.contains("Clock"));
+            }
+        }
+    }
+    let xhtml = direct("html", "xhtml", "<p>Clock</p>", &[])?;
+    direct("xhtml", "html", &xhtml, &[])?;
+    let xml = direct("xhtml", "xml", &xhtml, &[])?;
+    direct("xml", "xhtml", &xml, &[])?;
+    for (a, input) in [("xml", xml.as_str()), ("rst", "Clock\n")] {
+        let tree = direct(a, "json", input, &[])?;
+        direct("json", a, &tree, &[])?;
+    }
+
+    dir.write("needs.toml", regen_formats::DEFAULT_CERT_NEEDS_CONFIG);
+    dir.write(
+        "map.json",
+        include_bytes!("../../../../examples/transformations/inputs/requirements/mapping.json"),
+    );
+    dir.write("loss.json",br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"reduce","computed":"refuse"}"#);
+    let config = &["--needs-config", "needs.toml"][..];
+    let map = &["--mapping", "map.json", "--loss", "loss.json"][..];
+    let mapped = [config, map].concat();
+    let req = ".. _Spec:\n\nTiming\n======\n\n.. req:: Clock\n   :id: TIME17\n   :cert_check: binding_matches\n   :cert_path: clock.log\n\n   Read the clock.\n";
+    let view = direct("rst-needs", "json", req, config)?;
+    direct("json", "rst-needs", &view, config)?;
+    direct("rst-needs", "policy", req, config)?;
+    let rows = direct(
+        "rst-needs",
+        "csv",
+        ".. req:: Clock\n   :id: TIME17\n",
+        config,
+    )?;
+    direct("csv", "rst-needs", &rows, config)?;
+    for peer in ["needs-json", "reqif", "sysml", "sysml-json"] {
+        let flags = if peer == "needs-json" {
+            config
+        } else {
+            &mapped[..]
+        };
+        let other = direct("rst-needs", peer, req, flags)?;
+        direct(peer, "policy", &other, &[])?;
+        direct(peer, "rst-needs", &other, flags)?;
+        if peer == "needs-json" {
+            continue;
+        }
+        let tree = direct(peer, "json", &other, &[])?;
+        direct("json", peer, &tree, &[])?;
+        if peer == "reqif" {
+            direct(peer, "toml", &other, &[])?;
+        }
+        for to in ["reqif", "sysml", "sysml-json"] {
+            if peer != to {
+                direct(
+                    peer,
+                    to,
+                    &other,
+                    if peer == "reqif" || to == "reqif" {
+                        map
+                    } else {
+                        &[]
+                    },
+                )?;
+            }
+        }
+    }
+    let workload = [
+        "compose",
+        "k8s",
+        "pod",
+        "nixos",
+        "quadlet",
+        "ansible",
+        "terraform",
+        "puppet",
+        "chef",
+        "salt",
+    ];
+    let compose = "services:\n  api:\n    image: registry.example.org/critx/runner@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    read_only: true\n";
+    for a in workload {
+        let input = if a == "compose" {
+            compose.to_owned()
+        } else {
+            direct("compose", a, compose, &[])?
+        };
+        for b in workload {
+            if a != b && a != "compose" {
+                direct(a, b, &input, &[])?;
+            }
+        }
+        for b in ["json", "yaml", "toml"] {
+            let encoded = direct(a, b, &input, &[])?;
+            direct(b, a, &encoded, &[])?;
+        }
+        direct(a, "policy", &input, &[])?;
+    }
+    for b in ["csv", "jsonl"] {
+        let encoded = direct("compose", b, compose, &[])?;
+        direct(b, "compose", &encoded, &[])?;
+    }
+    let inv = direct("compose", "inventory", compose, &[])?;
+    for b in ["csv", "jsonl", "packet"] {
+        let encoded = direct("inventory", b, &inv, &[])?;
+        direct(b, "inventory", &encoded, &[])?;
+    }
+    let packet = direct("inventory", "packet", &inv, &[])?;
+    let [policy, discovery, exam, case] = review_inputs()?;
+    let mut exam: Value = serde_json::from_str(&exam)?;
+    exam["profile"] = json!({"key":"profile.json","format":"critx.profile/1","byte_len":3,"sha256":"a".repeat(64)});
+    let mut case: Value = serde_json::from_str(&case)?;
+    case["case"]["revision"] =
+        json!({"number":2,"predecessor_sha256":format!("sha256:{}","b".repeat(64))});
+    dir.write("citations",json!({"format":"critx.inventory/1","entries":[{"key":"clock.log","byte_len":12,"sha256":"a".repeat(64)}]}).to_string().as_bytes());
+    let recipe = direct(
+        "csv",
+        "plan",
+        "id,pillar,language,strength\nTIME17,test,rust,V2\n",
+        &[],
+    )?;
+    for (a, input) in [
+        ("inventory", inv.as_str()),
+        ("packet", &packet),
+        ("plan", &recipe),
+        ("policy", &policy),
+        ("test-discovery", &discovery),
+        ("assurance-case", &case.to_string()),
+        ("examination", &exam.to_string()),
+        ("record", &inv),
+    ] {
+        for b in ["json", "yaml", "toml", "record"] {
+            if a == b {
+                continue;
+            }
+            let out = direct(a, b, input, &[])?;
+            direct(b, a, &out, &[])?;
+        }
+        if matches!(
+            a,
+            "policy" | "test-discovery" | "assurance-case" | "examination"
+        ) {
+            let table = direct(a, "csv", input, &[])?;
+            direct("csv", a, &table, &[])?;
+        }
+        if matches!(a, "policy" | "plan" | "assurance-case" | "examination") {
+            direct(a, "rst-needs", input, &[])?;
+        }
+        if matches!(a, "plan" | "assurance-case") {
+            direct(a, "policy", input, &[])?;
+        }
+        if matches!(a, "examination" | "assurance-case") {
+            let flags: &[&str] = if a == "assurance-case" {
+                &["--mapping", "citations"]
+            } else {
+                &[]
+            };
+            direct(a, "inventory", input, flags)?;
+        }
+    }
+    assert!(
+        remaining.is_empty(),
+        "unexercised direct pairs: {remaining:?}"
+    );
     Ok(())
 }

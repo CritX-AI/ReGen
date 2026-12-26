@@ -2218,6 +2218,10 @@ fn write_blocks_adoc(
                         append(out, b"| ", maximum)?;
                         write_inlines_adoc(&cell.inlines, out, maximum, true)?;
                     }
+                    // A final pipe otherwise denotes the optional row terminator.
+                    if row.cells.last().is_some_and(|cell| cell.inlines.is_empty()) {
+                        append(out, b"|", maximum)?;
+                    }
                     append(out, b"\n", maximum)?;
                 }
                 append(out, b"|===\n", maximum)?;

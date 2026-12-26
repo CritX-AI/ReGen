@@ -81,10 +81,12 @@ fn argument(rows: &[Vec<&str>], needs: bool) -> Result<Value> {
                 id,
                 "goal",
                 "planned",
-                if statement.is_empty() {
+                if !statement.is_empty() {
+                    statement
+                } else if !title.is_empty() {
                     title
                 } else {
-                    statement
+                    id
                 },
                 "",
                 "",
@@ -127,10 +129,12 @@ fn examination(rows: &[Vec<&str>], needs: bool) -> Result<Value> {
                 id,
                 true,
                 "not_checked",
-                if statement.is_empty() {
+                if !statement.is_empty() {
+                    statement
+                } else if !title.is_empty() {
                     title
                 } else {
-                    statement
+                    id
                 },
             ),
             &[purpose, criterion, target, required, outcome, reason] => (
