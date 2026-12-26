@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
+#![cfg_attr(
+    test,
+    expect(
+        dead_code_pub_in_binary,
+        reason = "J-TEST: the unit test binary has no downstream callers of the library's public API"
+    )
+)]
 //! Render a report from a template and data, assemble a site or draw a diagram from a structured description.
 //!
 //! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)

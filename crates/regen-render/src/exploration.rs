@@ -273,7 +273,7 @@ pub fn decode(bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Resul
             }
             population(node.options.len(), 4)?;
             unique(node.options.iter().map(|v| v.id.as_str()))?;
-            if node.options.is_empty() && node.kind != model::Kind::Debrief {
+            if node.options.is_empty() && node.kind != Kind::Debrief {
                 return Err(invalid("only debrief nodes may have no choices"));
             }
             for choice in &node.options {
@@ -298,7 +298,7 @@ pub fn decode(bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Resul
         let mut debrief: BTreeSet<_> = graph
             .nodes
             .iter()
-            .filter(|v| v.kind == model::Kind::Debrief)
+            .filter(|v| v.kind == Kind::Debrief)
             .map(|v| v.id.as_str())
             .collect();
         loop {

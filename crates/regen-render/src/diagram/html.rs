@@ -182,7 +182,7 @@ pub(super) fn fragment(
         let mut drawings = if preview.is_none() && graph_layout::supports(&view.layout) {
             graph_layout::draw_all(view, &prefix, limits, cancel, mode)?
         } else {
-            vec![super::draw(view, &prefix, limits, cancel, mode)?]
+            vec![draw(view, &prefix, limits, cancel, mode)?]
         };
         let alternates = drawings.split_off(1);
         let drawing = drawings.remove(0);
@@ -496,10 +496,10 @@ pub(super) fn fragment(
 fn arrangement_rules(
     out: &mut Text,
     prefix: &str,
-    primary: &canvas::Drawing,
-    alternates: &[canvas::Drawing],
+    primary: &Drawing,
+    alternates: &[Drawing],
 ) -> Result<()> {
-    let width = |drawing: &canvas::Drawing| {
+    let width = |drawing: &Drawing| {
         drawing.geometry["width"]
             .as_u64()
             .ok_or_else(|| invalid("arrangement width"))
@@ -778,7 +778,7 @@ pub(super) fn preview_image(
     book: &Book,
     standalone: Option<(&PreviewContext, Background)>,
     colors: &palette::CompiledPalette,
-    drawing: &canvas::Drawing,
+    drawing: &Drawing,
     options: &crate::viewport::Presentation,
     limits: &Limits,
 ) -> Result<Vec<u8>> {

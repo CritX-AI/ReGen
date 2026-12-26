@@ -2,6 +2,7 @@
 //! Graph rendering and format admission through the ordinary byte-reader/sink seam.
 use super::*;
 use regen_core::{InvocationContext, OperationProvider, OutputSink, contracts::*};
+#[derive(Debug)]
 pub struct GraphProvider<'a> {
     descriptor: &'a AdapterDescriptor<'a>,
 }

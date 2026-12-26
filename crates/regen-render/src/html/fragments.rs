@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Lean result and source-grounded reservations for the shared native sink.
 use super::*;
-use std::mem::size_of;
 
 /// Connected-document fragment names, not a source trace or a browser verdict.
 #[derive(Debug, Serialize)]

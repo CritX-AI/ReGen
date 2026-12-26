@@ -2268,7 +2268,7 @@ fn named_argument_winners_defaults_and_original_intervals_stay_native() {
 
 #[test]
 fn named_argument_ordering_storage_is_admitted_before_operand_evaluation() {
-    let bytes = (3 * std::mem::size_of::<(&String, &tera::ast::Expr)>()) as u64;
+    let bytes = (3 * size_of::<(&String, &tera::ast::Expr)>()) as u64;
     for source in [
         "{{ range(start=begin,end=stop,step_by=step) }}",
         "{{ '' | replace(from=needle,to=replacement,extra=unused) }}",

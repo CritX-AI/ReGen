@@ -584,6 +584,16 @@ pub struct Product {
     pub bytes: Vec<u8>,
     pub report: bool,
 }
+impl std::fmt::Debug for Product {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Product")
+            .field("destination", &self.destination)
+            .field("bytes", &self.bytes.len())
+            .field("report", &self.report)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug)]
 pub struct Rendered {
     pub products: Vec<Product>,
 }

@@ -37,7 +37,7 @@ pub(super) fn draw(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     match &view.layout {
         Layout::ArchitectureDelta { before, after } => {
@@ -497,7 +497,7 @@ fn draw_delta(
     after: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let d = delta(view)?;
     let mut node_w: f64 = 224.0;
@@ -912,7 +912,7 @@ fn draw_loop(
     stations: &[String],
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let mut sw: f64 = 224.0;
     let mut sh: f64 = 112.0;
@@ -1419,7 +1419,7 @@ fn draw_exploded(
     requested: Option<u32>,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let e = exploded(view, requested)?;
     let label_width = grid(

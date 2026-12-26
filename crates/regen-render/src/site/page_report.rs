@@ -244,6 +244,13 @@ pub struct PageReport<'a> {
     mode: GenerationMode,
     tables: Tables<'a>,
 }
+impl std::fmt::Debug for PageReport<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PageReport")
+            .field("mode", &self.mode)
+            .finish_non_exhaustive()
+    }
+}
 impl<'a> PageReport<'a> {
     /// A quick build writes no page report; a dev report omits, and declares
     /// as omitted, the complete rendering trace the native page no longer holds.

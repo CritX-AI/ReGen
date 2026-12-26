@@ -8,7 +8,7 @@ use regen_render::html::{
     self, DomNode, Fragment, NodeValue, ParsePolicy, Recovery,
     inert::{self, LossKind, Policy, Representation, SourceExtent},
 };
-use std::{cell::Cell, mem::size_of_val};
+use std::cell::Cell;
 
 fn parse(source: &[u8]) -> html::HtmlDocument<'_> {
     html::parse(

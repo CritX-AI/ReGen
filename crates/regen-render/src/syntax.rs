@@ -527,7 +527,13 @@ fn string_close(
     None
 }
 /// Emits up to `end` as `class`, each escape as its own run.
-fn emit_string(sink: &mut Sink, start: usize, end: usize, class: Class, rules: Option<&Escapes>) {
+fn emit_string(
+    sink: &mut Sink<'_>,
+    start: usize,
+    end: usize,
+    class: Class,
+    rules: Option<&Escapes>,
+) {
     let source = sink.source;
     let bytes = source.as_bytes();
     let mut pos = start;
@@ -546,7 +552,7 @@ fn emit_string(sink: &mut Sink, start: usize, end: usize, class: Class, rules: O
     sink.emit(Some(class), end);
 }
 
-fn json(sink: &mut Sink) {
+fn json(sink: &mut Sink<'_>) {
     let source = sink.source;
     let bytes = source.as_bytes();
     // Open containers, `true` for an object. Deeper nesting is counted only.
@@ -653,7 +659,7 @@ fn toml_value(text: &str) -> Class {
     }
 }
 /// A table header: names are sections wherever a key would be a key.
-fn toml_header(sink: &mut Sink, mut pos: usize) -> usize {
+fn toml_header(sink: &mut Sink<'_>, mut pos: usize) -> usize {
     let source = sink.source;
     let bytes = source.as_bytes();
     let end = line_end(bytes, pos);
@@ -712,7 +718,7 @@ fn toml_header(sink: &mut Sink, mut pos: usize) -> usize {
     }
     pos
 }
-fn toml(sink: &mut Sink) {
+fn toml(sink: &mut Sink<'_>) {
     let source = sink.source;
     let bytes = source.as_bytes();
     // Open value brackets. A bare word is a key left of `=`, also inside `{}`.
@@ -894,7 +900,7 @@ fn yaml_close(bytes: &[u8], mut pos: usize, end: usize, quote: u8) -> Option<usi
 /// Emits one line's part of a quoted scalar. `opened` and `closed` say whether
 /// the part carries the delimiters, which are never escapes.
 fn yaml_string(
-    sink: &mut Sink,
+    sink: &mut Sink<'_>,
     start: usize,
     end: usize,
     quote: u8,
@@ -948,7 +954,7 @@ fn yaml_key(bytes: &[u8], pos: usize, end: usize) -> Option<(usize, usize)> {
     None
 }
 /// Tag, anchor and alias properties before a node.
-fn yaml_properties(sink: &mut Sink, mut pos: usize, end: usize) -> usize {
+fn yaml_properties(sink: &mut Sink<'_>, mut pos: usize, end: usize) -> usize {
     let bytes = sink.source.as_bytes();
     loop {
         let start = skip(bytes, pos, blank).min(end);
@@ -974,7 +980,7 @@ fn yaml_properties(sink: &mut Sink, mut pos: usize, end: usize) -> usize {
     }
 }
 /// The rest of a line after a scalar: blanks, a comment, anything else as text.
-fn yaml_tail(sink: &mut Sink, pos: usize, end: usize) {
+fn yaml_tail(sink: &mut Sink<'_>, pos: usize, end: usize) {
     let bytes = sink.source.as_bytes();
     let start = skip(bytes, pos, blank).min(end);
     sink.emit(None, start);
@@ -989,7 +995,7 @@ fn yaml_tail(sink: &mut Sink, pos: usize, end: usize) {
         );
     }
 }
-fn yaml_flow(sink: &mut Sink, state: &mut Yaml, mut pos: usize, end: usize) {
+fn yaml_flow(sink: &mut Sink<'_>, state: &mut Yaml, mut pos: usize, end: usize) {
     let source = sink.source;
     let bytes = source.as_bytes();
     let stops = |byte: u8| b",[]{}".contains(&byte);
@@ -1070,7 +1076,7 @@ fn yaml_flow(sink: &mut Sink, state: &mut Yaml, mut pos: usize, end: usize) {
     }
 }
 /// A node value up to the end of its line.
-fn yaml_value(sink: &mut Sink, state: &mut Yaml, pos: usize, end: usize, least: usize) {
+fn yaml_value(sink: &mut Sink<'_>, state: &mut Yaml, pos: usize, end: usize, least: usize) {
     let source = sink.source;
     let bytes = source.as_bytes();
     let pos = yaml_properties(sink, pos, end);
@@ -1124,7 +1130,7 @@ fn yaml_value(sink: &mut Sink, state: &mut Yaml, pos: usize, end: usize, least: 
         }
     }
 }
-fn yaml(sink: &mut Sink) {
+fn yaml(sink: &mut Sink<'_>) {
     let source = sink.source;
     let bytes = source.as_bytes();
     let mut state = Yaml {
@@ -1296,7 +1302,7 @@ impl Shell {
             self.frames.push(frame);
         }
     }
-    fn lex(&mut self, sink: &mut Sink, mut pos: usize, end: usize) {
+    fn lex(&mut self, sink: &mut Sink<'_>, mut pos: usize, end: usize) {
         let bytes = sink.source.as_bytes();
         while pos < end {
             if let Some((from, to, strip)) = self.heredoc {
@@ -1334,7 +1340,7 @@ impl Shell {
             };
         }
     }
-    fn double(&mut self, sink: &mut Sink, pos: usize, end: usize) -> usize {
+    fn double(&mut self, sink: &mut Sink<'_>, pos: usize, end: usize) -> usize {
         let bytes = sink.source.as_bytes();
         match bytes[pos] {
             b'"' => {
@@ -1366,7 +1372,13 @@ impl Shell {
         }
     }
     /// `$(` opens a command; `$NAME`, `${…}` and the special parameters are variables.
-    fn dollar(&mut self, sink: &mut Sink, pos: usize, end: usize, alone: Option<Class>) -> usize {
+    fn dollar(
+        &mut self,
+        sink: &mut Sink<'_>,
+        pos: usize,
+        end: usize,
+        alone: Option<Class>,
+    ) -> usize {
         let bytes = sink.source.as_bytes();
         let next = if pos + 1 < end { bytes[pos + 1] } else { 0 };
         if next == b'(' {
@@ -1395,7 +1407,7 @@ impl Shell {
         sink.emit(Some(Class::Var), stop);
         stop
     }
-    fn plain(&mut self, sink: &mut Sink, pos: usize, end: usize) -> usize {
+    fn plain(&mut self, sink: &mut Sink<'_>, pos: usize, end: usize) -> usize {
         let source = sink.source;
         let bytes = source.as_bytes();
         let byte = bytes[pos];
@@ -1499,7 +1511,7 @@ impl Shell {
         stop
     }
     /// A redirection operator and, for a here-document, its delimiter.
-    fn redirect(&mut self, sink: &mut Sink, pos: usize, end: usize) -> usize {
+    fn redirect(&mut self, sink: &mut Sink<'_>, pos: usize, end: usize) -> usize {
         let bytes = sink.source.as_bytes();
         let operator = skip(bytes, pos, |byte| byte.is_ascii_digit()).min(end);
         let heredoc = starts(bytes, operator, b"<<")
@@ -1547,7 +1559,7 @@ impl Shell {
         sink.emit(Some(Class::Op), after);
         after
     }
-    fn word(&mut self, sink: &mut Sink, pos: usize, end: usize) -> usize {
+    fn word(&mut self, sink: &mut Sink<'_>, pos: usize, end: usize) -> usize {
         let source = sink.source;
         let bytes = source.as_bytes();
         let stop = skip(bytes, pos, |byte| {
@@ -1596,7 +1608,7 @@ impl Shell {
         }
         stop
     }
-    fn argument(&mut self, sink: &mut Sink, pos: usize, stop: usize) {
+    fn argument(&mut self, sink: &mut Sink<'_>, pos: usize, stop: usize) {
         let text = &sink.source[pos..stop];
         if text.len() > 1 && text.starts_with('-') {
             let name = text.find('=').map_or(stop, |offset| pos + offset);
@@ -1613,7 +1625,7 @@ impl Shell {
             self.value(sink, pos, stop);
         }
     }
-    fn value(&mut self, sink: &mut Sink, pos: usize, stop: usize) {
+    fn value(&mut self, sink: &mut Sink<'_>, pos: usize, stop: usize) {
         let text = &sink.source[pos..stop];
         sink.emit(
             if decimal(text) {
@@ -1629,7 +1641,7 @@ impl Shell {
 }
 /// A line that starts with `$` is a command; every other line is output,
 /// unless the command before it is still open.
-fn console(sink: &mut Sink) {
+fn console(sink: &mut Sink<'_>) {
     let bytes = sink.source.as_bytes();
     let mut shell = Shell::new();
     let mut line = 0;
@@ -1709,7 +1721,7 @@ fn rust_attribute(bytes: &[u8], pos: usize) -> Option<usize> {
     }
     None
 }
-fn rust(sink: &mut Sink) {
+fn rust(sink: &mut Sink<'_>) {
     let source = sink.source;
     let bytes = source.as_bytes();
     // The keyword directly before a name decides what the name declares.
@@ -1908,7 +1920,7 @@ fn tera_open(bytes: &[u8], pos: usize) -> bool {
     at(bytes, pos) == b'{' && matches!(at(bytes, pos + 1), b'{' | b'%' | b'#')
 }
 /// One Tera comment, expression or statement. A `raw` statement sets `verbatim`.
-fn tera(sink: &mut Sink, pos: usize, verbatim: &mut bool) -> usize {
+fn tera(sink: &mut Sink<'_>, pos: usize, verbatim: &mut bool) -> usize {
     let source = sink.source;
     let bytes = source.as_bytes();
     if bytes[pos + 1] == b'#' {
@@ -2037,7 +2049,7 @@ fn tera(sink: &mut Sink, pos: usize, verbatim: &mut bool) -> usize {
     cursor
 }
 /// A quoted attribute value; Tera inside it keeps its own classes.
-fn html_value(sink: &mut Sink, pos: usize, verbatim: &mut bool) -> usize {
+fn html_value(sink: &mut Sink<'_>, pos: usize, verbatim: &mut bool) -> usize {
     let bytes = sink.source.as_bytes();
     let (quote, mut cursor) = (bytes[pos], pos + 1);
     loop {
@@ -2057,7 +2069,7 @@ fn html_value(sink: &mut Sink, pos: usize, verbatim: &mut bool) -> usize {
 }
 /// Markup opening at `<`. A `script` or `style` start tag sets `raw` to its name.
 fn html_markup(
-    sink: &mut Sink,
+    sink: &mut Sink<'_>,
     pos: usize,
     raw: &mut Option<&'static [u8]>,
     verbatim: &mut bool,
@@ -2152,7 +2164,7 @@ fn html_markup(
     cursor
 }
 /// HTML with embedded Tera. Text, script and style content stay unclassified.
-fn html(sink: &mut Sink) {
+fn html(sink: &mut Sink<'_>) {
     let source = sink.source;
     let bytes = source.as_bytes();
     let (mut raw, mut verbatim, mut pos) = (None::<&'static [u8]>, false, 0);
@@ -2560,7 +2572,7 @@ fn script_string(bytes: &[u8], quote: usize, lexicon: &Lexicon) -> (usize, bool)
         None => (line_end(bytes, quote).max(quote + 1), false),
     }
 }
-fn script(sink: &mut Sink, lexicon: &Lexicon) {
+fn script(sink: &mut Sink<'_>, lexicon: &Lexicon) {
     let source = sink.source;
     let bytes = source.as_bytes();
     // The keyword before a name decides whether it names a function or a type.
@@ -2680,7 +2692,7 @@ fn script(sink: &mut Sink, lexicon: &Lexicon) {
 }
 
 /// Unified and context diffs, one line at a time: headers, hunks, additions and removals.
-fn diff(sink: &mut Sink) {
+fn diff(sink: &mut Sink<'_>) {
     let bytes = sink.source.as_bytes();
     let mut line = 0;
     while line < bytes.len() {
@@ -2725,7 +2737,7 @@ fn diff(sink: &mut Sink) {
 
 /// Markdown structure: headings, fences and their bodies, inline code, list and quote
 /// markers and link targets. Emphasis stays text.
-fn markdown(sink: &mut Sink) {
+fn markdown(sink: &mut Sink<'_>) {
     let source = sink.source;
     let bytes = source.as_bytes();
     let (mut fence, mut line) = (None::<(u8, usize)>, 0);
@@ -2818,7 +2830,7 @@ fn markdown(sink: &mut Sink) {
 }
 
 /// INI, `.env` and properties files: sections, keys, values and comments.
-fn ini(sink: &mut Sink) {
+fn ini(sink: &mut Sink<'_>) {
     let source = sink.source;
     let bytes = source.as_bytes();
     let mut line = 0;
@@ -2841,7 +2853,7 @@ fn ini(sink: &mut Sink) {
         line = next;
     }
 }
-fn ini_entry(sink: &mut Sink, mut pos: usize, end: usize) {
+fn ini_entry(sink: &mut Sink<'_>, mut pos: usize, end: usize) {
     let source = sink.source;
     let bytes = source.as_bytes();
     if bytes[pos..end].starts_with(b"export") && blank(at(bytes, pos + 6)) && pos + 6 < end {

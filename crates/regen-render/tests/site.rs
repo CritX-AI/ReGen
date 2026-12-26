@@ -195,7 +195,7 @@ fn shared_locale_and_page_origins_keep_exact_original_owners_and_crlf_spans() {
     );
     assert_eq!(page.origins["/site"].pointer, None);
     assert!(page.rendering.observations.iter().all(|e| match e {
-        regen_render::template::Observation::Lookup {
+        template::Observation::Lookup {
             direct: Some(d), ..
         } => !d.span.artifact_id.starts_with("site-context-"),
         _ => true,
@@ -397,7 +397,7 @@ fn declared_adapter_sources_remain_exact_and_distinct_from_normalized_json() {
             original,
         )
         .unwrap();
-    fixture.config.adapted_origins.push(site::AdaptedOrigin {
+    fixture.config.adapted_origins.push(AdaptedOrigin {
         data: "de-home".into(),
         pointer: "/title".into(),
         source: "original.yaml".into(),

@@ -20,7 +20,7 @@ pub struct StaticInventory {
 }
 pub const STATIC_INVENTORY_SCHEMA: &[u8] =
     include_bytes!("../../contracts/site-static-inventory.schema.json");
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct StaticDeclaration {
     pub source: ArtifactStorage,
     pub inventory: StaticInventory,

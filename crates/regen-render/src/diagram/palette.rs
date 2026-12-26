@@ -581,7 +581,7 @@ fn metadata_facts(f: &mut Facts, m: &Metadata) {
     }
 }
 fn base_facts(view: &View) -> Result<Vec<Facts>> {
-    let (node_states, edge_states) = super::spatial_layout::palette_states(view)?;
+    let (node_states, edge_states) = spatial_layout::palette_states(view)?;
     let n = view.nodes.len();
     let index: BTreeMap<_, _> = view
         .nodes

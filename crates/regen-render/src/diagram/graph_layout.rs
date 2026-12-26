@@ -621,7 +621,7 @@ fn node_size(view: &View) -> (f64, f64) {
         .iter()
         .enumerate()
         .map(|(i, node)| {
-            super::canvas::sized(
+            sized(
                 node,
                 degree(view, i, true).max(degree(view, i, false)),
                 matches!(view.layout, Layout::DependencyGraph {}),
@@ -1735,7 +1735,7 @@ pub(super) fn draw_all(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Vec<Drawing>> {
     validate(view)?;
     let sheets = match model(view)? {
@@ -1767,7 +1767,7 @@ pub(super) fn draw(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     validate(view)?;
     let sheet = match model(view)? {

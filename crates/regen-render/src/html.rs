@@ -758,7 +758,7 @@ impl Shared<'_> {
             return;
         }
         let storage = if self.lean {
-            message.len() + std::mem::size_of::<ParseDiagnostic>() + self.artifact.len() + 64
+            message.len() + size_of::<ParseDiagnostic>() + self.artifact.len() + 64
         } else {
             slots::<ParseDiagnostic>() + message.capacity() + self.span_strings()
         };
@@ -1262,8 +1262,7 @@ impl TreeSink for Sink<'_> {
         }
         if self.shared.lean
             && !self.shared.lean_charge(
-                (self.shared.count.get() as usize)
-                    .saturating_mul(8 * std::mem::size_of::<Rc<Node>>()),
+                (self.shared.count.get() as usize).saturating_mul(8 * size_of::<Rc<Node>>()),
             )
         {
             return;
@@ -1470,10 +1469,7 @@ impl TokenSink for Tokens<'_, '_> {
             }
             let text = self.pending_text.take();
             if !text.is_empty() {
-                if !self
-                    .shared
-                    .lean_charge(4 * std::mem::size_of::<(u64, StrTendril)>())
-                {
+                if !self.shared.lean_charge(4 * size_of::<(u64, StrTendril)>()) {
                     return TokenSinkResult::Continue;
                 }
                 let _ = self.tree.process_token(Token::CharacterTokens(text), line);
@@ -1666,7 +1662,7 @@ fn native_tree<'a>(
                     total
                         .checked_add(key.len())
                         .and_then(|n| n.checked_add(value.len()))
-                        .and_then(|n| n.checked_add(std::mem::size_of::<Attribute>()))
+                        .and_then(|n| n.checked_add(size_of::<Attribute>()))
                         .ok_or_else(|| Error::limit("HTML fragment context storage"))
                 },
             )?;

@@ -8,7 +8,7 @@ use super::{DomNode, HtmlDocument, NodeValue};
 use crate::{SourceSpan, check};
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
 use serde::Serialize;
-use std::{mem::size_of, ops::Range};
+use std::ops::Range;
 
 /// Exact selected semantic profile. Recognition also requires binding the
 /// actual renderer implementation/source; a caller-provided label grants no trust.

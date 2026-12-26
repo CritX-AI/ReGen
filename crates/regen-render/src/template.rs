@@ -50,11 +50,25 @@ pub struct Resource<'a> {
     pub artifact: &'a str,
     pub bytes: &'a [u8],
 }
+impl fmt::Debug for Resource<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Resource")
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
+}
 /// Exact context bytes and their explicit source-artifact owner.
 #[derive(Clone, Copy)]
 pub struct ContextInput<'a> {
     pub bytes: &'a [u8],
     pub artifact: &'a str,
+}
+impl fmt::Debug for ContextInput<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ContextInput")
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Dependency {

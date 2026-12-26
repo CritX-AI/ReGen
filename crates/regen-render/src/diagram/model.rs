@@ -409,6 +409,14 @@ pub struct CaseElement<'a> {
     /// A claim point's identifier on a Solution or Context (GSN 1:5.2.2).
     pub claim_point: Option<&'a str>,
 }
+impl std::fmt::Debug for CaseElement<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaseElement")
+            .field("kind", &self.kind)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
+}
 impl NodeData {
     /// The GSN element this node is, if it is one.
     pub fn case(&self) -> Option<CaseElement<'_>> {

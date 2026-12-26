@@ -924,12 +924,12 @@ impl<'a> Canvas<'a> {
     /// Write routes solved for this canvas by a planner.
     pub(super) fn connect_solved(
         &mut self,
-        routes: &[Route],
+        routes: &[Route<'_>],
         solution: &routing::Solution,
     ) -> Result<()> {
         routing::emit(self, routes, &[], solution)
     }
-    pub fn connect(&mut self, placements: &[Placed], routes: &[Route]) -> Result<()> {
+    pub fn connect(&mut self, placements: &[Placed<'_>], routes: &[Route<'_>]) -> Result<()> {
         routing::draw(
             self,
             placements,
@@ -941,9 +941,9 @@ impl<'a> Canvas<'a> {
     }
     pub fn connect_delta(
         &mut self,
-        placements: &[Placed],
-        routes: &[Route],
-        metadata: &[DeltaPath],
+        placements: &[Placed<'_>],
+        routes: &[Route<'_>],
+        metadata: &[DeltaPath<'_>],
     ) -> Result<()> {
         let width = placements
             .iter()

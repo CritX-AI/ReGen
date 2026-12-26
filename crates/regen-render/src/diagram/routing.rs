@@ -220,7 +220,7 @@ fn clearance(s: Segment, previous: &[Segment]) -> Option<u64> {
     }
     Some(penalty)
 }
-pub(super) fn sides(a: Placed, b: Placed, same: bool) -> (Side, Side) {
+pub(super) fn sides(a: Placed<'_>, b: Placed<'_>, same: bool) -> (Side, Side) {
     if same {
         return (Side::Right, Side::Top);
     }
@@ -238,7 +238,7 @@ pub(super) fn sides(a: Placed, b: Placed, same: bool) -> (Side, Side) {
         (Side::Top, Side::Bottom)
     }
 }
-fn port(p: Placed, side: Side, offset: f64) -> Point {
+fn port(p: Placed<'_>, side: Side, offset: f64) -> Point {
     let b = p.bounds;
     let mut result = match side {
         Side::Left => Point {
@@ -273,7 +273,7 @@ fn port(p: Placed, side: Side, offset: f64) -> Point {
 }
 /// The point where a lead starts: the port itself, or for a GSN outline
 /// inside its box the matching point on the box edge.
-fn edge(p: &Placed, point: Point, side: Side) -> Point {
+fn edge(p: &Placed<'_>, point: Point, side: Side) -> Point {
     if !matches!(p.shape, Shape::Case(_)) {
         return point;
     }
@@ -296,7 +296,7 @@ fn edge(p: &Placed, point: Point, side: Side) -> Point {
         },
     }
 }
-fn lead(p: Placed, point: Point, side: Side, length: f64) -> Point {
+fn lead(p: Placed<'_>, point: Point, side: Side, length: f64) -> Point {
     match side {
         Side::Left => Point {
             x: p.bounds.x - length,
@@ -560,10 +560,10 @@ fn axes(values: &mut Vec<f64>, maximum: f64) {
     reason = "J-INTERFACE: one route search; the arguments are its independent inputs"
 )]
 fn route(
-    out: &Canvas,
+    out: &Canvas<'_>,
     start: Point,
     end: Point,
-    scene: &Scene,
+    scene: &Scene<'_>,
     previous: &[Segment],
     reserved: &[(usize, Segment)],
     owner: usize,
@@ -929,12 +929,12 @@ fn along(a: Point, b: Point, length: f64) -> Point {
         y: a.y + (b.y - a.y) * length / distance,
     }
 }
-fn coordinate(out: &mut Canvas, p: Point) -> Result<()> {
+fn coordinate(out: &mut Canvas<'_>, p: Point) -> Result<()> {
     out.number(p.x)?;
     out.raw(" ")?;
     out.number(p.y)
 }
-fn line(out: &mut Canvas, from: Point, to: Point, previous: &[Segment]) -> Result<()> {
+fn line(out: &mut Canvas<'_>, from: Point, to: Point, previous: &[Segment]) -> Result<()> {
     let segment = Segment { a: from, b: to };
     let mut crossings: Vec<_> = previous
         .iter()
@@ -1006,7 +1006,7 @@ fn hops_clear(points: &[Point], previous: &[Segment]) -> bool {
     }
     clear(current, points[points.len() - 1])
 }
-fn path(out: &mut Canvas, points: &[Point], previous: &[Segment]) -> Result<()> {
+fn path(out: &mut Canvas<'_>, points: &[Point], previous: &[Segment]) -> Result<()> {
     out.raw("M")?;
     coordinate(out, points[0])?;
     let mut current = points[0];
@@ -1044,10 +1044,10 @@ struct Label {
     bounds: Rect,
 }
 fn label(
-    out: &Canvas,
+    out: &Canvas<'_>,
     value: &str,
     segments: &[Segment],
-    scene: &Scene,
+    scene: &Scene<'_>,
     paths: &[Segment],
     bridges: &[Point],
     used: &[Label],
@@ -1292,10 +1292,10 @@ fn label(
     )))
 }
 fn cycle_route(
-    out: &Canvas,
+    out: &Canvas<'_>,
     start: Point,
     end: Point,
-    scene: &Scene,
+    scene: &Scene<'_>,
     previous: &[Segment],
     reserved: &[(usize, Segment)],
     owner: usize,
@@ -1396,10 +1396,10 @@ fn cycle_route(
 /// Established entry point: route and draw in one pass with the family's
 /// long-standing weights and no frames.
 pub(super) fn draw(
-    out: &mut Canvas,
-    placements: &[Placed],
-    routes: &[Route],
-    metadata: &[DeltaPath],
+    out: &mut Canvas<'_>,
+    placements: &[Placed<'_>],
+    routes: &[Route<'_>],
+    metadata: &[DeltaPath<'_>],
     width: f64,
     height: f64,
 ) -> Result<()> {
@@ -1417,9 +1417,9 @@ pub(super) fn draw(
 }
 /// Ports, routes and label positions for one scene. Nothing is written.
 pub(super) fn solve(
-    out: &Canvas,
-    scene: &Scene,
-    routes: &[Route],
+    out: &Canvas<'_>,
+    scene: &Scene<'_>,
+    routes: &[Route<'_>],
 ) -> std::result::Result<Solution, Fault> {
     let (placements, style) = (scene.placements, scene.style);
     if routes.is_empty() {
@@ -1975,9 +1975,9 @@ pub(super) fn shared_claim_point(routes: &[&[Point]]) -> Point {
     }
 }
 pub(super) fn emit(
-    out: &mut Canvas,
-    routes: &[Route],
-    metadata: &[DeltaPath],
+    out: &mut Canvas<'_>,
+    routes: &[Route<'_>],
+    metadata: &[DeltaPath<'_>],
     solution: &Solution,
 ) -> Result<()> {
     let mut previous: Vec<Segment> = Vec::new();
