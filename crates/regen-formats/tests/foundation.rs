@@ -115,6 +115,7 @@ fn foundation_records() -> Test {
         if specific == P::CritxBinder {
             assert_eq!(convert(P::Json, P::CritxPacket, b)?, b);
             assert_eq!(convert(P::CritxPacket, P::CritxRecord, b)?, b);
+            assert_eq!(convert(P::CritxRecord, P::CritxPacket, b)?, b);
             assert!(convert(P::CritxPacket, P::CritxInventory, b).is_err());
         }
         for profile in [specific, P::CritxRecord] {
@@ -146,6 +147,15 @@ fn foundation_records() -> Test {
 }
 #[test]
 fn binding_projections_and_withheld_refusal() -> Test {
+    for (name, key) in [
+        ("critx.run/1", "inputs"),
+        ("critx.review/1", "profile.json"),
+        ("critx.decision/1", "snapshot"),
+    ] {
+        let doc = read(name)?.to_string();
+        let exported = convert(P::CritxRecord, P::CritxInventory, doc.as_bytes())?;
+        assert!(std::str::from_utf8(&exported)?.contains(key));
+    }
     let original = read("critx.inventory/1")?.to_string();
     for via in [P::Csv, P::Jsonl, P::CritxPacket]
         .into_iter()

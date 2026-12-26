@@ -237,12 +237,33 @@ fn project(from: P, to: P, v: V, ctx: &crate::Context<'_>) -> Result<V> {
                 Ok(v)
             }
         }
-        (P::CritxInventory, P::CritxPacket) => wire::packet_from(&v),
+        (P::CritxInventory | P::CritxRecord, P::CritxPacket) if v["format"] == INVENTORY => {
+            wire::packet_from(&v)
+        }
         (P::CritxPacket, P::CritxInventory) if v["format"] == PACKET => wire::inventory_from(&v),
         (P::CritxRecord, P::CritxInventory | P::CritxPacket)
-            if matches!(string(&v["format"]), MEASUREMENT | EQUIVALENCE) =>
+            if matches!(
+                string(&v["format"]),
+                PLAN | RECIPE
+                    | MEASUREMENT
+                    | EQUIVALENCE
+                    | "critx.review/1"
+                    | "critx.review-requirements/1"
+                    | "critx.run/1"
+                    | "critx.decision/1"
+                    | "critx.critic-verdict/1"
+                    | "critx.profile/1"
+                    | "critx.release-authorization/1"
+                    | "critx.release-authorization/2"
+                    | "critx-proof-receipt/1"
+            ) =>
         {
-            let manifest = inventory(protocol::measurement(&v)?);
+            let entries = if matches!(string(&v["format"]), MEASUREMENT | EQUIVALENCE) {
+                protocol::measurement(&v)?
+            } else {
+                protocol::artifacts(&v)?
+            };
+            let manifest = inventory(entries);
             if to == P::CritxPacket {
                 wire::packet_from(&manifest)
             } else {

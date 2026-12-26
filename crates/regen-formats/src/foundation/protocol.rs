@@ -107,20 +107,76 @@ pub(super) fn measurement(v: &V) -> Result<Vec<V>> {
     {
         return Err(invalid());
     }
-    let mut entries = array(&v["artifacts"]).to_vec();
-    if entries.is_empty() || entries.len() > 4096 {
+    let artifacts = array(&v["artifacts"]);
+    if artifacts.is_empty() || artifacts.len() > 4096 - 2 * usize::from(equivalent) {
         return Err(invalid());
     }
+    let mut entries = artifacts.to_vec();
     if equivalent {
         entries.push(v["baseline"].clone());
         entries.push(v["instrumented"].clone());
     }
     entries.sort_by(|a, b| string(&a["key"]).cmp(string(&b["key"])));
-    let manifest = super::inventory(entries);
+    let mut manifest = super::inventory(entries);
     if !shape::valid(&manifest) || !super::wire::inventory(&manifest) {
         return Err(invalid());
     }
-    Ok(array(&manifest["entries"]).to_vec())
+    let V::Array(entries) = manifest["entries"].take() else {
+        return Err(invalid());
+    };
+    Ok(entries)
+}
+
+// Lifecycle/review schema checks and the parser's depth bound precede
+// this walk. Only complete byte references contribute to the inventory.
+pub(super) fn artifacts(record: &V) -> Result<Vec<V>> {
+    fn visit<'a>(v: &'a V, keys: &mut BTreeMap<&'a str, (u64, &'a str)>) -> Result<()> {
+        match v {
+            V::Object(fields) if has(v, "key") && has(v, "sha256") && has(v, "byte_len") => {
+                if fields
+                    .keys()
+                    .any(|k| !matches!(k.as_str(), "key" | "sha256" | "byte_len" | "format"))
+                {
+                    return Err(invalid());
+                }
+                let key = v["key"].as_str().ok_or_else(invalid)?;
+                let binding = (
+                    v["byte_len"].as_u64().ok_or_else(invalid)?,
+                    v["sha256"].as_str().ok_or_else(invalid)?,
+                );
+                if key.len() > 512
+                    || binding.1.len() != 64
+                    || keys
+                        .insert(key, binding)
+                        .is_some_and(|prior| prior != binding)
+                    || keys.len() > 4096
+                {
+                    return Err(invalid());
+                }
+            }
+            V::Object(fields) => {
+                for child in fields.values() {
+                    visit(child, keys)?;
+                }
+            }
+            V::Array(values) => {
+                for child in values {
+                    visit(child, keys)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    let mut keys = BTreeMap::new();
+    visit(record, &mut keys)?;
+    if keys.is_empty() {
+        return Err(invalid());
+    }
+    Ok(keys
+        .into_iter()
+        .map(|(key, (byte_len, sha256))| json!({"key":key,"byte_len":byte_len,"sha256":sha256}))
+        .collect())
 }
 
 fn text(v: &V) -> bool {
