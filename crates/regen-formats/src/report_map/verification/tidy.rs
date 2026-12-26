@@ -93,6 +93,9 @@ fn yaml_row(map: &mut Mapper<'_>, item: Node<'_>) -> Result<()> {
         .find(location, &["Col", "Column", "FileColumn"])?
         .map(Text::coordinate)
         .transpose()?;
+    if let Some(token) = &line {
+        map.spend(token.value.len(), token.bytes.start)?;
+    }
     if let Some(token) = &mut line
         && let Some((number, col)) = token.value.split_once(':')
     {

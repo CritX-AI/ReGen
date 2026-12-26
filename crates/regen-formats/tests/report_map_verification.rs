@@ -90,6 +90,23 @@ fn cppcheck_preserves_unbound_coordinates_and_checks_bound_source() -> Test {
     assert_eq!(row.fields["text"].value, "unused & local");
     assert_eq!(row.locations[0]["file"].value, "main.c");
     assert!(!row.locations[0].contains_key("byte_start"));
+    let one_site = MapLimits {
+        rows: 1,
+        ..MapLimits::default()
+    };
+    let refusal = map_builtin(
+        Format::CppcheckXml,
+        xml.as_bytes(),
+        &BTreeMap::new(),
+        &one_site,
+        &NeverCancel,
+    )
+    .err()
+    .ok_or("second site must exceed the location budget")?;
+    assert_eq!(
+        refusal.map_limit.map(regen_core::MapLimit::name),
+        Some("rows")
+    );
     let item = serde_json::to_value(row.item())?;
     assert_eq!(
         item["locations"][0]["physicalLocation"]["region"]["startColumn"],
@@ -211,6 +228,39 @@ Diagnostics:
                 .as_bytes()
         )
         .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn repeated_yaml_locations_share_the_work_budget() -> Test {
+    let fixes = format!(
+        "Diagnostics:\n  - &d\n    DiagnosticName: check\n    Level: Warning\n    DiagnosticMessage: {{Message: issue, FilePath: x.cc, FileOffset: '{}'}}\n  - *d\n",
+        "0".repeat(1024)
+    );
+    let files = BTreeMap::new();
+    let run = |limits: &MapLimits| {
+        map_builtin(
+            Format::ClangTidy,
+            fixes.as_bytes(),
+            &files,
+            limits,
+            &NeverCancel,
+        )
+    };
+    let limits = MapLimits::default();
+    assert_eq!(run(&limits)?.rows.len(), 2);
+    let bounded = MapLimits {
+        work: fixes.len() + 1800,
+        ..limits
+    };
+    assert_eq!(
+        run(&bounded)
+            .err()
+            .ok_or("work")?
+            .map_limit
+            .map(regen_core::MapLimit::name),
+        Some("work")
     );
     Ok(())
 }
@@ -344,6 +394,26 @@ fn kani_never_loses_failed_unwinding_or_unreachable_cover() -> Test {
         )
         .is_err()
     );
+    Ok(())
+}
+
+#[test]
+fn kani_counts_and_harness_verdicts_cannot_hide_failures() -> Test {
+    let summary = map(
+        Format::KaniJson,
+        b"SUMMARY:\n ** 1 of 5 failed\nVERIFICATION:- SUCCESSFUL\n",
+    )?;
+    assert_eq!(summary.rows[0].fields["failed"].value, 1);
+    assert_eq!(summary.rows[0].fields["total"].value, 5);
+    assert_eq!(summary.rows[0].fields["level"].value, "error");
+    assert_eq!(summary.completion.ok_or("completion")?.value, false);
+    assert!(map(Format::KaniJson, b" ** 3 of 2 failed\n").is_err());
+    for bad in [
+        r#"{"harnesses":[{"name":"h","status":"SUCCESS","verdict":"FAILED"}],"verification":"SUCCESS"}"#,
+        r#"{"harnesses":[{"name":"h","checks":[]}],"verification":"SUCCESS"}"#,
+    ] {
+        assert!(map(Format::KaniJson, bad.as_bytes()).is_err());
+    }
     Ok(())
 }
 

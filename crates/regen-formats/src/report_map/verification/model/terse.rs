@@ -17,6 +17,45 @@ fn pattern(expression: &str) -> Result<Regex> {
 }
 
 impl Run<'_, '_> {
+    fn counts(
+        &mut self,
+        failed: &Text<'_>,
+        total: &Text<'_>,
+        harness: Option<&Text<'_>>,
+    ) -> Result<()> {
+        let invalid = || {
+            fault(
+                "kani_summary",
+                1,
+                Some(failed.bytes.start),
+                "supply a failed check count no larger than the total",
+            )
+        };
+        let failures = failed.value.parse::<usize>().map_err(|_e| invalid())?;
+        let checks = total.value.parse::<usize>().map_err(|_e| invalid())?;
+        if failures > checks {
+            return Err(invalid());
+        }
+        let bytes = failed.bytes.start..total.bytes.end;
+        let rule = Text {
+            value: "kani.checks",
+            bytes: bytes.clone(),
+        };
+        let status = Text {
+            value: match (failures, checks) {
+                (0, 0) => "UNKNOWN",
+                (0, _) => "SUCCESS",
+                _ => "FAILURE",
+            },
+            bytes: bytes.clone(),
+        };
+        let mut row = self.result(bytes, &rule, &status, &status, "summary", harness)?;
+        row.fields.insert("failed".into(), failed.select(failures));
+        row.fields.insert("total".into(), total.select(checks));
+        self.map.report.rows.push(row);
+        Ok(())
+    }
+
     fn finish_check(
         &mut self,
         check: Check<'_>,
@@ -53,7 +92,7 @@ impl Run<'_, '_> {
         let result = pattern(r"^\s*(?:(Harness|Check|Property|Cover) )?(.+?):\s*([A-Z_]+)\s*$")?;
         let verdict = pattern(r"^\s*VERIFICATION:\s*-?\s*([A-Z_]+)\s*$")?;
         let failed = pattern(r"^\s*(Failed) Checks?:\s*(.+?)\s*$")?;
-        let counts = pattern(r"^\s*\*\*\s+([0-9]+) of [0-9]+ failed.*$")?;
+        let counts = pattern(r"^\s*\*\*\s+([0-9]+) of ([0-9]+) failed(?: \(.*\))?\.?$")?;
         let complete = pattern(
             r"^Complete - [0-9]+ successfully verified harnesses, ([0-9]+) failures?, [0-9]+ total\.$",
         )?;
@@ -139,7 +178,8 @@ impl Run<'_, '_> {
                 });
             } else if let Some(fields) = counts.captures(body) {
                 let failed = Text::capture(fields.get(1).ok_or_else(invalid)?, start)?;
-                self.all_pass &= failed.decimal(0)? == 0;
+                let total = Text::capture(fields.get(2).ok_or_else(invalid)?, start)?;
+                self.counts(&failed, &total, name.as_ref())?;
             } else if let Some(fields) = complete.captures(body) {
                 let failed = Text::capture(fields.get(1).ok_or_else(invalid)?, start)?;
                 let value = if failed.decimal(0)? == 0 {

@@ -251,6 +251,46 @@ impl Mapper<'_> {
         Ok(row)
     }
 
+    fn coordinates(
+        &self,
+        site: &mut Fields,
+        span: Range<usize>,
+        pos: &Coordinates<'_>,
+    ) -> Result<Selected> {
+        let mut region = selected(json!({}), span.clone());
+        if pos.column.is_some() && pos.line.is_none() {
+            return Err(fault(
+                "mapping_line_column",
+                1,
+                Some(span.start),
+                "supply the line for this column",
+            ));
+        }
+        for (field, key, token) in [
+            ("line", "startLine", &pos.line),
+            ("column", "startColumn", &pos.column),
+            ("byte_offset", "byteOffset", &pos.offset),
+        ] {
+            if let Some(token) = token {
+                self.spend(token.value.len(), token.bytes.start)?;
+                let n = token.decimal(usize::from(key != "byteOffset"))?;
+                site.insert(field.into(), token.select(n));
+                region.value[key] = json!(n);
+                region
+                    .member_bytes
+                    .insert(format!("/{key}"), token.bytes.clone());
+                // A diagnostic column identifies a point, not the rest of the line.
+                if key == "startColumn" {
+                    region.value["endColumn"] = json!(n);
+                    region
+                        .member_bytes
+                        .insert("/endColumn".into(), token.bytes.clone());
+                }
+            }
+        }
+        Ok(region)
+    }
+
     fn location(
         &mut self,
         row: &mut Row,
@@ -266,33 +306,7 @@ impl Mapper<'_> {
             .ok_or_else(|| limit(1, at, MapLimit::Rows))?;
         self.eval.charge(64, 1, at)?;
         let mut site = Fields::from([("file".into(), self.field(file)?)]);
-        let mut region = selected(json!({}), span.clone());
-        if pos.column.is_some() && pos.line.is_none() {
-            return Err(fault(
-                "mapping_line_column",
-                1,
-                at,
-                "supply the line for this column",
-            ));
-        }
-        for (field, key, token) in [
-            ("line", "startLine", &pos.line),
-            ("column", "startColumn", &pos.column),
-            ("byte_offset", "byteOffset", &pos.offset),
-        ] {
-            if let Some(token) = token {
-                let n = token.decimal(usize::from(key != "byteOffset"))?;
-                site.insert(field.into(), token.select(n));
-                region.value[key] = json!(n);
-                region
-                    .member_bytes
-                    .insert(format!("/{key}"), token.bytes.clone());
-                // A diagnostic column identifies a point, not the rest of the line.
-                if key == "startColumn" {
-                    region.value["endColumn"] = json!(n);
-                }
-            }
-        }
+        let region = self.coordinates(&mut site, span.clone(), pos)?;
         let has_position = pos.line.is_some() || pos.offset.is_some();
         let path = file.value;
         if let Some(hash) = &pos.sha256 {

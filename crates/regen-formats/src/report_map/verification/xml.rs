@@ -9,7 +9,7 @@ fn children<'a>(
     doc: &'a Document<'a>,
     el: &'a Element<'a>,
 ) -> impl Iterator<Item = &'a Element<'a>> {
-    el.children.iter().filter_map(|child| match child {
+    el.children.iter().filter_map(move |child| match child {
         Child::Element(index) => Some(doc.element(*index)),
         Child::Text(_) => None,
     })
@@ -193,6 +193,10 @@ pub(in crate::report_map) fn ctest(map: &mut Mapper<'_>, raw: &[u8]) -> Result<(
     }
     for name in declared.into_values() {
         map.spend(1, name.bytes.start)?;
+        if omissions.len() >= map.eval.limits.rows {
+            return Err(super::limit(1, Some(name.bytes.start), MapLimit::Rows));
+        }
+        map.eval.charge(32, 1, Some(name.bytes.start))?;
         omissions.push(map.field(&name)?);
     }
     let complete = !completed.is_empty() && omissions.is_empty();

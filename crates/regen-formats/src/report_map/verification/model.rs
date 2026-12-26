@@ -223,11 +223,11 @@ impl<'m, 's> Run<'m, 's> {
     fn record(&mut self, record: Node<'_>) -> Result<()> {
         self.map.eval.visit(1, record)?;
         let mut recognized = false;
-        let mut verdict = self.map.find(record, &["cProverStatus"])?;
-        if self.kani {
-            let overall = self.map.find(
+        let mut verdict = if self.kani {
+            self.map.find(
                 record,
                 &[
+                    "cProverStatus",
                     "verification",
                     "verification_status",
                     "verification_result",
@@ -235,63 +235,75 @@ impl<'m, 's> Run<'m, 's> {
                     "verdict",
                     "overall",
                 ],
-            )?;
-            if overall.is_some() && verdict.is_some() {
-                return Err(fault(
-                    "verification_verdict",
-                    1,
-                    record.start(),
-                    "supply one overall verification verdict",
-                ));
-            }
-            verdict = overall.or(verdict);
-            if let Some(group) = self
+            )?
+        } else {
+            self.map.find(record, &["cProverStatus"])?
+        };
+        if self.kani
+            && let Some(group) = self
                 .map
                 .find(record, &["harnesses", "harness_results", "results"])?
-            {
-                self.saw_results = true;
-                for entry in entries(group)? {
-                    if self
-                        .map
-                        .find(entry, &["property", "property_id"])?
-                        .is_some()
-                    {
-                        self.property(entry, None, "")?;
-                    } else {
-                        self.harness_record(entry)?;
-                    }
+        {
+            self.saw_results = true;
+            for entry in entries(group)? {
+                if self
+                    .map
+                    .find(entry, &["property", "property_id"])?
+                    .is_some()
+                {
+                    self.property(entry, None, "")?;
+                } else {
+                    self.harness_record(entry, false)?;
                 }
-                recognized = true;
             }
-            if self
+            recognized = true;
+        }
+        if self.kani
+            && self
+                .map
+                .find(record, &["property", "property_id"])?
+                .is_some()
+        {
+            let harness = self
+                .map
+                .find(record, &["harness", "harness_name"])?
+                .map(Text::string)
+                .transpose()?;
+            self.property(record, harness.as_ref(), "")?;
+            recognized = true;
+        } else if self.kani
+            && self
                 .map
                 .find(record, &["harness", "harness_name"])?
                 .is_some()
-            {
-                self.harness_record(record)?;
-                recognized = true;
-            } else {
-                if let Some(status) = self.map.find(record, &["status"])? {
-                    if verdict.is_some() {
-                        return Err(fault(
-                            "verification_verdict",
-                            1,
-                            status.start(),
-                            "supply one overall verification verdict",
-                        ));
-                    }
-                    verdict = Some(status);
-                }
-                recognized |= self.checks(record, None)?;
-            }
+        {
+            self.harness_record(record, true)?;
+            recognized = true;
         } else {
-            recognized = self.checks(record, None)?;
+            if self.kani
+                && let Some(status) = self.map.find(record, &["status"])?
+            {
+                if verdict.is_some() {
+                    return Err(fault(
+                        "verification_verdict",
+                        1,
+                        status.start(),
+                        "supply one overall verification verdict",
+                    ));
+                }
+                verdict = Some(status);
+            }
+            recognized |= self.checks(record, None)?;
         }
         if let Some(status) = verdict {
             self.verdict(&Text::string(status)?)?;
             recognized = true;
         }
-        // CBMC interleaves program and progress messages with result events.
+        self.message(record, recognized)
+    }
+
+    // CBMC interleaves program and progress messages with result events.
+    fn message(&mut self, record: Node<'_>, recognized: bool) -> Result<()> {
         if let Some(token) = self.map.find(record, &["messageType"])? {
             let kind = Text::string(token)?;
             if matches!(kind.value, "ERROR" | "ERROR-MESSAGE") {
@@ -325,20 +337,28 @@ impl<'m, 's> Run<'m, 's> {
         Ok(())
     }
 
-    fn harness_record(&mut self, entry: Node<'_>) -> Result<()> {
+    fn harness_record(&mut self, entry: Node<'_>, top_level: bool) -> Result<()> {
         let name = Text::string(self.map.need(entry, &["harness", "harness_name", "name"])?)?;
-        let mut status = self.map.find(entry, &["status"])?;
-        if status.is_none() {
-            status = self
-                .map
-                .find(entry, &["verdict", "verification_status", "verification"])?;
-        }
-        let mut checked = self.checks(entry, Some(&name))?;
+        // A top-level verification verdict describes the run, independent of this harness.
+        let labels: &[&str] = if top_level {
+            &["status"]
+        } else {
+            &[
+                "status",
+                "verdict",
+                "verification_status",
+                "verification_result",
+                "verification",
+            ]
+        };
+        let mut status = self.map.find(entry, labels)?;
+        let before = self.map.report.rows.len();
+        self.checks(entry, Some(&name))?;
         if let Some(result) = self.map.find(entry, &["result"])?
             && result.len().is_none()
         {
             let nested = if result.object() {
-                checked |= self.checks(result, Some(&name))?;
+                self.checks(result, Some(&name))?;
                 self.map.find(result, &["status", "verification_status"])?
             } else {
                 Some(result)
@@ -353,9 +373,20 @@ impl<'m, 's> Run<'m, 's> {
             }
             status = status.or(nested);
         }
+        if top_level && status.is_none() && before == self.map.report.rows.len() {
+            status = self.map.find(
+                entry,
+                &[
+                    "verification",
+                    "verification_status",
+                    "verification_result",
+                    "verdict",
+                ],
+            )?;
+        }
         if let Some(status) = status {
             self.harness(&name, &Text::string(status)?, entry.selected_span(1)?)?;
-        } else if !checked {
+        } else if before == self.map.report.rows.len() {
             return Err(fault(
                 "verification_report",
                 1,
@@ -398,6 +429,58 @@ impl<'m, 's> Run<'m, 's> {
         Ok(found)
     }
 
+    fn property_status<'a>(&self, check: Node<'a>, kind: &str) -> Result<Text<'a>> {
+        let status = self
+            .map
+            .find(check, &["status"])?
+            .map(Text::string)
+            .transpose()?;
+        if self.kani
+            && let Some(node) = self.map.find(check, &["reachable"])?
+        {
+            let Some(serde_json::Value::Bool(reached)) =
+                node.scalar(self.map.eval.limits, self.map.eval.cancel)?
+            else {
+                return Err(fault(
+                    "mapping_type",
+                    1,
+                    node.start(),
+                    "supply a Boolean cover reachability result",
+                ));
+            };
+            let reach = Text {
+                value: if reached { "REACHABLE" } else { "UNREACHABLE" },
+                bytes: node.selected_span(1)?,
+            };
+            let reported = status
+                .as_ref()
+                .map(|token| outcome(token, true, true))
+                .transpose()?;
+            let expected = if reached {
+                Outcome::Pass
+            } else {
+                Outcome::Fail
+            };
+            if kind != "cover" || reported.is_some_and(|value| value != expected) {
+                return Err(fault(
+                    "kani_status",
+                    1,
+                    check.start(),
+                    "supply a cover status consistent with reachability",
+                ));
+            }
+            return Ok(status.unwrap_or(reach));
+        }
+        status.ok_or_else(|| {
+            fault(
+                "mapping_missing_member",
+                1,
+                check.start(),
+                "supply the property status",
+            )
+        })
+    }
+
     fn property(
         &mut self,
         check: Node<'_>,
@@ -426,52 +509,7 @@ impl<'m, 's> Run<'m, 's> {
             message.value,
             class.as_ref().map_or(default_kind, |s| s.value),
         );
-        let status = self
-            .map
-            .find(check, &["status"])?
-            .map(Text::string)
-            .transpose()?;
-        let reachable = if self.kani && kind == "cover" {
-            self.map
-                .find(check, &["reachable"])?
-                .map(|node| {
-                    let Some(serde_json::Value::Bool(reached)) =
-                        node.scalar(self.map.eval.limits, self.map.eval.cancel)?
-                    else {
-                        return Err(fault(
-                            "mapping_type",
-                            1,
-                            node.start(),
-                            "supply a Boolean cover reachability result",
-                        ));
-                    };
-                    Ok(Text {
-                        value: if reached { "REACHABLE" } else { "UNREACHABLE" },
-                        bytes: node.selected_span(1)?,
-                    })
-                })
-                .transpose()?
-        } else {
-            None
-        };
-        if let (Some(a), Some(b)) = (&status, &reachable)
-            && outcome(a, true, true)? != outcome(b, true, true)?
-        {
-            return Err(fault(
-                "kani_status",
-                1,
-                check.start(),
-                "supply a cover status consistent with reachability",
-            ));
-        }
-        let status = status.or(reachable).ok_or_else(|| {
-            fault(
-                "mapping_missing_member",
-                1,
-                check.start(),
-                "supply the property status",
-            )
-        })?;
+        let status = self.property_status(check, kind)?;
         let mut row = self.result(
             check.selected_span(1)?,
             &id,

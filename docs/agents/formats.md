@@ -1251,7 +1251,7 @@ Select one built-in `--format` or one TOML `--mapping`. The built-in [verificati
 | `cbmc-json` | JSON object or event array. Each `result` or `properties` entry supplies a `property` and `status`, with optional `description` and `sourceLocation`. A successful completion needs an explicit `cProverStatus` of `SUCCESS` and at least one reported check. |
 | `kani-json` | JSON harness records, a `harnesses` array with checks or properties, or UTF-8 summary lines for harnesses, checks and `VERIFICATION`. Cover checks accept a Boolean `reachable` or an explicit status. If supplied together, they must agree. |
 
-The model-checking readers preserve the property ID as the SARIF rule ID. Check `fields.obligation` for `property`, `unwinding-assertion`, `cover`, `harness`, `invocation` or `verification`. A failed or unresolved obligation prevents successful completion. Mapping a producer's verdict confers no proof credit.
+The model-checking readers preserve the property ID as the SARIF rule ID. Check `fields.obligation` for `property`, `unwinding-assertion`, `cover`, `harness`, `summary`, `invocation` or `verification`. A Kani summary retains the failed and total check counts. A failed or unresolved obligation prevents successful completion. Mapping a producer's verdict confers no proof credit.
 
 Choose the [Clippy mapping](../../examples/report-mapping/clippy-jsonl.toml) for a Cargo stream, the [SARIF mapping](../../examples/report-mapping/sarif.toml) for a SARIF 2.1.0 JSON document, or the [JUnit mapping](../../examples/report-mapping/junit.toml) for XML. A catalog can pin the trusted tool, reader, policy and mapping. Both CLI and MCP admit the mapping before reading the report or any bound file.
 
