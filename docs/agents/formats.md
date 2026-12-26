@@ -1255,6 +1255,8 @@ Select one built-in `--format` or one TOML `--mapping`. The built-in [verificati
 
 For [measurements and decisions](../report-mapping.md#map-measurements-and-runtime-decisions), `sources` binds the original report as `report`. These readers ignore analyzed-file bindings. Each `rows[].bytes` range includes the complete logical record except its terminator. `fields.data.member_bytes` maps JSON Pointers to the original cells or top-level JSON values, including any quotes. The CSV summary includes up to six columns. Each summary token retains up to 48 characters. Use `fields.data.value` for comparisons.
 
+The [measurement fixtures](../../crates/regen-formats/src/report_map/verification/measurements/tests.rs) give exact ranges for multiline fields, escaped names and duplicate IDs. The [CLI and MCP tests](../../crates/regen-cli/tests/in_process/mcp.rs) compare the returned report bytes and refusal diagnostics.
+
 The model-checking readers preserve the property ID as the SARIF rule ID. Check `fields.obligation` for `property`, `unwinding-assertion`, `cover`, `harness`, `summary`, `invocation` or `verification`. A Kani summary retains the failed and total check counts. A failed or unresolved obligation prevents successful completion. Mapping a producer's verdict confers no proof credit.
 
 Choose the [Clippy mapping](../../examples/report-mapping/clippy-jsonl.toml) for a Cargo stream, the [SARIF mapping](../../examples/report-mapping/sarif.toml) for a SARIF 2.1.0 JSON document, or the [JUnit mapping](../../examples/report-mapping/junit.toml) for XML. A catalog can pin the trusted tool, reader, policy and mapping. Both CLI and MCP admit the mapping before reading the report or any bound file.
