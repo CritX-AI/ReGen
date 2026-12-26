@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Map verification reports without running tools or resolving producer paths.
 use super::{
-    Eval, Fields, MapLimits, Report, Row, Selected, fault, industrial::check_size, limit,
+    Eval, Fields, MapLimits, Node, Report, Row, Selected, fault, industrial::check_size, limit,
     lines::Newlines, region::selected,
 };
 use regen_core::{Cancellation, MapLimit, Result, contracts::DiagnosticPhase};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, ops::Range};
 
+mod tidy;
+pub(super) use tidy::clang_tidy;
 #[cfg(feature = "xml")]
 mod xml;
 #[cfg(feature = "xml")]
@@ -43,7 +45,13 @@ pub(super) fn map(
     mapper
         .spend(raw.len(), 0)
         .and_then(|()| read(&mut mapper, raw))
-        .map_err(|e| e.in_phase(DiagnosticPhase::Input))?;
+        .map_err(|mut e| {
+            if e.mapping_line.is_none() {
+                let at = e.offset.and_then(|n| usize::try_from(n).ok());
+                e = super::context(e, 1, at);
+            }
+            e.in_phase(DiagnosticPhase::Input)
+        })?;
     mapper.report.sources = mapper.eval.used.into_values().collect();
     Ok(mapper.report)
 }
@@ -54,7 +62,65 @@ struct Text<'a> {
     value: &'a str,
     bytes: Range<usize>,
 }
-impl Text<'_> {
+impl<'a> Text<'a> {
+    fn string(node: Node<'a>) -> Result<Self> {
+        let value: &str = match node {
+            Node::Json(
+                crate::json::Node {
+                    kind: crate::json::Kind::String(s),
+                    ..
+                },
+                _,
+            )
+            | Node::Yaml(
+                _,
+                crate::yaml::Node {
+                    kind: crate::yaml::Kind::String(s),
+                    ..
+                },
+            ) => s,
+            _ => return Err(fault("mapping_type", 1, node.start(), "supply a string")),
+        };
+        Ok(Self {
+            value,
+            bytes: node.selected_span(1)?,
+        })
+    }
+
+    fn coordinate(node: Node<'a>) -> Result<Self> {
+        let value: &str = match node {
+            Node::Json(
+                crate::json::Node {
+                    kind: crate::json::Kind::Number(s),
+                    ..
+                },
+                _,
+            ) => s,
+            Node::Yaml(
+                _,
+                crate::yaml::Node {
+                    kind: crate::yaml::Kind::Number { value, .. },
+                    ..
+                },
+            ) => value,
+            _ => return Self::string(node),
+        };
+        Ok(Self {
+            value,
+            bytes: node.selected_span(1)?,
+        })
+    }
+
+    fn capture(capture: regex::Match<'a>, base: usize) -> Result<Self> {
+        let large = || limit(1, Some(base), MapLimit::ReportBytes);
+        let start = base.checked_add(capture.start()).ok_or_else(large)?;
+        let end = base.checked_add(capture.end()).ok_or_else(large)?;
+        Ok(Self {
+            value: capture.as_str(),
+            bytes: start..end,
+        })
+    }
+
     fn decimal(&self, minimum: usize) -> Result<usize> {
         self.value
             .bytes()
@@ -82,9 +148,48 @@ struct Coordinates<'a> {
     column: Option<Text<'a>>,
     offset: Option<Text<'a>>,
     sha256: Option<Text<'a>>,
+    byte_columns: bool,
 }
 
 impl Mapper<'_> {
+    /// Alternate producer spellings for one field must agree on a single source.
+    fn find<'a>(&self, object: Node<'a>, names: &[&str]) -> Result<Option<Node<'a>>> {
+        if !object.object() {
+            return Err(fault(
+                "mapping_type",
+                1,
+                object.start(),
+                "supply a report object",
+            ));
+        }
+        let mut found = None;
+        for name in names {
+            if let Some(value) = object.key(name, || self.eval.visit(1, object))? {
+                if found.is_some() {
+                    return Err(fault(
+                        "mapping_cardinality",
+                        1,
+                        value.start(),
+                        &format!("select one spelling of {}", names.join(" or ")),
+                    ));
+                }
+                found = Some(value);
+            }
+        }
+        Ok(found)
+    }
+
+    fn need<'a>(&self, object: Node<'a>, names: &[&str]) -> Result<Node<'a>> {
+        self.find(object, names)?.ok_or_else(|| {
+            fault(
+                "mapping_missing_member",
+                1,
+                object.start(),
+                &format!("supply {}", names.join(" or ")),
+            )
+        })
+    }
+
     fn spend(&self, amount: usize, at: usize) -> Result<()> {
         crate::source::check_cancel(self.eval.cancel)?;
         self.eval.work.set(
@@ -116,6 +221,7 @@ impl Mapper<'_> {
     }
 
     fn field(&mut self, text: &Text<'_>) -> Result<Selected> {
+        self.spend(text.value.len(), text.bytes.start)?;
         if text.value.trim().is_empty() {
             return Err(fault(
                 "mapping_type",
@@ -221,7 +327,14 @@ impl Mapper<'_> {
                 self.eval.resolve(
                     path,
                     source,
-                    (Some("unicodeCodePoints"), Newlines::Default),
+                    (
+                        Some(if pos.byte_columns {
+                            "utf8CodeUnits"
+                        } else {
+                            "unicodeCodePoints"
+                        }),
+                        Newlines::Default,
+                    ),
                     &region,
                     1,
                 )?

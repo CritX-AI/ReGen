@@ -265,6 +265,7 @@ pub(in crate::report_map) fn cppcheck(map: &mut Mapper<'_>, raw: &[u8]) -> Resul
                         column: attr(loc, "column"),
                         offset: None,
                         sha256: attr(loc, "sha256"),
+                        byte_columns: false,
                     };
                     map.location(&mut row, loc.span.clone(), &field(loc, "file")?, &pos)?;
                 }

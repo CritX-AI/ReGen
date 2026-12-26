@@ -144,3 +144,73 @@ fn cppcheck_preserves_unbound_coordinates_and_checks_bound_source() -> Test {
     );
     Ok(())
 }
+
+#[test]
+fn clang_tidy_text_and_yaml_keep_spans_and_agree_on_source_point() -> Test {
+    let source = b"abc\nxyz";
+    let files = BTreeMap::from([("C:/src/x.cc".into(), source.to_vec())]);
+    let text = b"1 warning generated.\r\nC:/src/x.cc:2:2: warning: fix: value [check-name]\r\n    2 | xyz\r\n      |  ^\r\n";
+    let yaml = br#"---
+MainSourceFile: 'C:/src/x.cc'
+Diagnostics:
+  - DiagnosticName: check-name
+    DiagnosticMessage:
+      Message: 'fix: value'
+      FilePath: 'C:/src/x.cc'
+      FileOffset: 5
+      Replacements: []
+    Level: Warning
+  - DiagnosticName: bugprone-error
+    DiagnosticMessage: {Message: wrong, FilePath: 'C:/src/x.cc', Line: 2, Col: 1}
+    Level: Error
+...
+"#;
+    let read = |raw: &[u8]| {
+        map_builtin(
+            Format::ClangTidy,
+            raw,
+            &files,
+            &MapLimits::default(),
+            &NeverCancel,
+        )
+    };
+    for raw in [text.as_slice(), yaml.as_slice()] {
+        let report = read(raw)?;
+        let first = &report.rows[0];
+        assert_eq!(&raw[first.fields["rule"].bytes.clone()], b"check-name");
+        assert_eq!(first.fields["text"].value, "fix: value");
+        assert_eq!(first.fields["level"].value, "warning");
+        assert_eq!(first.locations[0]["byte_start"].value, 5);
+        assert_eq!(first.locations[0]["byte_end"].value, 5);
+        assert_eq!(report.sources[0].sha256, regen_core::sha256(source));
+    }
+    let report = read(yaml)?;
+    assert_eq!(report.rows[1].fields["level"].value, "error");
+    assert_eq!(report.rows[1].locations[0]["byte_start"].value, 4);
+    let unbound = map(Format::ClangTidy, yaml)?;
+    assert_eq!(
+        unbound.rows[0].locations[0]["reported_region"].value["byteOffset"],
+        5
+    );
+    assert!(read(b"Diagnostics: []")?.rows.is_empty());
+    assert!(read(b"bad.cc:1:0: warning: oops [zero]").is_err());
+    assert!(read(b"x.cc:1:2: error: x [bad]\nmalformed diagnostic\n").is_err());
+    assert!(read(b"Diagnostics: [{DiagnosticName: missing}]").is_err());
+    assert!(
+        read(
+            std::str::from_utf8(yaml)?
+                .replace("FileOffset: 5", "FileOffset: 500")
+                .as_bytes()
+        )
+        .is_err()
+    );
+    assert!(
+        read(
+            std::str::from_utf8(yaml)?
+                .replace("Warning", "Unknown")
+                .as_bytes()
+        )
+        .is_err()
+    );
+    Ok(())
+}

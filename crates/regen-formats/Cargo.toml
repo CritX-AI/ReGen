@@ -34,7 +34,7 @@ rst = ["requirements", "toml"]
 sysml = ["requirements"]
 sysml-json = ["sysml"]
 requirement-set = ["requirements", "markdown"]
-report-map = ["toml", "yaml", "jsonl"]
+report-map = ["toml", "yaml", "jsonl", "dep:regex"]
 workload = ["json", "yaml", "dep:regex"]
 
 [dependencies]

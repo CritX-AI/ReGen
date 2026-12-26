@@ -29,6 +29,7 @@ pub enum BuiltinFormat {
     GccJson,
     CTestXml,
     CppcheckXml,
+    ClangTidy,
     Otr,
     CycloneDx,
 }
@@ -44,6 +45,7 @@ impl BuiltinFormat {
             "gcc-json" => Some(Self::GccJson),
             "ctest-xml" => Some(Self::CTestXml),
             "cppcheck-xml" => Some(Self::CppcheckXml),
+            "clang-tidy" => Some(Self::ClangTidy),
             "otr" => Some(Self::Otr),
             "cyclonedx@1.6" | "cyclonedx" => Some(Self::CycloneDx),
             _ => None,
@@ -60,6 +62,7 @@ impl BuiltinFormat {
             Self::GccJson => "gcc-json",
             Self::CTestXml => "ctest-xml",
             Self::CppcheckXml => "cppcheck-xml",
+            Self::ClangTidy => "clang-tidy",
             Self::Otr => "otr",
             Self::CycloneDx => "cyclonedx@1.6",
         }
@@ -1455,6 +1458,9 @@ pub fn map_builtin(
             build_coverage_outputs(format, raw, files, sources, limits)?.0
         }
         BuiltinFormat::GccJson => map_gcc_json(raw, sources, limits, cancel)?,
+        BuiltinFormat::ClangTidy => {
+            verification::map(raw, sources, limits, cancel, verification::clang_tidy)?
+        }
         BuiltinFormat::CTestXml | BuiltinFormat::CppcheckXml => {
             #[cfg(feature = "xml")]
             {
