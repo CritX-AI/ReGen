@@ -493,7 +493,7 @@ impl Screens {
             sensitive_key: Regex::new(concat!(
                 r"(?i-u:secret|password|passwd|passphrase|token|credential|private[_-]?key",
                 r"|api[_-]?key|access[_-]?key|bearer|cookie|client[_-]?secret|auth[_-]?token",
-                r"|(?:\A|[_=.-])(?:pass|pem|private)(?:[_=.-]|\z))",
+                r"|(?:\A|[_=.-])(?:pass|pem|private)(?:[_=.-]|\z)|(?:[_=.-]pwd(?:[_=.-]|\z)|\Apwd[_=.-]))",
             ))?,
             secret_jwt: Regex::new(r"eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{5,}")?,
             secret_aws: Regex::new(r"AKIA[0-9A-Z]{16}")?,
@@ -5094,4 +5094,21 @@ pub fn project_spec(
         supplement,
         receipt,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Screens;
+
+    #[test]
+    fn delimited_pwd_keys_are_screened_without_blocking_posix_pwd() {
+        let Ok(screens) = Screens::compile() else {
+            panic!("workload_spec regexes must compile");
+        };
+        for secret_key in ["DB_PWD", "MYSQL_PWD", "PUBLIC_PWD", "APP_PWD_HASH", "pwd_secret", "db.pwd"] {
+            assert!(screens.sensitive_key.is_match(secret_key), "{secret_key} must be screened");
+        }
+        assert!(!screens.sensitive_key.is_match("PWD"));
+        assert!(!screens.sensitive_key.is_match("WORKDIR"));
+    }
 }

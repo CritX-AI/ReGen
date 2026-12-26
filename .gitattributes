@@ -1,5 +1,6 @@
 *.js text eol=lf
 extensions/regen-inspector/** text eol=lf
+extensions/regen-inspector/**/*.png binary
 extensions/regen-db/tests/dumps/*.sql -text
 .github/workflows/release.yml text eol=lf
 # Model inventory digests must survive checkouts with automatic CRLF conversion.

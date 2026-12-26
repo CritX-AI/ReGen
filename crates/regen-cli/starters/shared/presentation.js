@@ -152,7 +152,7 @@
     }
     let previous;
     if (still && motion) watch(mark, visible => {
-      const small = compact && mark.clientWidth < 240;
+      const small = compact && mark.clientWidth < 96;
       const playing = visible && !small;
       const light = reading.theme === 'light';
       const next = small ? (light && compactLight ? compactLight : compact)

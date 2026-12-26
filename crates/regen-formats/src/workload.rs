@@ -109,7 +109,7 @@ impl Literals {
             repository: Regex::new(r"\A[a-z0-9]+(?:[._-][a-z0-9]+)*\z")?,
             sensitive: Regex::new(concat!(
                 r"(?i-u:secret|password|passwd|passphrase|token|credential|private",
-                r"|api[_-]?key|access[_-]?key|bearer|auth|cookie|(?:\A|[_=.-])(?:pass|key|pem|cert)(?:[_=.-]|\z))",
+                r"|api[_-]?key|access[_-]?key|bearer|auth|cookie|(?:\A|[_=.-])(?:pass|key|pem|cert)(?:[_=.-]|\z)|(?:[_=.-]pwd(?:[_=.-]|\z)|\Apwd[_=.-]))",
             ))?,
         })
     }
@@ -955,5 +955,21 @@ impl serde_json::ser::Formatter for Ascii {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Literals;
+
+    #[test]
+    fn delimited_pwd_keys_are_screened_as_sensitive() {
+        let Ok(literals) = Literals::compile() else {
+            panic!("workload regexes must compile");
+        };
+        assert!(literals.sensitive.is_match("PUBLIC_PWD"));
+        assert!(literals.sensitive.is_match("PUBLIC_DB_PWD"));
+        assert!(literals.sensitive.is_match("pwd_token"));
+        assert!(!literals.sensitive.is_match("PUBLIC_PORT"));
     }
 }

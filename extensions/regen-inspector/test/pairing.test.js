@@ -222,7 +222,8 @@ test('mixed workspaces skip discovery quietly and refuse explicit attachment', {
 });
 
 async function workspace(t) {
-  const parent = await fs.mkdtemp('/tmp/regen-workspace-');
+  const tmpBase = await fs.realpath(require('node:os').tmpdir());
+  const parent = await fs.mkdtemp(join(tmpBase, 'regen-workspace-'));
   t.after(() => fs.rm(parent, {recursive:true, force:true}));
   const folders = ['regen', 'foundation', 'cert'].map(name => join(parent, name));
   for (const folder of folders) await fs.mkdir(folder);
