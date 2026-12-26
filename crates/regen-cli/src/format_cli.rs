@@ -3353,7 +3353,7 @@ impl MeasureProducer {
     pub(super) fn new(limits: &Limits) -> Result<Self> {
         Ok(Self(Renderer::new(limits)?))
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "site"))]
     pub(super) fn transform(
         &self,
         args: &Args,

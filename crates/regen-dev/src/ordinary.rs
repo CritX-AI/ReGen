@@ -12,6 +12,13 @@ pub struct OrdinaryBuilder {
     runtime: Vec<u8>,
     limits: Limits,
 }
+impl std::fmt::Debug for OrdinaryBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OrdinaryBuilder")
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
+    }
+}
 impl OrdinaryBuilder {
     pub fn current_executable(limits: Limits) -> Result<Self> {
         let package = regen_build::host::observe_running_package(limits.stream_bytes)?;

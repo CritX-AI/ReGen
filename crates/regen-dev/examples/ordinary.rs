@@ -14,18 +14,18 @@ use std::{
     time::Duration,
 };
 
-fn main() -> std::result::Result<(), regen_build::EvaluationFailure> {
+fn main() -> Result<(), regen_build::EvaluationFailure> {
     let args = std::env::args_os()
         .skip(1)
         .map(|s| {
             s.into_string()
-                .map_err(|_| regen_core::Error::invalid("usage", "UTF-8 arguments required"))
+                .map_err(|_| Error::invalid("usage", "UTF-8 arguments required"))
         })
         .collect::<regen_core::Result<Vec<_>>>()?;
     run(&args)
 }
 
-fn run(args: &[String]) -> std::result::Result<(), regen_build::EvaluationFailure> {
+fn run(args: &[String]) -> Result<(), regen_build::EvaluationFailure> {
     if args.len() < 4 {
         return Err(Error::invalid(
             "usage",
@@ -235,6 +235,6 @@ fn run(args: &[String]) -> std::result::Result<(), regen_build::EvaluationFailur
     }
     result
 }
-fn io_error(_: std::io::Error) -> Error {
+fn io_error(_: io::Error) -> Error {
     Error::invalid("view_example_io", "native example I/O failed")
 }

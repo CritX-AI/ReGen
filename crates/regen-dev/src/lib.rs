@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
+#![cfg_attr(
+    test,
+    expect(
+        dead_code_pub_in_binary,
+        reason = "J-TEST: the unit test binary has no downstream callers of the library's public API"
+    )
+)]
 //! Watch selected sources and serve the last successful build while you edit.
 //!
 //! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
@@ -84,6 +91,11 @@ pub(crate) struct State {
 #[derive(Clone)]
 pub struct View {
     pub(crate) state: Arc<Mutex<State>>,
+}
+impl std::fmt::Debug for View {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("View").finish_non_exhaustive()
+    }
 }
 #[derive(Clone, Copy, Debug)]
 pub enum Mode {

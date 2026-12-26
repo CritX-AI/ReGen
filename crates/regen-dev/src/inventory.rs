@@ -145,6 +145,13 @@ pub struct Installation<'a> {
     pub output: &'a str,
     pub receipt: &'a InstallObservation,
 }
+impl std::fmt::Debug for Installation<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Installation")
+            .field("output", &self.output)
+            .finish_non_exhaustive()
+    }
+}
 impl<'a> Installation<'a> {
     fn verified_location(self) -> Result<(&'a HostRoot, &'a str)> {
         if !regen_core::portable_path(self.output) {

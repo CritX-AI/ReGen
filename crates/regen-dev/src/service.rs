@@ -61,10 +61,25 @@ pub struct Sources {
     pub roots: BTreeMap<String, Arc<HostRoot>>,
     pub bindings: Vec<Binding>,
 }
+impl std::fmt::Debug for Sources {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sources")
+            .field("roots", &self.roots.len())
+            .field("bindings", &self.bindings.len())
+            .finish_non_exhaustive()
+    }
+}
 pub struct Captured {
     pub binding: Binding,
     pub bytes: Arc<[u8]>,
     pub sha256: String,
+}
+impl std::fmt::Debug for Captured {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Captured")
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
 }
 impl Sources {
     pub fn capture(&self, limits: &Limits, cancel: &dyn Cancellation) -> Result<Vec<Captured>> {
@@ -338,6 +353,13 @@ pub struct Product {
     pub inventory: Inventory,
     pub editor_catalog: Option<Vec<u8>>,
 }
+impl std::fmt::Debug for Product {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Product")
+            .field("has_catalog", &self.editor_catalog.is_some())
+            .finish_non_exhaustive()
+    }
+}
 struct Publication<'a> {
     root: &'a Path,
     directory: PathBuf,
@@ -368,7 +390,16 @@ pub struct Status {
     pub diagnostic: &'static str,
     pub last_installed: Option<Current>,
 }
-#[derive(Clone, Serialize)]
+impl std::fmt::Debug for Status {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Status")
+            .field("kind", &self.kind)
+            .field("attempt", &self.attempt)
+            .field("latest_attempt", &self.latest_attempt)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Clone, Debug, Serialize)]
 pub struct Current {
     pub build_id: String,
     pub entry: String,
@@ -403,6 +434,14 @@ pub struct Ready {
     pub status_url: String,
     pub entrypoints: Vec<String>,
     pub editor_session: Option<PathBuf>,
+}
+impl std::fmt::Debug for Ready {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ready")
+            .field("kind", &self.kind)
+            .field("entrypoints", &self.entrypoints.len())
+            .finish_non_exhaustive()
+    }
 }
 impl Session {
     fn new(id: &str, kind: &'static str, limits: Limits) -> Result<Self> {

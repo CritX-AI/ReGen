@@ -15,6 +15,10 @@ impl Area {
         fs::create_dir(&dir)?;
         Ok(Self(dir))
     }
+    #[cfg(any(
+        feature = "foundation",
+        all(feature = "markdown", feature = "workload")
+    ))]
     fn restored(&self, fmt: &str, original: &str) -> Fallible {
         let dir = format!("restore-{fmt}");
         self.run(
