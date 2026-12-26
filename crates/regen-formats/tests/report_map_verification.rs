@@ -214,3 +214,203 @@ Diagnostics:
     );
     Ok(())
 }
+
+#[test]
+fn cbmc_distinguishes_property_failures_incomplete_runs_and_verdicts() -> Test {
+    let events = br#"[
+      {"program":"CBMC"},
+      {"messageType":"STATUS-MESSAGE","messageText":"checking"},
+      {"result":[
+        {"property":"ok","status":"SUCCESS","description":"guard"},
+        {"property":"unwinding-assertion.1","status":"FAILURE","description":"bound", "sourceLocation":{"file":"main.c","line":"1","column":2}},
+        {"property":"other","status":"UNKNOWN"}
+      ]},
+      {"cProverStatus":"FAILURE"}
+    ]"#;
+    let report = map_builtin(
+        Format::CbmcJson,
+        events,
+        &BTreeMap::from([("main.c".to_owned(), b"ab".to_vec())]),
+        &MapLimits::default(),
+        &NeverCancel,
+    )?;
+    assert_eq!(report.rows.len(), 4);
+    assert_eq!(report.rows[0].fields["kind"].value, "pass");
+    assert_eq!(
+        report.rows[1].fields["obligation"].value,
+        "unwinding-assertion"
+    );
+    assert_eq!(report.rows[1].fields["level"].value, "error");
+    assert_eq!(report.rows[1].locations[0]["byte_start"].value, 1);
+    assert_eq!(
+        &events[report.rows[1].fields["status"].bytes.clone()],
+        br#""FAILURE""#
+    );
+    assert_eq!(report.rows[2].fields["level"].value, "warning");
+    assert_eq!(report.rows[3].fields["rule"].value, "cbmc.cProverStatus");
+    assert_eq!(report.rows[3].fields["level"].value, "error");
+    assert_eq!(report.completion.ok_or("completion")?.value, false);
+    let mut input = json!({"properties":[{"property":"ok","status":"SUCCESS"}]});
+    let complete = |v: &Value| -> Result<Value, Box<dyn std::error::Error>> {
+        Ok(map(Format::CbmcJson, &serde_json::to_vec(v)?)?
+            .completion
+            .ok_or("completion")?
+            .value)
+    };
+    assert_eq!(complete(&input)?, false);
+    input["cProverStatus"] = json!("SUCCESS");
+    assert_eq!(complete(&input)?, true);
+    input["properties"][0]["status"] = json!("UNKNOWN");
+    assert_eq!(complete(&input)?, false);
+    input["properties"][0]["status"] = json!("probably");
+    assert!(complete(&input).is_err());
+    assert!(
+        map(
+            Format::CbmcJson,
+            br#"{"result":[{"property":"x","status":"SUCCESS"},{"property":"y"}]}"#
+        )
+        .is_err()
+    );
+    assert!(
+        map(
+            Format::CbmcJson,
+            br#"{"result":{},"cProverStatus":"SUCCESS"}"#
+        )
+        .is_err()
+    );
+    assert!(
+        map(
+            Format::CbmcJson,
+            br#"[{"cProverStatus":"SUCCESS"},{"cProverStatus":"FAILURE"}]"#
+        )
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn kani_never_loses_failed_unwinding_or_unreachable_cover() -> Test {
+    let input = br#"{"harnesses":[
+        {"name":"demo::safe","checks":[
+            {"id":"bounds","kind":"unwinding-assertion","status":"FAILURE"},
+            {"id":"target","class":"cover","status":"UNREACHABLE"},
+            {"property":"demo.cover.2","reachable":true}
+        ],"status":"FAILED"},
+        {"harness":"demo::other","result":"SUCCESS"}
+    ],"verification":"SUCCESSFUL"}"#;
+    let report = map(Format::KaniJson, input)?;
+    assert_eq!(report.rows.len(), 6);
+    for (row, kind) in report.rows.iter().zip([
+        "unwinding-assertion",
+        "cover",
+        "cover",
+        "harness",
+        "harness",
+        "verification",
+    ]) {
+        assert_eq!(row.fields["obligation"].value, kind);
+    }
+    assert_eq!(report.rows[0].fields["level"].value, "error");
+    assert_eq!(report.rows[1].fields["level"].value, "error");
+    assert_eq!(report.rows[1].fields["harness"].value, "demo::safe");
+    assert_eq!(report.rows[2].fields["kind"].value, "pass");
+    assert_eq!(report.rows[3].fields["level"].value, "error");
+    assert_eq!(report.completion.ok_or("completion")?.value, false);
+    let terse = b"Checking harness demo::test...\nRESULTS:\nCheck 1: foo.unwind.1\n - Status: FAILURE\n - Description: \"unwinding assertion loop 0\"\nCover edge: UNREACHABLE\nVERIFICATION:- FAILED\n";
+    let report = map(Format::KaniJson, terse)?;
+    assert_eq!(
+        report.rows[0].fields["obligation"].value,
+        "unwinding-assertion"
+    );
+    assert_eq!(report.rows[1].fields["obligation"].value, "cover");
+    assert_eq!(report.rows[2].fields["harness"].value, "demo::test");
+    assert_eq!(report.completion.ok_or("completion")?.value, false);
+    let passed = map(
+        Format::KaniJson,
+        b"Harness proof: SUCCESS\nVERIFICATION: SUCCESSFUL\n",
+    )?;
+    assert_eq!(passed.completion.ok_or("completion")?.value, true);
+    assert!(
+        map(
+            Format::KaniJson,
+            b"VERIFICATION:- SUCCESSFUL\nCheck 1: missing.status"
+        )
+        .is_err()
+    );
+    assert!(
+        map(
+            Format::KaniJson,
+            br#"{"cover":[{"property":"goal","reachable":false,"status":"SUCCESS"}]}"#
+        )
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn verification_mappers_enforce_budgets_and_cancellation() -> Test {
+    struct Cancel;
+    impl regen_core::Cancellation for Cancel {
+        fn is_cancelled(&self) -> bool {
+            true
+        }
+    }
+    for (format, input) in [
+        #[cfg(feature = "xml")]
+        (
+            Format::CTestXml,
+            r#"<Site><Testing><Test Status="passed"><Name>one</Name></Test></Testing></Site>"#,
+        ),
+        #[cfg(feature = "xml")]
+        (
+            Format::CppcheckXml,
+            r#"<results version="2"><errors><error id="x" severity="error" msg="y"/></errors></results>"#,
+        ),
+        (Format::ClangTidy, "a.cc:1:1: warning: hello [check]"),
+        (
+            Format::CbmcJson,
+            r#"{"properties":[{"property":"p","status":"SUCCESS"}],"cProverStatus":"SUCCESS"}"#,
+        ),
+        (Format::KaniJson, r#"{"harness":"safe","status":"SUCCESS"}"#),
+    ] {
+        assert_eq!(Format::named(format.as_str()), Some(format));
+        let raw = input.as_bytes();
+        let sources = BTreeMap::new();
+        let base = MapLimits {
+            report_bytes: raw.len(),
+            rows: 1,
+            ..MapLimits::default()
+        };
+        let run = |limits: &MapLimits| map_builtin(format, raw, &sources, limits, &NeverCancel);
+        assert_eq!(
+            serde_json::to_vec(&run(&base)?)?,
+            serde_json::to_vec(&run(&base)?)?
+        );
+        for (limit, limits) in [
+            (
+                "report_bytes",
+                MapLimits {
+                    report_bytes: raw.len() - 1,
+                    ..base
+                },
+            ),
+            ("work", MapLimits { work: 1, ..base }),
+            ("rows", MapLimits { rows: 0, ..base }),
+            (
+                "output_bytes",
+                MapLimits {
+                    output_bytes: 1,
+                    ..base
+                },
+            ),
+        ] {
+            let error = run(&limits).err().ok_or("expected budget refusal")?;
+            assert_eq!(error.map_limit.map(regen_core::MapLimit::name), Some(limit));
+        }
+        let error = map_builtin(format, raw, &sources, &base, &Cancel)
+            .err()
+            .ok_or("expected cancellation")?;
+        assert_eq!(error.code, "cancelled");
+    }
+    Ok(())
+}

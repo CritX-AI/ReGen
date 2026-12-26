@@ -30,6 +30,8 @@ pub enum BuiltinFormat {
     CTestXml,
     CppcheckXml,
     ClangTidy,
+    CbmcJson,
+    KaniJson,
     Otr,
     CycloneDx,
 }
@@ -46,6 +48,8 @@ impl BuiltinFormat {
             "ctest-xml" => Some(Self::CTestXml),
             "cppcheck-xml" => Some(Self::CppcheckXml),
             "clang-tidy" => Some(Self::ClangTidy),
+            "cbmc-json" => Some(Self::CbmcJson),
+            "kani-json" => Some(Self::KaniJson),
             "otr" => Some(Self::Otr),
             "cyclonedx@1.6" | "cyclonedx" => Some(Self::CycloneDx),
             _ => None,
@@ -63,6 +67,8 @@ impl BuiltinFormat {
             Self::CTestXml => "ctest-xml",
             Self::CppcheckXml => "cppcheck-xml",
             Self::ClangTidy => "clang-tidy",
+            Self::CbmcJson => "cbmc-json",
+            Self::KaniJson => "kani-json",
             Self::Otr => "otr",
             Self::CycloneDx => "cyclonedx@1.6",
         }
@@ -1458,6 +1464,12 @@ pub fn map_builtin(
             build_coverage_outputs(format, raw, files, sources, limits)?.0
         }
         BuiltinFormat::GccJson => map_gcc_json(raw, sources, limits, cancel)?,
+        BuiltinFormat::CbmcJson => {
+            verification::map(raw, sources, limits, cancel, verification::cbmc)?
+        }
+        BuiltinFormat::KaniJson => {
+            verification::map(raw, sources, limits, cancel, verification::kani)?
+        }
         BuiltinFormat::ClangTidy => {
             verification::map(raw, sources, limits, cancel, verification::clang_tidy)?
         }
