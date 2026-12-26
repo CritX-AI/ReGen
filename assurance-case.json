@@ -3,11 +3,11 @@
   "case": {
     "id": "regen",
     "title": "ReGen 2.2 conversion and delivery assurance case",
-    "subject": "ReGen 2.2: deterministic two-way conversion and chaining across 40 format profiles, fail-closed CERT policy derivation, reversible UTF-8 edits, site and diagram rendering, deployment and startup-wave analysis, and file installation for the selected fixtures and profiles",
+    "subject": "ReGen 2.2 conversion across 36 matrix profiles and four additional readers, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 36,
-      "predecessor_sha256": "sha256:b1182c2bc874094aee95dce849167ceec8b51445e0a24c9b34fb93ce0e11923b"
+      "number": 37,
+      "predecessor_sha256": "sha256:29a744be1c46f5f6e5abc7acd981233e2433e33f9feec4b77adbbde4f47770db"
     },
     "modules": []
   },
@@ -56,7 +56,15 @@
         },
         {
           "path": "crates/regen-cli/tests/in_process/mcp.rs",
-          "sha256": "sha256:64adf7ee41009bfe2c7a795a94a374d1787be91999de56629ccf9a7a32e23f25"
+          "sha256": "sha256:fdad25570e8f80feab5ad0173eece90c43517852a900ea7fb89ba570296a4016"
+        },
+        {
+          "path": "crates/regen-formats/src/route/formal.rs",
+          "sha256": "sha256:18c689a20456d20bda2f92887402bca6cbbe5a28aeb9c9a19c9bc280f4633bee"
+        },
+        {
+          "path": "docs/data/format-matrix.json",
+          "sha256": "sha256:21906913be7a10ddeed314ac37ab57c10421fca05bd7b4636d2b49e66e7a1696"
         }
       ],
       "status": "supported",
@@ -106,7 +114,7 @@
     {
       "id": "Sn40",
       "kind": "solution",
-      "statement": "The test reads the three TOML entries by key, compares installed bytes at none, summary and complete, checks the conversion digest and compares the measurement ZIP\u2019s forward file byte for byte.",
+      "statement": "The test reads the three TOML entries by key, compares installed bytes at none, summary and complete, checks the conversion digest and compares the measurement ZIP’s forward file byte for byte.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
@@ -193,7 +201,7 @@
       "id": "G4",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "The tested site copies assets exactly and its incremental rebuild matches the cold build. The guide covers the 38 matrix profiles alongside both front-matter profiles, lists the advertised operations and MCP tools, and resolves internal links and fragments.",
+      "statement": "The tested site copies assets exactly and its incremental rebuild matches the cold build. The guide covers 36 matrix profiles and four additional readers, lists the advertised operations and MCP tools, and resolves internal links and fragments.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -237,7 +245,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "scripts/check_guide_pages.py",
-        "sha256": "sha256:02a156ca4b14181e0901dcb909a4a0ef292693f1f4f1b0a88647984948f42a0a",
+        "sha256": "sha256:3ce887069a76485a191e76cf9b084341e2ee5717b6210c6b11aff31d3092f380",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -618,13 +626,13 @@
     {
       "id": "Sn53",
       "kind": "solution",
-      "statement": "The CLI tests compare direct and round-trip forward bytes against authored products for all ten deployment sources. They also exercise all 328 advertised chains across data, record, markup, SQL, requirements, deployment, Foundation, and CritX CERT groups, explicit intermediates, typed SQL, AsciiDoc and plain RST round trips, UTF-8 occurrence spans, and refusal paths.",
+      "statement": "The CLI tests exercise all 332 direct pairs and 636 chains in the 36 × 36 grid, plus 18 chains involving additional readers. The grid also lists 36 normalizations. Tests compare products for all ten deployment sources, ordered SQL and markup tables, requirement projections and refusal paths.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/support/chains.rs",
-        "sha256": "sha256:92c18f3b97411e179179779a179e87ca481365f3c65bea2a110210418ca9a772",
+        "sha256": "sha256:4a44d21fdc4b5fa68ae3df6ab6c0511da45ff4b1f9d677d84d7bafac70d440c7",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -664,7 +672,7 @@
       "id": "G27",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "On the cited fixtures, the six Foundation and four CritX CERT profiles check their declared schemas, preserve canonical bytes on reversible routes, and derive fail-closed CERT policies from requirements, plans, deployments, and GSN cases. The tested edits restore exact source bytes while private hunk preimages stay outside the public trace.",
+      "statement": "The eight CritX Foundation matrix profiles and the narrower binder and ADD bundle readers check the selected record formats. The fixtures cover reversible exchanges, declared projections, policy derivation from requirements, plans, deployments and GSN cases, and edits that restore source bytes without exposing private preimages.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -672,13 +680,13 @@
     {
       "id": "Sn56",
       "kind": "solution",
-      "statement": "The tests compare canonical bytes through the installed data bridges, exercise inventory projections and reject malformed fields, wrong record types and missing commitments. The checks cover local declarations. Checking referenced bodies requires a separate audit.",
+      "statement": "The tests check canonical data exchange, packet binders, recipes, bound target observations, instrumentation references and inventory projections. They reject conflicting references and malformed fields. Verifying referenced files requires their original bytes.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/foundation.rs",
-        "sha256": "sha256:1dab39733971ddfa684b6abcf4d63276d748681bbf32dd3860950573957be0d6",
+        "sha256": "sha256:ebda6c2d917f4b53180921efc5921967add2f140c555c6d4b81824be0ba78248",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -687,7 +695,7 @@
     {
       "id": "Sn57",
       "kind": "solution",
-      "statement": "The panel contains one input per admitted Foundation format, including both release authorization revisions and a null-bearing proof receipt. The TOML route refuses that receipt.",
+      "statement": "The panel supplies 21 Foundation records, including both release authorization revisions and a null-bearing proof receipt. The TOML route refuses that receipt.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
@@ -717,13 +725,13 @@
     {
       "id": "Sn59",
       "kind": "solution",
-      "statement": "The format tests check closed schemas for cert-policy, test-discovery, assurance-case, and examination, verify canonical JSON, YAML, TOML, record, CSV, RST-Needs, and inventory routes, test deterministic policy derivation with byte-span provenance, and refuse unpinned images, nested CSV metrics, and prose-only requirement sets.",
+      "statement": "The format tests check policy, test-discovery, assurance-case and examination records. They exercise node tables and inventory-backed citations, derive policies and reject conflicting digests, unpinned images, nested CSV metrics and prose-only requirement sets.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/cert.rs",
-        "sha256": "sha256:758212c69690ce0628164f90633e7a1c2a9c5b2faa4b1c8950e219e761397e67",
+        "sha256": "sha256:1ffea81844670347265f4f39416b8a2ac07bb2eefa89843d04a1daa62964c521",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -738,7 +746,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/cert.rs",
-        "sha256": "sha256:75f00cb5c371e86119c946c3ad7b587cbc17739bf8132bd0a10e0be9bc375dd9",
+        "sha256": "sha256:95fec21e08748c87bbaf28920a9699c18d938e26072ad5409f3b0129649fbbf5",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
