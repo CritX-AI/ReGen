@@ -7,11 +7,11 @@
 //! pinned material to `.regen-upstream/` (or `REGEN_UPSTREAM_DIR`); the suites
 //! then run with `-- --ignored`.
 #![cfg(feature = "json")]
+#[cfg(any(feature = "jsonl", feature = "yaml"))]
 mod common;
-use regen_core::{
-    NeverCancel,
-    contracts::{Disposition, Limits},
-};
+#[cfg(any(feature = "jsonl", feature = "yaml"))]
+use regen_core::NeverCancel;
+use regen_core::contracts::{Disposition, Limits};
 use regen_formats::Profile;
 use serde::Deserialize;
 use std::path::{Component, Path, PathBuf};
@@ -22,6 +22,7 @@ struct Binding {
     bytes: usize,
     sha256: String,
 }
+#[cfg(feature = "yaml")]
 #[derive(Deserialize)]
 struct OracleConflict {
     reason: String,
@@ -32,8 +33,11 @@ struct OracleConflict {
 struct Source {
     upstream_expectation: String,
     profile_restriction: Option<String>,
+    #[cfg(any(feature = "yaml", feature = "toml"))]
     typed_oracle: Option<Binding>,
+    #[cfg(feature = "yaml")]
     event_oracle: Option<Binding>,
+    #[cfg(feature = "yaml")]
     upstream_oracle_conflict: Option<OracleConflict>,
 }
 #[derive(Deserialize)]

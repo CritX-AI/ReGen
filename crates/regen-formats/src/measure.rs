@@ -26,7 +26,10 @@ pub use elements::{ElementList, RuleTrace};
 pub use record::{AdapterEntry, Artifact, Evidence, Metric, Part, Record, Reference, Set, Timing};
 use regen_core::{Error, Result};
 pub use set::{Expectation, Frozen, MemberInput, MissingCase, SetInput, manifest_sha256, set};
-#[cfg(test)]
+#[cfg(all(
+    test,
+    any(feature = "markdown", all(feature = "workload", feature = "toml"))
+))]
 pub(crate) use step::exact_policy;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
