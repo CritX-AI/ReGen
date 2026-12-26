@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Bounded offline readers for industrial coverage, compiler diagnostic, Open Test Reporting,
-//! and `CycloneDX` SBOM formats.
+//! Bounded offline readers for industrial reports, measurements and execution traces.
 
 use super::{
     Fields, MapLimits, Report, Row, fault, limit,
@@ -32,6 +31,8 @@ pub enum BuiltinFormat {
     ClangTidy,
     CbmcJson,
     KaniJson,
+    TelemetryCsv,
+    InstrumentationJsonl,
     Otr,
     CycloneDx,
 }
@@ -50,6 +51,8 @@ impl BuiltinFormat {
             "clang-tidy" => Some(Self::ClangTidy),
             "cbmc-json" => Some(Self::CbmcJson),
             "kani-json" => Some(Self::KaniJson),
+            "telemetry-csv" => Some(Self::TelemetryCsv),
+            "instrumentation-jsonl" => Some(Self::InstrumentationJsonl),
             "otr" => Some(Self::Otr),
             "cyclonedx@1.6" | "cyclonedx" => Some(Self::CycloneDx),
             _ => None,
@@ -69,6 +72,8 @@ impl BuiltinFormat {
             Self::ClangTidy => "clang-tidy",
             Self::CbmcJson => "cbmc-json",
             Self::KaniJson => "kani-json",
+            Self::TelemetryCsv => "telemetry-csv",
+            Self::InstrumentationJsonl => "instrumentation-jsonl",
             Self::Otr => "otr",
             Self::CycloneDx => "cyclonedx@1.6",
         }
@@ -1469,6 +1474,12 @@ pub fn map_builtin(
         }
         BuiltinFormat::KaniJson => {
             verification::map(raw, sources, limits, cancel, verification::kani)?
+        }
+        BuiltinFormat::TelemetryCsv => {
+            verification::map(raw, sources, limits, cancel, verification::telemetry)?
+        }
+        BuiltinFormat::InstrumentationJsonl => {
+            verification::map(raw, sources, limits, cancel, verification::instrumentation)?
         }
         BuiltinFormat::ClangTidy => {
             verification::map(raw, sources, limits, cancel, verification::clang_tidy)?

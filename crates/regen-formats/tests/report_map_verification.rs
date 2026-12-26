@@ -466,6 +466,11 @@ fn verification_mappers_enforce_budgets_and_cancellation() -> Test {
             r#"{"properties":[{"property":"p","status":"SUCCESS"}],"cProverStatus":"SUCCESS"}"#,
         ),
         (Format::KaniJson, r#"{"harness":"safe","status":"SUCCESS"}"#),
+        (Format::TelemetryCsv, "seq,timestamp_us\r\n1,42\r\n"),
+        (
+            Format::InstrumentationJsonl,
+            r#"{"stimulus_id":"s1","decision":"continue"}"#,
+        ),
     ] {
         assert_eq!(Format::named(format.as_str()), Some(format));
         let raw = input.as_bytes();

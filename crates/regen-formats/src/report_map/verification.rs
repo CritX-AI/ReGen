@@ -8,8 +8,10 @@ use regen_core::{Cancellation, MapLimit, Result, contracts::DiagnosticPhase};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, ops::Range};
 
+mod measurements;
 mod model;
 mod tidy;
+pub(super) use measurements::{instrumentation, telemetry};
 pub(super) use model::{cbmc, kani};
 pub(super) use tidy::clang_tidy;
 #[cfg(feature = "xml")]

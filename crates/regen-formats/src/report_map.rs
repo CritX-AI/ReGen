@@ -27,7 +27,7 @@ pub struct MapLimits {
     pub report_bytes: usize,
     pub steps: usize,
     pub rows: usize,
-    /// Selector visits, member comparisons, used source bytes and addressed line bytes.
+    /// Selector visits, member comparisons, repeated headers, used source bytes and addressed line bytes.
     pub work: usize,
     pub output_bytes: usize,
 }
