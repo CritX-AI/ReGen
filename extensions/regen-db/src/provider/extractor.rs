@@ -4,7 +4,7 @@
 //! generic JSON depth cap is raised and no whole table is loaded into memory.
 use super::*;
 use regen_core::ArtifactReader;
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufWriter, Write};
 
 #[derive(Clone, Copy, Debug)]
 pub enum SourceGrammar {
@@ -26,6 +26,14 @@ pub struct SourceExtractor<'a> {
     descriptor: &'a AdapterDescriptor<'a>,
     grammar: SourceGrammar,
     limits: Limits,
+}
+impl std::fmt::Debug for SourceExtractor<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SourceExtractor")
+            .field("adapter", &self.descriptor.id)
+            .field("grammar", &self.grammar)
+            .finish_non_exhaustive()
+    }
 }
 impl<'a> SourceExtractor<'a> {
     pub fn new(
@@ -187,7 +195,7 @@ pub(super) fn units(
             if length == 0 {
                 regen_formats::source::lexical("", 0, &mut inventory)?;
             }
-            let stream = codec::ArtifactStream::new(reader, input, budget)?;
+            let stream = ArtifactStream::new(reader, input, budget)?;
             let mut stream = BufReader::with_capacity(8192, stream);
             let mut row = Vec::new();
             let mut offset = 0usize;

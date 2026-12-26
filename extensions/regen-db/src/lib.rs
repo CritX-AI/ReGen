@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
+#![cfg_attr(
+    test,
+    expect(
+        dead_code_pub_in_binary,
+        reason = "J-TEST: the unit test binary has no downstream callers of the library's public API"
+    )
+)]
 //! Read typed snapshots or compare two database exports without connecting to a running database.
 //!
 //! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
@@ -21,7 +28,7 @@ pub mod views;
 use regen_core::contracts::Disposition;
 use regen_core::{Cancellation, Error};
 use std::time::Instant;
-pub type Result<T, E = regen_core::Error> = std::result::Result<T, E>;
+pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub const PG: &str = "regen.db.pg-relational/1";
 pub const SQLITE: &str = "regen.db.sqlite-relational/1";
 pub const COMMON: &str = "regen.db.common-relational/1";

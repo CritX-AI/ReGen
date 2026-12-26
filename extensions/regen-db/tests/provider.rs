@@ -232,7 +232,7 @@ fn invoke_fixture(
                 )
             })
             .map(|a| Resource {
-                logical_id: &regen_core::contracts::Path("offline"),
+                logical_id: &Path("offline"),
                 artifact: a,
                 kind: if a.id.0 == "policy" {
                     ResourceKind::Data
@@ -423,7 +423,7 @@ fn invoke_fixture(
                     generation
                         .get("compared")
                         .unwrap()
-                        .read_bytes(16_777_216, &regen_core::NeverCancel)
+                        .read_bytes(16_777_216, &NeverCancel)
                         .unwrap()
                         .as_ref(),
                 )
