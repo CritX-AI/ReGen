@@ -503,3 +503,55 @@ fn cm_iac_projections_byte_span_trace_flag_rollout_and_mcp_include_trace() {
     assert_eq!(sc["element_trace"]["format"], "regen.element-trace/1");
     assert_eq!(sc["element_trace"]["layers"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn measurement_reports_bind_the_original_and_locate_each_finding() {
+    let tmp = TempDir::new("measurement-map");
+    for (format, header, record, rule, level) in [
+        (
+            "telemetry-csv",
+            "subsystem,channel,value,status\r\n",
+            "drive,rpm,1500,fail",
+            "drive:rpm",
+            "error",
+        ),
+        (
+            "instrumentation-jsonl",
+            "\n",
+            r#"{"stimulus_id":"start","decision":"stop","fault_latched":true}"#,
+            "start",
+            "warning",
+        ),
+    ] {
+        let input = format!("{header}{record}\r\n");
+        fs::write(tmp.path().join("log"), &input).unwrap();
+        let out = regen(&[
+            "map",
+            "--root",
+            tmp.path().to_str().unwrap(),
+            "--format",
+            format,
+            "--input",
+            "log",
+            "--source",
+            "unused=absent",
+        ]);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(report["format"], "regen.mapped-report/1");
+        assert_eq!(
+            report["sources"][0]["sha256"],
+            regen_core::sha256(input.as_bytes())
+        );
+        let row = &report["rows"][0];
+        assert_eq!(row["bytes"]["start"], header.len());
+        assert_eq!(row["bytes"]["end"], header.len() + record.len());
+        assert_eq!(row["result"]["ruleId"], rule);
+        assert_eq!(row["result"]["level"], level);
+    }
+}

@@ -167,7 +167,8 @@ macro_rules! map_help {
             [--output-format regen.mapped-report/1|critx.coverage-report/1] [--root DIR]
             [--rows N] [--steps N] [--work N] [--mapping-bytes N] [--report-bytes N] [--output-bytes N] [--source URI=FILE ...]
       FORMAT accepts ctest-xml, cppcheck-xml, clang-tidy, cbmc-json, kani-json,
-      gcc-json, lcov, cobertura, llvm-cov, otr or cyclonedx@1.6.
+      gcc-json, lcov, cobertura, llvm-cov, otr, cyclonedx@1.6, telemetry-csv
+      or instrumentation-jsonl.
 "#
     };
 }

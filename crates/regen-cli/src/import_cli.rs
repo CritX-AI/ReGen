@@ -43,7 +43,15 @@ impl Mapping {
     pub(super) fn maps_positions(&self) -> bool {
         match self {
             Self::Selectors(mapping) => mapping.maps_positions(),
-            Self::Builtin(format, _) => !matches!(format, report_map::BuiltinFormat::CTestXml),
+            Self::Builtin(format, _) => {
+                use report_map::BuiltinFormat;
+                !matches!(
+                    format,
+                    BuiltinFormat::CTestXml
+                        | BuiltinFormat::TelemetryCsv
+                        | BuiltinFormat::InstrumentationJsonl
+                )
+            }
         }
     }
 }

@@ -345,6 +345,11 @@ mod served {
                 "kani-json",
                 r#"{"harnesses":[{"name":"proof","status":"FAILED"}],"verification":"FAILED"}"#,
             ),
+            ("telemetry-csv", "seq,channel,value\r\n1,rpm,1500\r\n"),
+            (
+                "instrumentation-jsonl",
+                r#"{"stimulus_id":"start","decision":"run","outputs":{"rpm":1500}}"#,
+            ),
         ] {
             let available = !format.ends_with("-xml") || cfg!(feature = "xml");
             assert_eq!(formats[format], available);
@@ -377,6 +382,28 @@ mod served {
                 session.failure("regen_map", args),
                 serde_json::from_slice::<Value>(&cli.stdout)?
             );
+        }
+        for (format, invalid) in [
+            ("telemetry-csv", "seq,value\n1,1500\n2"),
+            (
+                "instrumentation-jsonl",
+                concat!(
+                    r#"{"stimulus_id":"s1","decision":"run"}"#,
+                    "\n",
+                    r#"{"stimulus_id":"s1","decision":"stop"}"#,
+                ),
+            ),
+        ] {
+            dir.write("report", invalid.as_bytes());
+            let cli = dir.run("map", &["--format", format, "--input", "report", "--json"]);
+            assert_eq!(cli.status.code(), Some(2));
+            let refused = session.failure(
+                "regen_map",
+                json!({
+                    "format":format, "source":{"content":invalid}
+                }),
+            );
+            assert_eq!(refused, serde_json::from_slice::<Value>(&cli.stdout)?);
         }
         for args in [
             json!({"source":{"content":"x"}}),

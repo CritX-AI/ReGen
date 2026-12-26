@@ -543,6 +543,8 @@ pub(super) fn record(limits: &Limits) -> Result<Value> {
                 "clang-tidy": cfg!(feature="imports"),
                 "cbmc-json": cfg!(feature="imports"),
                 "kani-json": cfg!(feature="imports"),
+                "telemetry-csv": cfg!(feature="imports"),
+                "instrumentation-jsonl": cfg!(feature="imports"),
                 "otr": cfg!(all(feature="imports", feature="xml")),
                 "cyclonedx@1.6": cfg!(feature="imports")
             }));

@@ -16,7 +16,8 @@
       "type": "string",
       "enum": [
         "ctest-xml", "cppcheck-xml", "clang-tidy", "cbmc-json", "kani-json",
-        "gcc-json", "lcov", "cobertura", "llvm-cov", "otr", "cyclonedx@1.6", "cyclonedx"
+        "gcc-json", "lcov", "cobertura", "llvm-cov", "otr", "cyclonedx@1.6", "cyclonedx",
+        "telemetry-csv", "instrumentation-jsonl"
       ]
     },
     "sources": {
