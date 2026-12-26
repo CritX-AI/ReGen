@@ -389,3 +389,12 @@ pub struct ModelResult {
     pub invalidated_snapshots: Vec<String>,
     pub diagnostics: Vec<Diagnostic>,
 }
+impl std::fmt::Debug for ModelResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelResult")
+            .field("disposition", &self.disposition)
+            .field("semantic_changed", &self.semantic_changed)
+            .field("diagnostics", &self.diagnostics.len())
+            .finish_non_exhaustive()
+    }
+}

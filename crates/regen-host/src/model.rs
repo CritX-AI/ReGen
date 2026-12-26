@@ -26,10 +26,24 @@ pub struct Models<'a> {
     pub resources: &'a wire::Resources,
     pub reader: &'a dyn ArtifactReader,
 }
+impl std::fmt::Debug for Models<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Models")
+            .field("registry", &self.registry)
+            .finish_non_exhaustive()
+    }
+}
 /// Exact admitted model output or retained prior bytes, not an authored-state mutation.
 pub struct ObservedModelOutput {
     pub document: wire::Document,
     pub bytes: Vec<u8>,
+}
+impl std::fmt::Debug for ObservedModelOutput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ObservedModelOutput")
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
 }
 pub(crate) struct Reduction {
     pub state: Option<(wire::Document, Vec<u8>)>,

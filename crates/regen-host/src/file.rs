@@ -18,6 +18,7 @@ use std::{
 pub trait Faults: Send + Sync {
     fn before(&self, phase: Phase) -> Result<()>;
 }
+#[derive(Debug)]
 pub struct NoFaults;
 impl Faults for NoFaults {
     fn before(&self, _: Phase) -> Result<()> {
@@ -27,6 +28,11 @@ impl Faults for NoFaults {
 #[derive(Clone)]
 pub struct Root {
     path: PathBuf,
+}
+impl std::fmt::Debug for Root {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Root").finish_non_exhaustive()
+    }
 }
 impl Root {
     /// Explicit caller authority over an existing exclusive root. No ambient temporary directory.
@@ -86,10 +92,10 @@ impl Root {
                 .map_err(|e| Failure::uncertain(Phase::Lock, e))?;
             match lock.try_lock() {
                 Ok(()) => return Ok(lock),
-                Err(std::fs::TryLockError::WouldBlock) => {
+                Err(fs::TryLockError::WouldBlock) => {
                     std::thread::sleep(std::time::Duration::from_millis(2))
                 }
-                Err(std::fs::TryLockError::Error(e)) => {
+                Err(fs::TryLockError::Error(e)) => {
                     return Err(Failure::uncertain(Phase::Lock, io(e)));
                 }
             }
@@ -175,7 +181,7 @@ pub(crate) fn capture(path: &Path, maximum: usize, budget: &Budget<'_>) -> Resul
     budget.check()?;
     Ok(bytes)
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Debug, Copy)]
 pub enum Format {
     Json,
     #[cfg(feature = "yaml")]
@@ -283,6 +289,13 @@ pub struct FileStore<F = NoFaults> {
     root: Root,
     format: Format,
     faults: F,
+}
+impl<F> std::fmt::Debug for FileStore<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileStore")
+            .field("format", &self.format)
+            .finish_non_exhaustive()
+    }
 }
 impl FileStore {
     pub fn new(root: Root, format: Format) -> Self {

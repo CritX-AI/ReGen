@@ -1085,7 +1085,7 @@ pub fn project(
             cancel,
         )
     })?;
-    if crate::four_part::decode::<State>(&raw, limits)? != *state {
+    if decode::<State>(&raw, limits)? != *state {
         return Err(invalid());
     }
     let source_ranges = |binding: &BindingStorage| -> Result<JsonRanges> {
@@ -1375,7 +1375,7 @@ pub fn render_snapshot(
     if basis.state_document.artifact.len() != basis.state_bytes.len() as u64
         || basis.state_document.artifact.digest()
             != regen_core::sha256(basis.state_bytes.as_bytes())
-        || crate::four_part::decode::<State>(basis.state_bytes.as_bytes(), limits)? != basis.state
+        || decode::<State>(basis.state_bytes.as_bytes(), limits)? != basis.state
     {
         return Err(invalid());
     }

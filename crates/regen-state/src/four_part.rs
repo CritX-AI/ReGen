@@ -1050,6 +1050,7 @@ impl Snapshots {
     }
 }
 
+#[derive(Debug)]
 pub struct FourPart<'a> {
     identity: &'a ModelIdentity<'a>,
 }

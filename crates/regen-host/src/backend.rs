@@ -100,6 +100,11 @@ pub trait Store: Send + Sync {
 pub struct Memory {
     state: Mutex<Option<Stored>>,
 }
+impl std::fmt::Debug for Memory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Memory").finish_non_exhaustive()
+    }
+}
 impl Store for Memory {
     fn kind(&self) -> Backend {
         Backend::Memory

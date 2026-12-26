@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
+#![cfg_attr(
+    test,
+    expect(
+        dead_code_pub_in_binary,
+        reason = "J-TEST: the unit test binary has no downstream callers of the library's public API"
+    )
+)]
 //! Run the same Rust state model in a native application and a browser.
 //!
 //! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
@@ -54,6 +61,14 @@ pub struct Observations<'a> {
     pub numeric_policy: &'a [u8],
     pub dependency_inventory: &'a [u8],
 }
+impl std::fmt::Debug for Observations<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Observations")
+            .field("model_bytes", &self.model.len())
+            .field("state_schema_bytes", &self.state_schema.len())
+            .finish_non_exhaustive()
+    }
+}
 impl Observations<'_> {
     pub fn verify(&self, identity: &wire::Identity) -> Result<()> {
         identity.validate()?;
@@ -102,6 +117,14 @@ impl Observations<'_> {
 pub struct Registry<'a> {
     models: BTreeMap<String, (&'a dyn PureModel, wire::Identity)>,
     capacity: capacity::CapacityProfile,
+}
+impl std::fmt::Debug for Registry<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Registry")
+            .field("models", &self.models.len())
+            .field("capacity", &self.capacity)
+            .finish_non_exhaustive()
+    }
 }
 impl<'a> Registry<'a> {
     /// The native embedding selects capacity before admitting candidate bytes.
@@ -191,6 +214,15 @@ pub struct Emitted {
     pub artifact: regen_core::ArtifactStorage,
     pub bytes: Vec<u8>,
 }
+impl std::fmt::Debug for Emitted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Emitted")
+            .field("artifact", &self.artifact)
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug)]
 pub struct Evaluation {
     pub disposition: Disposition,
     pub outputs: Vec<Emitted>,
@@ -438,7 +470,7 @@ pub fn admit_with_profile(
     }
     Ok(())
 }
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Declaration {
     pub id: String,
@@ -448,7 +480,7 @@ pub struct Declaration {
     pub kind: DeclarationKind,
     pub maximum_bytes: u64,
 }
-#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DeclarationKind {
     PrimaryRequired,

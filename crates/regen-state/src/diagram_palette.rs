@@ -476,6 +476,7 @@ fn project(
     Ok(projection)
 }
 
+#[derive(Debug)]
 pub struct DiagramPalette<'a> {
     identity: &'a ModelIdentity<'a>,
 }
@@ -814,8 +815,8 @@ mod tests {
 
     #[test]
     fn projection_admits_every_element_one_colored_view_admits() {
-        let colors: serde_json::Value = serde_json::from_slice(palette::COLORS_SCHEMA).unwrap();
-        let projection: serde_json::Value = serde_json::from_slice(PROJECTION_SCHEMA).unwrap();
+        let colors: Value = serde_json::from_slice(palette::COLORS_SCHEMA).unwrap();
+        let projection: Value = serde_json::from_slice(PROJECTION_SCHEMA).unwrap();
         let cap = &colors["properties"]["views"]["items"]["properties"]["elements"]["maxItems"];
         assert!(
             cap.as_u64().is_some_and(|cap| cap >= 28),

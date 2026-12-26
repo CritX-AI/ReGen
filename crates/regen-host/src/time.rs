@@ -8,6 +8,7 @@ pub trait Clock: Send + Sync {
     fn wall_seconds(&self) -> Result<u64>;
     fn monotonic_ms(&self) -> u64;
 }
+#[derive(Debug)]
 pub struct SystemClock {
     start: Instant,
 }
@@ -34,6 +35,14 @@ pub struct Budget<'a> {
     pub cancel: &'a dyn Cancellation,
     deadline: u64,
     lock_deadline: u64,
+}
+impl std::fmt::Debug for Budget<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Budget")
+            .field("deadline", &self.deadline)
+            .field("lock_deadline", &self.lock_deadline)
+            .finish_non_exhaustive()
+    }
 }
 impl<'a> Budget<'a> {
     pub fn new(

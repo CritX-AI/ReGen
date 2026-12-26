@@ -9,7 +9,7 @@ mod consumer;
 )]
 mod support;
 
-fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     consumer::run(
         std::env::args_os().skip(1).collect(),
         &mut std::io::stdout().lock(),
