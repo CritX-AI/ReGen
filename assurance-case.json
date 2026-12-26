@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2: deterministic two-way conversion and chaining across 40 format profiles, fail-closed CERT policy derivation, reversible UTF-8 edits, site and diagram rendering, deployment and startup-wave analysis, and file installation for the selected fixtures and profiles",
     "root_goal": "G1",
     "revision": {
-      "number": 34,
-      "predecessor_sha256": "sha256:b75416abb7ec5e932f32d895cd2ea219ebd935a61106dc6b56c5dc02d8a2de3e"
+      "number": 35,
+      "predecessor_sha256": "sha256:120ea3d445bca4a0d4d05e9b366b2fe687c546469eb0962ee5323b1bfc0bbcb6"
     },
     "modules": []
   },
@@ -128,7 +128,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/reqif.rs",
-        "sha256": "sha256:926dfc4e3f018b466b448754d10d9e397e0396b9bc30fec46acc3c3f3b30f44f",
+        "sha256": "sha256:155b648813f5cf07be57034d6bc21ecbc84faf45424a8332e3acaa140c453ac4",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -143,7 +143,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/sysml.rs",
-        "sha256": "sha256:8df8138ab15f227d723fd3d11831a79b04c45f74e991f8db7492600f0558daf4",
+        "sha256": "sha256:28e31a4b4a2f42bb59315387d58d5db56f6fe254225e53befba43b1418da2263",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -261,7 +261,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-build/tests/memo.rs",
-        "sha256": "sha256:67eac46ee3281760766ed71e5dc9d3f17ffcf8de6987db1a1089e1680ebdcaaf",
+        "sha256": "sha256:ee66fd14f0d4ccb2bb2f9840fdab59a6b4fc18655d5eb76b85640f05edabe6f0",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -285,7 +285,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-render/src/diagram/graph_layout.rs",
-        "sha256": "sha256:5c886dc5bc83cd8f0b330cca0cd8dab09e4d23c3a2ed9e404381f12ff90b4362",
+        "sha256": "sha256:4b8d3e79748ba70dbd81948d84c169afe12a616da420cb465a6c725610aa3cc8",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -315,7 +315,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-render/src/diagram/routing.rs",
-        "sha256": "sha256:a506b6e7c8ad9dfa670dda570a04fdea1da9170a01abd595343f96e46564f007",
+        "sha256": "sha256:84c583aadb0bd9cdfbb72b4624738b8b8106cf954f35c3d17dd0dd757ab6806c",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -700,7 +700,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/surgical_edit.rs",
-        "sha256": "sha256:e3f6556c1f7b4ef3484c1e345ee9a1f69903d6280c8657a4486201b2d72813eb",
+        "sha256": "sha256:d0aa5794c5b1a981b47b6c826c6696f80da7b4d9f90ec9f4322c698e010e367a",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
