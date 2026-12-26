@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2: deterministic two-way conversion and chaining across 40 format profiles, fail-closed CERT policy derivation, reversible UTF-8 edits, site and diagram rendering, deployment and startup-wave analysis, and file installation for the selected fixtures and profiles",
     "root_goal": "G1",
     "revision": {
-      "number": 35,
-      "predecessor_sha256": "sha256:120ea3d445bca4a0d4d05e9b366b2fe687c546469eb0962ee5323b1bfc0bbcb6"
+      "number": 36,
+      "predecessor_sha256": "sha256:b1182c2bc874094aee95dce849167ceec8b51445e0a24c9b34fb93ce0e11923b"
     },
     "modules": []
   },
@@ -49,6 +49,14 @@
         {
           "path": "docs/plates/assumptions.md",
           "sha256": "sha256:1d098595d30e525b47a3a218758a639570ded384421a93d8cf33c4cc27d39e7f"
+        },
+        {
+          "path": "crates/regen-formats/src/report_map/verification/measurements/tests.rs",
+          "sha256": "sha256:02193deec19f2bc991eb955a50ede0110be956ecba2d0d30d9a766212dce5468"
+        },
+        {
+          "path": "crates/regen-cli/tests/in_process/mcp.rs",
+          "sha256": "sha256:64adf7ee41009bfe2c7a795a94a374d1787be91999de56629ccf9a7a32e23f25"
         }
       ],
       "status": "supported",
@@ -580,13 +588,13 @@
     {
       "id": "Sn50",
       "kind": "solution",
-      "statement": "The CLI tests cover manifest rollout for Compose and five configuration profiles, selected trace and inventory checks, and LCOV, GCC JSON, Open Test Reporting and CycloneDX 1.6 mappings. The MCP test checks the included Chef-to-Salt trace.",
+      "statement": "The CLI tests cover manifest rollout for Compose and five configuration profiles, selected trace and inventory checks, and LCOV, GCC JSON, Open Test Reporting and CycloneDX 1.6 mappings. Telemetry CSV and instrumentation JSON Lines fixtures check input digests, record spans, rule IDs and levels. The MCP test checks the included Chef-to-Salt trace.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/workload_extended_and_industrial_map.rs",
-        "sha256": "sha256:4d8949f01de35b277cbdb3ea5cedad51fcdd441084112bc889d19006cf2c6593",
+        "sha256": "sha256:7255d431329ae2f976413a24e0745deab22f247d99afcd960bcec1b9c5842dda",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
