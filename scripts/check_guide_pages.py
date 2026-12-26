@@ -229,28 +229,27 @@ def check_links(root, documents, record):
 
 
 def check_matrix(matrix, capabilities, record):
-    frontmatter = {"yaml-frontmatter", "toml-frontmatter"}
-    names = [row["name"] for row in capabilities["formats"] if row["name"] not in frontmatter]
+    off_axis = {"yaml-frontmatter", "toml-frontmatter", "binder", "add-bundle"}
+    names = [row["name"] for row in capabilities["formats"] if row["name"] not in off_axis]
     expected = set(names)
     rows, columns, cells = matrix["rows"]["items"], matrix["columns"]["items"], matrix["cells"]
     problems = []
-    if len(names) != 38 or len(expected) != 38:
-        problems.append(f"expected 38 distinct formats in matrix, got {len(expected)} in {len(names)} entries")
+    if len(names) != 36 or len(expected) != 36:
+        problems.append(f"expected 36 distinct formats in matrix, got {len(expected)} in {len(names)} entries")
     for label, items in (("rows", rows), ("columns", columns), ("cells", cells)):
         if len(items) != len(expected) or set(items) != expected:
             problems.append(f"{label}: {len(items)} entries, missing {sorted(expected - set(items))}, "
                             f"unexpected {sorted(set(items) - expected)}")
     groups = [["General data", 3], ["Records", 2], ["Markup", 6], ["SQL dumps", 2],
-              ["Requirements", 5], ["Deployment", 10], ["CritX Foundation", 6], ["CritX CERT", 4]]
+              ["Requirements", 5], ["Deployment", 10], ["CritX Foundation", 8]]
     markup = ["commonmark", "asciidoc", "rst", "html", "xhtml", "xml"]
     requirements = ["reqif", "rst-needs", "needs-json", "sysml", "sysml-json"]
     if (rows != columns or rows[5:11] != markup or rows[13:18] != requirements
             or any(matrix[axis].get("groups") != groups for axis in ("rows", "columns"))):
         problems.append("expected plain RST in Markup and five requirements profiles on both axes")
-    foundation = ["inventory", "packet", "binder", "plan", "add-bundle", "record"]
-    cert = ["cert-policy", "test-discovery", "assurance-case", "examination"]
-    if rows[28:34] != foundation or rows[34:] != cert:
-        problems.append("expected six Foundation profiles and four CritX CERT profiles after Deployment")
+    foundation = ["inventory", "packet", "plan", "policy", "test-discovery", "assurance-case", "examination", "record"]
+    if rows[28:] != foundation:
+        problems.append("expected eight CritX Foundation profiles after Deployment")
     routes = {(r["from"], r["to"]): "C" for r in capabilities.get("chains", [])}
     for r in capabilities.get("conversions", []):
         if r["from"] != r["to"]:

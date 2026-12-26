@@ -42,7 +42,7 @@ class GuidePageCheck(unittest.TestCase):
         names = ("json yaml toml jsonl csv commonmark asciidoc rst yaml-frontmatter toml-frontmatter html xhtml xml "
                  "sql-pg sql-sqlite reqif rst-needs needs-json sysml sysml-json compose k8s pod nixos quadlet "
                  "ansible terraform puppet chef salt inventory packet binder plan "
-                 "add-bundle record cert-policy test-discovery assurance-case examination").split()
+                 "add-bundle record policy test-discovery assurance-case examination").split()
         self.capabilities = {"formats": [{"name": name} for name in names],
                              "operations": [{"id": "regen.convert", "class": "transform", "cli": "regen convert",
                                              "mcp": "regen_convert"}]}
@@ -159,7 +159,7 @@ class GuidePageCheck(unittest.TestCase):
                 self.put("guide/extra/index.html", f'<a id="local" href="{href}">Broken</a>')
                 self.assertEqual(self.missing(), {"internal links and fragments"})
 
-    def test_matrix_requires_all_thirty_eight_formats_on_both_axes_and_in_every_row(self):
+    def test_matrix_requires_all_thirty_six_formats_on_both_axes_and_in_every_row(self):
         matrix = json.loads((agent_index.ROOT / pages.MATRIX).read_bytes())
         for key in ("columns", "rows", "cells"):
             changed = json.loads(json.dumps(matrix))

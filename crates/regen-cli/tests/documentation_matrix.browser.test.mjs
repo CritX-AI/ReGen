@@ -105,10 +105,13 @@ test('plain RST exposes both markup paths and keeps the five requirements profil
   const page = await browser.newPage({...phone, hasTouch:true});
   await page.goto(url);
   const rows = page.locator('.rgm-scroll tr').filter({has:page.locator('td')});
-  assert.equal(await rows.count(),38);
+  assert.equal(await rows.count(),36);
+  assert.deepEqual(matrix.columns.groups.at(-1), ['CritX Foundation',8]);
+  assert.deepEqual(matrix.columns.items.slice(28), ['inventory','packet','plan','policy','test-discovery','assurance-case','examination','record']);
   const names = matrix.columns.items;
   assert.equal(names.indexOf('rst'),7);
   for (const [from,to,pattern] of [
+    ['commonmark','csv',/--via html/],['html','html',/Normalize/],
     ['rst','asciidoc',/Direct/],['html','rst',/Direct/],['rst','xml',/--via html,xhtml/],
     ['xml','rst',/--via xhtml,html/],['yaml','rst',/--via json/],['needs-json','reqif',/specification_id/]
   ]) {
