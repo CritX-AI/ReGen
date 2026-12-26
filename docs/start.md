@@ -11,7 +11,7 @@ regen convert --from json --to toml --input input.json --output out
 
 Use ReGen to give Workflow a shared `regen.requirement-set/1`, deterministic multi-target deployment files, GSN `/2` projections, and offline manuals. Compare requirement IDs, fields, and verification targets across ReqIF, SysML v2, and Sphinx-Needs before updating a baseline, or follow the [stepwise adoption sequence](integration.md#adopt-regen-step-by-step) from standalone Day-1 conversions to full CI policy gates.
 
-For CERT, ReGen validates and exchanges `cert-policy`, `test-discovery`, `assurance-case`, and `examination` profiles alongside `regen.transformation-metrics/2`, `regen.element-trace/2`, and `regen.roundtrip/2`. Derive `critx-cert-policy/1` rules directly from pinned deployments, structured requirements, plans, or assurance cases, reconcile JUnit and SARIF rows with expected populations, and include [deployment transformations](deployment.md), [projection audits](deployment-audit.md), and [rollout observations](orchestration.md) when comparing Kubernetes, NixOS, and Quadlet stacks.
+For CERT, ReGen validates and exchanges `policy`, `test-discovery`, `assurance-case`, and `examination` profiles alongside `regen.transformation-metrics/2`, `regen.element-trace/2`, and `regen.roundtrip/2`. Derive `critx-cert-policy/1` rules directly from pinned deployments, structured requirements, plans, or assurance cases, reconcile JUnit and SARIF rows with expected populations, and include [deployment transformations](deployment.md), [projection audits](deployment-audit.md), and [rollout observations](orchestration.md) when comparing Kubernetes, NixOS, and Quadlet stacks.
 
 ## Install
 

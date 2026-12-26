@@ -131,6 +131,8 @@ A [conversion chain](convert.md#convert-through-an-intermediate-format) reuses c
 }
 ```
 
+The [route selector](../crates/regen-formats/src/route/formal.rs) classifies each adapter by the representation it carries. A change of representation requires a checked projection at the shared format. For example, a service table can reach HTML through CSV, but a general JSON representation of an XML tree cannot serve as a requirements view. Direct conversions take precedence. An automatic chain has one to six distinct intermediate profiles and never revisits an endpoint.
+
 [`Chain::convert`](../crates/regen-formats/src/route/chain.rs) drops the previous buffer once the next step has written its bytes. It retains the length and SHA-256 digest of each input. Intermediate products count against the output byte ceiling even though ReGen installs only the final file.
 
 Use `--via auto` to select an advertised route from `chains[]`. Follow a value through [`regen trace --steps`](convert.md#trace-a-chain) or compare the values and rule counts with [`regen measure`](metrics.md). Offsets can change at every step, even when the value stays the same.

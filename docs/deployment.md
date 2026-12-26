@@ -55,7 +55,7 @@ stack=examples/documentation/showcase/compose.yaml
 regen convert --from ansible --to compose --input "$legacy" --output legacy-out || true
 regen convert --from compose --to k8s --input "$stack" --output cell-k8s
 regen roundtrip --from compose --via quadlet --input "$stack" --output cell-quadlet-rt
-regen convert --from compose --to cert-policy --input "$stack" --output cell-policy
+regen convert --from compose --to policy --input "$stack" --output cell-policy
 regen edit --format toml --input examples/documentation/showcase/gate-policy.toml \
   --output redacted-policy --redact /operator_contact --openings private-openings.json --hide-original-digest
 ```

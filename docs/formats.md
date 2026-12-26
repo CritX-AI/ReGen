@@ -3,15 +3,28 @@
 
 Choose a profile for each side of a conversion. It sets the grammar, number representation and source locations. For example, a [CSV table](#csv-tables) treats `007` as text, while a [SQL dump](#sql-dumps) can carry a column type as well as a value. To compare launch declarations across platforms, use [deployment review](#review-deployment-configurations).
 
-## CritX Foundation and CritX CERT
+## CritX Foundation
 
-Use `inventory` for file bindings, `packet` for occurrences and relations, and `binder` for attestations and disclosure records. Select `plan` or `add-bundle` to check a work plan or handoff. The default `foundation` feature also provides `record` across all supported CritX Foundation and CERT records, plus four dedicated CritX CERT profiles: `cert-policy` (`critx-cert-policy/1`, `release: "Hephaestus"`), `test-discovery` (`critx.test-discovery/1`), `assurance-case` (`critx.assurance-case/2`), and `examination` (`critx.examination/1`).
+Choose a Foundation profile by the information you need to keep. The `foundation` feature checks each record against the selected format. JSON, YAML and TOML exchange the structured records when the target can represent every value. Keep the structured source for an exact argument, plan or examination.
 
-Exchange any Foundation or CERT profile bidirectionally with JSON, YAML, TOML, and `record`. Exchange flat `cert-policy` rules and `test-discovery` suites bidirectionally with CSV (chaining via CSV to JSON Lines and markup tables), project `examination` obligations into CSV, Sphinx-Needs verification items (`rst-needs`), or `inventory` bindings, and derive deterministic `cert-policy` files fail-closed from requirements, `plan`, any of the ten deployment profiles, or `assurance-case`. Use [surgical edits](convert.md#edit-and-restore-a-file) when you need exact original formatting preserved.
+| Profile | What you can exchange |
+| --- | --- |
+| `inventory` | File keys, byte lengths and SHA-256 digests as CSV or JSON Lines |
+| `packet` | Wire packets and their attestation, derivation, disclosure and openings records. Only public file bindings project to inventory. |
+| `plan` | Work plans and declarative verification recipes. Criteria and steps project to Sphinx-Needs and policy checks. |
+| `policy` | CERT criteria derived from pinned deployments, structured requirements, plans or assurance cases. CSV carries flat checks. |
+| `test-discovery` | Test suites, case names, discovery status and ignored flags |
+| `assurance-case` | GSN nodes as `id,kind,status,statement,evidence,sha256` rows or Sphinx-Needs items. Reimporting rows starts a new case without support links. |
+| `examination` | Obligations as rows or Sphinx-Needs items, and cited artifacts as inventory entries |
+| `record` | Lifecycle, review, handoff, measurement, equivalence and other [supported records](agents/formats.md#critx-foundation). An ADD bundle projects its bound artifacts to an inventory or packet. |
+
+To export an assurance case to `inventory` or `packet`, pass `--mapping inventory.json`. A citation specifies a path and digest. ReGen checks both against the supplied inventory to obtain the byte length. It refuses missing or conflicting bindings and never opens a path from the argument.
+
+The CLI and MCP also accept `cert-policy` and `critx-cert-policy` for `policy`. Select `binder` or `add-bundle` to restrict input to that family. Their `critx-` aliases remain available. Use [surgical edits](convert.md#edit-and-restore-a-file) to retain the original formatting.
 
 ## Find a checked conversion
 
-List the 40 compiled conversion profiles your build reads (38 matrix profiles plus `yaml-frontmatter` and `toml-frontmatter`). The default build, release archives, and container include every profile below — structured data, CSV, SQL dumps, markup (including plain reStructuredText, AsciiDoc, and front matter), requirements, ten deployment and configuration-management profiles, six CritX Foundation profiles, and four CritX CERT profiles. For a smaller Cargo build, check the [required features](features.md).
+The [36 × 36 matrix](convert.md#supported-conversions) covers seven groups, with 332 direct pairs, 636 checked chains and 36 normalizations. The default build exposes 40 profiles, including `binder`, `add-bundle`, `yaml-frontmatter` and `toml-frontmatter` outside the grid. For a smaller build, check the [required features](features.md).
 
 ```sh
 regen capabilities --select formats
@@ -69,7 +82,7 @@ Select a format to see its restrictions. For a pair without a checked conversion
       "layout":{"kind":"architecture","direction":"right","groups":[{"id":"default","label":"Text and front matter"},{"id":"extra","label":"HTML and XML"}]},
       "size":"fit",
       "nodes":[
-        {"id":"commonmark","label":"CommonMark","technical":"commonmark0312","group":"default","data":{"kind":"component","role":"input"},"description":"CommonMark 0.31.2 without GitHub extensions. Exchanges directly with AsciiDoc, reStructuredText and HTML body fragments."},
+        {"id":"commonmark","label":"CommonMark","technical":"commonmark0312","group":"default","data":{"kind":"component","role":"input"},"description":"CommonMark 0.31.2 with standalone GFM pipe tables. Exchanges directly with AsciiDoc, reStructuredText and HTML body fragments."},
         {"id":"asciidoc","label":"AsciiDoc","technical":"asciidoc-blocks-utf8","group":"default","data":{"kind":"component","role":"input"},"description":"Bounded deterministic AsciiDoc headings, inline spans, lists, code blocks, quotes, admonitions, and pipe tables."},
         {"id":"rst","label":"reStructuredText","technical":"rst-docutils023-blocks","group":"default","data":{"kind":"component","role":"input"},"description":"Plain Docutils markup with checked block and inline conversions. Use rst-needs for Sphinx-Needs."},
         {"id":"frontmatter","label":"Front matter","technical":"commonmark0312-frontmatter","group":"default","data":{"kind":"component","role":"input"},"description":"YAML and TOML front matter convert bidirectionally with each other and JSON while preserving the CommonMark body."},
@@ -194,7 +207,7 @@ The five requirements profiles are `reqif`, `rst-needs`, `needs-json`, `sysml` a
 
 ## Review deployment configurations
 
-All ten deployment and configuration-management profiles (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`) ship in the default build as first-class `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, and `regen measure` profiles. Every pair among the ten formats (90 direct two-way routes), every pair with `json`, `yaml`, and `toml` (60 direct two-way `critx.workload-spec/2` routes), bidirectional service-table routes with `csv`, `jsonl`, `html`, `xhtml`, and `xml`, and projections into `cert-policy`, `inventory`, `packet`, and `record` run deterministically offline; see [Transform and rebuild deployments](deployment.md) and [Compare projections and derive policies](deployment-audit.md).
+The ten deployment profiles exchange 90 directed pairs and 60 direct projections to and from JSON, YAML and TOML. Service tables travel through Compose and CSV to JSON Lines, all six markup formats and both SQL dumps. You can also derive `policy`, `inventory`, `packet` or `record`. See [Transform and rebuild deployments](deployment.md) and [Compare projections and derive policies](deployment-audit.md).
 
 ReGen never applies an output, evaluates Nix, or starts a service; `critx-workflow` consumes ReGen's deterministic outputs to stage and provision runner and verification infrastructure.
 
@@ -206,6 +219,8 @@ For a round trip through JSON, keep the schema and typed cells together. To edit
 
 | Conversion | From, to | What it writes |
 | --- | --- | --- |
+| `csv-to-sql` | `csv`, dump | One `records` table with quoted column names and `TEXT NOT NULL` cells |
+| `sql-to-csv` | dump, `csv` | Scalar values in declared column order and input row order |
 | `sql-to-json-typed` | dump, `json` (the default) | The typed form: schema and typed rows, exact |
 | `sql-to-json-rows` | dump, `json` | Plain rows: an array of objects per table |
 | `sql-to-toml-mapping` | dump, `toml` (the default) | The table mapping that reads those plain rows back |
@@ -215,6 +230,17 @@ For a round trip through JSON, keep the schema and typed cells together. To edit
 | `json-rows-to-sql` | `json`, dump | A dump from plain rows, with `--mapping tables.toml` (`mapping` in MCP) |
 | `sql-pg-to-sqlite`, `sql-sqlite-to-pg` | dump, the other dump | The other engine's dump, by named type rules |
 | `same-profile` | dump, the same dump | The dump in the writer's one spelling |
+
+### Exchange one ordered table
+
+Use `csv` to preserve column order, row order and literal strings such as `007`. The writer emits one `INSERT` per row and doubles embedded quotes. Empty or duplicate headers, multiple tables, binary cells and SQL `NULL` stop the conversion. CSV output uses ReGen’s canonical quoting and LF endings. A dump reconstructed through CSV has text columns and loses the original schema.
+
+```sh
+regen convert --from csv --to sql-sqlite --input readings.csv --output dump
+regen convert --from sql-sqlite --via auto --to commonmark --input dump/result.sql --output table
+```
+
+Both dump profiles have routes to and from all 36 matrix profiles. A destination still requires its own columns. For example, a Compose service table cannot supply Sphinx-Needs requirements.
 
 ### The typed form
 
@@ -351,6 +377,10 @@ Compare the CSV, XML and HTML examples at the intermediate step and after recons
 
 Convert a CSV table to JSON Lines, a JSON array, or a single-table HTML fragment (`<table><thead><tr><th>...</th></tr></thead><tbody>...</tbody></table>`), and back in either direction. The first record names the columns, and `007` stays the string `"007"`. To write CSV from JSON Lines (`jsonl-to-csv-checked`) or a JSON array (`json-to-csv-checked`), supply identical ordered string fields in every object; a mismatch stops conversion at that record. For header costs and limits, see the [CSV profile](agents/formats.md#csv).
 
+For TOML, supply one nonempty `[[records]]` array of tables with no other root fields. JSON Lines preserves representable typed members. CSV requires the same ordered names and string values in every row.
+
+A standalone CommonMark pipe table has a header, a separator row such as `| --- | --- |` and equal-width data rows. The writer encodes literal pipes, backslashes, whitespace and inline markup characters as character references. The HTML reader checks the rendered table before accepting the Markdown.
+
 ReGen writes cells beginning with `=`, `+`, `-`, `@`, a tab or a carriage return unchanged. A spreadsheet may evaluate them as formulas. Import them as text or neutralize them in the receiving tool ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)); prefixing them here would change the data.
 
 ```regen-showcase
@@ -391,7 +421,7 @@ Convert: 20 of 20 values, 0 of 0 names, 6 of 6 containers carried; 20 of 20 same
 
 The `html` profile (`html-convert`, included by default) reads UTF-8 HTML as a body fragment with scripting disabled, and pairs with `xhtml` to [exchange a fragment with an XHTML document](convert.md#convert-markup-through-xhtml). The XHTML writer supplies the document wrapper; the reverse operation requires body content that can stand alone. See [supported elements and attributes](agents/formats.md#html-fragments-and-xhtml-documents).
 
-CommonMark conversion passes through raw HTML and link destinations. Do not open the result as a page if you do not trust the Markdown. The reverse writer refuses tables, scripts, styles, foreign elements and unrepresentable attributes. There is no HTML normalization. Use [front matter profiles](convert.md#markdown-with-front-matter) to check Markdown metadata.
+CommonMark conversion passes through raw HTML and link destinations. Open only trusted output as a page. The reverse writer accepts rectangular tables with plain cells and refuses scripts, styles, foreign elements and unrepresentable attributes. HTML normalization serializes explicit body elements and text, then compares the parsed trees. Use [front matter profiles](convert.md#markdown-with-front-matter) to check Markdown metadata.
 
 ```regen-showcase
 {"producer":"markdown-round-trip","layout":"stack"}

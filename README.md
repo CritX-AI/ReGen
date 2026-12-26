@@ -20,13 +20,15 @@ Use the command line offline or explore worked examples in the [ReGen guide](htt
 regen convert --from json --to toml --input input.json --output out
 ```
 
-ReGen **2.2** transforms deployments, Foundation records, and CritX CERT artifacts offline in the default build across a 38-profile matrix. [Transform and rebuild deployments](docs/deployment.md) across ten formats (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`), [compare projections and derive policies](docs/deployment-audit.md) with four-tier disposition ledgers and deterministic `critx-cert-policy/1` generation, or [plan startup waves](docs/orchestration.md) directly from any manifest and verify supplied readiness observations. ReGen never activates services or contacts clusters.
+The [36 × 36 conversion matrix](docs/convert.md#supported-conversions) lists 332 direct pairs, 636 checked chains and 36 normalizations. Both SQLite and PostgreSQL dumps exchange ordered tables with every group. The [eight CritX Foundation profiles](docs/formats.md#critx-foundation) include plans, policies, assurance cases and examination results.
+
+ReGen **2.2** runs offline. [Transform and rebuild deployments](docs/deployment.md) across ten formats (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`), [compare projections and derive policies](docs/deployment-audit.md) with four-tier disposition ledgers and deterministic `critx-cert-policy/1` generation, or [plan startup waves](docs/orchestration.md) directly from any manifest and verify supplied readiness observations. ReGen never activates services or contacts clusters.
 
 ## Role in the CritX suite
 
 ReGen gives Workflow a common requirements view (`regen.requirement-set/1`), deterministic multi-target deployment files, GSN `/2` projections, and offline manuals. Teams can follow an identifier across ReqIF, SysML v2, and Sphinx-Needs and check where a field or verification link changed.
 
-For CERT review, ReGen validates and exchanges `cert-policy`, `test-discovery`, `assurance-case`, and `examination` profiles alongside `regen.transformation-metrics/2`, `regen.element-trace/2`, and `regen.roundtrip/2`. Derive `critx-cert-policy/1` criteria directly from pinned deployments, structured requirements, Foundation plans, or assurance cases without natural-language heuristics, assess them offline with `critx-cert assess`, and import `critx.examination/1` results back into CSV, Sphinx-Needs, or `critx.inventory/1`.
+For CERT review, ReGen validates and exchanges `policy`, `test-discovery`, `assurance-case`, and `examination` profiles alongside `regen.transformation-metrics/2`, `regen.element-trace/2`, and `regen.roundtrip/2`. Derive `critx-cert-policy/1` criteria directly from pinned deployments, structured requirements, Foundation plans, or assurance cases without natural-language heuristics, assess them offline with `critx-cert assess`, and import `critx.examination/1` results back into CSV, Sphinx-Needs, or `critx.inventory/1`.
 
 ## Quickstart
 
@@ -48,7 +50,7 @@ cargo build --locked --release -p regen-cli
 $env:Path = "$PWD\target\release;$env:Path"
 ```
 
-The 2.2 default build converts JSON, YAML, TOML, JSON Lines, CSV, CommonMark, HTML fragments, XML, XHTML, SQL dumps, ReqIF, Sphinx-Needs, and SysML v2 (text and API element arrays). Add `--via json` to connect formats through a JSON array, or `--via auto` to let ReGen [choose an advertised route](https://regen.critx.ai/guide/convert/); no route connects JSON Lines to TOML because TOML requires a table at the root.
+Use `--via auto` to [select a checked chain](https://regen.critx.ai/guide/convert/). A CSV file reaches CommonMark through an HTML table. JSON Lines and CSV convert directly to TOML through an array of `[[records]]` tables. The CLI and MCP expose 40 profiles, including the narrower `binder` and `add-bundle` readers and both front-matter profiles.
 
 Convert a file, then check the way back. The examples assume `REGEN_EVIDENCE` is unset.
 

@@ -50,7 +50,7 @@ A format outside the core catalog carries its own profile document, bound by its
 | `Jsonl` | `jsonl` | `jsonl-utf8-any-value` | `jsonl` | JSON Lines framing over RFC 8259 records |
 | `Yaml` | `yaml` | `yaml12-core-single-string-keys` | `yaml` | YAML 1.2.2 core resolution, one document, string keys |
 | `Toml` | `toml` | `toml11` | `toml` | TOML 1.1 |
-| `CommonMark` | `commonmark` | `commonmark0312` | `markdown` | CommonMark 0.31.2 without GFM |
+| `CommonMark` | `commonmark` | `commonmark0312` | `markdown` | CommonMark 0.31.2 with standalone GFM pipe tables |
 | `AsciiDoc` | `asciidoc` | `asciidoc-blocks-utf8` | `markdown` | Bounded deterministic AsciiDoc headings, inline spans, lists, code blocks, quotes, admonitions, and pipe tables |
 | `Rst` | `rst` | `rst-docutils023-blocks` | `rst` | reStructuredText as Docutils 0.23 reads it |
 | `Html` | `html` | `whatwg-html-body-fragment-utf8-noscript` | `html-convert` | WHATWG HTML tree construction, UTF-8 body fragment, scripting disabled; see [known differences](#html-fragments) |
@@ -66,8 +66,8 @@ A format outside the core catalog carries its own profile document, bound by its
 | `NeedsJson` | `needs-json` | `needs-json-format1` | `rst` | `needs.json` as the exchange contract `ub-needs-exchange` 1.1.0 reads it |
 | `SysmlJson` | `sysml-json` | `sysml20-api-20250201-elements` | `sysml-json` | Systems Modeling API element array and its requirements view |
 | `Sysml` | `sysml` | `sysml20-textual-requirements` | `sysml` | SysML 2.0 textual notation: the requirement members, the rest carried |
-| `CritxInventory` .. `CritxRecord` | Six [Foundation profiles](#critx-foundation) | CLI name | `foundation` | Closed Foundation 0.3.0 UTF-8 JSON |
-| `CertPolicy` .. `CertExamination` | Four [CritX CERT profiles](#critx-cert) (`cert-policy`, `test-discovery`, `assurance-case`, `examination`) | `critx-cert-policy/1`, `critx.test-discovery/1`, `critx.assurance-case/2`, `critx.examination/1` | `foundation` | Closed CritX CERT UTF-8 JSON schemas |
+| `CritxInventory` .. `CritxRecord` | [Foundation readers](#critx-foundation), including `binder` and `add-bundle` | CLI name | `foundation` | Closed Foundation 0.3.0 UTF-8 JSON |
+| `CertPolicy` .. `CertExamination` | Four [CritX CERT profiles](#critx-cert) (`policy`, `test-discovery`, `assurance-case`, `examination`) | `critx-cert-policy/1`, `critx.test-discovery/1`, `critx.assurance-case/2`, `critx.examination/1` | `foundation` | Closed CritX CERT UTF-8 JSON schemas |
 | `Compose` .. `Salt` | `compose` .. `salt` (10 names) | `<name>-workload-v2` | `workload` | Bounded deterministic deployment and CM profiles over `critx.workload-spec/2` |
 
 - *Observed* in `format-inventory.json` (first four rows): binding version `1.0.0`; media types `application/json`, `application/x-ndjson`, `application/yaml`, `application/toml`. CommonMark ids are read from `Profile::id` in [`crates/regen-formats/src/lib.rs`](../../crates/regen-formats/src/lib.rs); not compiled into the observed build.
@@ -278,16 +278,18 @@ For per-field disposition receipts (`critx.workload-review/2`), canonical four-f
 
 ## CritX Foundation
 
-The six profiles share a unique-key JSON value model (internal profile IDs `critx-inventory` through `critx-record`; CLI/MCP format names `inventory` through `record`, with `critx-*` accepted as aliases). The checked bridges to JSON, YAML and TOML revalidate the receiving schema. TOML refuses null with `json_toml_null` and requires representable numbers.
+The matrix lists eight profiles under one `foundation` feature. The readers reject duplicate JSON keys and check the receiving schema after conversion. TOML refuses null with `json_toml_null` and requires representable numbers.
 
-| Format (`profile`) | Accepted records and projections |
+| Format | Accepted records and projections |
 | --- | --- |
-| `inventory` (`critx-inventory`) | `critx.inventory/1`, ordered `entries` containing `key`, `byte_len` and bare lowercase SHA-256. Imports ordered `files` with `bytes` and `sha256`, or projects deterministic `compose.yaml` and `services/<id>.container` digests from `compose`. CSV and JSON Lines use `key,bytes,sha256`. |
-| `packet` (`critx-packet`) | `critx-wire.packet/1` with roots, relations and 1 to 255 occurrences. An inventory yields public opaque occurrences. Projection back keeps file bindings and refuses missing digests. |
-| `binder` (`critx-binder`) | Wire attestation, derivation, disclosure and openings records, each at version 1. |
-| `plan` (`critx-plan`) | `critx.plan/1` with checked revision, criteria, scope and orchestration. Projects criteria into Sphinx-Needs `req` directives (`critx-plan-to-rst-needs-checked`). |
-| `add-bundle` (`critx-add-bundle`) | `critx.add-bundle/1` up to 1 MiB. Checks gate order, trace counts, policy version, authority boundaries and single-original bindings before inventory or packet projection. Deferred notes start with `J-DEFERRED: ` and fit 512 bytes. |
-| `record` (`critx-record`) | The preceding records plus wire trust pins, assurance plans and profiles, native v2 envelopes, runs, decisions, profiles, critic verdicts, both release authorizations, reviews, review requirements, proof receipts and verification recipes. Unknown formats fail. |
+| `inventory` | `critx.inventory/1` with ordered entries containing `key`, `byte_len` and bare lowercase SHA-256. CSV and JSON Lines use `key,bytes,sha256`. The alternate `files` map requires ordered keys. |
+| `packet` | `critx-wire.packet/1` with roots, relations and 1 to 255 occurrences. Also accepts the version 1 wire attestation, derivation, disclosure and openings records. `binder` and `critx-binder` restrict the reader to those four records. Inventory projection requires complete public file bindings. |
+| `plan` | `critx.plan/1` with revision, criteria, scope and orchestration, or `critx.verification-recipe/1`. Sphinx-Needs receives one `req` per criterion or step. |
+| `record` | The preceding formats, wire trust pins, assurance plans, profiles, native envelopes, runs, decisions, critic verdicts, release authorizations, reviews, review requirements, proof receipts, ADD handoffs, target measurements, instrumentation equivalence and the four [CERT record types](#critx-cert). |
+
+`critx.add-bundle/1` accepts at most 1 MiB. The reader checks gate order, trace counts, policy version, authority boundaries and single-original bindings before inventory or packet projection. `add-bundle` and `critx-add-bundle` select just this contract. For lifecycle and review inputs, equal references collapse by key. Conflicting lengths or digests stop projection.
+
+The local `critx.target-measurement/1` and `critx.instrumentation-equivalence/1` profiles require an `id`, a positive `revision`, a nonempty `artifacts` array of inventory bindings, and an `authority_boundary` with `domain_acceptance` and `external_authority` both false. A measurement supplies nonempty `required` and `measured` objects. An equivalence record supplies separate `baseline` and `instrumented` byte bindings. ReGen checks the record and exports the references. Examining the target observations and comparing the traces remain separate operations.
 
 For `critx.verification-recipe/1`, supply a nonblank `id`, a positive integer `revision` and a nonempty `steps` array with strictly increasing, nonblank IDs. Each step specifies a `pillar` (`test`, `static_analysis`, `model_check` or `prover`), a `language` (`c`, `cpp`, `rust` or `polyglot`) and a `strength` (`V1` through `V5`). ReGen preserves optional step metadata without running any step. Set both `authority.executed` and `authority.authorized` to false. The equivalent Foundation boundary sets `domain_acceptance` and either `release_authorized` or `external_authority` to false in `authority_boundary`. All declared authority flags must be false.
 
@@ -295,21 +297,22 @@ Widen to `record` and narrow only to a matching profile. Normalization uses Foun
 
 For the local interoperability check, run `python3 scripts/check_foundation.py` with the release CLI and sibling Foundation and CERT checkouts. It compares all 21 canonical records, audits two inventories and verifies the ADD bundle. The packet analysis selects both binder carriers and verifies disclosure commitments with the private openings. The script identifies any unsupported standalone report readers.
 
-## CritX CERT
+### CritX CERT
 
-Enabled under `foundation`, the four CritX CERT profiles exchange bidirectionally with `json`, `yaml`, `toml`, and `record`, support `regen edit` surgical edits, and participate in tabular and deterministic policy-generation routes:
+The four CERT readers belong to the same Foundation group. Each accepts `json`, `yaml`, `toml` and `record` under the target value constraints. Both `cert-policy` and `critx-cert-policy` select `policy`.
 
 | Format (`profile`) | Closed schema and projections |
 | --- | --- |
-| `cert-policy` (`critx-cert-policy/1`) | Requires `release: "Hephaestus"` and 1 to 1,024 unique token-ID `criteria` (`artifact_valid`, `binding_matches`, `binding_field_equals`, `declared_field_equals`, `metric`, `assurance_case_structure`, `assurance_case_evidence_binding`, `assurance_case_completeness`), plus optional `parameters` and `metrics` (metric names cannot begin with `cert.`). Exchanges flat criteria bidirectionally with `csv` (`id,check,target_kind,target,pointer,expected`); nested `metric` criteria refuse CSV export fail-closed with `cert_policy_csv_metric`. |
+| `policy` (`critx-cert-policy/1`) | Requires `release: "Hephaestus"` and 1 to 1,024 unique token-ID `criteria` (`artifact_valid`, `binding_matches`, `binding_field_equals`, `declared_field_equals`, `metric`, `assurance_case_structure`, `assurance_case_evidence_binding`, `assurance_case_completeness`), plus optional `parameters` and `metrics` (metric names cannot begin with `cert.`). Exchanges flat criteria bidirectionally with `csv` (`id,check,target_kind,target,pointer,expected`); nested `metric` criteria refuse CSV export fail-closed with `cert_policy_csv_metric`. |
 | `test-discovery` (`critx.test-discovery/1`) | Non-blank `producer` up to 256 characters and non-empty unique `suites` (`status` in `listed`, `skipped`, `unavailable`) with unique `(classname, name)` cases and Boolean `ignored`. Exchanges bidirectionally with `csv` (`producer,suite,status,classname,name,ignored`). |
-| `assurance-case` (`critx.assurance-case/2`) | Bounded GSN `/2` argument (`case` header with `id`, `title`, `subject`, `root_goal`, `revision`, `nodes`, `links`, and optional `authority_boundary` requiring `false` flags). Projects deterministically to `cert-policy` (`artifact_valid`, `assurance_case_structure`, `assurance_case_evidence_binding`, `assurance_case_completeness`, and `binding_matches` per unique solution `evidence.path`). |
-| `examination` (`critx.examination/1`) | Canonical `critx-cert` output (`purpose` in `audit`, `report`, `assess`, `analyze`, `validate`, `verify`, `test`, plus `basis`, `profile`, `policy`, `checks`, `subjects`, `inventory`, `expected`, `options`, `readers`, `checker`, and `obligations`). Projects one-way to `csv` (`purpose,criterion,target,required,outcome,reason`), `rst-needs` verification items, and `inventory` byte bindings (refusing empty bindings with `cert_examination_empty_bindings`). |
+| `assurance-case` (`critx.assurance-case/2`) | Bounded GSN `/2` argument (`case` header with `id`, `title`, `subject`, `root_goal`, `revision`, `nodes`, `links`, and optional `authority_boundary` requiring `false` flags). Projects deterministically to `policy` (`artifact_valid`, `assurance_case_structure`, `assurance_case_evidence_binding`, `assurance_case_completeness`, and `binding_matches` per unique solution `evidence.path`). |
+| `examination` (`critx.examination/1`) | Canonical `critx-cert` output (`purpose` in `audit`, `report`, `assess`, `analyze`, `validate`, `verify`, `test`, plus `basis`, `profile`, `policy`, `checks`, `subjects`, `inventory`, `expected`, `options`, `readers`, `checker`, and `obligations`). Exchanges `csv` obligations (`purpose,criterion,target,required,outcome,reason`) and projects `rst-needs` verification items and `inventory` byte bindings (refusing empty bindings with `cert_examination_empty_bindings`). |
 
-Deterministic policy derivation (`-> cert-policy`) rejects heuristics and natural-language guessing:
+The `assurance-case` table carries `id,kind,status,statement,evidence,sha256` in node order. The evidence columns hold a solution path and its `sha256:` digest. Import creates revision 1 with the first goal as root, no links and no authority. Goals use `design_goal`. Imported solutions carry `synthetic` design records with the `evidence_linked` dimension. Keep the original argument for link structure, revision history and evidence classification. To select actual entries for solution evidence and context citations, supply a matching `critx.inventory/1` with `--mapping`. ReGen checks every path and digest before using the inventory length.
 
-- Requirements (`reqif`, `rst-needs`, `needs-json`, `sysml`, `sysml-json`) and `plan` extract explicit `cert_*` policy attributes with byte-span provenance, exclude prose-only items by default (refusing when `--loss` sets `residue="refuse"`), and refuse zero-criteria outputs with `cert_policy_empty`.
-- Deployment stacks (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, `salt`) emit `binding_field_equals` criteria on `workload.json` for `/services/<i>/{id,image,read_only,ports}` and refuse unpinned `:latest` or digest-less images fail-closed with `cert_policy_unpinned_image`.
+Importing obligation rows creates a standalone `regen-table-projection` examination without readers or evidence. Requirement rows (`id,kind,title,status,links,statement`) can instead seed planned goals, `not_checked` obligations or declarative `test` steps with language `polyglot` and strength `V1`. A recipe table can specify `id,pillar,language,strength` directly.
+
+Policy derivation uses the source’s explicit fields. Requirements supply `cert_*` attributes. ReGen excludes prose by default and refuses an empty result with `cert_policy_empty`. Plans name evidence subjects. Recipe steps use the declared `output` or the step ID as the binding key. Deployment checks cover service IDs, image pins, read-only settings and ports in `workload.json`. Unpinned images give `cert_policy_unpinned_image`.
 
 ## Conversion matrix
 
@@ -317,7 +320,7 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 
 | From, to | Conversion id | Behavior and refusals |
 | --- | --- | --- |
-| Any profile except HTML to itself | `same-profile` | The profile's input rejections ([Per-format behaviour](#per-format-behaviour)). `regen normalize`, or `regen convert` with equal `--from` and `--to` (*observed*: `json`, `yaml`, `toml`). |
+| Any profile to itself | `same-profile` | The profile's input rejections ([Per-format behaviour](#per-format-behaviour)). `regen normalize`, or `regen convert` with equal `--from` and `--to` (*observed*: `json`, `yaml`, `toml`). |
 | JSON to TOML | `json-to-toml-checked` | `json_toml_null`: any `null`, including an array element. `json_toml_root`: root is not an object. `json_toml_integer`: integer outside the signed 64-bit range. `json_toml_float`: finite decimal overflows the TOML float range (`1e400`). |
 | YAML to JSON | `yaml-to-json-checked` | `yaml_json_nonfinite`: `.inf`, `.nan`. |
 | TOML to JSON | `toml-to-json-checked` | `toml_json_datetime`: any typed datetime (offset date-time, local date, local time *observed*). `toml_json_nonfinite`: `inf`, `nan`. |
@@ -329,6 +332,8 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 | CSV to JSON Lines or JSON | `csv-to-jsonl-checked`, `csv-to-json-checked` | `csv_header_only`: no record can carry the names. |
 | JSON Lines or JSON to CSV | `jsonl-to-csv-checked`, `json-to-csv-checked` | `csv_no_records`, `csv_object`, `csv_no_columns`, `csv_empty_name`, `csv_columns`, `csv_string`, `csv_nul`, `json_jsonl_root` ([CSV](#csv)). |
 | SQL dump to JSON | `sql-to-json-typed` (default), `sql-to-json-rows` | The typed form `regen.db.typed-dump/1` (schema and typed rows, `basis`: dump text, consistency not observed; not a capture package), or an array of objects per table. |
+| CSV and SQL dump | `csv-to-sql`, `sql-to-csv` | One `records` table of non-null text columns. CSV export preserves statement order and refuses multiple tables, NULL and binary cells. |
+| CSV or JSON Lines and TOML | `csv-to-toml-checked`, `jsonl-to-toml-checked`, `toml-to-csv-checked`, `toml-to-jsonl-checked` | Supply a single nonempty `[[records]]` array. CSV requires equal ordered keys and string values. |
 | SQL dump to TOML | `sql-to-toml-mapping` (default), `sql-to-toml-typed` | Writes the plain-rows table mapping by default, or the lossless typed form `regen.db.typed-dump/1` in TOML under `sql-to-toml-typed`. |
 | JSON or TOML to SQL dump | `json-typed-to-sql` (default), `json-rows-to-sql`, `toml-to-sql-typed` (default from `toml`) | Reconstructs a dump from the typed JSON or TOML form without a mapping; plain rows only with `--mapping tables.toml` (`mapping` in MCP). |
 | PostgreSQL to SQLite and back | `sql-pg-to-sqlite`, `sql-sqlite-to-pg` | Every column needs a rule; SQLite types by affinity, `DATE`, `DATETIME` and `JSON` columns holding only text kept as text. `sql_rule_missing` names both formats, the table and the column, type or row, and the plain-rows next step. |
@@ -340,13 +345,13 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 | CSV to HTML, HTML to CSV | `csv-to-html-checked`, `html-to-csv-checked` | Exchanges RFC 4180 tables with single-table `<table><thead><tr><th>...</th></tr></thead><tbody>...</tbody></table>` fragments; refuses embedded cell carriage returns (`csv_html_cr`), attributes (`html_table_attribute`), non-table fragments (`html_table_fragment`), missing `<thead>` (`html_table_section`), ragged rows (`html_table_width`) and nested cell tags (`html_table_cell`). |
 | Compose with CSV or JSON Lines, and Compose to `inventory` | `compose-to-csv-checked`, `csv-to-compose-checked`, `compose-to-jsonl-checked`, `jsonl-to-compose-checked`, `compose-to-critx-inventory-checked` | Exchanges 10-column service rows (`service,image,ports,user,read_only,restart,cpus,memory,depends_on,spec`), refusing scalar/spec contradictions (`workload_row_mismatch`), or emits canonical `critx.inventory/1` digests for `compose.yaml` and `services/<id>.container`. |
 | Sphinx-Needs RST with CSV, and `plan` to Sphinx-Needs RST | `rst-needs-to-csv-checked`, `csv-to-rst-needs-checked`, `critx-plan-to-rst-needs-checked` | Exchanges `id,kind,title,status,links,statement` requirement rows under `--needs-config` or the built-in Sphinx-Needs defaults (excluding outer document outline headers by default unless `--loss` selects `residue="refuse"`, and refusing non-need prose with `req_residue_refused` unless `residue="exclude"`), and projects `critx.plan/1` criteria into `req` directives. |
-| CritX CERT tabular and policy derivation routes | `<from>-to-cert-policy-checked`, `cert-policy-to-csv-checked`, `csv-to-cert-policy-checked`, `test-discovery-to-csv-checked`, `csv-to-test-discovery-checked`, `examination-to-csv-checked`, `examination-to-rst-needs-checked`, `examination-to-critx-inventory-checked` | Exchanges flat CERT policy and test-discovery tables with CSV (`cert_policy_csv_metric` refuses nested metric expressions), projects `critx.examination/1` obligations to CSV, Sphinx-Needs, and `critx.inventory/1` (`cert_examination_empty_bindings`), and derives deterministic Hephaestus `critx-cert-policy/1` rules from requirements, `plan`, ten deployment profiles, and `assurance-case` (`cert_policy_empty`, `cert_policy_unpinned_image`). |
+| Foundation review tables and policy derivation | `critx-assurance-case-to-csv-checked`, `csv-to-critx-assurance-case-checked`, `critx-assurance-case-to-critx-inventory-checked` and related modes in `regen capabilities` | [Foundation record profiles](#critx-foundation) describe each table and the fields that survive. |
 | Deployment profiles, among themselves and with JSON, YAML, or TOML | `<from>-to-<to>-checked` | Bidirectional transformations across all 10 deployment profiles and `critx.workload-spec/2` JSON, YAML, and TOML; refuses mutable tags (`sha256_pin_required`), inline secrets, imperative host hooks, and multi-service stacks targeting `pod` (`workload_multi_service_pod`). |
 | XML to JSON, JSON to XML | `xml-to-json-checked`, `json-to-xml-checked` | [Document and tree refusals](#xml-and-xhtml) |
 | XML to XHTML, XHTML to XML | `xml-to-xhtml-checked`, `xhtml-to-xml-checked` | Document refusals and `xhtml_root` |
 | HTML to XHTML, XHTML to HTML | `html-to-xhtml-checked`, `xhtml-to-html-checked` | [Body and document constraints](#html-fragments-and-xhtml-documents) |
 | Requirements formats, among themselves and to and from JSON | [Requirements conversions](#requirements-conversions) | The codes listed there. |
-| Any other pair | none | `conversion_profile`. No direct pair connects JSON Lines with YAML or TOML; for JSON Lines and YAML, pass `--via json`. JSON Lines and TOML have no route because TOML requires a root table rather than an array. |
+| Any other pair | none | `conversion_profile`. For JSON Lines and YAML, pass `--via json`. |
 
 ### Rule tables and declared inverses
 
@@ -437,13 +442,13 @@ JSON output is compact through one writer for `normalize`, `convert` and `roundt
 
 The `html-convert` feature selects `html5ever` through the HTML reader of `regen-render`. The embedding supplies this reader to the format provider. It always reads an HTML `body` fragment with scripting off and no form ancestor. It never guesses between document and fragment, runs scripts, processes styles, fetches resources or compares browsers.
 
-The reader's input, storage, depth, unit and cancellation limits apply. `serialize()` on the native HTML document returns its source; it is not a canonical writer. `normalize --format html` gives `conversion_profile`.
+The reader's input, storage, depth, unit and cancellation limits apply. `normalize --format html` writes the explicit body elements and decoded text, escapes character data and checks the parsed tree on read-back. It preserves terminal whitespace and refuses implied tags or a changed tree.
 
 The reader differs from the pinned html5lib suite in 14 runs. With scripting off, `selectedcontent` cloning differs in webkit02 cases 45 to 48. See the [divergence list](../../crates/regen-render/tests/upstream/html5lib/divergences.json).
 
 #### Render CommonMark and locate raw HTML
 
-`commonmark-to-html-checked` writes the pinned renderer's bytes, including raw block and inline HTML; a link is not a fetch. Source event spans are offsets in the original Markdown. Writer positions and native HTML token positions locate generated opening tags. An implied node has no source span; an event with no individual output unit is not proof that a value arrived. HTML tag spelling, Markdown delimiters, reference definitions and inter-block layout are not byte-preservation claims. No front-matter conversion or GFM extensions.
+`commonmark-to-html-checked` writes the pinned renderer's bytes, including raw block and inline HTML; a link is not a fetch. Source event spans are offsets in the original Markdown. Writer positions and native HTML token positions locate generated opening tags. An implied node has no source span; an event with no individual output unit is not proof that a value arrived. HTML tag spelling, Markdown delimiters, reference definitions and inter-block layout are not byte-preservation claims. A standalone GFM pipe table requires outer delimiters, a plain separator row and a consistent column count.
 
 Consecutive lines of a raw block are measured together. Where original and emitted bytes agree, complete token and text intervals are paired. The convert report at `--evidence summary` or `complete` counts carried and unknown raw pieces under `convenience.raw_pieces`; at `none` the report has no such member, because no disposition is built to count. Neither count measures execution or semantic preservation.
 
@@ -451,7 +456,7 @@ A partial interval remains unpaired. HTML block boundary events and reference de
 
 #### Read the Markdown candidate back
 
-`html-to-commonmark-checked` uses the Markdown writer for headings, paragraphs, emphasis, strong text, links, images, lists, quotes, literal code, breaks and thematic rules. It renders the candidate and reads it back. Element order, namespaces, decoded text and attributes must agree. Attribute order and whitespace-only layout directly inside the fragment container, lists and block quotes are not significant.
+`html-to-commonmark-checked` uses the Markdown writer for plain rectangular tables, headings, paragraphs, emphasis, strong text, links, images, lists, quotes, literal code, breaks and thematic rules. It renders the candidate and reads it back. Element order, namespaces, decoded text and attributes must agree. Attribute order and whitespace-only layout directly inside the fragment container, lists, block quotes and table structure are not significant.
 
 A round trip checks the two CommonMark renderings for byte equality, not the original Markdown spelling. Accepted raw HTML may render differently after restoration: tag or attribute case, void-element slashes, quoting, character references and layout can change.
 
@@ -465,7 +470,7 @@ Against the 652 pinned CommonMark 0.31.2 examples, the rendered trees matched th
 | `html_markdown_wrapper` | Supply body contents, not document wrappers. |
 | `html_markdown_node` | Remove the comment, declaration or processing instruction. |
 | `html_markdown_foreign` | Supply HTML without embedded SVG or MathML. |
-| `html_markdown_element` | Supply supported elements instead of tables, `div`, `span`, scripts, styles or other unsupported structure. |
+| `html_markdown_element` | Use a plain table with one header row or supported CommonMark elements. Remove wrappers, scripts and styles. |
 | `html_markdown_attribute` | Remove attributes without a counterpart. Links admit `href` and `title`, images `src`, `alt` and `title`, ordered lists `start`, and fenced code a single `language-…` class. |
 | `html_markdown_list` | Supply a representable nonnegative list start. |
 | `html_markdown_code` | Use literal code text; in a `pre`, wrap it in one `code` element. |
@@ -494,7 +499,7 @@ Both writers parse the result and compare the body trees. Element names and nest
 | `html_xhtml_void`, `html_xhtml_character` | Leave void elements empty and supply text valid in XML 1.0. |
 | `html_xhtml_relation` | The output parses differently. Correct the nesting, text or attributes or keep the source. |
 
-`regen roundtrip --from html --via xhtml --input fragment.html --output checked` compares `document-values`. There is no HTML normalizer for `--preformat native`. The XHTML-to-HTML mode has no declared inverse. `measure` and `trace` can pair body element names, text and attribute values. A synthetic wrapper does not supply an original source location.
+`regen roundtrip --from html --via xhtml --input fragment.html --output checked` compares `document-values`. Use `--preformat native` to normalize the HTML fragment first. The XHTML-to-HTML mode has no declared inverse. `measure` and `trace` can pair body element names, text and attribute values. A synthetic wrapper does not supply an original source location.
 
 ### JSON
 
@@ -617,7 +622,7 @@ The [checked JSON projection](cli.md#check-a-toml-projection-into-json) reports 
 
 Available with the `markdown` feature.
 
-- Accepts: all pinned block, inline, reference, raw-HTML, fence, escape and entity alternatives; no GFM.
+- The reader accepts the pinned block, inline, reference, raw-HTML, fence, escape and entity alternatives and standalone GFM pipe tables with at most 4,096 columns.
 - Preserves: reference definitions, duplicate unrendered ones included, stay source occurrences even where serialization expands references.
 - Normalizes: reconstructs grammar, including nested list and block-quote context and collision-safe fences; hides no raw copy.
 - Final newline can be domain-visible for raw HTML: select it explicitly and assess the resulting relation; rendered bytes are not always preserved. Plain mode never reports metadata errors.

@@ -19,9 +19,9 @@ Keep `input.json` and `out/result.toml` for the examples below. A ReGen round tr
 
 ## Supported conversions
 
-Find the source row and target column across the 38 format profiles in the matrix. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
+Find the source row and target column across the 36 format profiles in the matrix. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
 
-For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. Markdown headers (`yaml-frontmatter` and `toml-frontmatter`) stay separate from the 38-profile grid; see [front matter](#markdown-with-front-matter).
+For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. The grid omits the two [front-matter profiles](#markdown-with-front-matter) and the narrower `binder` and `add-bundle` readers.
 
 ```regen-include
 format-matrix
@@ -31,14 +31,14 @@ Check which routes your build offers with `regen capabilities --select conversio
 
 - Direct: `regen convert --from SOURCE --to TARGET --input FILE --output DIR`.
 - Chain: add `--via auto` or the [listed intermediates](#convert-through-an-intermediate-format), such as `--from compose --via k8s --to nixos`.
-- Normalize: `regen normalize --format FORMAT --input FILE --output DIR`. HTML has no normalizer.
+- Normalize: `regen normalize --format FORMAT --input FILE --output DIR`. HTML normalization checks the body fragment after writing it.
 - Disposition, policy, and rollout audit: `regen workload` adds a four-tier disposition ledger (`critx.workload-review/2`) and static `--rollout` wave analysis across the ten deployment profiles; see [Transform and rebuild deployments](deployment.md) and [Compare projections and derive policies](deployment-audit.md).
 
 A listed route can still refuse values the target cannot represent. See the [format profiles](agents/formats.md) for exact rules.
 
-### Exchange Foundation and CritX CERT records
+### Exchange CritX Foundation records
 
-Use `regen convert --from inventory --to csv --input inventory.json --output rows` to review file bindings in a table, or chain `--via auto` to `html`, `xhtml`, `xml`, `asciidoc`, and `rst`. Exchange flat `cert-policy` criteria (`id,check,target_kind,target,pointer,expected`) and `test-discovery` test cases (`producer,suite,status,classname,name,ignored`) bidirectionally with CSV, or project `examination` outputs from `critx-cert assess` into CSV obligation rows, Sphinx-Needs verification records (`rst-needs`), and `inventory` byte bindings. Derive deterministic `cert-policy` artifacts directly from any pinned deployment stack, requirements profile, `plan`, or `assurance-case`; unpinned `:latest` images fail closed with `cert_policy_unpinned_image`, and inputs without machine-checkable criteria fail closed with `cert_policy_empty`. See [CritX Foundation and CritX CERT](formats.md#critx-foundation-and-critx-cert).
+Use `regen convert --from inventory --to csv --input inventory.json --output rows` to review file bindings in a table. To exchange the same rows with a markup format or SQL dump, select the target and add `--via auto`. Use `packet` for disclosure binders and `record` for ADD bundles. The [Foundation profiles](formats.md#critx-foundation) describe what each projection preserves and when an inventory mapping is required.
 
 ### Edit and restore a file
 
@@ -67,7 +67,7 @@ regen source-index --format yaml-frontmatter < post.md
 
 ### Features and named conversions
 
-The default CLI includes all 38 matrix profiles plus the two front-matter profiles (`yaml-frontmatter` and `toml-frontmatter`). For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
+The default CLI includes all 36 matrix profiles plus `yaml-frontmatter`, `toml-frontmatter`, `binder` and `add-bundle`. For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
 
 Some pairs have several modes. Add `--conversion MODE` to select one:
 
@@ -89,7 +89,7 @@ regen convert --from jsonl --via json --to yaml --input rows.jsonl --output rows
 regen convert --from yaml --via json --to jsonl --input rows/result.yaml --output lines
 ```
 
-The return trip requires a YAML sequence at the root. A mapping cannot become JSON Lines by this route. TOML requires a root table, so the array cannot carry JSON Lines to TOML.
+The return trip requires a YAML sequence at the root. A mapping cannot become JSON Lines by this route. For TOML, omit `--via`. The direct adapter wraps the objects in a `[[records]]` array and rejects other root fields on import.
 
 For SysML v2, the same intermediate format must carry a different structure. Start with [lock.sysml](../examples/transformations/inputs/requirements/lock.sysml) and run:
 

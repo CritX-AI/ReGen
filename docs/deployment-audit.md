@@ -52,17 +52,17 @@ Open `puppet-k8s-book/index.html` to drill from the overview down to per-service
 
 ReGen generates schema-validated `critx-cert-policy/1` (`release: "Hephaestus"`) artifacts directly from hardened deployments, requirements, Foundation plans, and GSN `/2` assurance cases without heuristics or natural-language guessing:
 
-- **From any of the ten deployment profiles (`compose`, `k8s`, `quadlet`, ... -> `cert-policy`):** emits `binding_field_equals` criteria against canonical `workload.json` for `/services/<i>/id`, `/services/<i>/image`, `/services/<i>/read_only` (when `true`), and `/services/<i>/ports` (when non-empty). Any unpinned `:latest` or digest-less image fails closed with `cert_policy_unpinned_image`.
-- **From requirements (`rst-needs`, `reqif`, `needs-json`, `sysml`, `sysml-json`) and `plan` -> `cert-policy`:** extracts explicit machine-checkable policy attributes (`cert_check`, `cert_path` or `cert_artifact`, `cert_pointer`, `cert_expected`) with source byte-span provenance. Prose-only requirements are excluded under a declared rule by default (or refused when `--loss` sets `residue="refuse"`), and inputs yielding zero machine-checkable criteria always fail closed with `cert_policy_empty`.
-- **From `assurance-case` (`critx.assurance-case/2`) -> `cert-policy`:** emits `artifact_valid`, `assurance_case_structure`, `assurance_case_evidence_binding`, and `assurance_case_completeness` criteria on `assurance-case.json`, plus `binding_matches` criteria for every unique solution `evidence.path`.
+- **From any of the ten deployment profiles (`compose`, `k8s`, `quadlet`, ... -> `policy`):** emits `binding_field_equals` criteria against canonical `workload.json` for `/services/<i>/id`, `/services/<i>/image`, `/services/<i>/read_only` (when `true`), and `/services/<i>/ports` (when non-empty). Any unpinned `:latest` or digest-less image fails closed with `cert_policy_unpinned_image`.
+- **From requirements (`rst-needs`, `reqif`, `needs-json`, `sysml`, `sysml-json`) and `plan` -> `policy`:** extracts explicit machine-checkable policy attributes (`cert_check`, `cert_path` or `cert_artifact`, `cert_pointer`, `cert_expected`) with source byte-span provenance. Prose-only requirements are excluded under a declared rule by default (or refused when `--loss` sets `residue="refuse"`), and inputs yielding zero machine-checkable criteria always fail closed with `cert_policy_empty`.
+- **From `assurance-case` (`critx.assurance-case/2`) -> `policy`:** emits `artifact_valid`, `assurance_case_structure`, `assurance_case_evidence_binding`, and `assurance_case_completeness` criteria on `assurance-case.json`, plus `binding_matches` criteria for every unique solution `evidence.path`.
 
 ```sh
 regen convert --from compose --to json --input examples/documentation/showcase/compose.yaml --output cell-workload
-regen convert --from compose --to cert-policy --input examples/documentation/showcase/compose.yaml --output cell-policy
-regen convert --from cert-policy --to csv --input cell-policy/result.json --output cell-policy-table
+regen convert --from compose --to policy --input examples/documentation/showcase/compose.yaml --output cell-policy
+regen convert --from policy --to csv --input cell-policy/result.json --output cell-policy-table
 ```
 
-Flat `cert-policy` files exchange bidirectionally with `csv` (`id,check,target_kind,target,pointer,expected`) and chain via CSV to `jsonl`, `html`, `xhtml`, and `xml`; nested `metric` expressions refuse flat CSV projection fail-closed with `cert_policy_csv_metric`. Once `critx-cert assess` evaluates an inventory against your policy, feed the resulting `critx.examination/1` JSON back into ReGen (`--from examination --to csv|rst-needs|inventory`) to publish obligation tables or verification records.
+Flat `policy` files exchange bidirectionally with `csv` (`id,check,target_kind,target,pointer,expected`) and chain via CSV to `jsonl`, `html`, `xhtml`, and `xml`; nested `metric` expressions refuse flat CSV projection fail-closed with `cert_policy_csv_metric`. Once `critx-cert assess` evaluates an inventory against your policy, feed the resulting `critx.examination/1` JSON back into ReGen (`--from examination --to csv|rst-needs|inventory`) to publish obligation tables or verification records.
 
 ## Compare a launch
 
@@ -167,4 +167,4 @@ Use a [surgical edit](convert.md#edit-and-restore-a-file) to redact private valu
 
 In this review, `screened_out` means excluded from execution. The receipt retains that information under `context_only`. An unsupported obligation stays open even when a partial projection produces a candidate.
 
-Pass the pinned manifest to `regen convert --to cert-policy`. The [policy generator](../crates/regen-formats/src/cert/policy_gen.rs) derives criteria from the service declarations. Keep the disposition receipt alongside the policy to account for obligations outside those criteria.
+Pass the pinned manifest to `regen convert --to policy`. The [policy generator](../crates/regen-formats/src/cert/policy_gen.rs) derives criteria from the service declarations. Keep the disposition receipt alongside the policy to account for obligations outside those criteria.
