@@ -161,6 +161,14 @@ pub struct JpegDecoder<T> {
     pub(crate) extended_xmp_segments: Vec<ExtendedXmpSegment>,
 }
 
+impl<T> core::fmt::Debug for JpegDecoder<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("JpegDecoder")
+            .field("info", &self.info)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<T> JpegDecoder<T>
 where
     T: ZByteReaderTrait,
@@ -1010,6 +1018,16 @@ pub struct ImageInfo {
     pub sample_ratio: SampleRatios,
     /// The offset at which Multi picture information was found
     pub multi_picture_information_offset: Option<u64>,
+}
+
+impl core::fmt::Debug for ImageInfo {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ImageInfo")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("components", &self.components)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ImageInfo {

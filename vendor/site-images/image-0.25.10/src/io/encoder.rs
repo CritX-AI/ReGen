@@ -18,7 +18,7 @@ use crate::{ColorType, DynamicImage, ExtendedColorType};
 /// their calls through the `dyn` version of the trait.
 ///
 /// Read more: <https://predr.ag/blog/definitive-guide-to-sealed-traits-in-rust/>
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct MethodSealedToImage;
 
 /// The trait all encoders implement

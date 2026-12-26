@@ -29,6 +29,7 @@ use crate::{
 
 // http://www.w3.org/TR/PNG-Structure.html
 // The first eight bytes of a PNG file always contain the following (decimal) values:
+#[cfg(feature = "ico")]
 pub(crate) const PNG_SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
 const XMP_KEY: &str = "XML:com.adobe.xmp";
 const IPTC_KEYS: &[&str] = &["Raw profile type iptc", "Raw profile type 8bim"];
@@ -38,6 +39,14 @@ pub struct PngDecoder<R: BufRead + Seek> {
     color_type: ColorType,
     reader: png::Reader<R>,
     limits: Limits,
+}
+
+impl<R: BufRead + Seek> core::fmt::Debug for PngDecoder<R> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PngDecoder")
+            .field("color_type", &self.color_type)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<R: BufRead + Seek> PngDecoder<R> {
@@ -306,6 +315,14 @@ pub struct ApngDecoder<R: BufRead + Seek> {
     has_thumbnail: bool,
 }
 
+impl<R: BufRead + Seek> core::fmt::Debug for ApngDecoder<R> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ApngDecoder")
+            .field("inner", &self.inner)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<R: BufRead + Seek> ApngDecoder<R> {
     fn new(inner: PngDecoder<R>) -> Self {
         let info = inner.reader.info();
@@ -570,6 +587,15 @@ pub struct PngEncoder<W: Write> {
     filter: FilterType,
     icc_profile: Vec<u8>,
     exif_metadata: Vec<u8>,
+}
+
+impl<W: Write> core::fmt::Debug for PngEncoder<W> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PngEncoder")
+            .field("compression", &self.compression)
+            .field("filter", &self.filter)
+            .finish_non_exhaustive()
+    }
 }
 
 /// DEFLATE compression level of a PNG encoder. The default setting is `Fast`.

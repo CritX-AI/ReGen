@@ -77,6 +77,14 @@ pub struct ImageReader<R: Read + Seek> {
     limits: Limits,
 }
 
+impl<R: Read + Seek> core::fmt::Debug for ImageReader<R> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ImageReader")
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<'a, R: 'a + BufRead + Seek> ImageReader<R> {
     /// Create a new image reader without a preset format.
     ///

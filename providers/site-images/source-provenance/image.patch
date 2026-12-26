@@ -91,6 +91,38 @@
  [dev-dependencies.glob]
  version = "0.3"
  
+--- a/image-0.25.10/src/animation.rs
++++ b/image-0.25.10/src/animation.rs
+@@ -7,6 +7,12 @@
+ /// An implementation dependent iterator, reading the frames as requested
+ pub struct Frames<'a> {
+     iterator: Box<dyn Iterator<Item = ImageResult<Frame>> + 'a>,
++}
++
++impl core::fmt::Debug for Frames<'_> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("Frames").finish_non_exhaustive()
++    }
+ }
+ 
+ impl<'a> Frames<'a> {
+@@ -43,6 +49,16 @@
+     /// y offset
+     top: u32,
+     buffer: RgbaImage,
++}
++
++impl core::fmt::Debug for Frame {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("Frame")
++            .field("left", &self.left)
++            .field("top", &self.top)
++            .field("dimensions", &self.buffer.dimensions())
++            .finish_non_exhaustive()
++    }
+ }
+ 
+ impl Clone for Frame {
 --- a/image-0.25.10/src/codecs/jpeg/decoder.rs
 +++ b/image-0.25.10/src/codecs/jpeg/decoder.rs
 @@ -1,3 +1,5 @@
@@ -99,7 +131,23 @@
  use std::io::{BufRead, Seek};
  use std::marker::PhantomData;
  
-@@ -212,7 +214,7 @@
+@@ -23,6 +25,15 @@
+     // For API compatibility with the previous jpeg_decoder wrapper.
+     // Can be removed later, which would be an API break.
+     phantom: PhantomData<R>,
++}
++
++impl<R> core::fmt::Debug for JpegDecoder<R> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("JpegDecoder")
++            .field("width", &self.width)
++            .field("height", &self.height)
++            .finish_non_exhaustive()
++    }
+ }
+ 
+ impl<R: BufRead + Seek> JpegDecoder<R> {
+@@ -212,7 +223,7 @@
      let target_color_space = to_supported_color_space(orig_color_space);
      let mut options = zune_core::options::DecoderOptions::default()
          .jpeg_set_out_colorspace(target_color_space)
@@ -108,6 +156,23 @@
      options = options.set_max_width(match limits.max_image_width {
          Some(max_width) => max_width as usize, // u32 to usize never truncates
          None => usize::MAX,
+--- a/image-0.25.10/src/codecs/jpeg/encoder.rs
++++ b/image-0.25.10/src/codecs/jpeg/encoder.rs
+@@ -384,6 +384,14 @@
+ 
+     icc_profile: Vec<u8>,
+     exif: Vec<u8>,
++}
++
++impl<W> core::fmt::Debug for JpegEncoder<W> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("JpegEncoder")
++            .field("components", &self.components.len())
++            .finish_non_exhaustive()
++    }
+ }
+ 
+ impl<W: Write> JpegEncoder<W> {
 --- a/image-0.25.10/src/codecs/png.rs
 +++ b/image-0.25.10/src/codecs/png.rs
 @@ -1,3 +1,6 @@
@@ -117,7 +182,30 @@
  //! Decoding and Encoding of PNG Images
  //!
  //! PNG (Portable Network Graphics) is an image format that supports lossless compression.
-@@ -45,11 +48,17 @@
+@@ -26,6 +29,7 @@
+ 
+ // http://www.w3.org/TR/PNG-Structure.html
+ // The first eight bytes of a PNG file always contain the following (decimal) values:
++#[cfg(feature = "ico")]
+ pub(crate) const PNG_SIGNATURE: [u8; 8] = [137, 80, 78, 71, 13, 10, 26, 10];
+ const XMP_KEY: &str = "XML:com.adobe.xmp";
+ const IPTC_KEYS: &[&str] = &["Raw profile type iptc", "Raw profile type 8bim"];
+@@ -37,6 +41,14 @@
+     limits: Limits,
+ }
+ 
++impl<R: BufRead + Seek> core::fmt::Debug for PngDecoder<R> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("PngDecoder")
++            .field("color_type", &self.color_type)
++            .finish_non_exhaustive()
++    }
++}
++
+ impl<R: BufRead + Seek> PngDecoder<R> {
+     /// Creates a new decoder that decodes from the stream ```r```
+     pub fn new(r: R) -> ImageResult<PngDecoder<R>> {
+@@ -45,11 +57,17 @@
  
      /// Creates a new decoder that decodes from the stream ```r``` with the given limits.
      pub fn with_limits(r: R, limits: Limits) -> ImageResult<PngDecoder<R>> {
@@ -136,7 +224,7 @@
  
          let info = decoder.read_header_info().map_err(ImageError::from_png)?;
          limits.check_dimensions(info.width, info.height)?;
-@@ -241,6 +250,7 @@
+@@ -241,6 +259,7 @@
      fn read_image(mut self, buf: &mut [u8]) -> ImageResult<()> {
          assert_eq!(u64::try_from(buf.len()), Ok(self.total_bytes()));
          self.reader.next_frame(buf).map_err(ImageError::from_png)?;
@@ -144,7 +232,38 @@
          // PNG images are big endian. For 16 bit per channel and larger types,
          // the buffer may need to be reordered to native endianness per the
          // contract of `read_image`.
-@@ -715,9 +725,12 @@
+@@ -294,6 +313,14 @@
+     remaining: u32,
+     /// The next (first) image is the thumbnail.
+     has_thumbnail: bool,
++}
++
++impl<R: BufRead + Seek> core::fmt::Debug for ApngDecoder<R> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("ApngDecoder")
++            .field("inner", &self.inner)
++            .finish_non_exhaustive()
++    }
+ }
+ 
+ impl<R: BufRead + Seek> ApngDecoder<R> {
+@@ -560,6 +587,15 @@
+     filter: FilterType,
+     icc_profile: Vec<u8>,
+     exif_metadata: Vec<u8>,
++}
++
++impl<W: Write> core::fmt::Debug for PngEncoder<W> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("PngEncoder")
++            .field("compression", &self.compression)
++            .field("filter", &self.filter)
++            .finish_non_exhaustive()
++    }
+ }
+ 
+ /// DEFLATE compression level of a PNG encoder. The default setting is `Fast`.
+@@ -715,9 +751,12 @@
          let mut writer = encoder
              .write_header()
              .map_err(|e| ImageError::IoError(e.into()))?;
@@ -160,6 +279,54 @@
      }
  }
  
+--- a/image-0.25.10/src/hooks.rs
++++ b/image-0.25.10/src/hooks.rs
+@@ -22,6 +22,12 @@
+ 
+ /// A wrapper around a type-erased trait object that implements `Read` and `Seek`.
+ pub struct GenericReader<'a>(pub(crate) BufReader<Box<dyn ReadSeek + 'a>>);
++
++impl core::fmt::Debug for GenericReader<'_> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("GenericReader").finish_non_exhaustive()
++    }
++}
+ impl Read for GenericReader<'_> {
+     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+         self.0.read(buf)
+--- a/image-0.25.10/src/imageops/colorops.rs
++++ b/image-0.25.10/src/imageops/colorops.rs
+@@ -396,7 +396,7 @@
+ /// });
+ /// assert_eq!(mapped, bw);
+ /// ```
+-#[derive(Clone, Copy)]
++#[derive(Clone, Copy, Debug)]
+ pub struct BiLevel;
+ 
+ impl ColorMap for BiLevel {
+--- a/image-0.25.10/src/imageops/sample.rs
++++ b/image-0.25.10/src/imageops/sample.rs
+@@ -1082,7 +1082,7 @@
+ }
+ 
+ /// Holds analytical gaussian blur representation
+-#[derive(Copy, Clone, PartialOrd, PartialEq)]
++#[derive(Copy, Clone, PartialOrd, PartialEq, Debug)]
+ pub struct GaussianBlurParameters {
+     /// X-axis kernel, must be odd
+     x_axis_kernel_size: u32,
+--- a/image-0.25.10/src/images/buffer.rs
++++ b/image-0.25.10/src/images/buffer.rs
+@@ -1598,7 +1598,7 @@
+ 
+ /// Inputs to [`ImageBuffer::copy_from_color_space`].
+ #[non_exhaustive]
+-#[derive(Default)]
++#[derive(Default, Debug)]
+ pub struct ConvertColorOptions {
+     /// A pre-calculated transform. This is only used when the actual colors of the input and
+     /// output image match the color spaces with which the was constructed.
 --- a/image-0.25.10/src/images/flat.rs
 +++ b/image-0.25.10/src/images/flat.rs
 @@ -1,3 +1,5 @@
@@ -181,6 +348,70 @@
  /// [`is_normal`]: #method.is_normal
  /// [`has_aliased_samples`]: #method.has_aliased_samples
  /// [`as_view`]: #method.as_view
+--- a/image-0.25.10/src/images/sub_image.rs
++++ b/image-0.25.10/src/images/sub_image.rs
+@@ -22,7 +22,7 @@
+ /// will get added. This inconvenience may alternatively get resolved if Rust allows some forms of
+ /// specialization, which might make this trick unnecessary and thus also allows for a direct
+ /// implementation.
+-#[derive(Copy, Clone)]
++#[derive(Copy, Clone, Debug)]
+ pub struct SubImage<I> {
+     inner: SubImageInner<I>,
+ }
+@@ -38,6 +38,17 @@
+     yoffset: u32,
+     xstride: u32,
+     ystride: u32,
++}
++
++impl<I> core::fmt::Debug for SubImageInner<I> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("SubImageInner")
++            .field("xoffset", &self.xoffset)
++            .field("yoffset", &self.yoffset)
++            .field("xstride", &self.xstride)
++            .field("ystride", &self.ystride)
++            .finish_non_exhaustive()
++    }
+ }
+ 
+ /// Alias to access Pixel behind a reference
+--- a/image-0.25.10/src/io.rs
++++ b/image-0.25.10/src/io.rs
+@@ -1,6 +1,8 @@
+ //! Input and output of images.
+ 
++#[cfg(any(feature = "bmp", feature = "dds", feature = "tga"))]
+ use std::io;
++#[cfg(any(feature = "bmp", feature = "dds", feature = "tga"))]
+ use std::io::Read as _;
+ 
+ /// The decoder traits.
+@@ -26,10 +28,12 @@
+ pub(crate) use self::image_reader_type::ImageReader;
+ 
+ /// Adds `read_exact_vec`
++#[cfg(any(feature = "bmp", feature = "dds", feature = "tga"))]
+ pub(crate) trait ReadExt {
+     fn read_exact_vec(&mut self, vec: &mut Vec<u8>, len: usize) -> io::Result<()>;
+ }
+ 
++#[cfg(any(feature = "bmp", feature = "dds", feature = "tga"))]
+ impl<R: io::Read> ReadExt for R {
+     fn read_exact_vec(&mut self, vec: &mut Vec<u8>, len: usize) -> io::Result<()> {
+         let initial_len = vec.len();
+--- a/image-0.25.10/src/io/encoder.rs
++++ b/image-0.25.10/src/io/encoder.rs
+@@ -18,7 +18,7 @@
+ /// their calls through the `dyn` version of the trait.
+ ///
+ /// Read more: <https://predr.ag/blog/definitive-guide-to-sealed-traits-in-rust/>
+-#[derive(Clone, Copy)]
++#[derive(Clone, Copy, Debug)]
+ pub struct MethodSealedToImage;
+ 
+ /// The trait all encoders implement
 --- a/image-0.25.10/src/io/image_reader_type.rs
 +++ b/image-0.25.10/src/io/image_reader_type.rs
 @@ -1,3 +1,5 @@
@@ -198,6 +429,21 @@
  pub struct ImageReader<R: Read + Seek> {
      /// The reader. Should be buffered.
      inner: R,
+@@ -73,6 +75,14 @@
+     format: Option<Format>,
+     /// Decoding limits
+     limits: Limits,
++}
++
++impl<R: Read + Seek> core::fmt::Debug for ImageReader<R> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("ImageReader")
++            .field("limits", &self.limits)
++            .finish_non_exhaustive()
++    }
+ }
+ 
+ impl<'a, R: 'a + BufRead + Seek> ImageReader<R> {
 --- a/image-0.25.10/src/io/limits.rs
 +++ b/image-0.25.10/src/io/limits.rs
 @@ -1,3 +1,5 @@
@@ -215,3 +461,61 @@
  #[derive(Clone, Debug, Eq, PartialEq, Hash)]
  #[allow(missing_copy_implementations)]
  #[non_exhaustive]
+--- a/image-0.25.10/src/metadata.rs
++++ b/image-0.25.10/src/metadata.rs
+@@ -162,7 +162,7 @@
+ }
+ 
+ /// The number of times animated image should loop over.
+-#[derive(Clone, Copy)]
++#[derive(Clone, Copy, Debug)]
+ pub enum LoopCount {
+     /// Loop the image Infinitely
+     Infinite,
+--- a/image-0.25.10/src/metadata/cicp.rs
++++ b/image-0.25.10/src/metadata/cicp.rs
+@@ -319,6 +319,15 @@
+     output_coefs: [f32; 3],
+ }
+ 
++impl core::fmt::Debug for CicpTransform {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("CicpTransform")
++            .field("from", &self.from)
++            .field("into", &self.into)
++            .finish_non_exhaustive()
++    }
++}
++
+ pub(crate) type CicpApplicable<'lt, C> = dyn Fn(&[C], &mut [C]) + Send + Sync + 'lt;
+ 
+ #[derive(Clone)]
+--- a/image-0.25.10/src/traits.rs
++++ b/image-0.25.10/src/traits.rs
+@@ -247,7 +247,7 @@
+         }
+     }
+ 
+-    #[derive(Clone, Copy)]
++    #[derive(Clone, Copy, Debug)]
+     pub struct PrivateToken;
+ 
+     pub trait SealedPixelWithColorType {
+--- a/image-0.25.10/src/utils/mod.rs
++++ b/image-0.25.10/src/utils/mod.rs
+@@ -63,6 +63,7 @@
+     p
+ }
+ 
++#[cfg(feature = "tiff")]
+ #[inline(always)]
+ pub(crate) fn interleave_planes(out: &mut [u8], color: crate::ColorType, planes: &[&[u8]]) {
+     #[track_caller]
+@@ -94,6 +95,7 @@
+     }
+ }
+ 
++#[cfg(feature = "tiff")]
+ #[inline(always)]
+ fn interleave_planes_inner<const PLANES: usize, const N: usize>(
+     out: &mut [[u8; N]],

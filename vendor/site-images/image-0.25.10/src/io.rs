@@ -1,6 +1,8 @@
 //! Input and output of images.
 
+#[cfg(any(feature = "bmp", feature = "dds", feature = "tga"))]
 use std::io;
+#[cfg(any(feature = "bmp", feature = "dds", feature = "tga"))]
 use std::io::Read as _;
 
 /// The decoder traits.
@@ -26,10 +28,12 @@ pub type LimitSupport = limits::LimitSupport;
 pub(crate) use self::image_reader_type::ImageReader;
 
 /// Adds `read_exact_vec`
+#[cfg(any(feature = "bmp", feature = "dds", feature = "tga"))]
 pub(crate) trait ReadExt {
     fn read_exact_vec(&mut self, vec: &mut Vec<u8>, len: usize) -> io::Result<()>;
 }
 
+#[cfg(any(feature = "bmp", feature = "dds", feature = "tga"))]
 impl<R: io::Read> ReadExt for R {
     fn read_exact_vec(&mut self, vec: &mut Vec<u8>, len: usize) -> io::Result<()> {
         let initial_len = vec.len();

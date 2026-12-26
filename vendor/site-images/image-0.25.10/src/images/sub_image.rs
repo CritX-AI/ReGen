@@ -22,7 +22,7 @@ use std::ops::{Deref, DerefMut};
 /// will get added. This inconvenience may alternatively get resolved if Rust allows some forms of
 /// specialization, which might make this trick unnecessary and thus also allows for a direct
 /// implementation.
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 pub struct SubImage<I> {
     inner: SubImageInner<I>,
 }
@@ -38,6 +38,17 @@ pub struct SubImageInner<I> {
     yoffset: u32,
     xstride: u32,
     ystride: u32,
+}
+
+impl<I> core::fmt::Debug for SubImageInner<I> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("SubImageInner")
+            .field("xoffset", &self.xoffset)
+            .field("yoffset", &self.yoffset)
+            .field("xstride", &self.xstride)
+            .field("ystride", &self.ystride)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Alias to access Pixel behind a reference
