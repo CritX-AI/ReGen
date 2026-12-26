@@ -109,7 +109,7 @@ pub mod requirement_set;
 pub mod rollout;
 pub mod route;
 pub mod source;
-#[cfg(feature = "sql")]
+#[cfg(any(feature = "sql", kani))]
 pub mod sql;
 #[cfg(feature = "workload")]
 pub mod stack;
@@ -1422,22 +1422,24 @@ pub const CERT_CONVERSIONS: &[(&str, Profile, Profile)] = &[
         Profile::CertPolicy,
     ),
 ];
+// A single declaration list supplies discovery and the selector's adjacency index.
+const DATA_GROUPS: &[&[(&str, Profile, Profile)]] = &[
+    DATA_CONVERSIONS,
+    CSV_CONVERSIONS,
+    TOML_RECORD_CONVERSIONS,
+    MARKUP_CONVERSIONS,
+    FRONTMATTER_CONVERSIONS,
+    XML_CONVERSIONS,
+    WORKLOAD_CONVERSIONS,
+    REQUIREMENTS_RECORD_CONVERSIONS,
+    FOUNDATION_CONVERSIONS,
+    CERT_CONVERSIONS,
+    #[cfg(any(feature = "sql", kani))]
+    sql::PAIRS,
+];
 /// Checked data, markup, frontmatter and deployment conversions, including feature-gated profiles.
 pub fn data_conversions() -> impl Iterator<Item = &'static (&'static str, Profile, Profile)> {
-    let pairs = DATA_CONVERSIONS
-        .iter()
-        .chain(CSV_CONVERSIONS)
-        .chain(TOML_RECORD_CONVERSIONS)
-        .chain(MARKUP_CONVERSIONS)
-        .chain(FRONTMATTER_CONVERSIONS)
-        .chain(XML_CONVERSIONS)
-        .chain(WORKLOAD_CONVERSIONS)
-        .chain(REQUIREMENTS_RECORD_CONVERSIONS)
-        .chain(FOUNDATION_CONVERSIONS)
-        .chain(CERT_CONVERSIONS);
-    #[cfg(feature = "sql")]
-    let pairs = pairs.chain(sql::PAIRS);
-    pairs
+    DATA_GROUPS.iter().flat_map(|group| group.iter())
 }
 /// The conversion policy contract a route binds: its id and bytes. Only a route with a dump at
 /// either end binds the dump contract; every other route binds [`CONVERSION_SCHEMA_BYTES`].

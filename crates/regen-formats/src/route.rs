@@ -5,6 +5,8 @@ use crate::Profile;
 
 #[cfg(feature = "json")]
 pub mod chain;
+#[cfg(any(feature = "json", kani))]
+pub mod formal;
 
 /// The adapter's working model for a plain conversion. A source tree belongs to its
 /// own parser; it need not have an equivalent in any other profile.

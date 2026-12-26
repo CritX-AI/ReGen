@@ -41,170 +41,8 @@ impl Chain {
     /// checked adapter at each boundary. Never substitute a different mode.
     #[must_use]
     pub fn select(source: Profile, target: Profile) -> Option<Self> {
-        use Profile::{
-            AsciiDoc, CommonMark, Csv, Html, Json, Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg,
-            SqlSqlite, Sysml, SysmlJson, Toml, TomlFrontmatter, Xhtml, Xml, Yaml, YamlFrontmatter,
-        };
-        let via: &[Profile] = match (source, target) {
-            (
-                Profile::CritxPacket | Profile::CritxAddBundle | Profile::CritxRecord,
-                Csv | Jsonl,
-            )
-            | (Csv | Jsonl, Profile::CritxPacket | Profile::CritxRecord) => {
-                &[Profile::CritxInventory]
-            }
-            // CritX Foundation <-> Markup tables (via inventory, csv, html, xhtml)
-            (Profile::CritxInventory, Html) | (Html, Profile::CritxInventory) => &[Csv],
-            (Profile::CritxInventory, AsciiDoc | Rst | Xhtml) => &[Csv, Html],
-            (AsciiDoc | Rst | Xhtml, Profile::CritxInventory) => &[Html, Csv],
-            (Profile::CritxInventory, Xml) => &[Csv, Html, Xhtml],
-            (Xml, Profile::CritxInventory) => &[Xhtml, Html, Csv],
-            (
-                Profile::CritxPacket | Profile::CritxAddBundle | Profile::CritxRecord,
-                Html,
-            ) => &[Profile::CritxInventory, Csv],
-            (Html, Profile::CritxPacket | Profile::CritxRecord) => {
-                &[Csv, Profile::CritxInventory]
-            }
-            (
-                Profile::CritxPacket | Profile::CritxAddBundle | Profile::CritxRecord,
-                AsciiDoc | Rst | Xhtml,
-            ) => &[Profile::CritxInventory, Csv, Html],
-            (AsciiDoc | Rst | Xhtml, Profile::CritxPacket | Profile::CritxRecord) => {
-                &[Html, Csv, Profile::CritxInventory]
-            }
-            (
-                Profile::CritxPacket | Profile::CritxAddBundle | Profile::CritxRecord,
-                Xml,
-            ) => &[Profile::CritxInventory, Csv, Html, Xhtml],
-            (Xml, Profile::CritxPacket | Profile::CritxRecord) => {
-                &[Xhtml, Html, Csv, Profile::CritxInventory]
-            }
-            // CritX Foundation (plan) -> Requirements & Records
-            (Profile::CritxPlan, Reqif | NeedsJson | Sysml | SysmlJson | Csv) => &[RstNeeds],
-            (Profile::CritxPlan, Jsonl) => &[RstNeeds, Csv],
-            // CritX CERT (cert-policy, test-discovery) <-> Records & Markup tables (via csv, html, xhtml)
-            (
-                Profile::CertPolicy | Profile::CertTestDiscovery,
-                Jsonl | Html,
-            )
-            | (
-                Jsonl | Html,
-                Profile::CertPolicy | Profile::CertTestDiscovery,
-            ) => &[Csv],
-            (
-                Profile::CertPolicy | Profile::CertTestDiscovery,
-                AsciiDoc | Rst | Xhtml,
-            ) => &[Csv, Html],
-            (
-                AsciiDoc | Rst | Xhtml,
-                Profile::CertPolicy | Profile::CertTestDiscovery,
-            ) => &[Html, Csv],
-            (Profile::CertPolicy | Profile::CertTestDiscovery, Xml) => &[Csv, Html, Xhtml],
-            (Xml, Profile::CertPolicy | Profile::CertTestDiscovery) => &[Xhtml, Html, Csv],
-            // CritX CERT (examination) -> Records, Markup tables, Requirements & Foundation packet
-            (Profile::CertExamination, Jsonl | Html) => &[Csv],
-            (Profile::CertExamination, AsciiDoc | Rst | Xhtml) => &[Csv, Html],
-            (Profile::CertExamination, Xml) => &[Csv, Html, Xhtml],
-            (Profile::CertExamination, Reqif | NeedsJson | Sysml | SysmlJson) => &[RstNeeds],
-            (Profile::CertExamination, Profile::CritxPacket) => &[Profile::CritxInventory],
-            // Deployment (all 10 profiles) -> CritX Foundation (inventory, packet, record)
-            (Profile::Compose, Profile::CritxPacket | Profile::CritxRecord) => {
-                &[Profile::CritxInventory]
-            }
-            (w, Profile::CritxInventory) if crate::is_workload(w) && w != Profile::Compose => {
-                &[Profile::Compose]
-            }
-            (w, Profile::CritxPacket | Profile::CritxRecord)
-                if crate::is_workload(w) && w != Profile::Compose =>
-            {
-                &[Profile::Compose, Profile::CritxInventory]
-            }
-            // Deployment (all 10 profiles) <-> Records (csv, jsonl) and Markup tables (html, xhtml, xml)
-            (w, Csv | Jsonl) | (Csv | Jsonl, w)
-                if crate::is_workload(w) && w != Profile::Compose =>
-            {
-                &[Profile::Compose]
-            }
-            (Profile::Compose, Html) | (Html, Profile::Compose) => &[Csv],
-            (Profile::Compose, Xhtml) => &[Csv, Html],
-            (Xhtml, Profile::Compose) => &[Html, Csv],
-            (Profile::Compose, Xml) => &[Csv, Html, Xhtml],
-            (Xml, Profile::Compose) => &[Xhtml, Html, Csv],
-            (w, Html) if crate::is_workload(w) && w != Profile::Compose => &[Profile::Compose, Csv],
-            (Html, w) if crate::is_workload(w) && w != Profile::Compose => &[Csv, Profile::Compose],
-            (w, Xhtml) if crate::is_workload(w) && w != Profile::Compose => {
-                &[Profile::Compose, Csv, Html]
-            }
-            (Xhtml, w) if crate::is_workload(w) && w != Profile::Compose => {
-                &[Html, Csv, Profile::Compose]
-            }
-            (w, Xml) if crate::is_workload(w) && w != Profile::Compose => {
-                &[Profile::Compose, Csv, Html, Xhtml]
-            }
-            (Xml, w) if crate::is_workload(w) && w != Profile::Compose => {
-                &[Xhtml, Html, Csv, Profile::Compose]
-            }
-            // Records (csv, jsonl) <-> Markup (asciidoc, rst, html, xhtml, xml)
-            (Csv, AsciiDoc | Rst | Xhtml) | (AsciiDoc | Rst | Xhtml, Csv) => &[Html],
-            (Csv, Xml) => &[Html, Xhtml],
-            (Xml, Csv) => &[Xhtml, Html],
-            (Jsonl, Html) | (Html, Jsonl) => &[Csv],
-            (Jsonl, AsciiDoc | Rst | Xhtml) => &[Csv, Html],
-            (AsciiDoc | Rst | Xhtml, Jsonl) => &[Html, Csv],
-            (Jsonl, Xml) => &[Csv, Html, Xhtml],
-            (Xml, Jsonl) => &[Xhtml, Html, Csv],
-            // Requirements <-> Records (csv, jsonl)
-            (RstNeeds, Jsonl) | (Jsonl, RstNeeds) => &[Csv],
-            (Reqif | NeedsJson | Sysml | SysmlJson, Csv)
-            | (Csv, Reqif | NeedsJson | Sysml | SysmlJson) => &[RstNeeds],
-            (Reqif | NeedsJson | Sysml | SysmlJson, Jsonl) => &[RstNeeds, Csv],
-            (Jsonl, Reqif | NeedsJson | Sysml | SysmlJson) => &[Csv, RstNeeds],
-            (
-                AsciiDoc | CommonMark | Rst | Html | Xhtml | Xml | Json | Yaml | Toml,
-                AsciiDoc | CommonMark | Rst | Html | Xhtml | Xml | Json | Yaml | Toml,
-            ) if matches!(source, AsciiDoc | CommonMark | Html | Xhtml | Xml)
-                || matches!(target, AsciiDoc | CommonMark | Html | Xhtml | Xml) =>
-            {
-                // One ordered path in either direction. AsciiDoc, RST and CommonMark
-                // sit at the markup leaf of HTML -> XHTML -> XML -> JSON, while
-                // YAML and TOML sit at the structured-data leaf of the JSON tree.
-                let path = [CommonMark, Html, Xhtml, Xml, Json];
-                let position = |p| match p {
-                    AsciiDoc | CommonMark | Rst => Some(0),
-                    Yaml | Toml => Some(path.len()),
-                    _ => path.iter().position(|&item| item == p),
-                };
-                let (a, b) = (position(source)?, position(target)?);
-                if a.abs_diff(b) < 2 {
-                    return None;
-                }
-                let via = path.get(a.min(b) + 1..a.max(b))?.iter().copied();
-                return if a < b {
-                    Self::connect(source, target, via)
-                } else {
-                    Self::connect(source, target, via.rev())
-                };
-            }
-            // Frontmatter CommonMark documents project to/from {"frontmatter", "body"} JSON.
-            (YamlFrontmatter | TomlFrontmatter, Yaml | Toml)
-            | (Yaml | Toml, YamlFrontmatter | TomlFrontmatter) => &[Json],
-            // The Needs exchange file is not the JSON requirements view.
-            (NeedsJson, Yaml | Toml) => &[RstNeeds, Json],
-            (Yaml | Toml, NeedsJson) => &[Json, RstNeeds],
-            // A Needs exchange has no specification ID. Supply it explicitly
-            // in the ReqIF mapping for the unlabelled document.
-            (NeedsJson, Json | Reqif | Sysml | SysmlJson)
-            | (Json | Reqif | Sysml | SysmlJson, NeedsJson) => &[RstNeeds],
-            // A view, ordered tree or typed dump must fit the receiving
-            // profile. ReqIF to TOML is already a configuration export.
-            (Jsonl | Csv | SqlPg | SqlSqlite | Reqif, Yaml)
-            | (Yaml, Jsonl | Csv | SqlPg | SqlSqlite)
-            | (Yaml | Toml, Reqif | Rst | RstNeeds | Sysml | SysmlJson)
-            | (Rst | RstNeeds | Sysml | SysmlJson, Yaml | Toml) => &[Json],
-            _ => return None,
-        };
-        Self::connect(source, target, via.iter().copied())
+        let via = super::formal::select(source, target)?;
+        Self::connect(source, target, via.as_slice())
     }
 
     /// Resolve an explicit caller-requested `--via` path (`via != "auto"`):
@@ -225,128 +63,50 @@ impl Chain {
                 return None;
             }
         }
-        if let Some(canonical) = Self::select(source, target)
-            && canonical.via().eq(via.iter().copied())
-        {
-            return Some(canonical);
+        if super::formal::select(source, target).is_some_and(|path| path.as_slice() == via) {
+            return Self::connect(source, target, via);
         }
-        let all_nodes = || {
+        // A table belongs to a single application domain. Do not launder
+        // a workload into a requirements view via several generic writers.
+        let nodes = || {
             std::iter::once(source)
                 .chain(via.iter().copied())
-                .chain(std::iter::once(target))
+                .chain([target])
         };
-        let workload_family = all_nodes().any(crate::is_workload)
-            && all_nodes().all(|p| {
-                crate::is_workload(p)
-                    || matches!(
-                        p,
-                        Profile::Json
-                            | Profile::Yaml
-                            | Profile::Toml
-                            | Profile::Csv
-                            | Profile::Jsonl
-                            | Profile::Html
-                            | Profile::Xhtml
-                            | Profile::Xml
-                            | Profile::CritxInventory
-                            | Profile::CritxPacket
-                            | Profile::CritxRecord
-                            | Profile::CertPolicy
-                    )
-            });
-        let records_via_jsonl = matches!(
+        let has_workload = nodes().any(crate::is_workload);
+        let has_requirements = nodes().any(crate::is_requirements);
+        let has_foundation = nodes().any(|p| crate::is_foundation(p) || crate::is_cert(p));
+        let general = |p| matches!(p, Profile::Json | Profile::Yaml | Profile::Toml);
+        let special = matches!(
             (source, via, target),
             (Profile::Yaml, [Profile::Json, Profile::Jsonl], Profile::Csv)
                 | (Profile::Csv, [Profile::Jsonl, Profile::Json], Profile::Yaml)
+                | (Profile::Reqif, [Profile::Json], Profile::Toml)
         );
-        let reqif_toml_view =
-            (source, via, target) == (Profile::Reqif, &[Profile::Json], Profile::Toml);
-        let requirements_hops = all_nodes().any(crate::is_requirements)
-            && all_nodes().all(|p| {
-                crate::is_requirements(p)
-                    || matches!(
-                        p,
-                        Profile::Csv
-                            | Profile::Jsonl
-                            | Profile::CritxPlan
-                            | Profile::CertPolicy
-                            | Profile::CertExamination
-                    )
-            });
-        let markup_family = all_nodes().all(|p| {
-            matches!(
-                p,
-                Profile::AsciiDoc
-                    | Profile::Rst
-                    | Profile::CommonMark
-                    | Profile::YamlFrontmatter
-                    | Profile::TomlFrontmatter
-                    | Profile::Html
-                    | Profile::Xhtml
-                    | Profile::Xml
-                    | Profile::Csv
-                    | Profile::Jsonl
-            )
-        });
-        let foundation_family = all_nodes().any(|p| crate::is_foundation(p) || crate::is_cert(p))
-            && all_nodes().all(|p| {
-                crate::is_foundation(p)
-                    || crate::is_cert(p)
-                    || matches!(
-                        p,
-                        Profile::Json
-                            | Profile::Yaml
-                            | Profile::Toml
-                            | Profile::Csv
-                            | Profile::Jsonl
-                            | Profile::Html
-                            | Profile::Xhtml
-                            | Profile::Xml
-                            | Profile::AsciiDoc
-                            | Profile::Rst
-                    )
-            });
-        if !(foundation_family
-            || workload_family
-            || records_via_jsonl
-            || reqif_toml_view
-            || requirements_hops
-            || markup_family)
+        if !special
+            && ((has_workload && has_requirements)
+                || (nodes().any(general) && !(has_workload || has_foundation)))
         {
             return None;
         }
-        let mut steps = Vec::with_capacity(via.len() + 1);
-        let mut from = source;
-        for to in via.iter().copied().chain([target]) {
-            let route = Route::select(None, from, to)?;
-            route.plain()?;
-            steps.push(route);
-            from = to;
-        }
-        Some(Self {
-            source,
-            target,
-            steps,
-        })
+        // A caller can deliberately choose a non-default view, e.g.
+        // ReqIF -> JSON -> TOML instead of the direct configuration export.
+        // Every junction still has to carry the previous adapter's shape.
+        Self::connect(source, target, via)
     }
 
-    fn connect(
-        source: Profile,
-        target: Profile,
-        via: impl ExactSizeIterator<Item = Profile>,
-    ) -> Option<Self> {
-        if Route::select(None, source, target)
-            .and_then(Route::plain)
-            .is_some()
-        {
-            return None;
-        }
+    fn connect(source: Profile, target: Profile, via: &[Profile]) -> Option<Self> {
         let mut steps = Vec::with_capacity(via.len() + 1);
+        let mut previous = None;
         let mut from = source;
-        for to in via.chain([target]) {
+        for to in via.iter().copied().chain([target]) {
+            if previous.is_some_and(|p| !super::formal::compatible(p, from, to)) {
+                return None;
+            }
             let route = Route::select(None, from, to)?;
             route.plain()?;
             steps.push(route);
+            previous = Some(from);
             from = to;
         }
         Some(Self {
@@ -376,7 +136,10 @@ impl Chain {
     /// # Errors
     /// A named resource has no consumer on this path.
     pub fn resources(&self, [config, mapping, loss]: [bool; 3]) -> Result<()> {
-        use Profile::{Json, NeedsJson, Reqif, Rst, RstNeeds, Sysml, SysmlJson};
+        use Profile::{
+            CertAssuranceCase, CritxInventory, Json, NeedsJson, Reqif, Rst, RstNeeds, Sysml,
+            SysmlJson,
+        };
         let uses = |p| self.source == p || self.target == p || self.via().any(|via| via == p);
         if config && !uses(RstNeeds) {
             return Err(Error::invalid(
@@ -388,7 +151,8 @@ impl Chain {
             && !self.steps.iter().any(|r| {
                 matches!(
                     r.key(),
-                    (_, Reqif, Json | RstNeeds)
+                    (_, CertAssuranceCase, CritxInventory)
+                        | (_, Reqif, Json | RstNeeds)
                         | (_, Json | RstNeeds, Reqif)
                         | (_, RstNeeds, Sysml | SysmlJson)
                         | (_, Sysml | SysmlJson, RstNeeds)
@@ -546,8 +310,10 @@ impl Chain {
                         Profile::Csv
                             | Profile::Jsonl
                             | Profile::CritxPlan
+                            | Profile::CertAssuranceCase
                             | Profile::CertExamination
-                    ) || matches!(self.target, Profile::Csv | Profile::Jsonl))
+                    ) || self.via().any(|p| p == Profile::Csv)
+                        || matches!(self.target, Profile::Csv | Profile::Jsonl))
                 {
                     default_needs_context = Context {
                         needs_configuration: Some(crate::DEFAULT_NEEDS_CONFIG),

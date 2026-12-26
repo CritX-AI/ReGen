@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The embedding supplies the dump codecs; this crate does not depend on `regen-db`.
-use crate::{
-    Profile,
-    rules::{Adapter, HeldBy, SPELLING, value},
-};
+use crate::Profile;
+#[cfg(feature = "sql")]
+use crate::rules::{Adapter, HeldBy, SPELLING, value};
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
 
 pub trait Codec: std::fmt::Debug {
@@ -111,11 +110,13 @@ pub const fn is_dump(p: Profile) -> bool {
 }
 use Profile::{Csv, Json, SqlPg, SqlSqlite, Toml};
 
+#[cfg(feature = "sql")]
 const HELD: &[HeldBy] = &[HeldBy {
     test: "dump_commands",
     file: "crates/regen-cli/tests/sql.rs",
     corpus: "typed form, plain rows with their mapping and plain SQL dumps",
 }];
+#[cfg(feature = "sql")]
 const fn table_with_trip(
     id: &'static str,
     source: Profile,
@@ -133,6 +134,7 @@ const fn table_with_trip(
         held_by: HELD,
     }
 }
+#[cfg(feature = "sql")]
 macro_rules! sql_round_trip {
     ("sql-to-json-typed") => {
         Some(crate::rules::RoundTrip {
@@ -198,6 +200,7 @@ macro_rules! pairs {
         $($(#[$doc])* pub const $id: &str = $mode;)+
         /// Every dump conversion: mode, source and target. The first listed for a pair is its default.
         pub const PAIRS: &[(&str, Profile, Profile)] = &[$($(($id, $from, $to)),+),+];
+#[cfg(feature = "sql")]
         pub(crate) const TABLES: &[Adapter] = &[
             table_with_trip("same-profile", SqlPg, SqlPg, None),
             table_with_trip("same-profile", SqlSqlite, SqlSqlite, None),
