@@ -266,17 +266,6 @@ pub fn canonical_output_in(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Metric> {
-    if profile == Profile::Html {
-        return Ok(law(
-            Metric::unsupported(
-                "normalize.canonical_output",
-                "the HTML fragment profile has no canonical serialization",
-            ),
-            step,
-            layers,
-            from,
-        ));
-    }
     let again = crate::serialize_in(profile, output, context, limits, cancel, true)?;
     Ok(law(
         Metric::verdict("normalize.canonical_output", verdict(again == output)).relation("bytes"),

@@ -1965,3 +1965,55 @@ fn ordered_record_tables() -> Test {
     }
     Ok(())
 }
+
+#[cfg(all(feature = "html-convert", feature = "csv"))]
+#[test]
+fn pipe_tables_and_html_normalization() -> Test {
+    let dir = Directory::new();
+    let run = |from: &str, to: &str, input: &str| {
+        dir.write("input", input.as_bytes());
+        dir.run(
+            "convert",
+            &[
+                "--from",
+                from,
+                "--to",
+                to,
+                "--input",
+                "input",
+                "--output",
+                "table",
+                "--destination",
+                "data",
+                "--evidence",
+                "none",
+                "--json",
+            ],
+        )
+    };
+    let product = || std::fs::read_to_string(dir.0.join("table/data"));
+    let csv = "id,text\n005,\" x | \\ *x* <x> &\ny \"\n006,\"\"\n";
+    success(run("csv", "html", csv));
+    success(run("html", "commonmark", &product()?));
+    let markdown = product()?;
+    assert!(
+        markdown.starts_with("| id | text |\n| --- | --- |\n"),
+        "{markdown}"
+    );
+    success(run("commonmark", "html", &markdown));
+    success(run("html", "csv", &product()?));
+    assert_eq!(product()?, csv);
+    for ragged in [
+        "| a |\n| --- |\n| x | y |",
+        "| a | b |\n| --- | --- |\n| x |",
+    ] {
+        assert!(!run("commonmark", "html", ragged).status.success());
+        assert_eq!(product()?, csv);
+    }
+    let html = "<p class=\"test\">Read &amp; verify</p>";
+    for src in ["<P CLASS=test>Read &amp; verify</P>", html] {
+        success(run("html", "html", src));
+        assert_eq!(product()?, html);
+    }
+    Ok(())
+}

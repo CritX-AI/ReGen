@@ -60,11 +60,10 @@ pub struct Route {
 }
 
 impl Route {
-    /// A profile's canonical writer, where defined. HTML has checked conversions
-    /// but no canonical fragment serializer.
+    /// Every installed profile has a normalization route.
     #[must_use]
     pub fn normalization(profile: Profile) -> Option<Self> {
-        (profile != Profile::Html).then(|| Self::data(("same-profile", profile, profile)))
+        Some(Self::data(("same-profile", profile, profile)))
     }
 
     /// Checked modes in registry order. The first entry for distinct endpoints is
@@ -178,7 +177,7 @@ mod tests {
     fn only_a_declared_triple_can_select_a_writer() {
         assert!(Route::select(None, Json, Csv).is_some());
         for (named, source, target) in [
-            (None, Html, Html),
+            (Some("html-to-commonmark-checked"), Html, Html),
             (None, Xml, Yaml),
             (Some("same-profile"), Json, Json),
             (Some("jsonl-to-json-checked"), Csv, Json),

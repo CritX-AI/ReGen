@@ -3768,10 +3768,7 @@ mod tests {
             );
         }
         let all: Vec<_> = conversions().collect();
-        let normalized = FORMATS
-            .iter()
-            .filter(|(_, profile)| *profile != Profile::Html)
-            .count();
+        let normalized = FORMATS.len();
         assert_eq!(
             all.iter()
                 .take(normalized)

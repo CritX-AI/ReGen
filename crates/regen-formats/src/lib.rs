@@ -2199,11 +2199,8 @@ pub fn serialize_in(
             limits,
             cancel,
         ),
-        Profile::Html => Err(source::unsupported(
-            "conversion_profile",
-            "HTML has no canonical serializer; choose a checked conversion in regen capabilities",
-            0,
-        )),
+        #[cfg(feature = "html-convert")]
+        Profile::Html => return html_conversion::normalize(bytes, context, limits, cancel),
         #[cfg(feature = "xml")]
         p if let Some(grammar) = p.grammar() => {
             xml::profile::serialize_in(bytes, grammar, grammar, limits, cancel, context)

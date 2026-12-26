@@ -59,6 +59,8 @@ pairs!(
     ("destination", "attribute"),
     ("title", "attribute"),
     ("decoded-text", "decoded-text"),
+    ("table", "table"),
+    ("table-part", "other"),
     ("paragraph", "p"),
     ("heading", "heading"),
     ("block-quote", "blockquote"),
@@ -75,7 +77,7 @@ pairs!(
     ("text", "text")
 );
 macro_rules! kinds {($profile:literal; $($name:literal),+ $(,)?)=>{&[("document","document"),(concat!($profile,"/occurrences"),"map"),$((concat!($profile,"/",$name),"string")),+]};}
-pub const MD: &[(&str, &str)] = kinds!("commonmark"; "attribute","destination","title","decoded-text","image-description-markup","paragraph","heading","block-quote","code-block","list","list-item","emphasis","strong","link-use","image","code-span","hard-break","thematic-break","text","soft-break","html","inline-html");
+pub const MD: &[(&str, &str)] = kinds!("commonmark"; "table","table-part","attribute","destination","title","decoded-text","image-description-markup","paragraph","heading","block-quote","code-block","list","list-item","emphasis","strong","link-use","image","code-span","hard-break","thematic-break","text","soft-break","html","inline-html");
 pub const HTML: &[(&str, &str)] = kinds!("html"; "document","heading","p","blockquote","pre","list","li","em","strong","a","img","code","br","hr","html","script","style","table","div","span","other","foreign","decoded-text","comment","text","token","attribute");
 
 #[cfg(feature = "csv")]
@@ -164,11 +166,7 @@ pub const HTML_TO_CSV: Adapter = Adapter {
             when: "thead, tbody, th or td",
             effect: Effect::Excluded,
         },
-        mapped(
-            &["html", "decoded-text"],
-            &["csv", "name"],
-            "thead th text",
-        ),
+        mapped(&["html", "decoded-text"], &["csv", "name"], "thead th text"),
         mapped(
             &["html", "decoded-text"],
             &["csv", "field"],

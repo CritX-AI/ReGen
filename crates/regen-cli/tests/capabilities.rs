@@ -147,6 +147,8 @@ fn the_record_is_what_the_build_does() {
             (_, _, name) if regen_formats::REQUIREMENTS_MODES.contains(&name) => {
                 ("requirements-view", "buffered")
             }
+            (_, _, "csv-to-sql" | "sql-to-csv") => ("sql-tables", "buffered"),
+            ("jsonl" | "csv", "toml", _) => ("source-tree", "buffered"),
             ("sql-pg" | "sql-sqlite", _, _) | (_, "sql-pg" | "sql-sqlite", _) => {
                 ("sql-tables", "sql-sort")
             }
@@ -167,7 +169,7 @@ fn the_record_is_what_the_build_does() {
             ("commonmark" | "yaml-frontmatter" | "toml-frontmatter", _, _) => {
                 ("commonmark-events", "buffered")
             }
-            ("html", "rst" | "asciidoc" | "commonmark" | "xhtml", _) => {
+            ("html", "html" | "rst" | "asciidoc" | "commonmark" | "xhtml", _) => {
                 ("html-fragment", "buffered")
             }
             _ => ("requirements-view", "buffered"),

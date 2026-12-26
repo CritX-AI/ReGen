@@ -54,8 +54,10 @@ fn content(node: &DomNode) -> Result<&str> {
     }
 }
 fn layout(parent: &str, child: &DomNode) -> bool {
-    matches!(parent, "html" | "body" | "blockquote" | "ul" | "ol")
-        && matches!(&child.value, NodeValue::Text {text} if text.bytes().all(|b| b.is_ascii_whitespace()))
+    matches!(
+        parent,
+        "html" | "body" | "blockquote" | "ul" | "ol" | "table" | "thead" | "tbody" | "tr"
+    ) && matches!(&child.value, NodeValue::Text {text} if text.bytes().all(|b| b.is_ascii_whitespace()))
 }
 fn children(node: &DomNode) -> impl Iterator<Item = (&DomNode, Option<&str>)> {
     let mut after_break = false;
@@ -265,6 +267,27 @@ impl<'a> Events<'a, '_, '_> {
             "html" if node.source.is_none() => {
                 return self.contents(node);
             }
+            "table" => Tag::Table(Vec::new()),
+            "thead" | "tbody" => return self.contents(node),
+            "tr" => {
+                let mut cells = children(node);
+                let kind = cells.next().map(|(child, _)| self::local(child));
+                if !matches!(kind, Some("th" | "td"))
+                    || cells.any(|(child, _)| Some(self::local(child)) != kind)
+                {
+                    return Err(refuse(
+                        node,
+                        "html_markdown_element",
+                        "use uniform th or td rows",
+                    ));
+                }
+                if kind == Some("th") {
+                    Tag::TableHead
+                } else {
+                    Tag::TableRow
+                }
+            }
+            "th" | "td" => Tag::TableCell,
             "p" => Tag::Paragraph,
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => Tag::Heading {
                 level: match local.as_str() {
@@ -313,7 +336,7 @@ impl<'a> Events<'a, '_, '_> {
                 return Err(refuse(
                     node,
                     "html_markdown_element",
-                    "use a CommonMark element; tables, wrappers, scripts and styles are not flattened",
+                    "use a CommonMark element or a single plain pipe table",
                 ));
             }
         };

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Plain CommonMark with every extension disabled. Frontmatter is a separately
+//! CommonMark with standalone, rectangular GFM pipe tables. Frontmatter is a separately
 //! selected composition; content never selects the profile.
 use crate::source::*;
 use pulldown_cmark::{Event, Options, Parser, Tag};
@@ -170,6 +170,7 @@ impl<'a> Document<'a> {
                 Error::invalid("utf8", "malformed UTF-8 in CommonMark body")
                     .at(body.start + error.valid_up_to())
             })?;
+        check_table(body_source, cancel)?;
         Ok(Self {
             source: bytes,
             body_source,
@@ -367,10 +368,63 @@ impl<'a> Document<'a> {
         Ok(())
     }
 }
+// Enable the extension only for an explicitly delimited table. Pulldown
+// otherwise pads short rows and silently discards surplus cells.
+fn separator(text: &str) -> Option<&str> {
+    let mut lines = text.trim().lines();
+    lines.next()?.strip_prefix('|')?;
+    let rule = lines.next()?.trim().strip_prefix('|')?.strip_suffix('|')?;
+    rule.split('|')
+        .all(|cell| {
+            let cell = cell.trim();
+            cell.len() >= 3 && cell.bytes().all(|b| b == b'-')
+        })
+        .then_some(rule)
+}
+
+fn check_table(text: &str, cancel: &dyn Cancellation) -> Result<()> {
+    let Some(rule) = separator(text) else {
+        return Ok(());
+    };
+    let width = rule.split('|').count();
+    let mut offset = text.len() - text.trim_start().len();
+    for line in text.trim().split_inclusive('\n') {
+        check_cancel(cancel)?;
+        let mut escape = false;
+        let mut pipes = 0;
+        for b in line.trim().bytes() {
+            if b == b'|' && !escape {
+                pipes += 1;
+            }
+            escape = !escape && b == b'\\';
+        }
+        if pipes != width + 1
+            || !line.trim().starts_with('|')
+            || !line.trim().ends_with('|')
+            || width > 4096
+        {
+            return Err(unsupported(
+                "markdown_table_width",
+                "use one rectangular pipe table with at most 4096 columns",
+                offset,
+            ));
+        }
+        offset += line.len();
+    }
+    Ok(())
+}
+
 fn parser(text: &str) -> Parser<'_> {
     #[cfg(any(test, debug_assertions))]
     PARSER_CONSTRUCTIONS.set(PARSER_CONSTRUCTIONS.get() + 1);
-    Parser::new_ext(text, Options::empty())
+    Parser::new_ext(
+        text,
+        if separator(text).is_some() {
+            Options::ENABLE_TABLES
+        } else {
+            Options::empty()
+        },
+    )
 }
 
 fn check_scalar(event: &Event<'_>, budget: &Budget<'_>) -> Result<()> {
@@ -975,6 +1029,8 @@ pub fn partition(source: &[u8], mode: Frontmatter) -> Result<Option<Delimiters>>
 pub(crate) fn event_role(event: &Event<'_>) -> &'static str {
     match event {
         Event::Start(tag) => match tag {
+            Tag::Table(_) => "table",
+            Tag::TableHead | Tag::TableRow | Tag::TableCell => "table-part",
             Tag::Paragraph => "paragraph",
             Tag::Heading { .. } => "heading",
             Tag::BlockQuote(_) => "block-quote",

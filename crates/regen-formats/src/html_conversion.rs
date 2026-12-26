@@ -178,6 +178,101 @@ pub(crate) fn reader<'a>(context: &crate::Context<'a>) -> Result<&'a dyn Reader>
         .ok_or_else(|| Error::missing("supply the native HTML reader with the format context"))
 }
 
+/// Normalize from the admitted native body. A terminal LF would change
+/// body text. The reader checks the tree again before returning the bytes.
+pub(super) fn normalize(
+    bytes: &[u8],
+    context: &crate::Context<'_>,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    use crate::source::{append, check_cancel, unsupported};
+    fn escaped(out: &mut Vec<u8>, text: &str, max: u64) -> Result<()> {
+        let mut start = 0;
+        for (i, b) in text.bytes().enumerate() {
+            let code: &[u8] = match b {
+                b'&' => b"&amp;",
+                b'<' => b"&lt;",
+                b'>' => b"&gt;",
+                b'"' => b"&quot;",
+                b'\r' => b"&#13;",
+                _ => continue,
+            };
+            append(out, &text.as_bytes()[start..i], max)?;
+            append(out, code, max)?;
+            start = i + 1;
+        }
+        append(out, &text.as_bytes()[start..], max)
+    }
+    fn write(
+        body: &dyn Body,
+        out: &mut Vec<u8>,
+        max: u64,
+        cancel: &dyn Cancellation,
+    ) -> Result<()> {
+        let mut i = 0;
+        while let Some(node) = body.child(i)? {
+            check_cancel(cancel)?;
+            i += 1;
+            match node {
+                BodyChild::Text { text, .. } => escaped(out, text, max)?,
+                BodyChild::Element {
+                    name,
+                    attributes,
+                    children,
+                    at,
+                    ..
+                } => {
+                    append(out, b"<", max)?;
+                    append(out, name.as_bytes(), max)?;
+                    for (ns, key, value) in attributes {
+                        if !ns.is_empty() {
+                            return Err(unsupported(
+                                "html_namespace",
+                                "use HTML attributes without a namespace",
+                                at,
+                            ));
+                        }
+                        append(out, b" ", max)?;
+                        append(out, key.as_bytes(), max)?;
+                        append(out, b"=\"", max)?;
+                        escaped(out, value, max)?;
+                        append(out, b"\"", max)?;
+                    }
+                    append(out, b">", max)?;
+                    if !matches!(name, "br" | "hr" | "img") {
+                        write(children, out, max, cancel)?;
+                        append(out, b"</", max)?;
+                        append(out, name.as_bytes(), max)?;
+                        append(out, b">", max)?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    reader(context)?.body(bytes, limits, cancel, &mut |body, held| {
+        write(
+            body,
+            &mut out,
+            limits
+                .output_bytes
+                .min(limits.memory_bytes.saturating_sub(held)),
+            cancel,
+        )
+    })?;
+    if !crate::measure::laws::values_equal_in(Profile::Html, bytes, &out, context, limits, cancel)?
+    {
+        return Err(unsupported(
+            "html_normalization",
+            "use a fragment whose explicit tags preserve its text on read-back",
+            0,
+        ));
+    }
+    Ok(out)
+}
+
 // The registry already matched the full (mode, source, target) triple.
 // A final newline in a fragment is body text, not file framing.
 pub(crate) fn convert(
@@ -569,6 +664,8 @@ pub fn markdown_marks(
 }
 pub(crate) fn target_kind(kind: &str) -> &str {
     match kind {
+        "table" => "table",
+        "table-part" => "other",
         "paragraph" => "p",
         "heading" => "heading",
         "block-quote" => "blockquote",
