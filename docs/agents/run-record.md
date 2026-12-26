@@ -149,7 +149,7 @@ Omit presentation (`json`, response `detail` and response `select`), transport a
 | `trace` | trace, including requirement chains / `regen_trace` | `source`, `candidate`, `source_elements`, `candidate_elements`, `inverse_candidate`, `steps`, `inverse`, `inverse_results`, `rules`, `rule_trace`, `source_model`, `target_model`, `max_elements`, `needs_config`, `mapping`, `loss` |
 | `roundtrip` | roundtrip | `source`, `relation`, `preformat`, `needs_config`, `mapping`, `loss` (`via` resolves the target format) |
 | `requirement-set` | requirement-set / `regen_requirement_set` | `format`, `source`, `mapping`, `needs_config`, `property`, `emit` |
-| `map` | map / `regen_map` | `source`, `sources`, `mapping`, `limits` |
+| `map` | map / `regen_map` | `source`, `sources`, `format`, `mapping`, `limits` |
 | `source-index` | source-index / `regen_source_index` | `source`, `format` |
 | `select` | select, extract-text | `command`, `source`, `pointer`, `selection`, `declaration`, `schema`, `profiles` |
 | `operate` | project, rename, collect, order, index, resolve | `command`, `source`, `config`, `sources`, `declaration` |

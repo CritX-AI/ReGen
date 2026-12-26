@@ -2,6 +2,8 @@
 
 Trace a diagnostic back to the bytes that reported it. To check the code it refers to, supply the source file the tool analyzed as well as the report.
 
+Use `regen map --format FORMAT` for a built-in reader or `--mapping FILE` for a TOML mapping. Both read existing reports offline and write `regen.mapped-report/1` to standard output. The exit code tells you whether the import succeeded. Read the rows and any completion or omission fields to assess the run.
+
 ```regen-showcase
 {"producer":"mapped-findings","layout":"stack"}
 ```
@@ -57,14 +59,43 @@ A missing outcome alone is not a pass. The [shipped mapping](../examples/report-
 
 For an inferred pass, `case.outcome_basis` names the convention and `row.bytes` covers the case. There is no `fields.outcome` span. If inference fails, `row.ambiguous_outcome_at` identifies the ambiguity. Omit the key to preserve earlier records.
 
+## Import C, C++ and Rust verification results
+
+Choose the reader for the report your build already produces. The default build includes all five readers. Use `regen map --help` to list the format names and `regen capabilities` to check availability under `regen.map` in a custom build.
+
+| `--format` | Input | What to inspect |
+| --- | --- | --- |
+| `ctest-xml` | CTest dashboard `Test.xml` | Each JUnit `case` gives the name and outcome. `notrun` maps to `skipped`. The original status stays in `fields.ctest_status`. |
+| `cppcheck-xml` | Cppcheck XML v2 | Each error yields one SARIF result with the rule ID, message and reported locations. `fields.severity` retains the Cppcheck severity. |
+| `clang-tidy` | Exported YAML fixes or `file:line:column: warning: message [check-name]` diagnostics | The check name becomes the rule ID. The location carries the reported byte offset or line and column. ReGen leaves fixes unapplied. |
+| `cbmc-json` | CBMC JSON object or event array | Inspect the properties in `result` or `properties` and the overall `cProverStatus`. A failed prover adds an error row. |
+| `kani-json` | Kani JSON harness results or terse text summaries | Inspect each harness, property, cover check and verification verdict. An unreachable cover target produces an error row. |
+
+For CTest, `completed_subjects` includes tests that ran and failed. Skipped tests and entries in `TestList` without a result appear in `omissions`. A run with omissions or no executed tests has `completion.value` set to false.
+
+For CBMC and Kani, read `fields.obligation.value` alongside `fields.status.value`. A failed `unwinding-assertion` identifies an insufficient loop bound. An unmet `cover` check identifies a target the run did not reach. Failures produce errors and unknown results produce warnings. Both withhold completion, even if the producer reports success. A missing CBMC prover status also leaves completion false.
+
+### Bind the source file
+
+The diagnostic readers retain the reported coordinates even without source bytes. Supply `--source URI=FILE` to resolve those coordinates against a specific file. ReGen matches the URI literally, checks the range and records the file length and SHA-256. A Cppcheck location with a `sha256` attribute must match the supplied bytes.
+
+```sh
+regen map --format cppcheck-xml --input cppcheck.xml --source count.c=count.c
+regen map --format clang-tidy --input fixes.yaml --source src/main.cpp=src/main.cpp
+regen map --format cbmc-json --input cbmc.json > checks.json
+jq '.rows[] | select(.fields.obligation.value == "unwinding-assertion")' checks.json
+```
+
+In [MCP](agents/mcp.md), pass `format` and a `source` artifact to `regen_map`. Use `sources` for the analyzed files. ReGen only reads the bytes you supply or explicitly bind.
+
 ## Built-in coverage, compiler, test-event, and SBOM readers
 
-Alongside mapping-file imports (`--mapping`), `regen map --format FORMAT` reads six industrial report formats directly offline in the default build:
-
-- **Coverage (`lcov`, `cobertura`, `llvm-cov`):** reads LCOV `.info`, Cobertura XML, and `llvm-cov export` JSON into `regen.mapped-report/1`, or pass `--output-format critx.coverage-report/1` to emit a digest-bound coverage summary for `critx-cert` offline examination.
-- **C/C++ compiler diagnostics (`gcc-json`):** maps GCC and Clang `-fdiagnostics-format=json` findings with file, line, column, kind, option, and message spans.
-- **Open Test Reporting (`otr`):** reads Open Test Reporting XML event streams, enforcing unique event IDs, acyclic `parentId` trees, and closed `started` to `finished` pairs while withholding pass credit for `ABORTED`, `SKIPPED`, or incomplete events.
-- **CycloneDX SBOM (`cyclonedx@1.6`):** inspects CycloneDX 1.5/1.6 JSON bills of materials, verifying unique `bom-ref` identifiers, component hashes and PURLs, dependency references, and `compositions[].aggregate` completeness.
+| `--format` | Input and result |
+| --- | --- |
+| `lcov`, `cobertura`, `llvm-cov` | Read LCOV `.info`, Cobertura XML or `llvm-cov export` JSON. Add `--output-format critx.coverage-report/1` for a digest-bound summary that CritX CERT can examine offline. |
+| `gcc-json` | Map compiler diagnostics with their messages, options and bound source ranges. |
+| `otr` | Check Open Test Reporting event IDs, parent relationships and event closure. Aborted and skipped tests retain separate outcomes. |
+| `cyclonedx@1.6` | Check CycloneDX 1.5 or 1.6 JSON component identifiers, hashes, PURLs, dependencies and composition completeness. |
 
 ```sh
 regen map --root . --format lcov --input coverage.info \

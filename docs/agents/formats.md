@@ -1241,6 +1241,18 @@ The report lists skipped native IDs in `skipped`; a mapping naming an absent ite
 
 ## Mapping a tool report
 
+Select one built-in `--format` or one TOML `--mapping`. The built-in [verification readers](../report-mapping.md#import-c-c-and-rust-verification-results) use the original report for every `bytes` span. The source path in a diagnostic only identifies a binding. Without a binding, a location keeps its reported coordinates with `basis` set to `reported`. With a binding, `byte_start` and `byte_end` address the supplied source. An explicit column selects a point. A line alone selects the line without its terminator.
+
+| Reader | Accepted input and interpretation |
+| --- | --- |
+| `ctest-xml` | Unqualified `Site/Testing/Test` elements with `Name` and a `Status` of `passed`, `failed`, `skipped` or `notrun`. The optional `FullName` identifies the entry in `TestList`. |
+| `cppcheck-xml` | `results` version 2 with an `errors` element. Each `error` requires `id`, `severity` and `msg`. Each `location` requires `file` and can supply `line`, `column` and a hexadecimal `sha256`. |
+| `clang-tidy` | UTF-8 diagnostic lines or a YAML `Diagnostics` sequence. A YAML entry supplies `DiagnosticName`, `Level` and `DiagnosticMessage` with `Message`, `FilePath` and a zero-based `FileOffset` or one-based `Line` and optional `Col`. Clang columns count UTF-8 bytes. The other verification readers count Unicode code points. |
+| `cbmc-json` | JSON object or event array. Each `result` or `properties` entry supplies a `property` and `status`, with optional `description` and `sourceLocation`. A successful completion needs an explicit `cProverStatus` of `SUCCESS` and at least one reported check. |
+| `kani-json` | JSON harness records, a `harnesses` array with checks or properties, or UTF-8 summary lines for harnesses, checks and `VERIFICATION`. Cover checks accept a Boolean `reachable` or an explicit status. If supplied together, they must agree. |
+
+The model-checking readers preserve the property ID as the SARIF rule ID. Check `fields.obligation` for `property`, `unwinding-assertion`, `cover`, `harness`, `invocation` or `verification`. A failed or unresolved obligation prevents successful completion. Mapping a producer's verdict confers no proof credit.
+
 Choose the [Clippy mapping](../../examples/report-mapping/clippy-jsonl.toml) for a Cargo stream, the [SARIF mapping](../../examples/report-mapping/sarif.toml) for a SARIF 2.1.0 JSON document, or the [JUnit mapping](../../examples/report-mapping/junit.toml) for XML. A catalog can pin the trusted tool, reader, policy and mapping. Both CLI and MCP admit the mapping before reading the report or any bound file.
 
 Select `source` (`json`, `jsonl`, `yaml`, `toml`, `sarif@2.1.0` or `junit`) and the output `dialect` (`sarif@2.1.0` or `junit`). JSONL records form one array in physical line order. Put row and run selectors before the TOML tables:
@@ -1352,13 +1364,19 @@ Mapping grammar, selector, type, cardinality, filter, translation and dialect er
 | `mapping_byte_range`, `mapping_character_offset` | Supply matching line and byte ranges, integer coordinates and a byte offset for a byte length. A character offset alone is not mapped. |
 | `mapping_source_mismatch` | Bind the revision matching the snippet and the reported SHA-256. |
 | `mapping_grammar`, `mapping_selector` | Choose one location table, valid paths, and a string selector for `column_kind`. |
+| `ctest_root`, `ctest_list`, `ctest_test`, `ctest_status` | Supply a dashboard report with unique test names and explicit execution statuses. |
+| `cppcheck_version`, `cppcheck_error`, `cppcheck_severity`, `cppcheck_location` | Supply XML v2 with findings directly under `errors` and supported severity and location fields. |
+| `clang_tidy_diagnostic`, `clang_tidy_level` | Supply complete diagnostic lines or exported fixes with a recognized severity. |
+| `verification_report`, `verification_verdict`, `cbmc_status`, `kani_status`, `kani_summary` | Supply complete check records and a single, consistent overall verdict. |
 | `limit_exceeded`, `cancelled` | Inspect the named limit or retry the cancelled call. No partial report is returned. |
 
 ### Mapping budgets and interfaces
 
 Each used bound file counts its length against `work` once, including its digest and any line index. An explicit column costs the bytes scanned from the start of its line. Default endpoints come from the index without a scan. A redundant character offset counts the checked prefix through the range end. Member comparisons and selector visits also count.
 
-`regen_map` accepts `mapping` and `source` as MCP artifacts. In Rust, enable `regen-formats/report-map` and call `report_map::apply(mapping, raw, &limits, cancel)`. All surfaces use the same defaults: 64 KiB of mapping, 4 MiB of report, 64 steps per selector, 100,000 rows per selection and total sites, 16 million work units for selector visits, member comparisons and source bytes, and an 8 MiB result budget (retained fields and encoded bytes). The report records these limits. Select them with `--mapping-bytes`, `--report-bytes`, `--steps`, `--rows`, `--work` and `--output-bytes`, or the underscore names under MCP `limits`.
+`regen_map` accepts a `source` artifact and either a `format` name or a `mapping` artifact. In Rust, enable `regen-formats/report-map` and call `report_map::map_builtin(format, raw, &files, &limits, cancel)` or `report_map::apply(mapping, raw, &limits, cancel)`. XML readers also need the `xml` feature.
+
+The defaults allow 64 KiB of mapping, 4 MiB of report, 64 steps per selector, 100,000 rows per selection and total sites, 16 million work units and 8 MiB of output. The verification readers charge report bytes, retained text, visits and source resolution against `work`. Only TOML mappings use the mapping and selector budgets. The report records the effective limits. Select them with `--mapping-bytes`, `--report-bytes`, `--steps`, `--rows`, `--work` and `--output-bytes`, or the underscore names under MCP `limits`.
 
 MCP permits zero through 4 MiB per input, 1,024 steps, 100,000 rows, 16 million work and 8 MiB output, inclusive. `max_result_bytes` separately bounds the response. Larger budgets require the CLI or Rust API.
 
