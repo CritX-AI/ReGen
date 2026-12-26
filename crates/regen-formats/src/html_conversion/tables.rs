@@ -78,7 +78,60 @@ pairs!(
 );
 macro_rules! kinds {($profile:literal; $($name:literal),+ $(,)?)=>{&[("document","document"),(concat!($profile,"/occurrences"),"map"),$((concat!($profile,"/",$name),"string")),+]};}
 pub const MD: &[(&str, &str)] = kinds!("commonmark"; "table","table-part","attribute","destination","title","decoded-text","image-description-markup","paragraph","heading","block-quote","code-block","list","list-item","emphasis","strong","link-use","image","code-span","hard-break","thematic-break","text","soft-break","html","inline-html");
-pub const HTML: &[(&str, &str)] = kinds!("html"; "document","heading","p","blockquote","pre","list","li","em","strong","a","img","code","br","hr","html","script","style","table","div","span","other","foreign","decoded-text","comment","text","token","attribute");
+macro_rules! body_kinds {
+    ($($kind:literal),+ $(,)?) => {
+        pub const HTML: &[(&str,&str)] = kinds!("html"; $($kind,)+ "foreign", "comment", "token");
+        pub const NORMAL: Adapter = Adapter {
+            id: "same-profile",
+            source: Profile::Html,
+            target: Profile::Html,
+            rules: &[
+                mapped(&[], &[], ""),
+                mapped(&["html","occurrences"], &["html","occurrences"], ""),
+                $(mapped(&["html",$kind], &["html",$kind], "same body tree"),)+
+                Rule { universe:"typed_values",source:Some(&["html","token"]),
+                    when:"source tag spelling", effect:Effect::Excluded },
+                refused("html_xhtml_structure","explicit elements required"),
+                refused("html_xhtml_node","foreign content or comment"),
+                refused("html_namespace","namespaced attribute"),
+                refused("html_normalization","read-back tree differs"),
+                SPELLING[0], SPELLING[1], SPELLING[2],
+            ],
+            round_trip: None,
+            held_by: &[HeldBy {
+                file:"crates/regen-cli/tests/support/chains.rs",
+                test:"pipe_tables_and_html_normalization",
+                corpus:"Explicit HTML body fragments and table text",
+            }],
+        };
+    }
+}
+body_kinds!(
+    "document",
+    "heading",
+    "p",
+    "blockquote",
+    "pre",
+    "list",
+    "li",
+    "em",
+    "strong",
+    "a",
+    "img",
+    "code",
+    "br",
+    "hr",
+    "html",
+    "script",
+    "style",
+    "table",
+    "div",
+    "span",
+    "other",
+    "decoded-text",
+    "text",
+    "attribute",
+);
 
 #[cfg(feature = "csv")]
 const CSV_HTML_HELD: &[HeldBy] = &[HeldBy {

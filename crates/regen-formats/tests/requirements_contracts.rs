@@ -163,7 +163,12 @@ fn models_are_closed_data_and_equal_the_compiled_kinds() {
         existing
             + registered.len()
             + if cfg!(feature = "csv") { 5 } else { 0 }
-            + 18 * usize::from(cfg!(feature = "sql"))
+            + 22 * usize::from(cfg!(feature = "sql"))
+            + usize::from(cfg!(feature = "html-convert"))
+            + regen_formats::TOML_RECORD_CONVERSIONS
+                .iter()
+                .filter(|(_, a, b)| a.available() && b.available())
+                .count()
             + regen_formats::MARKUP_CONVERSIONS
                 .iter()
                 .filter(|(mode, from, to)| {

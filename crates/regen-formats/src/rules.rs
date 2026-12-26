@@ -318,6 +318,7 @@ pub fn all() -> &'static [&'static Adapter] {
         all.extend([
             &crate::html_conversion::tables::FORWARD,
             &crate::html_conversion::tables::REVERSE,
+            &crate::html_conversion::tables::NORMAL,
         ]);
         #[cfg(all(feature = "csv", feature = "html-convert"))]
         all.extend([
@@ -1484,6 +1485,7 @@ mod tests {
             + 3 * usize::from(cfg!(feature = "jsonl"))
             + 5 * usize::from(cfg!(feature = "csv"))
             + 22 * usize::from(cfg!(feature = "sql"))
+            + usize::from(cfg!(feature = "html-convert"))
             + 2 * usize::from(cfg!(all(feature = "toml", feature = "jsonl")))
             + 2 * usize::from(cfg!(all(feature = "toml", feature = "csv")))
             + crate::MARKUP_CONVERSIONS

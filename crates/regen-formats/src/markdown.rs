@@ -374,6 +374,11 @@ fn separator(text: &str) -> Option<&str> {
     let mut lines = text.trim().lines();
     lines.next()?.strip_prefix('|')?;
     let rule = lines.next()?.trim().strip_prefix('|')?.strip_suffix('|')?;
+    // A blank line ends a standalone table. Keep the existing CommonMark
+    // interpretation for mixed prose, including fenced examples of tables.
+    if lines.any(|line| line.trim().is_empty()) {
+        return None;
+    }
     rule.split('|')
         .all(|cell| {
             let cell = cell.trim();

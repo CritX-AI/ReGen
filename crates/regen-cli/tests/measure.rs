@@ -1693,25 +1693,29 @@ fn body_values_have_only_their_own_counterparts() -> Result<(), Box<dyn std::err
         report.pointer("/relation/selected"),
         Some(&json!("document-values"))
     );
-    failure(
-        dir.run(
-            "roundtrip",
-            &[
-                "--from",
-                "html",
-                "--via",
-                "xhtml",
-                "--preformat",
-                "native",
-                "--input",
-                "html",
-                "--output",
-                "no",
-                "--json",
-            ],
-        ),
-        3,
-        "roundtrip_preformat",
+    let normalized = success(dir.run(
+        "roundtrip",
+        &[
+            "--from",
+            "html",
+            "--via",
+            "xhtml",
+            "--preformat",
+            "native",
+            "--input",
+            "html",
+            "--output",
+            "normalized",
+            "--json",
+        ],
+    ));
+    assert_eq!(
+        normalized.pointer("/transformation/preformat"),
+        Some(&json!("native"))
+    );
+    assert_eq!(
+        normalized.pointer("/relation/verdict"),
+        Some(&json!("pass"))
     );
     failure(
         dir.run(
@@ -1863,6 +1867,10 @@ fn rules_and_model_print_what_this_build_declares() {
         ("same-profile", Jsonl, Jsonl),
         ("same-profile", Yaml, Yaml),
         ("same-profile", Toml, Toml),
+        ("toml-to-jsonl-checked", Toml, Jsonl),
+        ("jsonl-to-toml-checked", Jsonl, Toml),
+        ("toml-to-csv-checked", Toml, Csv),
+        ("csv-to-toml-checked", Csv, Toml),
         ("same-profile", Csv, Csv),
         ("csv-to-jsonl-checked", Csv, Jsonl),
         ("csv-to-json-checked", Csv, Json),
@@ -1937,6 +1945,7 @@ fn rules_and_model_print_what_this_build_declares() {
             Profile::Html,
             Profile::CommonMark,
         ),
+        ("same-profile", Profile::Html, Profile::Html),
         ("csv-to-html-checked", Csv, Profile::Html),
         ("html-to-csv-checked", Profile::Html, Csv),
         ("html-to-xhtml-checked", Profile::Html, Profile::Xhtml),
