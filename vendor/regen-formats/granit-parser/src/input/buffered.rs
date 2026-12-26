@@ -37,16 +37,6 @@ pub struct BufferedInput<T: Iterator<Item = char>> {
     source_exhausted: bool,
 }
 
-impl<T: Iterator<Item = char>> core::fmt::Debug for BufferedInput<T> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("BufferedInput")
-            .field("real_buffered", &self.real_buffered)
-            .field("lookahead", &self.lookahead)
-            .field("source_exhausted", &self.source_exhausted)
-            .finish_non_exhaustive()
-    }
-}
-
 impl<T: Iterator<Item = char>> BufferedInput<T> {
     /// Create a new [`BufferedInput`] over the given character iterator.
     #[must_use]
@@ -256,14 +246,6 @@ impl<T: Iterator<Item = Result<char, ErrorKind>>> Iterator for FallibleChars<T> 
 #[allow(clippy::module_name_repetitions)]
 pub struct FallibleBufferedInput<T: Iterator<Item = Result<char, ErrorKind>>> {
     inner: BufferedInput<FallibleChars<T>>,
-}
-
-impl<T: Iterator<Item = Result<char, ErrorKind>>> core::fmt::Debug for FallibleBufferedInput<T> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("FallibleBufferedInput")
-            .field("inner", &self.inner)
-            .finish_non_exhaustive()
-    }
 }
 
 impl<T: Iterator<Item = Result<char, ErrorKind>>> FallibleBufferedInput<T> {

@@ -253,15 +253,6 @@ pub struct YamlDeserializer<'de, 'e> {
     pub(super) garde: Option<&'e mut PathRecorder>,
 }
 
-impl core::fmt::Debug for YamlDeserializer<'_, '_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("YamlDeserializer")
-            .field("in_key", &self.in_key)
-            .field("struct_mode", &self.struct_mode)
-            .finish_non_exhaustive()
-    }
-}
-
 #[derive(Clone)]
 struct ScalarView<'de> {
     raw: Cow<'de, str>,

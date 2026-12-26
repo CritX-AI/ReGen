@@ -29,12 +29,6 @@ mod grammar {
 /// Import included grammar (`PestParser` class globally for current module).
 pub use self::grammar::*;
 
-impl std::fmt::Debug for PestParser {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("PestParser")
-    }
-}
-
 /// A helper that will parse using the pest grammar
 ///
 /// For untrusted grammar definitions, see the [crate's resource limits](crate#resource-limits).

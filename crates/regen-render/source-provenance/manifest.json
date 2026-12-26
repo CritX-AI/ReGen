@@ -3,7 +3,7 @@
   "source_delivery_only": true,
   "patch": {
     "path": "instrumentation.patch",
-    "sha256": "73b71d2bf67de84b2f6592c670db35acb53ea6d37ecd75cf0af4d5fedf40e708",
+    "sha256": "16703b94129e70fded48ad9fda3de9a763cd8ec017302cbf56d46a1cc42a0610",
     "construction": "git diff --no-index --binary between original and instrumented trees, each with the seven package-name directories",
     "reconstruction": "Extract each pristine archive into its package-name directory with its top-level archive directory stripped; apply instrumentation.patch with strip count 2 from that seven-directory root.",
     "meaning": "Exact source-byte delta, including standalone Cargo workspace boundaries and behavior-focused test cutover; not execution or qualification evidence"
@@ -106,7 +106,7 @@
   ],
   "vendor_tree": {
     "files": 193,
-    "sha256": "7bd471201796fcd8a23b11dffcde1064e17d7838c9a947e999235f7d1f1d6fcf",
+    "sha256": "b86d6b41487cd9dcaf1416cac06351d24a83fde1c19fa49dc445cec145b88f19",
     "binding": "SHA256 of sorted UTF-8 package-relative path, NUL, lowercase file SHA256, LF records for tracked files under vendor/regen-render; reconstruction requires a Git checkout",
     "entries": [
       {
@@ -183,7 +183,7 @@
       },
       {
         "path": "html5ever/src/driver.rs",
-        "sha256": "110a0d1750794c49eba10498edd867cf26f12c554218e2ff9403c0fd194d65f8"
+        "sha256": "760eca0d36fcb90c07858102928aa41efea9adb1eac2df74b972352c2b8c21b3"
       },
       {
         "path": "html5ever/src/encoding.rs",
@@ -199,7 +199,7 @@
       },
       {
         "path": "html5ever/src/serialize/mod.rs",
-        "sha256": "3b0f5d064d24fb963ea855d89900068173bef8a63da9f878ab1beeee984ec8b9"
+        "sha256": "a5ade7a840cd8d679432a30a9867c96a80bd1a86874844626a7b5b2e106dd8c4"
       },
       {
         "path": "html5ever/src/tokenizer/char_ref/mod.rs",
@@ -211,7 +211,7 @@
       },
       {
         "path": "html5ever/src/tokenizer/mod.rs",
-        "sha256": "5e5a8caced5ba8f312f3f4c223b38829e8c0221058a4a49ced2cd8ddf058768b"
+        "sha256": "d72f7f3433b21ef024882db96ae7eed43a8358b0634a918486efc867f093d6d8"
       },
       {
         "path": "html5ever/src/tokenizer/states.rs",
@@ -223,7 +223,7 @@
       },
       {
         "path": "html5ever/src/tree_builder/mod.rs",
-        "sha256": "ff3b7329a78e630b51f4087a6b52d828b86099a5005134744424ef396d3caa36"
+        "sha256": "24839591870b68f5e4ff74351ef6fc1627762abf5ee214e54783ed5bf3379c4a"
       },
       {
         "path": "html5ever/src/tree_builder/rules.rs",
@@ -275,7 +275,7 @@
       },
       {
         "path": "markup5ever/interface/tree_builder.rs",
-        "sha256": "6083e98cd707a296c9eb47c00258f0a32e8bbc5b86226e74165616790844ef7d"
+        "sha256": "8a62a2899f62aa162ad51e0b396a3a6ecea9afe4e0295b6de77ddca6097d274b"
       },
       {
         "path": "markup5ever/lib.rs",
@@ -283,7 +283,7 @@
       },
       {
         "path": "markup5ever/serialize.rs",
-        "sha256": "3cea750b9e9fd6e277ac4c166d87a0d21831307075b47fa96b04524f425cd01b"
+        "sha256": "871f613fdc4e9e8508cf12bf74087d4c39a5e19c5701324961e7e13491c0b7ac"
       },
       {
         "path": "markup5ever/util/buffer_queue.rs",
@@ -391,7 +391,7 @@
       },
       {
         "path": "pest/src/pratt_parser.rs",
-        "sha256": "e3deb84df0df46a6adc1b4f2569d37c992b6126f5fc481139b9902830cd7de44"
+        "sha256": "3a69dde50eb5d53746ee44d67f6d2049c156d7efcdb27f14133923c7e48cae4c"
       },
       {
         "path": "pest/src/prec_climber.rs",
@@ -399,7 +399,7 @@
       },
       {
         "path": "pest/src/span.rs",
-        "sha256": "f4a2becd01ba65acffefe9d192fd5f8aafae38bfcdc115d5add7d863a57e8164"
+        "sha256": "0c93adfed773f67354105fa04658888f7e9fc801efaa8d9475ace79b5a035d0d"
       },
       {
         "path": "pest/src/stack.rs",
@@ -631,7 +631,7 @@
       },
       {
         "path": "pest_meta/src/ast.rs",
-        "sha256": "adf3076a27b6229e8d21d44b7a77fcd19c4fd95ff0e7ecfea02982f97a4bd890"
+        "sha256": "cc1ec02a0b8b2ddaf91fa8b19d609261e8f1a0c7f64a8c8f9b1d1520ccaf9a76"
       },
       {
         "path": "pest_meta/src/grammar.pest",
@@ -659,7 +659,7 @@
       },
       {
         "path": "pest_meta/src/optimizer/mod.rs",
-        "sha256": "5d6d5c3c7d92e9fe4ae49175b047e9f6b42ff5f799507de86e4e4ec784cbc528"
+        "sha256": "eb4fe5e43cad3b740aa6357935c7b20200f77a7c8a90462a3a4202666580da14"
       },
       {
         "path": "pest_meta/src/optimizer/restorer.rs",
@@ -679,7 +679,7 @@
       },
       {
         "path": "pest_meta/src/parser.rs",
-        "sha256": "46a2cd6efaffaf4517b2e0465e49ab8a3c178ad7d6f83bfad34c9151abecae93"
+        "sha256": "a5b967179dcd1a8e3e8deb3940342e8f7a1ed8033ec98c6e8d4491e8cf5fdda3"
       },
       {
         "path": "pest_meta/src/validator.rs",
@@ -771,7 +771,7 @@
       },
       {
         "path": "tera/src/observation.rs",
-        "sha256": "d19ddea7bccafce13a2cd23c31ed116fac6cf64a1d38a046a70bab20db8cd343"
+        "sha256": "9cb49a5a3c91fe6741ad6e478127ed3c1129f9eb1bfb8ce05b96af60ec3f340b"
       },
       {
         "path": "tera/src/parser/ast.rs",

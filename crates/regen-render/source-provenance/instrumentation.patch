@@ -979,34 +979,6 @@ index ba984d8..c1818d3 100644
          }
          TokenSinkResult::Continue
      }
-diff --git a/original/html5ever/src/driver.rs b/instrumented/html5ever/src/driver.rs
-index 783e0d9..b042c8c 100644
---- a/original/html5ever/src/driver.rs
-+++ b/instrumented/html5ever/src/driver.rs
-@@ -21,7 +21,7 @@ use crate::tendril::stream::{TendrilSink, Utf8LossyDecoder};
- use crate::tendril::StrTendril;
- 
- /// All-encompassing options struct for the parser.
--#[derive(Clone, Default)]
-+#[derive(Clone, Default, Debug)]
- pub struct ParseOpts {
-     /// Tokenizer options.
-     pub tokenizer: TokenizerOpts,
-@@ -113,6 +113,14 @@ where
-     pub input_buffer: BufferQueue,
- }
- 
-+impl<Sink: TreeSink> core::fmt::Debug for Parser<Sink> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("Parser")
-+            .field("tokenizer", &self.tokenizer)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<Sink: TreeSink> TendrilSink<tendril::fmt::UTF8> for Parser<Sink> {
-     fn process(&mut self, t: StrTendril) {
-         self.input_buffer.push_back(t);
 diff --git a/original/html5ever/src/encoding.rs b/instrumented/html5ever/src/encoding.rs
 index 3e25781..79b6219 100644
 --- a/original/html5ever/src/encoding.rs
@@ -1043,33 +1015,10 @@ index 207a390..536ceb3 100644
  pub use markup5ever::*;
  
 diff --git a/original/html5ever/src/serialize/mod.rs b/instrumented/html5ever/src/serialize/mod.rs
-index 7cab15b..918cf73 100644
+index 7cab15b..c866693 100644
 --- a/original/html5ever/src/serialize/mod.rs
 +++ b/instrumented/html5ever/src/serialize/mod.rs
-@@ -24,7 +24,7 @@ where
-     node.serialize(&mut ser, opts.traversal_scope)
- }
- 
--#[derive(Clone)]
-+#[derive(Clone, Debug)]
- pub struct SerializeOpts {
-     /// Is scripting enabled? Default: true
-     pub scripting_enabled: bool,
-@@ -62,13 +62,21 @@ pub struct HtmlSerializer<Wr: Write> {
-     stack: Vec<ElemInfo>,
- }
- 
-+impl<Wr: Write> core::fmt::Debug for HtmlSerializer<Wr> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("HtmlSerializer")
-+            .field("depth", &self.stack.len())
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- fn tagname(name: &QualName) -> LocalName {
-     match name.ns {
-         ns!(html) | ns!(mathml) | ns!(svg) => (),
+@@ -68,7 +68,7 @@ fn tagname(name: &QualName) -> LocalName {
          ref ns => {
              // FIXME(#122)
              warn!("node with weird namespace {ns:?}");
@@ -1078,7 +1027,7 @@ index 7cab15b..918cf73 100644
      }
  
      name.local.clone()
-@@ -136,12 +144,12 @@ impl<Wr: Write> HtmlSerializer<Wr> {
+@@ -136,12 +136,12 @@ impl<Wr: Write> HtmlSerializer<Wr> {
                  0xC2 if bytes.get(next_special + 1) == Some(&0xA0) => {
                      search_start += 1;
                      "&nbsp;"
@@ -1093,7 +1042,7 @@ index 7cab15b..918cf73 100644
              };
              self.writer.write_all(replacement.as_bytes())?;
          }
-@@ -180,13 +188,13 @@ impl<Wr: Write> Serializer for HtmlSerializer<Wr> {
+@@ -180,13 +180,13 @@ impl<Wr: Write> Serializer for HtmlSerializer<Wr> {
                      if name.local != local_name!("xmlns") {
                          self.writer.write_all(b"xmlns:")?;
                      }
@@ -1109,7 +1058,7 @@ index 7cab15b..918cf73 100644
              }
  
              self.writer.write_all(name.local.as_bytes())?;
-@@ -233,7 +241,7 @@ impl<Wr: Write> Serializer for HtmlSerializer<Wr> {
+@@ -233,7 +233,7 @@ impl<Wr: Write> Serializer for HtmlSerializer<Wr> {
              None if self.opts.create_missing_parent => {
                  warn!("missing ElemInfo, creating default.");
                  Default::default()
@@ -1288,37 +1237,10 @@ index b1436a7..d273c57 100644
      fn end(&self) {}
  
 diff --git a/original/html5ever/src/tokenizer/mod.rs b/instrumented/html5ever/src/tokenizer/mod.rs
-index b388fe2..f97dd02 100644
+index b388fe2..85cd021 100644
 --- a/original/html5ever/src/tokenizer/mod.rs
 +++ b/instrumented/html5ever/src/tokenizer/mod.rs
-@@ -61,6 +61,17 @@ pub enum ProcessResult<Handle> {
-     EncodingIndicator(StrTendril),
- }
- 
-+impl<Handle> core::fmt::Debug for ProcessResult<Handle> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.write_str(match self {
-+            Self::Continue => "Continue",
-+            Self::Suspend => "Suspend",
-+            Self::Script(..) => "Script(..)",
-+            Self::EncodingIndicator(..) => "EncodingIndicator(..)",
-+        })
-+    }
-+}
-+
- fn option_push(opt_str: &mut Option<StrTendril>, c: char) {
-     match *opt_str {
-         Some(ref mut s) => s.push_char(c),
-@@ -69,7 +80,7 @@ fn option_push(opt_str: &mut Option<StrTendril>, c: char) {
- }
- 
- /// Tokenizer options, with an impl for `Default`.
--#[derive(Clone)]
-+#[derive(Clone, Debug)]
- pub struct TokenizerOpts {
-     /// Report all parse errors described in the spec, at some
-     /// performance penalty?  Default: false
-@@ -122,6 +133,9 @@ pub struct Tokenizer<Sink> {
+@@ -122,6 +122,9 @@ pub struct Tokenizer<Sink> {
      /// completely? This affects whether we will wait for lookahead or not.
      at_eof: Cell<bool>,
  
@@ -1328,22 +1250,7 @@ index b388fe2..f97dd02 100644
      /// Tokenizer for character references, if we're tokenizing
      /// one at the moment.
      char_ref_tokenizer: RefCell<Option<CharRefTokenizer>>,
-@@ -183,6 +197,14 @@ pub struct Tokenizer<Sink> {
-     current_line: Cell<u64>,
- }
- 
-+impl<Sink> core::fmt::Debug for Tokenizer<Sink> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("Tokenizer")
-+            .field("at_eof", &self.at_eof.get())
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<Sink: TokenSink> Tokenizer<Sink> {
-     /// Create a new tokenizer which feeds tokens to a particular `TokenSink`.
-     pub fn new(sink: Sink, mut opts: TokenizerOpts) -> Tokenizer<Sink> {
-@@ -198,6 +220,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -198,6 +201,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
              state: Cell::new(state),
              char_ref_tokenizer: RefCell::new(None),
              at_eof: Cell::new(false),
@@ -1351,7 +1258,7 @@ index b388fe2..f97dd02 100644
              current_char: Cell::new('\0'),
              reconsume: Cell::new(false),
              ignore_lf: Cell::new(false),
-@@ -313,7 +336,36 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -313,7 +317,36 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
          // This means that `FromSet` can contain characters not in the set!
          // It shouldn't matter because the fallback `FromSet` case should
          // always do the same thing as the `NotFromSet` case.
@@ -1389,7 +1296,7 @@ index b388fe2..f97dd02 100644
              return self.get_char(input).map(FromSet);
          }
  
-@@ -349,7 +401,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -349,7 +382,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      self.temp_buf.borrow_mut().push_char(data);
                  }
                  None
@@ -1398,7 +1305,7 @@ index b388fe2..f97dd02 100644
              Some(matched) => Some(matched),
          }
      }
-@@ -366,7 +418,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -366,7 +399,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      Some(x) => {
                          *x += dt;
                          false
@@ -1407,7 +1314,7 @@ index b388fe2..f97dd02 100644
                      None => true,
                  };
                  if new {
-@@ -379,7 +431,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -379,7 +412,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      ProcessResult::Script(node) => return TokenizerResult::Script(node),
                      ProcessResult::EncodingIndicator(encoding) => {
                          return TokenizerResult::EncodingIndicator(encoding)
@@ -1416,7 +1323,7 @@ index b388fe2..f97dd02 100644
                  }
              }
          } else {
-@@ -390,7 +442,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -390,7 +423,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      ProcessResult::Script(node) => return TokenizerResult::Script(node),
                      ProcessResult::EncodingIndicator(encoding) => {
                          return TokenizerResult::EncodingIndicator(encoding)
@@ -1425,7 +1332,7 @@ index b388fe2..f97dd02 100644
                  }
              }
          }
-@@ -432,7 +484,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -432,7 +465,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
  
          self.process_token_and_continue(match c {
              '\0' => NullCharacterToken,
@@ -1434,7 +1341,7 @@ index b388fe2..f97dd02 100644
          });
      }
  
-@@ -442,7 +494,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -442,7 +475,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
      }
  
      fn emit_current_tag(&self) -> ProcessResult<Sink::Handle> {
@@ -1443,7 +1350,7 @@ index b388fe2..f97dd02 100644
  
          let name = LocalName::from(&**self.current_tag_name.borrow());
          self.current_tag_name.borrow_mut().clear();
-@@ -450,7 +502,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -450,7 +483,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
          match self.current_tag_kind.get() {
              StartTag => {
                  *self.last_start_tag_name.borrow_mut() = Some(name.clone());
@@ -1452,7 +1359,7 @@ index b388fe2..f97dd02 100644
              EndTag => {
                  if !self.current_tag_attrs.borrow().is_empty() {
                      self.emit_error(Borrowed("Attributes on an end tag"));
-@@ -458,7 +510,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -458,7 +491,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                  if self.current_tag_self_closing.get() {
                      self.emit_error(Borrowed("Self-closing end tag"));
                  }
@@ -1461,7 +1368,7 @@ index b388fe2..f97dd02 100644
          }
  
          let token = TagToken(Tag {
-@@ -474,18 +526,18 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -474,18 +507,18 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
              TokenSinkResult::Plaintext => {
                  self.state.set(states::Plaintext);
                  ProcessResult::Continue
@@ -1484,7 +1391,7 @@ index b388fe2..f97dd02 100644
          }
      }
  
-@@ -526,18 +578,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -526,18 +559,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
              Some(last) => {
                  (self.current_tag_kind.get() == EndTag)
                      && (**self.current_tag_name.borrow() == **last)
@@ -1507,7 +1414,7 @@ index b388fe2..f97dd02 100644
          if self.current_attr_name.borrow().is_empty() {
              return;
          }
-@@ -551,6 +604,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -551,6 +585,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                  .iter()
                  .any(|a| a.name.local == name)
          };
@@ -1520,7 +1427,7 @@ index b388fe2..f97dd02 100644
  
          if dup {
              self.emit_error(Borrowed("Duplicate attribute"));
-@@ -718,6 +777,15 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -718,6 +758,15 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
      // (this just simplifies control flow vs. break / continue).
      #[allow(clippy::never_loop)]
      fn step(&self, input: &BufferQueue) -> ProcessResult<Sink::Handle> {
@@ -1536,7 +1443,7 @@ index b388fe2..f97dd02 100644
          if self.char_ref_tokenizer.borrow().is_some() {
              return self.step_char_ref_tokenizer(input);
          }
-@@ -781,19 +849,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -781,19 +830,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      FromSet('&') => {
                          // Set the return state to the data state. Switch to the character reference state.
                          go!(self: consume_char_ref)
@@ -1559,7 +1466,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      //     Emit the current input character as a character token.
                      FromSet(character) => self.emit_char(character),
-@@ -814,17 +882,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -814,17 +863,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      // ↪ U+0026 AMPERSAND (&)
                      FromSet('&') => {
                          go!(self: consume_char_ref)
@@ -1580,7 +1487,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      //     Emit the current input character as a character token.
                      FromSet(character) => self.emit_char(character),
-@@ -846,14 +914,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -846,14 +895,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      FromSet('<') => {
                          // Switch to the RAWTEXT less-than sign state.
                          go!(self: to State::RawLessThanSign(Rawtext));
@@ -1597,7 +1504,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      //     Emit the current input character as a character token.
                      FromSet(character) => self.emit_char(character),
-@@ -875,14 +943,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -875,14 +924,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      FromSet('<') => {
                          // Switch to the script data less-than sign state.
                          go!(self: to State::RawLessThanSign(ScriptData));
@@ -1614,7 +1521,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      //     Emit the current input character as a character token.
                      FromSet(character) => self.emit_char(character),
-@@ -905,7 +973,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -905,7 +954,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit a U+FFFD REPLACEMENT CHARACTER character token.
                          self.bad_char_error();
                          self.emit_char('\u{fffd}');
@@ -1623,7 +1530,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      //     Emit the current input character as a character token.
                      FromSet(character) => self.emit_char(character),
-@@ -921,12 +989,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -921,12 +970,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '!' => {
                          // Switch to the markup declaration open state.
                          go!(self: to State::MarkupDeclarationOpen)
@@ -1638,7 +1545,7 @@ index b388fe2..f97dd02 100644
                      // ↪ ASCII alpha
                      character if character.is_ascii_alphabetic() => {
                          // Create a new start tag token, set its tag name to the empty string.
-@@ -935,14 +1003,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -935,14 +984,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // to the new tag (as that is what the "tag name" state would do).
                          let character = character.to_ascii_lowercase();
                          go!(self: create_tag StartTag character; to State::TagName)
@@ -1655,7 +1562,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      _ => {
                          // This is an invalid-first-character-of-tag-name parse error.
-@@ -951,7 +1019,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -951,7 +1000,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          self.bad_char_error();
                          self.emit_char('<');
                          go!(self: reconsume Data)
@@ -1664,7 +1571,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -967,14 +1035,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -967,14 +1016,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // to the new tag (as that is what the "tag name" state would do).
                          let character = character.to_ascii_lowercase();
                          go!(self: create_tag EndTag character; to State::TagName)
@@ -1681,7 +1588,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      _ => {
                          // This is an invalid-first-character-of-tag-name parse error.
-@@ -982,7 +1050,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -982,7 +1031,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Reconsume in the bogus comment state.
                          self.bad_char_error();
                          go!(self: clear_comment; reconsume BogusComment)
@@ -1690,7 +1597,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -997,34 +1065,34 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -997,34 +1046,34 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Switch to the before attribute name state.
                          go!(self: to State::BeforeAttributeName)
@@ -1731,7 +1638,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1035,7 +1103,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1035,7 +1084,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      // ↪ U+002F SOLIDUS (/)
                      '/' => {
                          go!(self: clear_temp; to State::RawEndTagOpen(ScriptDataEscaped(Escaped)))
@@ -1740,7 +1647,7 @@ index b388fe2..f97dd02 100644
                      character => match lower_ascii_letter(character) {
                          // ↪ ASCII alpha
                          Some(character_lowercase) => {
-@@ -1048,12 +1116,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1048,12 +1097,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                              self.emit_char('<');
                              self.emit_char(character);
                              go!(self: to State::ScriptDataEscapeStart(DoubleEscaped));
@@ -1755,7 +1662,7 @@ index b388fe2..f97dd02 100644
                      },
                  }
              },
-@@ -1070,12 +1138,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1070,12 +1119,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          go!(self: clear_temp);
                          self.emit_char('/');
                          go!(self: to State::ScriptDataDoubleEscapeEnd);
@@ -1770,7 +1677,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1090,7 +1158,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1090,7 +1139,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Set the temporary buffer to the empty string.
                          // Switch to the RCDATA end tag open state.
                          go!(self: clear_temp; to State::RawEndTagOpen(kind))
@@ -1779,7 +1686,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0021 EXCLAMATION MARK (!)
                      '!' if kind == ScriptData => {
                          // Switch to the script data escape start state.
-@@ -1098,14 +1166,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1098,14 +1147,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          self.emit_char('<');
                          self.emit_char('!');
                          go!(self: to State::ScriptDataEscapeStart(Escaped));
@@ -1796,7 +1703,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1154,18 +1222,18 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1154,18 +1203,18 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          '\t' | '\n' | '\x0C' | ' ' => {
                              // Switch to the before attribute name state
                              go!(self: clear_temp; to State::BeforeAttributeName)
@@ -1819,7 +1726,7 @@ index b388fe2..f97dd02 100644
                      }
                  }
  
-@@ -1178,7 +1246,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1178,7 +1227,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Append the current input character to the current tag token's tag name.
                          // Append the current input character to the temporary buffer.
                          go!(self: push_tag character_lowercase; push_temp character)
@@ -1828,7 +1735,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      None => {
                          // Emit a U+003C LESS-THAN SIGN character token, a U+002F SOLIDUS character token,
-@@ -1190,7 +1258,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1190,7 +1239,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          self.emit_char('/');
                          self.emit_temp_buf();
                          go!(self: reconsume RawData(kind));
@@ -1837,7 +1744,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1215,7 +1283,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1215,7 +1264,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          };
                          self.emit_char(character);
                          go!(self: to State::RawData(ScriptDataEscaped(escaped_kind)));
@@ -1846,7 +1753,7 @@ index b388fe2..f97dd02 100644
                      // ↪ ASCII upper alpha
                      //     NOTE: This is the same as the "ASCII lower alpha" branch, except we lowercase the character first
                      // ↪ ASCII lower alpha
-@@ -1225,12 +1293,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1225,12 +1274,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                              // Emit the current input character as a character token.
                              go!(self: push_temp character_lowercase);
                              self.emit_char(character);
@@ -1861,7 +1768,7 @@ index b388fe2..f97dd02 100644
                      },
                  }
              },
-@@ -1251,21 +1319,21 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1251,21 +1300,21 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit a U+002D HYPHEN-MINUS character token.
                          self.emit_char('-');
                          go!(self: to State::ScriptDataEscapedDash(DoubleEscaped));
@@ -1886,7 +1793,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      //     Emit the current input character as a character token.
                      FromSet(character) => self.emit_char(character),
-@@ -1283,12 +1351,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1283,12 +1332,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit a U+002D HYPHEN-MINUS character token.
                          self.emit_char('-');
                          go!(self: to State::ScriptDataEscapeStartDash);
@@ -1901,7 +1808,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1302,12 +1370,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1302,12 +1351,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit a U+002D HYPHEN-MINUS character token.
                          self.emit_char('-');
                          go!(self: to State::ScriptDataEscapedDashDash(Escaped));
@@ -1916,7 +1823,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1327,19 +1395,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1327,19 +1376,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit a U+002D HYPHEN-MINUS character token.
                          self.emit_char('-');
                          go!(self: to State::ScriptDataEscapedDash(Escaped));
@@ -1939,7 +1846,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      //     Emit the current input character as a character token.
                      FromSet(character) => self.emit_char(character),
-@@ -1358,7 +1426,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1358,7 +1407,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit a U+002D HYPHEN-MINUS character token.
                          self.emit_char('-');
                          go!(self: to State::ScriptDataEscapedDashDash(kind));
@@ -1948,7 +1855,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003C LESS-THAN SIGN (<)
                      '<' => {
                          // Switch to the script data escaped less-than sign/script data double escaped less-than sign state.
-@@ -1366,7 +1434,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1366,7 +1415,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                              self.emit_char('<');
                          }
                          go!(self: to State::RawLessThanSign(ScriptDataEscaped(kind)));
@@ -1957,7 +1864,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0000 NULL
                      '\0' => {
                          // This is an unexpected-null-character parse error.
-@@ -1375,14 +1443,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1375,14 +1424,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          self.bad_char_error();
                          self.emit_char('\u{fffd}');
                          go!(self: to State::RawData(ScriptDataEscaped(kind)));
@@ -1974,7 +1881,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1395,7 +1463,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1395,7 +1444,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '-' => {
                          // Emit a U+002D HYPHEN-MINUS character token.
                          self.emit_char('-');
@@ -1983,7 +1890,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003C LESS-THAN SIGN (<)
                      '<' => {
                          // Switch to the script data escaped less-than sign/script data double escaped less-than sign state.
-@@ -1403,14 +1471,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1403,14 +1452,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                              self.emit_char('<');
                          }
                          go!(self: to State::RawLessThanSign(ScriptDataEscaped(kind)));
@@ -2000,7 +1907,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0000 NULL
                      '\0' => {
                          // This is an unexpected-null-character parse error.
-@@ -1419,14 +1487,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1419,14 +1468,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          self.bad_char_error();
                          self.emit_char('\u{fffd}');
                          go!(self: to State::RawData(ScriptDataEscaped(kind)))
@@ -2017,7 +1924,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1451,7 +1519,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1451,7 +1500,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          };
                          self.emit_char(character);
                          go!(self: to State::RawData(ScriptDataEscaped(escaped_kind)));
@@ -2026,7 +1933,7 @@ index b388fe2..f97dd02 100644
  
                      character => match lower_ascii_letter(character) {
                          // ↪ ASCII upper alpha
-@@ -1463,12 +1531,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1463,12 +1512,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                              // Emit the current input character as a character token.
                              go!(self: push_temp character_lowercase);
                              self.emit_char(character);
@@ -2041,7 +1948,7 @@ index b388fe2..f97dd02 100644
                      },
                  }
              },
-@@ -1482,38 +1550,38 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1482,38 +1531,38 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      // ↪ U+0020 SPACE
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Ignore the character.
@@ -2086,7 +1993,7 @@ index b388fe2..f97dd02 100644
                      },
                  }
              },
-@@ -1531,40 +1599,40 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1531,40 +1580,40 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // NOTE: Instead we move to the after attribute name state and ignore
                          // the character, as that state would ignore it as well.
                          go!(self: to State::AfterAttributeName)
@@ -2133,7 +2040,7 @@ index b388fe2..f97dd02 100644
                          None => {
                              // ↪ U+0022 QUOTATION MARK (")
                              // ↪ U+0027 APOSTROPHE (')
-@@ -1577,7 +1645,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1577,7 +1626,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                              // ↪ Anything else
                              // Append the current input character to the current attribute's name.
                              go!(self: push_name character);
@@ -2142,7 +2049,7 @@ index b388fe2..f97dd02 100644
                      },
                  }
              },
-@@ -1592,40 +1660,40 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1592,40 +1641,40 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      // ↪ U+0020 SPACE
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Ignore the character.
@@ -2190,7 +2097,7 @@ index b388fe2..f97dd02 100644
                      },
                  }
              },
-@@ -1643,17 +1711,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1643,17 +1692,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '\t' | '\n' | '\r' | '\x0C' | ' ' => {
                          // Ignore the character.
                          go!(self: discard_char input)
@@ -2211,7 +2118,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003E GREATER-THAN SIGN (>)
                      '>' => {
                          // This is a missing-attribute-value parse error.
-@@ -1662,12 +1730,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1662,12 +1711,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          go!(self: discard_char input);
                          self.bad_char_error();
                          go!(self: emit_tag Data)
@@ -2226,7 +2133,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1685,20 +1753,20 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1685,20 +1734,20 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      FromSet('"') => {
                          // Switch to the after attribute value (quoted) state.
                          go!(self: to State::AfterAttributeValueQuoted)
@@ -2250,7 +2157,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      //     Append the current input character to the current attribute's value.
                      FromSet(character) => go!(self: push_value character),
-@@ -1720,20 +1788,20 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1720,20 +1769,20 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      FromSet('\'') => {
                          // Switch to the after attribute value (quoted) state.
                          go!(self: to State::AfterAttributeValueQuoted)
@@ -2274,7 +2181,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      //     Append the current input character to the current attribute's value.
                      FromSet(character) => go!(self: push_value character),
-@@ -1759,26 +1827,26 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1759,26 +1808,26 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      FromSet('\t') | FromSet('\n') | FromSet('\x0C') | FromSet(' ') => {
                          // Switch to the before attribute name state.
                          go!(self: to State::BeforeAttributeName)
@@ -2305,7 +2212,7 @@ index b388fe2..f97dd02 100644
                      FromSet(c) => {
                          // ↪ U+0022 QUOTATION MARK (")
                          // ↪ U+0027 APOSTROPHE (')
-@@ -1793,12 +1861,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1793,12 +1842,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // ↪ Anything else
                          //     Append the current input character to the current attribute's value.
                          go!(self: push_value c);
@@ -2320,7 +2227,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1813,24 +1881,24 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1813,24 +1862,24 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Switch to the before attribute name state.
                          go!(self: to State::BeforeAttributeName)
@@ -2349,7 +2256,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1844,14 +1912,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1844,14 +1893,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Switch to the data state. Emit the current tag token.
                          self.current_tag_self_closing.set(true);
                          go!(self: emit_tag Data);
@@ -2366,7 +2273,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1863,19 +1931,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1863,19 +1912,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '>' => {
                          // Switch to the data state. Emit the current comment token.
                          go!(self: emit_comment; to State::Data)
@@ -2389,7 +2296,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1922,7 +1990,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1922,7 +1971,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '-' => {
                          // Switch to the comment start dash state.
                          go!(self: to State::CommentStartDash)
@@ -2398,7 +2305,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003E GREATER-THAN SIGN (>)
                      '>' => {
                          // This is an abrupt-closing-of-empty-comment parse error.
-@@ -1930,14 +1998,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1930,14 +1979,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit the current comment token.
                          self.bad_char_error();
                          go!(self: emit_comment; to State::Data)
@@ -2415,7 +2322,7 @@ index b388fe2..f97dd02 100644
                      character => go!(self: push_comment character; to State::Comment),
                  }
              },
-@@ -1950,7 +2018,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1950,7 +1999,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '-' => {
                          // Switch to the comment end state.
                          go!(self: to State::CommentEnd)
@@ -2424,7 +2331,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003E GREATER-THAN SIGN (>)
                      '>' => {
                          // This is an abrupt-closing-of-empty-comment parse error.
-@@ -1958,17 +2026,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1958,17 +2007,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit the current comment token.
                          self.bad_char_error();
                          go!(self: emit_comment; to State::Data)
@@ -2445,7 +2352,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -1981,24 +2049,24 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -1981,24 +2030,24 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Append the current input character to the comment token's data.
                          // Switch to the comment less-than sign state.
                          go!(self: push_comment c; to State::CommentLessThanSign)
@@ -2474,7 +2381,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2011,17 +2079,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2011,17 +2060,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Append the current input character to the comment token's data.
                          // Switch to the comment less-than sign bang state.
                          go!(self: push_comment c; to State::CommentLessThanSignBang)
@@ -2495,7 +2402,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2033,12 +2101,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2033,12 +2082,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '-' => {
                          // Switch to the comment less-than sign bang dash state.
                          go!(self: to State::CommentLessThanSignBangDash)
@@ -2510,7 +2417,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2050,12 +2118,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2050,12 +2099,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '-' => {
                          // Switch to the comment less-than sign bang dash dash state.
                          go!(self: to State::CommentLessThanSignBangDashDash)
@@ -2525,7 +2432,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2066,14 +2134,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2066,14 +2115,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '>' => {
                          // Reconsume in the comment end state.
                          go!(self: reconsume CommentEnd)
@@ -2542,7 +2449,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2085,16 +2153,16 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2085,16 +2134,16 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '-' => {
                          // Switch to the comment end state.
                          go!(self: to State::CommentEnd)
@@ -2562,7 +2469,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2107,23 +2175,23 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2107,23 +2156,23 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Switch to the data state.
                          // Emit the current comment token.
                          go!(self: emit_comment; to State::Data)
@@ -2590,7 +2497,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2137,16 +2205,16 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2137,16 +2186,16 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '>' => {
                          self.bad_char_error();
                          go!(self: emit_comment; to State::Data)
@@ -2610,7 +2517,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2161,19 +2229,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2161,19 +2210,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Switch to the before DOCTYPE name state.
                          go!(self: to State::BeforeDoctypeName)
@@ -2633,7 +2540,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2187,7 +2255,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2187,7 +2236,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      // ↪ U+0020 SPACE
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Ignore the character.
@@ -2642,7 +2549,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0000 NULL
                      '\0' => {
                          // This is an unexpected-null-character parse error.
-@@ -2196,7 +2264,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2196,7 +2245,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Switch to the DOCTYPE name state.
                          self.bad_char_error();
                          go!(self: create_doctype; push_doctype_name '\u{fffd}'; to State::DoctypeName)
@@ -2651,7 +2558,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003E GREATER-THAN SIGN (>)
                      '>' => {
                          // This is a missing-doctype-name parse error.
-@@ -2206,7 +2274,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2206,7 +2255,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit the current token.
                          self.bad_char_error();
                          go!(self: create_doctype; force_quirks; emit_doctype; to State::Data)
@@ -2660,7 +2567,7 @@ index b388fe2..f97dd02 100644
                      // ↪ ASCII upper alpha
                      //     NOTE: This is the same as "anythign else", except we use the lowercase version of the character.
                      // ↪ Anything else
-@@ -2216,7 +2284,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2216,7 +2265,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Switch to the DOCTYPE name state.
                          go!(self: create_doctype; push_doctype_name (character.to_ascii_lowercase());
                                    to State::DoctypeName)
@@ -2669,7 +2576,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2231,26 +2299,26 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2231,26 +2280,26 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Switch to the after DOCTYPE name state.
                          go!(self: clear_temp; to State::AfterDoctypeName)
@@ -2700,7 +2607,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2278,12 +2346,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2278,12 +2327,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // ↪ U+0020 SPACE
                          '\t' | '\n' | '\x0C' | ' ' => {
                              // Ignore the character.
@@ -2715,7 +2622,7 @@ index b388fe2..f97dd02 100644
                          // ↪ Anything else
                          _ => {
                              // Otherwise, this is an invalid-character-sequence-after-doctype-name parse error.
-@@ -2291,7 +2359,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2291,7 +2340,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                              // Reconsume in the bogus DOCTYPE state.
                              self.bad_char_error();
                              go!(self: force_quirks; reconsume BogusDoctype)
@@ -2724,7 +2631,7 @@ index b388fe2..f97dd02 100644
                      }
                  }
              },
-@@ -2307,7 +2375,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2307,7 +2356,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Switch to the before DOCTYPE public/system identifier state.
                          go!(self: to State::BeforeDoctypeIdentifier(kind))
@@ -2733,7 +2640,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0022 QUOTATION MARK (")
                      '"' => {
                          // This is a missing-whitespace-after-doctype-public/system-keyword parse error.
-@@ -2316,7 +2384,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2316,7 +2365,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // state.
                          self.bad_char_error();
                          go!(self: clear_doctype_id kind; to State::DoctypeIdentifierDoubleQuoted(kind))
@@ -2742,7 +2649,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0027 APOSTROPHE (')
                      '\'' => {
                          // This is a missing-whitespace-after-doctype-public-keyword parse error.
-@@ -2325,7 +2393,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2325,7 +2374,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // state.
                          self.bad_char_error();
                          go!(self: clear_doctype_id kind; to State::DoctypeIdentifierSingleQuoted(kind))
@@ -2751,7 +2658,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003E GREATER-THAN SIGN (>)
                      '>' => {
                          // This is a missing-doctype-public-identifier parse error.
-@@ -2334,7 +2402,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2334,7 +2383,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit the current DOCTYPE token.
                          self.bad_char_error();
                          go!(self: force_quirks; emit_doctype; to State::Data)
@@ -2760,7 +2667,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      _ => {
                          // This is a missing-quote-before-doctype-public-identifier parse error.
-@@ -2342,7 +2410,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2342,7 +2391,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Reconsume in the bogus DOCTYPE state.
                          self.bad_char_error();
                          go!(self: force_quirks; reconsume BogusDoctype)
@@ -2769,7 +2676,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2357,21 +2425,21 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2357,21 +2406,21 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      // ↪ U+0020 SPACE
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Ignore the character.
@@ -2794,7 +2701,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003E GREATER-THAN SIGN (>)
                      '>' => {
                          // This is a missing-doctype-public/system-identifier parse error.
-@@ -2380,7 +2448,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2380,7 +2429,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit the current DOCTYPE token.
                          self.bad_char_error();
                          go!(self: force_quirks; emit_doctype; to State::Data)
@@ -2803,7 +2710,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      _ => {
                          // This is a missing-quote-before-doctype-public/system-identifier parse error.
-@@ -2388,7 +2456,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2388,7 +2437,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Reconsume in the bogus DOCTYPE state.
                          self.bad_char_error();
                          go!(self: force_quirks; reconsume BogusDoctype)
@@ -2812,7 +2719,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2401,7 +2469,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2401,7 +2450,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '"' => {
                          // Switch to the after DOCTYPE public/system identifier state.
                          go!(self: to State::AfterDoctypeIdentifier(kind))
@@ -2821,7 +2728,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0000 NULL
                      '\0' => {
                          // This is an unexpected-null-character parse error.
-@@ -2409,7 +2477,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2409,7 +2458,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // DOCTYPE token's public identifier.
                          self.bad_char_error();
                          go!(self: push_doctype_id kind '\u{fffd}')
@@ -2830,7 +2737,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003E GREATER-THAN SIGN (>)
                      '>' => {
                          // This is an abrupt-doctype-public-identifier parse error.
-@@ -2418,7 +2486,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2418,7 +2467,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit the current DOCTYPE token.
                          self.bad_char_error();
                          go!(self: force_quirks; emit_doctype; to State::Data)
@@ -2839,7 +2746,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      character => go!(self: push_doctype_id kind character),
                  }
-@@ -2433,7 +2501,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2433,7 +2482,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '\'' => {
                          // Switch to the after DOCTYPE public/system identifier state.
                          go!(self: to State::AfterDoctypeIdentifier(kind))
@@ -2848,7 +2755,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0000 NULL
                      '\0' => {
                          // This is an unexpected-null-character parse error.
-@@ -2441,7 +2509,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2441,7 +2490,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // to the current DOCTYPE token's public/system identifier.
                          self.bad_char_error();
                          go!(self: push_doctype_id kind '\u{fffd}')
@@ -2857,7 +2764,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+003E GREATER-THAN SIGN (>)
                      '>' => {
                          // This is an abrupt-doctype-public/system-identifier parse error.
-@@ -2450,13 +2518,13 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2450,13 +2499,13 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Emit the current DOCTYPE token.
                          self.bad_char_error();
                          go!(self: force_quirks; emit_doctype; to State::Data)
@@ -2873,7 +2780,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2471,12 +2539,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2471,12 +2520,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Switch to the between DOCTYPE public and system identifiers state.
                          go!(self: to State::BetweenDoctypePublicAndSystemIdentifiers)
@@ -2888,7 +2795,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0022 QUOTATION MARK (")
                      '"' => {
                          // This is a missing-whitespace-between-doctype-public-and-system-identifiers
-@@ -2484,7 +2552,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2484,7 +2533,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // (not missing), then switch to the DOCTYPE system identifier (double-quoted) state.
                          self.bad_char_error();
                          go!(self: clear_doctype_id System; to State::DoctypeIdentifierDoubleQuoted(System))
@@ -2897,7 +2804,7 @@ index b388fe2..f97dd02 100644
                      // ↪ U+0027 APOSTROPHE (')
                      '\'' => {
                          // This is a missing-whitespace-between-doctype-public-and-system-identifiers parse error.
-@@ -2492,7 +2560,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2492,7 +2541,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // then switch to the DOCTYPE system identifier (single-quoted) state.
                          self.bad_char_error();
                          go!(self: clear_doctype_id System; to State::DoctypeIdentifierSingleQuoted(System))
@@ -2906,7 +2813,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      _ => {
                          // This is a missing-quote-before-doctype-system-identifier parse error.
-@@ -2500,7 +2568,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2500,7 +2549,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Reconsume in the bogus DOCTYPE state.
                          self.bad_char_error();
                          go!(self: force_quirks; reconsume BogusDoctype)
@@ -2915,7 +2822,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2514,24 +2582,24 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2514,24 +2563,24 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      // ↪ U+0020 SPACE
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Ignore the character.
@@ -2944,7 +2851,7 @@ index b388fe2..f97dd02 100644
                      // ↪ Anything else
                      _ => {
                          // This is a missing-quote-before-doctype-system-identifier parse error.
-@@ -2539,7 +2607,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2539,7 +2588,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Reconsume in the bogus DOCTYPE state.
                          self.bad_char_error();
                          go!(self: force_quirks; reconsume BogusDoctype)
@@ -2953,7 +2860,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2553,19 +2621,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2553,19 +2602,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      // ↪ U+0020 SPACE
                      '\t' | '\n' | '\x0C' | ' ' => {
                          // Ignore the character.
@@ -2976,7 +2883,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2578,17 +2646,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2578,17 +2627,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                          // Switch to the data state.
                          // Emit the current DOCTYPE token.
                          go!(self: emit_doctype; to State::Data)
@@ -2997,7 +2904,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2600,17 +2668,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2600,17 +2649,17 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      ']' => {
                          // Switch to the CDATA section bracket state.
                          go!(self: to State::CdataSectionBracket)
@@ -3018,7 +2925,7 @@ index b388fe2..f97dd02 100644
                  }
              },
  
-@@ -2622,14 +2690,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2622,14 +2671,14 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      ']' => {
                          // Switch to the CDATA section end state.
                          go!(self: to State::CdataSectionEnd)
@@ -3036,7 +2943,7 @@ index b388fe2..f97dd02 100644
  
              // https://html.spec.whatwg.org/#cdata-section-end-state
              states::CdataSectionEnd => loop {
-@@ -2639,19 +2707,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2639,19 +2688,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                      ']' => {
                          // Emit a U+005D RIGHT SQUARE BRACKET character token.
                          go!(self: push_temp ']')
@@ -3059,7 +2966,7 @@ index b388fe2..f97dd02 100644
                  }
              },
              // TODO: What about the processing-instruction related states?
-@@ -2666,7 +2734,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2666,7 +2715,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                  self.process_char_ref(char_ref);
                  *char_ref_tokenizer = None;
                  return ProcessResult::Continue;
@@ -3068,7 +2975,7 @@ index b388fe2..f97dd02 100644
  
              char_ref::Status::Stuck => ProcessResult::Suspend,
              char_ref::Status::Progress => ProcessResult::Continue,
-@@ -2703,6 +2771,9 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2703,6 +2752,9 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
  
      /// Indicate that we have reached the end of the input.
      pub fn end(&self) {
@@ -3078,7 +2985,7 @@ index b388fe2..f97dd02 100644
          // Handle EOF in the char ref sub-tokenizer, if there is one.
          // Do this first because it might un-consume stuff.
          let input = BufferQueue::default();
-@@ -2710,13 +2781,18 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2710,13 +2762,18 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
              None => (),
              Some(mut tokenizer) => {
                  self.process_char_ref(tokenizer.end_of_file(self, &input));
@@ -3098,7 +3005,7 @@ index b388fe2..f97dd02 100644
          assert!(input.is_empty());
  
          loop {
-@@ -2778,7 +2854,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2778,7 +2835,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
              | states::ScriptDataEscapedDashDash(_) => {
                  self.bad_eof_error();
                  go!(self: to State::Data)
@@ -3107,7 +3014,7 @@ index b388fe2..f97dd02 100644
  
              states::BeforeAttributeValue => go!(self: reconsume AttributeValue(Unquoted)),
  
-@@ -2786,46 +2862,46 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2786,46 +2843,46 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                  self.bad_eof_error();
                  self.emit_char('<');
                  go!(self: to State::Data);
@@ -3162,7 +3069,7 @@ index b388fe2..f97dd02 100644
  
              states::CommentStart
              | states::CommentStartDash
-@@ -2835,11 +2911,11 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2835,11 +2892,11 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
              | states::CommentEndBang => {
                  self.bad_eof_error();
                  go!(self: emit_comment; to State::Data)
@@ -3176,7 +3083,7 @@ index b388fe2..f97dd02 100644
  
              states::CommentLessThanSignBangDash => go!(self: reconsume CommentEndDash),
  
-@@ -2848,7 +2924,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2848,7 +2905,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
              states::Doctype | states::BeforeDoctypeName => {
                  self.bad_eof_error();
                  go!(self: create_doctype; force_quirks; emit_doctype; to State::Data)
@@ -3185,7 +3092,7 @@ index b388fe2..f97dd02 100644
  
              states::DoctypeName
              | states::AfterDoctypeName
-@@ -2860,7 +2936,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2860,7 +2917,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
              | states::BetweenDoctypePublicAndSystemIdentifiers => {
                  self.bad_eof_error();
                  go!(self: force_quirks; emit_doctype; to State::Data)
@@ -3194,7 +3101,7 @@ index b388fe2..f97dd02 100644
  
              states::BogusDoctype => go!(self: emit_doctype; to State::Data),
  
-@@ -2869,19 +2945,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
+@@ -2869,19 +2926,19 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
              states::MarkupDeclarationOpen => {
                  self.bad_char_error();
                  go!(self: to State::BogusComment)
@@ -3217,7 +3124,7 @@ index b388fe2..f97dd02 100644
          }
      }
  
-@@ -3160,15 +3236,15 @@ mod test {
+@@ -3160,15 +3217,15 @@ mod test {
              match token {
                  CharacterTokens(b) => {
                      self.current_str.borrow_mut().push_slice(&b);
@@ -3236,7 +3143,7 @@ index b388fe2..f97dd02 100644
  
                  TagToken(mut t) => {
                      // The spec seems to indicate that one can emit
-@@ -3178,11 +3254,11 @@ mod test {
+@@ -3178,11 +3235,11 @@ mod test {
                          EndTag => {
                              t.self_closing = false;
                              t.attrs = vec![];
@@ -3251,34 +3158,10 @@ index b388fe2..f97dd02 100644
                  EOFToken => (),
  
 diff --git a/original/html5ever/src/tree_builder/mod.rs b/instrumented/html5ever/src/tree_builder/mod.rs
-index 803a398..2d07a65 100644
+index 803a398..8cd3aa0 100644
 --- a/original/html5ever/src/tree_builder/mod.rs
 +++ b/instrumented/html5ever/src/tree_builder/mod.rs
-@@ -43,7 +43,7 @@ mod rules;
- mod types;
- 
- /// Tree builder options, with an impl for Default.
--#[derive(Copy, Clone)]
-+#[derive(Copy, Clone, Debug)]
- pub struct TreeBuilderOpts {
-     /// Report all parse errors described in the spec, at some
-     /// performance penalty? Default: false
-@@ -141,6 +141,14 @@ pub struct TreeBuilder<Handle, Sink> {
-     // FIXME: Auto-generate the trace hooks like Servo does.
- }
- 
-+impl<Handle, Sink> core::fmt::Debug for TreeBuilder<Handle, Sink> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("TreeBuilder")
-+            .field("opts", &self.opts)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<Handle, Sink> TreeBuilder<Handle, Sink>
- where
-     Handle: Clone,
-@@ -223,6 +231,22 @@ where
+@@ -223,6 +223,22 @@ where
          tb
      }
  
@@ -3301,7 +3184,7 @@ index 803a398..2d07a65 100644
      // https://html.spec.whatwg.org/multipage/#concept-frag-parse-context
      // Step 4. Set the state of the HTML parser's tokenization stage as follows:
      pub fn tokenizer_state_for_context_elem(
-@@ -256,7 +280,7 @@ where
+@@ -256,7 +272,7 @@ where
                  } else {
                      tok_state::Data
                  }
@@ -3310,7 +3193,7 @@ index 803a398..2d07a65 100644
  
              local_name!("plaintext") => tok_state::Plaintext,
  
-@@ -313,7 +337,7 @@ where
+@@ -313,7 +329,7 @@ where
                          ns!(html) => print!(" {}", name.local_name()),
                          _ => panic!(),
                      }
@@ -3319,7 +3202,7 @@ index 803a398..2d07a65 100644
              }
          }
          println!();
-@@ -335,6 +359,9 @@ where
+@@ -335,6 +351,9 @@ where
          let mut more_tokens = VecDeque::new();
  
          loop {
@@ -3329,7 +3212,7 @@ index 803a398..2d07a65 100644
              let should_have_acknowledged_self_closing_flag = matches!(
                  token,
                  Token::Tag(Tag {
-@@ -359,20 +386,20 @@ where
+@@ -359,20 +378,20 @@ where
                          return tokenizer::TokenSinkResult::Continue;
                      };
                      token = new_token;
@@ -3354,7 +3237,7 @@ index 803a398..2d07a65 100644
                  ProcessResult::SplitWhitespace(mut buf) => {
                      let p = buf.pop_front_char_run(|c| c.is_ascii_whitespace());
                      let Some((first, is_ws)) = p else {
-@@ -388,22 +415,22 @@ where
+@@ -388,22 +407,22 @@ where
                      if buf.len32() > 0 {
                          more_tokens.push_back(Token::Characters(SplitStatus::NotSplit, buf));
                      }
@@ -3382,7 +3265,7 @@ index 803a398..2d07a65 100644
              }
          }
      }
-@@ -456,7 +483,7 @@ where
+@@ -456,7 +475,7 @@ where
              InsertionPoint::LastChild(parent) => self.sink.append(&parent, child),
              InsertionPoint::BeforeSibling(sibling) => {
                  self.sink.append_before_sibling(&sibling, child)
@@ -3391,7 +3274,7 @@ index 803a398..2d07a65 100644
              InsertionPoint::TableFosterParenting {
                  element,
                  prev_element,
-@@ -485,7 +512,7 @@ where
+@@ -485,7 +504,7 @@ where
              tokenizer::ParseError(e) => {
                  self.sink.parse_error(e);
                  return tokenizer::TokenSinkResult::Continue;
@@ -3400,7 +3283,7 @@ index 803a398..2d07a65 100644
  
              tokenizer::DoctypeToken(dt) => {
                  if self.mode.get() == InsertionMode::Initial {
-@@ -522,7 +549,7 @@ where
+@@ -522,7 +541,7 @@ where
                      });
                      return tokenizer::TokenSinkResult::Continue;
                  }
@@ -3409,7 +3292,7 @@ index 803a398..2d07a65 100644
  
              tokenizer::TagToken(x) => Token::Tag(x),
              tokenizer::CommentToken(x) => Token::Comment(x),
-@@ -537,7 +564,7 @@ where
+@@ -537,7 +556,7 @@ where
                      return tokenizer::TokenSinkResult::Continue;
                  }
                  Token::Characters(SplitStatus::NotSplit, x)
@@ -3418,30 +3301,7 @@ index 803a398..2d07a65 100644
          };
  
          self.process_to_completion(token)
-@@ -575,6 +602,14 @@ pub struct ActiveFormattingIter<'a, Handle: 'a> {
-     iter: Rev<Enumerate<slice::Iter<'a, FormatEntry<Handle>>>>,
- }
- 
-+impl<Handle> core::fmt::Debug for ActiveFormattingIter<'_, Handle> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("ActiveFormattingIter")
-+            .field("remaining", &self.iter.len())
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<'a, Handle> Iterator for ActiveFormattingIter<'a, Handle> {
-     type Item = (usize, &'a Handle, &'a Tag);
-     fn next(&mut self) -> Option<(usize, &'a Handle, &'a Tag)> {
-@@ -585,6 +620,7 @@ impl<'a, Handle> Iterator for ActiveFormattingIter<'a, Handle> {
-     }
- }
- 
-+#[derive(Debug)]
- pub enum PushFlag {
-     Push,
-     NoPush,
-@@ -711,6 +747,9 @@ where
+@@ -711,6 +730,9 @@ where
      }
  
      fn adoption_agency(&self, subject: LocalName) {
@@ -3451,7 +3311,7 @@ index 803a398..2d07a65 100644
          // 1.
          if self.current_node_named(subject.clone())
              && self
-@@ -772,7 +811,7 @@ where
+@@ -772,7 +794,7 @@ where
                  .borrow()
                  .iter()
                  .enumerate()
@@ -3460,7 +3320,7 @@ index 803a398..2d07a65 100644
                  .find(|&(_, open_element)| self.elem_in(open_element, special_tag))
                  .map(|(i, h)| (i, h.clone()));
  
-@@ -790,27 +829,19 @@ where
+@@ -790,27 +812,19 @@ where
              let mut bookmark = Bookmark::Replace(fmt_elem.clone());
  
              // 13.
@@ -3497,7 +3357,7 @@ index 803a398..2d07a65 100644
                      self.position_in_active_formatting(&node)
                          .map(|position| self.active_formatting.borrow_mut().remove(position));
                      self.open_elems.borrow_mut().remove(node_index);
-@@ -828,7 +859,7 @@ where
+@@ -828,7 +842,7 @@ where
                      FormatEntry::Element(ref h, ref t) => {
                          assert!(self.sink.same_node(h, &node));
                          t.clone()
@@ -3506,7 +3366,7 @@ index 803a398..2d07a65 100644
                      FormatEntry::Marker => panic!("Found marker during adoption agency"),
                  };
                  // FIXME: Is there a way to avoid cloning the attributes twice here (once on their
-@@ -839,6 +870,9 @@ where
+@@ -839,6 +853,9 @@ where
                      tag.attrs.clone(),
                      tag.had_duplicate_attributes,
                  );
@@ -3516,7 +3376,7 @@ index 803a398..2d07a65 100644
                  self.open_elems.borrow_mut()[node_index] = new_element.clone();
                  self.active_formatting.borrow_mut()[node_formatting_index] =
                      FormatEntry::Element(new_element.clone(), tag);
-@@ -872,6 +906,11 @@ where
+@@ -872,6 +889,11 @@ where
                  fmt_elem_tag.attrs.clone(),
                  fmt_elem_tag.had_duplicate_attributes,
              );
@@ -3528,7 +3388,7 @@ index 803a398..2d07a65 100644
              let new_entry = FormatEntry::Element(new_element.clone(), fmt_elem_tag);
  
              // 16.
-@@ -890,7 +929,7 @@ where
+@@ -890,7 +912,7 @@ where
                          .position_in_active_formatting(&to_replace)
                          .expect("bookmark not found in active formatting elements");
                      self.active_formatting.borrow_mut()[index] = new_entry;
@@ -3537,7 +3397,7 @@ index 803a398..2d07a65 100644
                  Bookmark::InsertAfter(previous) => {
                      let index = self
                          .position_in_active_formatting(&previous)
-@@ -901,7 +940,7 @@ where
+@@ -901,7 +923,7 @@ where
                          .position_in_active_formatting(&fmt_elem)
                          .expect("formatting element not found in active formatting elements");
                      self.active_formatting.borrow_mut().remove(old_index);
@@ -3546,7 +3406,7 @@ index 803a398..2d07a65 100644
              }
  
              // 19.
-@@ -961,6 +1000,9 @@ where
+@@ -961,6 +983,9 @@ where
  
      /// <https://html.spec.whatwg.org/#reconstruct-the-active-formatting-elements>
      fn reconstruct_active_formatting_elements(&self) {
@@ -3556,7 +3416,7 @@ index 803a398..2d07a65 100644
          {
              let active_formatting = self.active_formatting.borrow();
  
-@@ -1008,7 +1050,7 @@ where
+@@ -1008,7 +1033,7 @@ where
                  FormatEntry::Element(_, ref t) => t.clone(),
                  FormatEntry::Marker => {
                      panic!("Found marker during formatting element reconstruction")
@@ -3565,7 +3425,7 @@ index 803a398..2d07a65 100644
              };
  
              // FIXME: Is there a way to avoid cloning the attributes twice here (once on their own,
-@@ -1020,6 +1062,9 @@ where
+@@ -1020,6 +1045,9 @@ where
                  tag.attrs.clone(),
                  tag.had_duplicate_attributes,
              );
@@ -3575,7 +3435,7 @@ index 803a398..2d07a65 100644
  
              // Step 9. Replace the entry for entry in the list with an entry for new element.
              self.active_formatting.borrow_mut()[entry_index] =
-@@ -1186,7 +1231,7 @@ where
+@@ -1186,7 +1214,7 @@ where
                      if pred(self.sink.elem_name(&elem).expanded()) {
                          break;
                      }
@@ -3584,7 +3444,7 @@ index 803a398..2d07a65 100644
              }
          }
          n
-@@ -1281,11 +1326,11 @@ where
+@@ -1281,11 +1309,11 @@ where
              match *name {
                  local_name!("td") | local_name!("th") if !last => {
                      return InsertionMode::InCell;
@@ -3598,7 +3458,7 @@ index 803a398..2d07a65 100644
                  local_name!("caption") => return InsertionMode::InCaption,
                  local_name!("colgroup") => return InsertionMode::InColumnGroup,
                  local_name!("table") => return InsertionMode::InTable,
-@@ -1294,7 +1339,7 @@ where
+@@ -1294,7 +1322,7 @@ where
                      if !last {
                          return InsertionMode::InHead;
                      }
@@ -3607,7 +3467,7 @@ index 803a398..2d07a65 100644
                  local_name!("body") => return InsertionMode::InBody,
                  local_name!("frameset") => return InsertionMode::InFrameset,
                  local_name!("html") => match *self.head_elem.borrow() {
-@@ -1374,7 +1419,7 @@ where
+@@ -1374,7 +1402,7 @@ where
          let (node1, node2) = match insertion_point {
              InsertionPoint::LastChild(ref p) | InsertionPoint::BeforeSibling(ref p) => {
                  (p.clone(), None)
@@ -3616,7 +3476,7 @@ index 803a398..2d07a65 100644
              InsertionPoint::TableFosterParenting {
                  ref element,
                  ref prev_element,
-@@ -1466,7 +1511,7 @@ where
+@@ -1466,7 +1494,7 @@ where
          let (intended_parent, _node2) = match adjusted_insertion_location {
              InsertionPoint::LastChild(ref p) | InsertionPoint::BeforeSibling(ref p) => {
                  (p.clone(), None)
@@ -3625,7 +3485,7 @@ index 803a398..2d07a65 100644
              InsertionPoint::TableFosterParenting {
                  ref element,
                  ref prev_element,
-@@ -1627,7 +1672,7 @@ where
+@@ -1627,7 +1655,7 @@ where
                      ..
                  }) if !matches!(*name, local_name!("mglyph") | local_name!("malignmark")) => {
                      return false;
@@ -3634,7 +3494,7 @@ index 803a398..2d07a65 100644
                  _ => (),
              }
          }
-@@ -1653,8 +1698,8 @@ where
+@@ -1653,8 +1681,8 @@ where
                      return !self
                          .sink
                          .is_mathml_annotation_xml_integration_point(&self.adjusted_current_node());
@@ -3645,7 +3505,7 @@ index 803a398..2d07a65 100644
              };
          }
  
-@@ -1845,7 +1890,7 @@ where
+@@ -1845,7 +1873,7 @@ where
              ns!(svg) => {
                  self.adjust_svg_tag_name(&mut tag);
                  self.adjust_svg_attributes(&mut tag);
@@ -5178,35 +5038,10 @@ index 0000000..e0bb6cc
 +
 +ReGen fork of markup5ever 0.40.0 (MIT OR Apache-2.0). The HTML reader can observe the buffer queue’s byte length without allocating. See `source-provenance/instrumentation.patch` in regen-render 2.1.0.
 diff --git a/original/markup5ever/interface/tree_builder.rs b/instrumented/markup5ever/interface/tree_builder.rs
-index e1683de..a204f40 100644
+index e1683de..b16587c 100644
 --- a/original/markup5ever/interface/tree_builder.rs
 +++ b/instrumented/markup5ever/interface/tree_builder.rs
-@@ -29,6 +29,15 @@ pub enum NodeOrText<Handle> {
-     AppendText(StrTendril),
- }
- 
-+impl<Handle> core::fmt::Debug for NodeOrText<Handle> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.write_str(match self {
-+            Self::AppendNode(..) => "AppendNode(..)",
-+            Self::AppendText(..) => "AppendText(..)",
-+        })
-+    }
-+}
-+
- /// A document's quirks mode, for compatibility with old browsers. See [quirks mode on wikipedia]
- /// for more information.
- ///
-@@ -44,7 +53,7 @@ pub enum QuirksMode {
- }
- 
- /// Special properties of an element, useful for tagging elements with this information.
--#[derive(Default)]
-+#[derive(Default, Debug)]
- #[non_exhaustive]
- pub struct ElementFlags {
-     /// A document fragment should be created, associated with the element,
-@@ -105,8 +114,8 @@ where
+@@ -105,8 +105,8 @@ where
                      && (attr.value.eq_ignore_ascii_case("text/html")
                          || attr.value.eq_ignore_ascii_case("application/xhtml+xml"))
              })
@@ -5217,7 +5052,7 @@ index e1683de..a204f40 100644
      }
      flags.had_duplicate_attributes = had_duplicate_attributes;
      sink.create_element(name, attrs, flags)
-@@ -157,6 +166,12 @@ pub trait TreeSink {
+@@ -157,6 +157,12 @@ pub trait TreeSink {
      /// Signal a parse error.
      fn parse_error(&self, msg: Cow<'static, str>);
  
@@ -5243,19 +5078,6 @@ index a591fec..577553f 100644
  pub use tendril;
  
  #[macro_use]
-diff --git a/original/markup5ever/serialize.rs b/instrumented/markup5ever/serialize.rs
-index e91cb26..ddf68c6 100644
---- a/original/markup5ever/serialize.rs
-+++ b/instrumented/markup5ever/serialize.rs
-@@ -20,7 +20,7 @@ use std::io;
- 
- //§ serializing-html-fragments
- /// Used as a parameter to `serialize`, telling it if we want to skip the parent.
--#[derive(Clone, PartialEq)]
-+#[derive(Clone, PartialEq, Debug)]
- pub enum TraversalScope {
-     /// Include the parent node when serializing.
-     IncludeNode,
 diff --git a/original/markup5ever/util/buffer_queue.rs b/instrumented/markup5ever/util/buffer_queue.rs
 index d5e6864..a3f1b2a 100644
 --- a/original/markup5ever/util/buffer_queue.rs
@@ -6872,90 +6694,6 @@ index 72da81c..0a63351 100644
          };
          if exhausted {
              return Err(result_state.unwrap_or_else(|state| state));
-diff --git a/original/pest/src/pratt_parser.rs b/instrumented/pest/src/pratt_parser.rs
-index edffa88..045bd90 100644
---- a/original/pest/src/pratt_parser.rs
-+++ b/instrumented/pest/src/pratt_parser.rs
-@@ -39,6 +39,7 @@ pub type Prec = u32;
- const PREC_STEP: Prec = 10;
- 
- /// An operator that corresponds to a rule.
-+#[derive(Debug)]
- pub struct Op<R: RuleType> {
-     rule: R,
-     affix: Affix,
-@@ -204,6 +205,7 @@ impl<R: RuleType> BitOr for Op<R> {
- /// [`map_infix`]: struct.PrattParserMap.html#method.map_infix
- /// [`parse`]: struct.PrattParserMap.html#method.parse
- /// [`op`]: struct.PrattParserMap.html#method.op
-+#[derive(Debug)]
- pub struct PrattParser<R: RuleType> {
-     prec: Prec,
-     ops: BTreeMap<R, (Affix, Prec)>,
-@@ -295,6 +297,7 @@ impl<R: RuleType> PrattParserOps<R> for PrattParser<R> {
- /// a static array of [`Op`]s rather than the chained `.op(...)` builder.
- ///
- /// [`PrattParser`]: struct.PrattParser.html
-+#[derive(Debug)]
- pub struct ConstPrattParser<R: RuleType + 'static, const N: usize> {
-     ops: [(R, Affix, Prec); N],
- }
-@@ -416,6 +419,21 @@ where
-     phantom: PhantomData<T>,
- }
- 
-+impl<'i, R, F, T, P> core::fmt::Debug for PrattParserMap<'_, '_, 'i, R, F, T, P>
-+where
-+    R: RuleType,
-+    F: FnMut(Pair<'i, R>) -> T,
-+    P: PrattParserOps<R>,
-+{
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("PrattParserMap")
-+            .field("prefix", &self.prefix.is_some())
-+            .field("postfix", &self.postfix.is_some())
-+            .field("infix", &self.infix.is_some())
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<'pratt, 'a, 'i, R, F, T, P> PrattParserMap<'pratt, 'a, 'i, R, F, T, P>
- where
-     R: RuleType + 'pratt,
-diff --git a/original/pest/src/span.rs b/instrumented/pest/src/span.rs
-index a448ba1..a04b442 100644
---- a/original/pest/src/span.rs
-+++ b/instrumented/pest/src/span.rs
-@@ -361,6 +361,14 @@ pub struct LinesSpan<'i> {
-     pos: usize,
- }
- 
-+impl fmt::Debug for LinesSpan<'_> {
-+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-+        f.debug_struct("LinesSpan")
-+            .field("pos", &self.pos)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<'i> Iterator for LinesSpan<'i> {
-     type Item = Span<'i>;
-     fn next(&mut self) -> Option<Self::Item> {
-@@ -392,6 +400,14 @@ pub struct Lines<'i> {
-     inner: LinesSpan<'i>,
- }
- 
-+impl fmt::Debug for Lines<'_> {
-+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-+        f.debug_struct("Lines")
-+            .field("inner", &self.inner)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<'i> Iterator for Lines<'i> {
-     type Item = &'i str;
-     fn next(&mut self) -> Option<Self::Item> {
 diff --git a/original/pest_derive/Cargo.lock b/original/pest_derive/Cargo.lock
 deleted file mode 100644
 index 62c6322..0000000
@@ -8157,25 +7895,6 @@ index 7479812..9855a05 100644
  
  <p align="center">
    <img src="https://raw.github.com/pest-parser/pest/master/pest-logo.svg?sanitize=true" width="80%"/>
-diff --git a/original/pest_meta/src/ast.rs b/instrumented/pest_meta/src/ast.rs
-index 6d31f91..b01b0ce 100644
---- a/original/pest_meta/src/ast.rs
-+++ b/instrumented/pest_meta/src/ast.rs
-@@ -396,6 +396,14 @@ pub struct ExprTopDownIterator {
-     right_branches: Vec<Expr>,
- }
- 
-+impl core::fmt::Debug for ExprTopDownIterator {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("ExprTopDownIterator")
-+            .field("right_branches", &self.right_branches.len())
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl ExprTopDownIterator {
-     /// Constructs a top-down iterator from the expression.
-     pub fn new(expr: &Expr) -> Self {
 diff --git a/original/pest_meta/src/lib.rs b/instrumented/pest_meta/src/lib.rs
 index 410365d..d0064af 100644
 --- a/original/pest_meta/src/lib.rs
@@ -8189,42 +7908,6 @@ index 410365d..d0064af 100644
  //! # pest meta
  //!
  //! This crate parses, validates, optimizes, and converts pest's own grammars to ASTs.
-diff --git a/original/pest_meta/src/optimizer/mod.rs b/instrumented/pest_meta/src/optimizer/mod.rs
-index 8bf260e..49fd5ac 100644
---- a/original/pest_meta/src/optimizer/mod.rs
-+++ b/instrumented/pest_meta/src/optimizer/mod.rs
-@@ -378,6 +378,14 @@ pub struct OptimizedExprTopDownIterator {
-     right_branches: Vec<OptimizedExpr>,
- }
- 
-+impl core::fmt::Debug for OptimizedExprTopDownIterator {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("OptimizedExprTopDownIterator")
-+            .field("right_branches", &self.right_branches.len())
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl OptimizedExprTopDownIterator {
-     /// Creates a new top down iterator from an `OptimizedExpr`.
-     pub fn new(expr: &OptimizedExpr) -> Self {
-diff --git a/original/pest_meta/src/parser.rs b/instrumented/pest_meta/src/parser.rs
-index 755386a..30a2c23 100644
---- a/original/pest_meta/src/parser.rs
-+++ b/instrumented/pest_meta/src/parser.rs
-@@ -29,6 +29,12 @@ mod grammar {
- /// Import included grammar (`PestParser` class globally for current module).
- pub use self::grammar::*;
- 
-+impl std::fmt::Debug for PestParser {
-+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-+        f.write_str("PestParser")
-+    }
-+}
-+
- /// A helper that will parse using the pest grammar
- ///
- /// For untrusted grammar definitions, see the [crate's resource limits](crate#resource-limits).
 diff --git a/original/tera/Cargo.lock b/original/tera/Cargo.lock
 deleted file mode 100644
 index b365b67..0000000
@@ -10692,10 +10375,10 @@ index 151e530..c9b4806 100644
  
 diff --git a/instrumented/tera/src/observation.rs b/instrumented/tera/src/observation.rs
 new file mode 100644
-index 0000000..98cfbfe
+index 0000000..ed871a0
 --- /dev/null
 +++ b/instrumented/tera/src/observation.rs
-@@ -0,0 +1,379 @@
+@@ -0,0 +1,360 @@
 +//! ReGen source-local observation patch over the sole Tera 1.20.1 renderer.
 +#![allow(missing_docs)]
 +use crate::{ast::Node, Result};
@@ -10765,25 +10448,6 @@ index 0000000..98cfbfe
 +        defaulted: bool,
 +        location: Option<&'a Location>,
 +    },
-+}
-+
-+impl core::fmt::Debug for Event<'_> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.write_str(match self {
-+            Self::Enter(..) => "Enter(..)",
-+            Self::Exit => "Exit",
-+            Self::Lookup { .. } => "Lookup(..)",
-+            Self::Assignment { .. } => "Assignment(..)",
-+            Self::Iteration { .. } => "Iteration(..)",
-+            Self::Frame { .. } => "Frame(..)",
-+            Self::Pop => "Pop",
-+            Self::Expression { .. } => "Expression(..)",
-+            Self::Function { .. } => "Function(..)",
-+            Self::MacroArguments => "MacroArguments",
-+            Self::ArgumentBegin => "ArgumentBegin",
-+            Self::ArgumentEnd { .. } => "ArgumentEnd(..)",
-+        })
-+    }
 +}
 +pub trait Observer: std::fmt::Debug {
 +    fn event(&self, event: Event<'_>);

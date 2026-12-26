@@ -68,25 +68,6 @@ pub enum Event<'a> {
         location: Option<&'a Location>,
     },
 }
-
-impl core::fmt::Debug for Event<'_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(match self {
-            Self::Enter(..) => "Enter(..)",
-            Self::Exit => "Exit",
-            Self::Lookup { .. } => "Lookup(..)",
-            Self::Assignment { .. } => "Assignment(..)",
-            Self::Iteration { .. } => "Iteration(..)",
-            Self::Frame { .. } => "Frame(..)",
-            Self::Pop => "Pop",
-            Self::Expression { .. } => "Expression(..)",
-            Self::Function { .. } => "Function(..)",
-            Self::MacroArguments => "MacroArguments",
-            Self::ArgumentBegin => "ArgumentBegin",
-            Self::ArgumentEnd { .. } => "ArgumentEnd(..)",
-        })
-    }
-}
 pub trait Observer: std::fmt::Debug {
     fn event(&self, event: Event<'_>);
     fn checkpoint(&self) -> Result<()>;

@@ -46,14 +46,6 @@ pub struct SeqSer<'a, 'b, W: Write> {
     pub(super) force_empty_marker: bool,
 }
 
-impl<W: Write> core::fmt::Debug for SeqSer<'_, '_, W> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("SeqSer")
-            .field("depth", &self.depth)
-            .finish_non_exhaustive()
-    }
-}
-
 impl<W: Write> SerializeTuple for SeqSer<'_, '_, W> {
     type Ok = ();
     type Error = Error;
@@ -167,12 +159,6 @@ impl<W: Write> SerializeSeq for SeqSer<'_, '_, W> {
 #[doc(hidden)]
 pub struct TupleSer<'a, 'b, W: Write> {
     inner: TupleSerInner<'a, 'b, W>,
-}
-
-impl<W: Write> core::fmt::Debug for TupleSer<'_, '_, W> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("TupleSer").finish_non_exhaustive()
-    }
 }
 
 enum TupleSerInner<'a, 'b, W: Write> {
@@ -458,14 +444,6 @@ pub struct MapSer<'a, 'b, W: Write> {
     /// A block node property was already emitted, so an empty mapping must
     /// still emit `{}` even when the general empty-braces option is disabled.
     force_empty_marker: bool,
-}
-
-impl<W: Write> core::fmt::Debug for MapSer<'_, '_, W> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("MapSer")
-            .field("depth", &self.depth)
-            .finish_non_exhaustive()
-    }
 }
 
 /// Output layout selected when a mapping is created.
@@ -795,12 +773,6 @@ impl<W: Write> SerializeStruct for MapSer<'_, '_, W> {
 #[doc(hidden)]
 pub struct StructVariantSer<'a, 'b, W: Write> {
     inner: StructVariantSerInner<'a, 'b, W>,
-}
-
-impl<W: Write> core::fmt::Debug for StructVariantSer<'_, '_, W> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("StructVariantSer").finish_non_exhaustive()
-    }
 }
 
 enum StructVariantSerInner<'a, 'b, W: Write> {

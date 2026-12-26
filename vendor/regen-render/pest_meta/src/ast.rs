@@ -396,14 +396,6 @@ pub struct ExprTopDownIterator {
     right_branches: Vec<Expr>,
 }
 
-impl core::fmt::Debug for ExprTopDownIterator {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ExprTopDownIterator")
-            .field("right_branches", &self.right_branches.len())
-            .finish_non_exhaustive()
-    }
-}
-
 impl ExprTopDownIterator {
     /// Constructs a top-down iterator from the expression.
     pub fn new(expr: &Expr) -> Self {

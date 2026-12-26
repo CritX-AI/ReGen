@@ -415,64 +415,20 @@ index 21a095a..fc01bb9 100644
              Self::TabInIndentation => f.write_str("tab cannot be used as indentation"),
              Self::InvalidQuotedScalarIndent => {
                  f.write_str("invalid indentation in multiline quoted scalar")
-diff --git a/original/granit-parser/src/input/buffered.rs b/instrumented/granit-parser/src/input/buffered.rs
-index d256b92..a65070b 100644
---- a/original/granit-parser/src/input/buffered.rs
-+++ b/instrumented/granit-parser/src/input/buffered.rs
-@@ -37,6 +37,16 @@ pub struct BufferedInput<T: Iterator<Item = char>> {
-     source_exhausted: bool,
- }
- 
-+impl<T: Iterator<Item = char>> core::fmt::Debug for BufferedInput<T> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("BufferedInput")
-+            .field("real_buffered", &self.real_buffered)
-+            .field("lookahead", &self.lookahead)
-+            .field("source_exhausted", &self.source_exhausted)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<T: Iterator<Item = char>> BufferedInput<T> {
-     /// Create a new [`BufferedInput`] over the given character iterator.
-     #[must_use]
-@@ -248,6 +258,14 @@ pub struct FallibleBufferedInput<T: Iterator<Item = Result<char, ErrorKind>>> {
-     inner: BufferedInput<FallibleChars<T>>,
- }
- 
-+impl<T: Iterator<Item = Result<char, ErrorKind>>> core::fmt::Debug for FallibleBufferedInput<T> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("FallibleBufferedInput")
-+            .field("inner", &self.inner)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<T: Iterator<Item = Result<char, ErrorKind>>> FallibleBufferedInput<T> {
-     /// Create a buffered input over a fallible character iterator.
-     #[must_use]
 diff --git a/original/granit-parser/src/input/str.rs b/instrumented/granit-parser/src/input/str.rs
-index 0bc1ffc..73668ed 100644
+index 0bc1ffc..d185283 100644
 --- a/original/granit-parser/src/input/str.rs
 +++ b/instrumented/granit-parser/src/input/str.rs
-@@ -23,6 +23,16 @@ pub struct StrInput<'a> {
+@@ -23,6 +23,8 @@ pub struct StrInput<'a> {
      /// This tracks how many characters the parser asked us to look ahead for so we can return the
      /// correct value in [`Self::buflen`].
      lookahead: usize,
 +    /// The bytes [`Input::fence`] hides at the end of [`Self::buffer`]; zero when none are hidden.
 +    hidden: usize,
-+}
-+
-+impl core::fmt::Debug for StrInput<'_> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("StrInput")
-+            .field("remaining", &self.buffer.len())
-+            .finish_non_exhaustive()
-+    }
  }
  
  impl<'a> StrInput<'a> {
-@@ -33,6 +43,7 @@ impl<'a> StrInput<'a> {
+@@ -33,6 +35,7 @@ impl<'a> StrInput<'a> {
              original: input,
              buffer: input,
              lookahead: 0,
@@ -480,7 +436,7 @@ index 0bc1ffc..73668ed 100644
          }
      }
  
-@@ -43,7 +54,7 @@ impl<'a> StrInput<'a> {
+@@ -43,7 +46,7 @@ impl<'a> StrInput<'a> {
      #[inline]
      #[must_use]
      fn consumed_bytes(&self) -> usize {
@@ -489,7 +445,7 @@ index 0bc1ffc..73668ed 100644
      }
  
      /// Find the end of the next plain-scalar chunk in the current input buffer.
-@@ -191,6 +202,27 @@ impl Input for StrInput<'_> {
+@@ -191,6 +194,27 @@ impl Input for StrInput<'_> {
          Some(self.consumed_bytes())
      }
  
@@ -518,7 +474,7 @@ index 0bc1ffc..73668ed 100644
      fn slice_bytes(&self, start: usize, end: usize) -> Option<&str> {
          debug_assert!(start <= end);
 diff --git a/original/granit-parser/src/input.rs b/instrumented/granit-parser/src/input.rs
-index 84ad216..1d3c9b5 100644
+index 84ad216..d47cf31 100644
 --- a/original/granit-parser/src/input.rs
 +++ b/instrumented/granit-parser/src/input.rs
 @@ -213,6 +213,20 @@ pub trait Input {
@@ -542,15 +498,6 @@ index 84ad216..1d3c9b5 100644
      /// Take a terminal error reported by the underlying source.
      ///
      /// Infallible inputs use the default implementation. Fallible streaming inputs latch their
-@@ -811,7 +825,7 @@ pub trait Input {
- /// let previous_result = WhitespaceResult::new(true, true);
- /// input.skip_ws_to_eol(previous_result); // Expected SkipTabs, not WhitespaceResult.
- /// ```
--#[derive(Copy, Clone, Eq, PartialEq)]
-+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
- pub enum SkipTabs {
-     /// Skip all tabs as whitespace.
-     Yes,
 diff --git a/original/granit-parser/src/lib.rs b/instrumented/granit-parser/src/lib.rs
 index dc5054c..dc211ba 100644
 --- a/original/granit-parser/src/lib.rs
@@ -745,45 +692,6 @@ index aba8b75..8cd1ae3 100644
          let original_handle = handle.to_string();
          let suffix = suffix.into_owned();
          let tag = if handle == "!!" {
-diff --git a/original/granit-parser/src/parser_stack.rs b/instrumented/granit-parser/src/parser_stack.rs
-index 35d8232..d1a946c 100644
---- a/original/granit-parser/src/parser_stack.rs
-+++ b/instrumented/granit-parser/src/parser_stack.rs
-@@ -13,6 +13,14 @@ pub struct ReplayParser<'input> {
-     anchor_offset: usize,
- }
- 
-+impl core::fmt::Debug for ReplayParser<'_> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("ReplayParser")
-+            .field("remaining", &self.events.len())
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<'input> ReplayParser<'input> {
-     /// Create a parser that replays `events` and starts anchor allocation at `anchor_offset`.
-     #[must_use]
-@@ -184,6 +192,19 @@ where
-     include_resolver: Option<Box<dyn FnMut(&str) -> Result<Cow<'input, str>, ScanError> + 'input>>,
- }
- 
-+impl<'input, I, T> core::fmt::Debug for ParserStack<'input, I, T>
-+where
-+    I: Iterator<Item = char>,
-+    T: BorrowedInput<'input>,
-+{
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("ParserStack")
-+            .field("depth", &self.parsers.len())
-+            .field("stream_end_emitted", &self.stream_end_emitted)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<'input, I, T> ParserStack<'input, I, T>
- where
-     I: Iterator<Item = char>,
 diff --git a/original/granit-parser/src/scanner.rs b/instrumented/granit-parser/src/scanner.rs
 index a0c9a6f..64b20bc 100644
 --- a/original/granit-parser/src/scanner.rs
@@ -3188,45 +3096,6 @@ index c7d2bbd..6ecb8bb 100644
  [![unsafe forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)](https://github.com/rust-secure-code/safety-dance/)
  [![Miri](https://github.com/bourumir-wyngs/serde-saphyr/actions/workflows/miri.yml/badge.svg)](https://github.com/bourumir-wyngs/serde-saphyr/actions/workflows/miri.yml)
  [![panic-free](https://img.shields.io/badge/panic--free-%E2%9C%94%EF%B8%8F-brightgreen)](https://effective-rust.com/panic.html)
-diff --git a/original/serde-saphyr/src/de/deserializer.rs b/instrumented/serde-saphyr/src/de/deserializer.rs
-index 953a8ef..c1b42a3 100644
---- a/original/serde-saphyr/src/de/deserializer.rs
-+++ b/instrumented/serde-saphyr/src/de/deserializer.rs
-@@ -253,6 +253,15 @@ pub struct YamlDeserializer<'de, 'e> {
-     pub(super) garde: Option<&'e mut PathRecorder>,
- }
- 
-+impl core::fmt::Debug for YamlDeserializer<'_, '_> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("YamlDeserializer")
-+            .field("in_key", &self.in_key)
-+            .field("struct_mode", &self.struct_mode)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- #[derive(Clone)]
- struct ScalarView<'de> {
-     raw: Cow<'de, str>,
-diff --git a/original/serde-saphyr/src/de/error.rs b/instrumented/serde-saphyr/src/de/error.rs
-index 3cf3832..2adeb63 100644
---- a/original/serde-saphyr/src/de/error.rs
-+++ b/instrumented/serde-saphyr/src/de/error.rs
-@@ -271,6 +271,14 @@ pub struct RenderOptions<'a> {
-     pub source_name: Option<&'a str>,
- }
- 
-+impl core::fmt::Debug for RenderOptions<'_> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("RenderOptions")
-+            .field("line_offset", &self.line_offset)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl Default for RenderOptions<'_> {
-     #[inline]
-     fn default() -> Self {
 diff --git a/original/serde-saphyr/src/lib.rs b/instrumented/serde-saphyr/src/lib.rs
 index 3626789..c44a5ae 100644
 --- a/original/serde-saphyr/src/lib.rs
@@ -3244,114 +3113,3 @@ index 3626789..c44a5ae 100644
  #[cfg(all(feature = "deserialize", feature = "properties"))]
  pub use self::de::PropertySyntax;
  #[cfg(all(feature = "deserialize", any(feature = "garde", feature = "validator")))]
-diff --git a/original/serde-saphyr/src/long_strings.rs b/instrumented/serde-saphyr/src/long_strings.rs
-index 0842b07..07869ff 100644
---- a/original/serde-saphyr/src/long_strings.rs
-+++ b/instrumented/serde-saphyr/src/long_strings.rs
-@@ -51,6 +51,14 @@ pub(crate) const NAME_FOLD_STR: &str = "__yaml_fold_str";
- #[derive(Clone, Copy)]
- pub struct LitStr<'a>(pub &'a str);
- 
-+impl core::fmt::Debug for LitStr<'_> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("LitStr")
-+            .field("bytes", &self.0.len())
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- /// Owned-string variant of [`LitStr`] that forces a YAML block literal string using the `|` style.
- ///
- /// This works the same as [`LitStr`] but takes ownership of a String. Useful when you already
-@@ -113,6 +121,14 @@ pub struct LitString(pub String);
- #[derive(Clone, Copy)]
- pub struct FoldStr<'a>(pub &'a str);
- 
-+impl core::fmt::Debug for FoldStr<'_> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("FoldStr")
-+            .field("bytes", &self.0.len())
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- /// Owned-string variant of [`FoldStr`] that forces a YAML folded block string using the `>` style.
- ///
- /// Same behavior as [`FoldStr`] but owns a String.
-diff --git a/original/serde-saphyr/src/ser/serializer/compound.rs b/instrumented/serde-saphyr/src/ser/serializer/compound.rs
-index bcbd459..209e008 100644
---- a/original/serde-saphyr/src/ser/serializer/compound.rs
-+++ b/instrumented/serde-saphyr/src/ser/serializer/compound.rs
-@@ -46,6 +46,14 @@ pub struct SeqSer<'a, 'b, W: Write> {
-     pub(super) force_empty_marker: bool,
- }
- 
-+impl<W: Write> core::fmt::Debug for SeqSer<'_, '_, W> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("SeqSer")
-+            .field("depth", &self.depth)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- impl<W: Write> SerializeTuple for SeqSer<'_, '_, W> {
-     type Ok = ();
-     type Error = Error;
-@@ -161,6 +169,12 @@ pub struct TupleSer<'a, 'b, W: Write> {
-     inner: TupleSerInner<'a, 'b, W>,
- }
- 
-+impl<W: Write> core::fmt::Debug for TupleSer<'_, '_, W> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("TupleSer").finish_non_exhaustive()
-+    }
-+}
-+
- enum TupleSerInner<'a, 'b, W: Write> {
-     Seq(SeqSer<'a, 'b, W>),
-     Special(SpecialTupleSer<'a, 'b, W>),
-@@ -446,6 +460,14 @@ pub struct MapSer<'a, 'b, W: Write> {
-     force_empty_marker: bool,
- }
- 
-+impl<W: Write> core::fmt::Debug for MapSer<'_, '_, W> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("MapSer")
-+            .field("depth", &self.depth)
-+            .finish_non_exhaustive()
-+    }
-+}
-+
- /// Output layout selected when a mapping is created.
- ///
- /// The two block-only flags live inside the `Block` variant so flow mappings
-@@ -775,6 +797,12 @@ pub struct StructVariantSer<'a, 'b, W: Write> {
-     inner: StructVariantSerInner<'a, 'b, W>,
- }
- 
-+impl<W: Write> core::fmt::Debug for StructVariantSer<'_, '_, W> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("StructVariantSer").finish_non_exhaustive()
-+    }
-+}
-+
- enum StructVariantSerInner<'a, 'b, W: Write> {
-     /// The usual externally tagged representation, whose variant key and
-     /// newline have already been emitted.
-diff --git a/original/serde-saphyr/src/ser/serializer.rs b/instrumented/serde-saphyr/src/ser/serializer.rs
-index e1b1e9a..b96c1ed 100644
---- a/original/serde-saphyr/src/ser/serializer.rs
-+++ b/instrumented/serde-saphyr/src/ser/serializer.rs
-@@ -632,6 +632,12 @@ pub struct YamlSerializer<'a, W: Write> {
-     anchors: AnchorState,
- }
- 
-+impl<W: Write> core::fmt::Debug for YamlSerializer<'_, W> {
-+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-+        f.debug_struct("YamlSerializer").finish_non_exhaustive()
-+    }
-+}
-+
- impl<'a, W: Write> YamlSerializer<'a, W> {
-     /// Construct a [`Serializer`](crate::Serializer) that writes to `out`.
-     /// Uses the same defaults as `SerializerOptions::default()`.

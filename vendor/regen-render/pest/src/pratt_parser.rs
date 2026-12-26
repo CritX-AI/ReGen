@@ -39,7 +39,6 @@ pub type Prec = u32;
 const PREC_STEP: Prec = 10;
 
 /// An operator that corresponds to a rule.
-#[derive(Debug)]
 pub struct Op<R: RuleType> {
     rule: R,
     affix: Affix,
@@ -205,7 +204,6 @@ impl<R: RuleType> BitOr for Op<R> {
 /// [`map_infix`]: struct.PrattParserMap.html#method.map_infix
 /// [`parse`]: struct.PrattParserMap.html#method.parse
 /// [`op`]: struct.PrattParserMap.html#method.op
-#[derive(Debug)]
 pub struct PrattParser<R: RuleType> {
     prec: Prec,
     ops: BTreeMap<R, (Affix, Prec)>,
@@ -297,7 +295,6 @@ impl<R: RuleType> PrattParserOps<R> for PrattParser<R> {
 /// a static array of [`Op`]s rather than the chained `.op(...)` builder.
 ///
 /// [`PrattParser`]: struct.PrattParser.html
-#[derive(Debug)]
 pub struct ConstPrattParser<R: RuleType + 'static, const N: usize> {
     ops: [(R, Affix, Prec); N],
 }
@@ -417,21 +414,6 @@ where
     postfix: Option<PostfixFn<'a, 'i, R, T>>,
     infix: Option<InfixFn<'a, 'i, R, T>>,
     phantom: PhantomData<T>,
-}
-
-impl<'i, R, F, T, P> core::fmt::Debug for PrattParserMap<'_, '_, 'i, R, F, T, P>
-where
-    R: RuleType,
-    F: FnMut(Pair<'i, R>) -> T,
-    P: PrattParserOps<R>,
-{
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("PrattParserMap")
-            .field("prefix", &self.prefix.is_some())
-            .field("postfix", &self.postfix.is_some())
-            .field("infix", &self.infix.is_some())
-            .finish_non_exhaustive()
-    }
 }
 
 impl<'pratt, 'a, 'i, R, F, T, P> PrattParserMap<'pratt, 'a, 'i, R, F, T, P>

@@ -27,14 +27,6 @@ pub struct StrInput<'a> {
     hidden: usize,
 }
 
-impl core::fmt::Debug for StrInput<'_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("StrInput")
-            .field("remaining", &self.buffer.len())
-            .finish_non_exhaustive()
-    }
-}
-
 impl<'a> StrInput<'a> {
     /// Create a new [`StrInput`] over the given string slice.
     #[must_use]

@@ -632,12 +632,6 @@ pub struct YamlSerializer<'a, W: Write> {
     anchors: AnchorState,
 }
 
-impl<W: Write> core::fmt::Debug for YamlSerializer<'_, W> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("YamlSerializer").finish_non_exhaustive()
-    }
-}
-
 impl<'a, W: Write> YamlSerializer<'a, W> {
     /// Construct a [`Serializer`](crate::Serializer) that writes to `out`.
     /// Uses the same defaults as `SerializerOptions::default()`.

@@ -378,14 +378,6 @@ pub struct OptimizedExprTopDownIterator {
     right_branches: Vec<OptimizedExpr>,
 }
 
-impl core::fmt::Debug for OptimizedExprTopDownIterator {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("OptimizedExprTopDownIterator")
-            .field("right_branches", &self.right_branches.len())
-            .finish_non_exhaustive()
-    }
-}
-
 impl OptimizedExprTopDownIterator {
     /// Creates a new top down iterator from an `OptimizedExpr`.
     pub fn new(expr: &OptimizedExpr) -> Self {

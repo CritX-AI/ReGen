@@ -21,7 +21,7 @@ use crate::tendril::stream::{TendrilSink, Utf8LossyDecoder};
 use crate::tendril::StrTendril;
 
 /// All-encompassing options struct for the parser.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default)]
 pub struct ParseOpts {
     /// Tokenizer options.
     pub tokenizer: TokenizerOpts,
@@ -111,14 +111,6 @@ where
 {
     pub tokenizer: Tokenizer<TreeBuilder<Sink::Handle, Sink>>,
     pub input_buffer: BufferQueue,
-}
-
-impl<Sink: TreeSink> core::fmt::Debug for Parser<Sink> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Parser")
-            .field("tokenizer", &self.tokenizer)
-            .finish_non_exhaustive()
-    }
 }
 
 impl<Sink: TreeSink> TendrilSink<tendril::fmt::UTF8> for Parser<Sink> {

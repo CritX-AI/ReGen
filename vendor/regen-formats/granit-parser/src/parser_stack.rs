@@ -13,14 +13,6 @@ pub struct ReplayParser<'input> {
     anchor_offset: usize,
 }
 
-impl core::fmt::Debug for ReplayParser<'_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ReplayParser")
-            .field("remaining", &self.events.len())
-            .finish_non_exhaustive()
-    }
-}
-
 impl<'input> ReplayParser<'input> {
     /// Create a parser that replays `events` and starts anchor allocation at `anchor_offset`.
     #[must_use]
@@ -190,19 +182,6 @@ where
     stream_end_emitted: bool,
     #[allow(clippy::type_complexity)]
     include_resolver: Option<Box<dyn FnMut(&str) -> Result<Cow<'input, str>, ScanError> + 'input>>,
-}
-
-impl<'input, I, T> core::fmt::Debug for ParserStack<'input, I, T>
-where
-    I: Iterator<Item = char>,
-    T: BorrowedInput<'input>,
-{
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ParserStack")
-            .field("depth", &self.parsers.len())
-            .field("stream_end_emitted", &self.stream_end_emitted)
-            .finish_non_exhaustive()
-    }
 }
 
 impl<'input, I, T> ParserStack<'input, I, T>

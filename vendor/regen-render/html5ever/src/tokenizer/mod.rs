@@ -61,17 +61,6 @@ pub enum ProcessResult<Handle> {
     EncodingIndicator(StrTendril),
 }
 
-impl<Handle> core::fmt::Debug for ProcessResult<Handle> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(match self {
-            Self::Continue => "Continue",
-            Self::Suspend => "Suspend",
-            Self::Script(..) => "Script(..)",
-            Self::EncodingIndicator(..) => "EncodingIndicator(..)",
-        })
-    }
-}
-
 fn option_push(opt_str: &mut Option<StrTendril>, c: char) {
     match *opt_str {
         Some(ref mut s) => s.push_char(c),
@@ -80,7 +69,7 @@ fn option_push(opt_str: &mut Option<StrTendril>, c: char) {
 }
 
 /// Tokenizer options, with an impl for `Default`.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct TokenizerOpts {
     /// Report all parse errors described in the spec, at some
     /// performance penalty?  Default: false
@@ -195,14 +184,6 @@ pub struct Tokenizer<Sink> {
 
     /// Track current line
     current_line: Cell<u64>,
-}
-
-impl<Sink> core::fmt::Debug for Tokenizer<Sink> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Tokenizer")
-            .field("at_eof", &self.at_eof.get())
-            .finish_non_exhaustive()
-    }
 }
 
 impl<Sink: TokenSink> Tokenizer<Sink> {

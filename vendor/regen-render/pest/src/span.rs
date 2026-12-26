@@ -361,14 +361,6 @@ pub struct LinesSpan<'i> {
     pos: usize,
 }
 
-impl fmt::Debug for LinesSpan<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LinesSpan")
-            .field("pos", &self.pos)
-            .finish_non_exhaustive()
-    }
-}
-
 impl<'i> Iterator for LinesSpan<'i> {
     type Item = Span<'i>;
     fn next(&mut self) -> Option<Self::Item> {
@@ -398,14 +390,6 @@ impl<'i> Iterator for LinesSpan<'i> {
 /// [`Span::lines()`]: struct.Span.html#method.lines
 pub struct Lines<'i> {
     inner: LinesSpan<'i>,
-}
-
-impl fmt::Debug for Lines<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Lines")
-            .field("inner", &self.inner)
-            .finish_non_exhaustive()
-    }
 }
 
 impl<'i> Iterator for Lines<'i> {
