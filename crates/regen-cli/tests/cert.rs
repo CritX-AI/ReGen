@@ -67,7 +67,7 @@ fn cli_cert_profiles_policy_generation_and_critx_cert_assess_interoperability() 
         .iter()
         .filter_map(|f| f["name"].as_str())
         .collect();
-    for expected in ["cert-policy", "test-discovery", "assurance-case", "examination"] {
+    for expected in ["policy", "test-discovery", "assurance-case", "examination"] {
         assert!(formats.contains(&expected), "missing format {expected}");
     }
 

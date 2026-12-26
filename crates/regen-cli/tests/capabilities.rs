@@ -135,7 +135,7 @@ fn the_record_is_what_the_build_does() {
                     | "plan"
                     | "add-bundle"
                     | "record"
-                    | "cert-policy"
+                    | "policy"
                     | "test-discovery"
                     | "assurance-case"
                     | "examination"

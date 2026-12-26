@@ -28,10 +28,12 @@ fn policy_envelope(criteria: Vec<Value>) -> Value {
 }
 
 pub(super) fn plan_to_policy(v: &Value, ctx: &Context<'_>) -> Result<Value> {
-    let criteria_in = v
-        .get("criteria")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
+    let projected = crate::foundation::recipe_criteria(v);
+    let criteria_in = projected.as_deref().unwrap_or_else(|| {
+        v.get("criteria")
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+    });
     let mut out = Vec::new();
     let mut seen_ids = BTreeSet::new();
 
@@ -65,7 +67,7 @@ pub(super) fn plan_to_policy(v: &Value, ctx: &Context<'_>) -> Result<Value> {
                 "check": "binding_matches",
                 "path": subject,
             }));
-            if ctx.excluded.is_some() {
+            if ctx.excluded.is_some() && projected.is_none() {
                 ctx.moved(
                     &format!("/criteria/{c_idx}/id"),
                     &format!("/criteria/{out_idx}/id"),

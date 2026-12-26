@@ -89,7 +89,7 @@ fn discovery_requires_every_reader_and_a_non_direct_pair() -> Test {
         ("sysml", "csv", vec!["rst-needs"]),
         ("csv", "sysml", vec!["rst-needs"]),
         ("plan", "sysml", vec!["rst-needs"]),
-        ("cert-policy", "jsonl", vec!["csv"]),
+        ("policy", "jsonl", vec!["csv"]),
         ("test-discovery", "html", vec!["csv"]),
         ("examination", "packet", vec!["inventory"]),
         ("examination", "sysml", vec!["rst-needs"]),
@@ -1156,9 +1156,9 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
             }]
         }))?;
         for peer in ["jsonl", "asciidoc", "rst", "html", "xhtml", "xml"] {
-            if chain_offered("cert-policy", peer) {
-                let fwd = convert("cert-policy", peer, &cert_policy, &[], "workload.json")?;
-                let back = convert(peer, "cert-policy", &fwd, &[], "critx-cert-policy/1")?;
+            if chain_offered("policy", peer) {
+                let fwd = convert("policy", peer, &cert_policy, &[], "workload.json")?;
+                let back = convert(peer, "policy", &fwd, &[], "critx-cert-policy/1")?;
                 assert_eq!(back.trim_end(), cert_policy, "cert-policy <-> {peer}");
             }
             if chain_offered("test-discovery", peer) {

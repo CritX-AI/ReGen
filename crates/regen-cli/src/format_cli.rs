@@ -84,7 +84,7 @@ optional_formats!(
     ("plan", "foundation", CritxPlan),
     ("add-bundle", "foundation", CritxAddBundle),
     ("record", "foundation", CritxRecord),
-    ("cert-policy", "foundation", CertPolicy),
+    ("policy", "foundation", CertPolicy),
     ("test-discovery", "foundation", CertTestDiscovery),
     ("assurance-case", "foundation", CertAssuranceCase),
     ("examination", "foundation", CertExamination),
@@ -240,6 +240,7 @@ pub(super) fn canonical_format_name(name: &str) -> &str {
         "critx-packet" => "packet",
         "critx-binder" => "binder",
         "critx-plan" => "plan",
+        "cert-policy" | "critx-cert-policy" => "policy",
         "critx-add-bundle" => "add-bundle",
         "critx-record" => "record",
         _ => name,
@@ -393,6 +394,7 @@ impl BoundResources {
                         Profile::Csv
                             | Profile::Jsonl
                             | Profile::CritxPlan
+                            | Profile::CertAssuranceCase
                             | Profile::CertExamination
                     )
                 )
@@ -3758,6 +3760,8 @@ mod tests {
             ("critx-packet", "packet"),
             ("critx-binder", "binder"),
             ("critx-plan", "plan"),
+            ("cert-policy", "policy"),
+            ("critx-cert-policy", "policy"),
             ("critx-add-bundle", "add-bundle"),
             ("critx-record", "record"),
         ] {

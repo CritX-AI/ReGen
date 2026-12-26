@@ -53,7 +53,11 @@ fn verification_recipe_is_ordered_and_declarative() -> Test {
     let checked = convert(P::Json, P::CritxRecord, &raw)?;
     let back = convert(P::CritxRecord, P::Json, &checked)?;
     assert_eq!(serde_json::from_slice::<Value>(&back)?, recipe);
-    assert!(convert(P::Json, P::CritxPlan, &raw).is_err());
+    let plan = convert(P::Json, P::CritxPlan, &raw)?;
+    assert_eq!(plan, checked);
+    let policy = convert(P::CritxPlan, P::CertPolicy, &plan)?;
+    let policy: Value = serde_json::from_slice(&policy)?;
+    assert_eq!(policy["criteria"][1]["path"], "b");
     for (pointer, value) in [
         ("/id", json!("  ")),
         ("/revision", json!(0)),
@@ -108,6 +112,11 @@ fn foundation_records() -> Test {
             | "critx-wire.openings/1" => P::CritxBinder,
             _ => P::CritxRecord,
         };
+        if specific == P::CritxBinder {
+            assert_eq!(convert(P::Json, P::CritxPacket, b)?, b);
+            assert_eq!(convert(P::CritxPacket, P::CritxRecord, b)?, b);
+            assert!(convert(P::CritxPacket, P::CritxInventory, b).is_err());
+        }
         for profile in [specific, P::CritxRecord] {
             assert_eq!(
                 serialize(profile, b, &Limits::bounded(), &NeverCancel, true)?,
@@ -157,6 +166,10 @@ fn binding_projections_and_withheld_refusal() -> Test {
     assert_eq!(inv["entries"].as_array().ok_or("entries")?.len(), 3);
     assert_eq!(inv["entries"][0]["key"], "case");
     let packet = convert(P::CritxAddBundle, P::CritxPacket, add.as_bytes())?;
+    assert_eq!(
+        packet,
+        convert(P::CritxRecord, P::CritxPacket, add.as_bytes())?
+    );
     assert_eq!(
         convert(P::CritxPacket, P::CritxInventory, &packet)?,
         inv.to_string().as_bytes()
@@ -237,6 +250,39 @@ fn invalid_local_contracts() -> Test {
         let mut v = read(name)?;
         *v.pointer_mut(pointer).ok_or("path")? = value;
         refuses(&v);
+    }
+    Ok(())
+}
+
+#[test]
+fn target_and_instrumentation_records_bind_artifacts() -> Test {
+    let binding = |key| json!({"key":key,"byte_len":3,"sha256":regen_core::sha256(b"abc")});
+    for mut item in [
+        json!({"format":"critx.target-measurement/1","required":{"cpu":"arm64"},"measured":{"cpu":"arm64"}}),
+        json!({"format":"critx.instrumentation-equivalence/1","baseline":binding("baseline"),"instrumented":binding("probe")}),
+    ] {
+        item["authority_boundary"] = json!({"domain_acceptance":false,"external_authority":false});
+        item["id"] = json!("bench");
+        item["revision"] = json!(1);
+        item["artifacts"] = json!([binding("observations")]);
+        let record = convert(P::Json, P::CritxRecord, &serde_json::to_vec(&item)?)?;
+        let manifest = convert(P::CritxRecord, P::CritxInventory, &record)?;
+        assert!(std::str::from_utf8(&manifest)?.contains("observations"));
+        assert_eq!(
+            manifest,
+            convert(
+                P::CritxPacket,
+                P::CritxInventory,
+                &convert(P::CritxRecord, P::CritxPacket, &record)?
+            )?
+        );
+        item["artifacts"][0]["sha256"] = json!("bad");
+        refuses(&item);
+        item["artifacts"] = json!([binding("test"), binding("test")]);
+        refuses(&item);
+        item["artifacts"] = json!([binding("test")]);
+        item["authority_boundary"]["external_authority"] = json!(true);
+        refuses(&item);
     }
     Ok(())
 }

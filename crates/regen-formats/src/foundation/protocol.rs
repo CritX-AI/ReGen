@@ -72,6 +72,57 @@ pub(super) fn bindings(v: &V) -> Result<Vec<V>> {
         .map(|(key, ((n, h), _))| json!({"key":key,"byte_len":n,"sha256":h}))
         .collect())
 }
+/// Frozen target observations and paired instrumentation traces. ReGen
+/// checks the declarations and binding closure without running a probe.
+pub(super) fn measurement(v: &V) -> Result<Vec<V>> {
+    let equivalent = v["format"] == super::EQUIVALENCE;
+    let fields = if equivalent {
+        ["baseline", "instrumented"]
+    } else {
+        ["required", "measured"]
+    };
+    let allowed = [
+        "format",
+        "id",
+        "revision",
+        "authority_boundary",
+        "artifacts",
+        fields[0],
+        fields[1],
+    ];
+    let auth = &v["authority_boundary"];
+    if !shape::id(string(&v["id"]))
+        || num(&v["revision"]) == 0
+        || v.as_object()
+            .is_none_or(|o| o.keys().any(|k| !allowed.contains(&k.as_str())))
+        || auth
+            .as_object()
+            .is_none_or(|o| o.len() != 2 || o.values().any(|flag| flag != false))
+        || !has(auth, "domain_acceptance")
+        || !has(auth, "external_authority")
+        || fields
+            .iter()
+            .any(|k| v[*k].as_object().is_none_or(|o| o.is_empty()))
+        || !super::wire_budget(v, 0)
+    {
+        return Err(invalid());
+    }
+    let mut entries = array(&v["artifacts"]).to_vec();
+    if entries.is_empty() || entries.len() > 4096 {
+        return Err(invalid());
+    }
+    if equivalent {
+        entries.push(v["baseline"].clone());
+        entries.push(v["instrumented"].clone());
+    }
+    entries.sort_by(|a, b| string(&a["key"]).cmp(string(&b["key"])));
+    let manifest = super::inventory(entries);
+    if !shape::valid(&manifest) || !super::wire::inventory(&manifest) {
+        return Err(invalid());
+    }
+    Ok(array(&manifest["entries"]).to_vec())
+}
+
 fn text(v: &V) -> bool {
     !string(v).trim().is_empty()
 }

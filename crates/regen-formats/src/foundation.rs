@@ -17,6 +17,9 @@ const INVENTORY: &str = "critx.inventory/1";
 const PACKET: &str = "critx-wire.packet/1";
 const ADD: &str = "critx.add-bundle/1";
 const PLAN: &str = "critx.plan/1";
+const RECIPE: &str = "critx.verification-recipe/1";
+const MEASUREMENT: &str = "critx.target-measurement/1";
+const EQUIVALENCE: &str = "critx.instrumentation-equivalence/1";
 const MIB: usize = 1 << 20;
 fn invalid() -> Error {
     Error::invalid(
@@ -54,8 +57,8 @@ fn accepts(p: P, f: &str) -> bool {
     match p {
         P::CritxRecord => true,
         P::CritxInventory => f == INVENTORY,
-        P::CritxPacket => f == PACKET,
-        P::CritxPlan => f == PLAN,
+        P::CritxPacket => f == PACKET || accepts(P::CritxBinder, f),
+        P::CritxPlan => matches!(f, PLAN | RECIPE),
         P::CritxAddBundle => f == ADD,
         P::CritxBinder => matches!(
             f,
@@ -124,7 +127,11 @@ fn validate(p: P, mut v: V, size: usize) -> Result<V> {
         return Ok(v);
     }
     // Recipes have extensible step metadata outside the closed Foundation 0.3.0 table.
-    if p == P::CritxRecord && f == "critx.verification-recipe/1" {
+    if matches!(f, MEASUREMENT | EQUIVALENCE) {
+        protocol::measurement(&v)?;
+        return Ok(v);
+    }
+    if f == RECIPE {
         return if protocol::recipe(&v) {
             Ok(v)
         } else {
@@ -220,7 +227,9 @@ fn rows(v: &V, csv: bool) -> V {
 }
 fn project(from: P, to: P, v: V, ctx: &crate::Context<'_>) -> Result<V> {
     let target = match (from, to) {
-        (P::CritxAddBundle, P::CritxInventory | P::CritxPacket) => {
+        (P::CritxRecord | P::CritxAddBundle, P::CritxInventory | P::CritxPacket)
+            if v["format"] == ADD =>
+        {
             let v = inventory(protocol::bindings(&v)?);
             if to == P::CritxPacket {
                 wire::packet_from(&v)
@@ -229,7 +238,17 @@ fn project(from: P, to: P, v: V, ctx: &crate::Context<'_>) -> Result<V> {
             }
         }
         (P::CritxInventory, P::CritxPacket) => wire::packet_from(&v),
-        (P::CritxPacket, P::CritxInventory) => wire::inventory_from(&v),
+        (P::CritxPacket, P::CritxInventory) if v["format"] == PACKET => wire::inventory_from(&v),
+        (P::CritxRecord, P::CritxInventory | P::CritxPacket)
+            if matches!(string(&v["format"]), MEASUREMENT | EQUIVALENCE) =>
+        {
+            let manifest = inventory(protocol::measurement(&v)?);
+            if to == P::CritxPacket {
+                wire::packet_from(&manifest)
+            } else {
+                Ok(manifest)
+            }
+        }
         (P::CritxInventory, P::Csv | P::Jsonl) => Ok(rows(&v, to == P::Csv)),
         (P::Csv | P::Jsonl, P::CritxInventory) => from_rows(&v, from == P::Csv),
         _ => return Ok(v),
@@ -297,6 +316,17 @@ fn compose_to_inventory(
     Ok(inventory(entries))
 }
 
+// No command or working directory is interpreted. The policy checks a
+// declared output path, falling back to the step ID as the evidence key.
+pub(crate) fn recipe_criteria(v: &V) -> Option<Vec<V>> {
+    (v["format"] == RECIPE).then(|| array(&v["steps"]).iter().map(|step| {
+        let subject = step.get("output").unwrap_or(&step["id"]);
+        json!({"id":step["id"], "subject":subject, "basis":"evidence",
+            "claim":format!("{} {} {}",string(&step["pillar"]),string(&step["language"]),string(&step["strength"])),
+            "checks":[]})
+    }).collect())
+}
+
 #[cfg(feature = "rst")]
 fn plan_to_rst_needs(
     v: &V,
@@ -307,7 +337,10 @@ fn plan_to_rst_needs(
     use crate::requirements::view::{
         Content, Document as OutlineDoc, Item, Node, Spanned, TextNode, Title, View,
     };
-    let criteria = array(&v["criteria"]);
+    let projected = recipe_criteria(v);
+    let criteria = projected
+        .as_deref()
+        .unwrap_or_else(|| array(&v["criteria"]));
     if criteria.is_empty() {
         return Err(crate::source::unsupported(
             "plan_rst_empty_criteria",
@@ -377,7 +410,7 @@ fn plan_to_rst_needs(
                 )
             };
 
-        if ctx.excluded.is_some() {
+        if ctx.excluded.is_some() && projected.is_none() {
             let esc_id = ptr_seg(&id);
             ctx.moved(
                 &format!("/criteria/{c_idx}/id"),
