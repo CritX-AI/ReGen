@@ -180,6 +180,82 @@ pub(super) fn append_summary(out: &mut String, summary: &Value) {
     }
 }
 
+// The typed dump sink sorts by value. For records we consume the scanner's
+// original statement order, including repeated rows and empty relations.
+#[cfg(feature = "csv")]
+fn records(
+    pair: (Profile, Profile),
+    bytes: &[u8],
+    strict: bool,
+    limits: &Limits,
+    b: &Budget<'_>,
+) -> Result<Vec<u8>> {
+    use regen_formats::csv;
+    if pair.0 == Profile::Csv {
+        let dialect = engine(pair.1)?;
+        let mut input = csv::Reader::new(bytes, limits, b.cancellation)?;
+        let mut table = dump::TextTable::new(dialect, input.header().iter(), b)?;
+        while let Some(row) = input.next_record()? {
+            table.row(row.iter())?;
+        }
+        let out = table.finish();
+        // Check the generated DDL and all rows against the actual dump bounds.
+        dump::scan(
+            dialect,
+            &out,
+            ReadOptions::within(b, true),
+            b,
+            &mut |_, _, _, _| Ok(()),
+        )?;
+        return Ok(out);
+    }
+    let mut out = Vec::new();
+    let maximum = limits.output_bytes.min(limits.memory_bytes / 2);
+    let header = |table: &regen_db::json::Json, out: &mut Vec<u8>| -> Result<()> {
+        let names = table
+            .get("columns")?
+            .as_array()?
+            .iter()
+            .map(|column| column.get("name")?.as_str())
+            .collect::<Result<Vec<_>>>()?;
+        csv::append_record(out, names.into_iter(), maximum)
+    };
+    let scanned = dump::scan(
+        engine(pair.0)?,
+        bytes,
+        ReadOptions::within(b, strict),
+        b,
+        &mut |table, row, _, _| {
+            if out.is_empty() {
+                header(table, &mut out)?;
+            }
+            let cells = row
+                .as_array()?
+                .iter()
+                .map(dump::record_text)
+                .collect::<Result<Vec<_>>>()?;
+            csv::append_record(&mut out, cells.iter().map(String::as_str), maximum)
+        },
+    )?;
+    let [table] = scanned.schema.tables()? else {
+        return Err(Error::invalid(
+            "sql_table_count",
+            "supply exactly one table for CSV or use a typed dump",
+        ));
+    };
+    if !scanned.excluded.is_empty() {
+        return Err(Error::invalid(
+            "sql_table_count",
+            "remove excluded tables before exporting CSV",
+        ));
+    }
+    if out.is_empty() {
+        header(table, &mut out)?;
+    }
+    csv::Document::parse(&out, limits, b.cancellation)?;
+    Ok(out)
+}
+
 /// The dump codec. Given a parent directory (the command's: the system's temporary
 /// directory), a conversion sorts its rows on disk in a new private directory there and
 /// removes it on every path; without one (the MCP tool), it keeps them in memory within a
@@ -734,6 +810,10 @@ impl regen_formats::sql::Codec for Codec {
         let b = budget(limits, cancel)?;
         if bytes.len() as u64 > b.limits.input_resource_bytes {
             return Err(dump::exceeded_input(&b));
+        }
+        #[cfg(feature = "csv")]
+        if matches!(mode, route::CSV | route::FROM_CSV) {
+            return records(pair, bytes, options.strict, limits, &b).map_err(named);
         }
         let mut sorting = Sorting::create(self.sort_in.as_deref(), &b)?;
         let mut cursor = io::Cursor::new(bytes);

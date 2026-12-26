@@ -1256,7 +1256,18 @@ pub fn read(
         excluded: scanned.excluded,
     })
 }
-pub use writer::{SqlSink, write};
+pub use writer::{SqlSink, TextTable, write};
+
+/// Text for one admitted scalar in a string-only table.
+///
+/// # Errors
+/// Null has no distinct CSV spelling and binary values require a typed dump.
+pub fn record_text(cell: &Json) -> Result<String> {
+    if matches!(cell.get("t")?.as_str()?, "bytes" | "null") {
+        return Err(bad("use the typed dump for binary or NULL cells"));
+    }
+    scalar::plain(cell)
+}
 
 #[cfg(test)]
 mod tests {

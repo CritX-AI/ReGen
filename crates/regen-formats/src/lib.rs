@@ -119,6 +119,8 @@ pub mod sysml;
 pub mod sysml_json;
 #[cfg(feature = "toml")]
 pub mod toml;
+#[cfg(all(feature = "toml", feature = "jsonl"))]
+mod toml_records;
 #[cfg(feature = "workload")]
 pub mod workload;
 #[cfg(feature = "workload")]
@@ -602,6 +604,13 @@ pub const DATA_CONVERSIONS: &[(&str, Profile, Profile)] = &[
     ("toml-to-yaml-checked", Profile::Toml, Profile::Yaml),
     ("jsonl-to-json-checked", Profile::Jsonl, Profile::Json),
     ("json-to-jsonl-checked", Profile::Json, Profile::Jsonl),
+];
+/// The single `records` array of tables.
+pub const TOML_RECORD_CONVERSIONS: &[(&str, Profile, Profile)] = &[
+    ("toml-to-jsonl-checked", Profile::Toml, Profile::Jsonl),
+    ("jsonl-to-toml-checked", Profile::Jsonl, Profile::Toml),
+    ("toml-to-csv-checked", Profile::Toml, Profile::Csv),
+    ("csv-to-toml-checked", Profile::Csv, Profile::Toml),
 ];
 /// Checked conversions between markup profiles.
 pub const MARKUP_CONVERSIONS: &[(&str, Profile, Profile)] = &[
@@ -1383,6 +1392,7 @@ pub fn data_conversions() -> impl Iterator<Item = &'static (&'static str, Profil
     let pairs = DATA_CONVERSIONS
         .iter()
         .chain(CSV_CONVERSIONS)
+        .chain(TOML_RECORD_CONVERSIONS)
         .chain(MARKUP_CONVERSIONS)
         .chain(FRONTMATTER_CONVERSIONS)
         .chain(XML_CONVERSIONS)

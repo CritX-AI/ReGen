@@ -109,6 +109,7 @@ impl Route {
                 Model::SourceTree
             }
             (p, q) if crate::is_workload(p) || crate::is_workload(q) => Model::WorkloadSpec,
+            (Csv | Jsonl, Toml) => Model::SourceTree,
             (Csv, Html) | (Html, Csv) => Model::HtmlFragment,
             (RstNeeds, Csv) | (Csv, RstNeeds) => Model::RequirementsView,
             (Json, Json) => Model::JsonEvents,
@@ -160,7 +161,9 @@ impl Route {
                 target,
             })),
             #[cfg(feature = "sql")]
-            Model::SqlTables => Some(Plain::SqlSort),
+            Model::SqlTables if source != Profile::Csv && target != Profile::Csv => {
+                Some(Plain::SqlSort)
+            }
             _ => Some(Plain::Buffered),
         }
     }

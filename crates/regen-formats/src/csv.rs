@@ -20,6 +20,29 @@ pub(crate) mod tables;
 pub use crate::csv_record::{MAX_FIELD_BYTES, MAX_FIELDS};
 pub use stream::{Fields, Reader, convert_stream};
 
+/// Append one record without a terminal line feed. Callers supply the header
+/// first and check the width of subsequent records against their schema.
+///
+/// # Errors
+/// A field or the resulting document exceeds the CSV limits.
+pub fn append_record<'a>(
+    out: &mut Vec<u8>,
+    fields: impl Iterator<Item = &'a str>,
+    maximum: u64,
+) -> Result<()> {
+    if !out.is_empty() {
+        source::append(out, b"\n", maximum)?;
+    }
+    for (column, field) in fields.enumerate() {
+        if column >= MAX_FIELDS {
+            return Err(Error::limit("CSV exceeds 4096 fields per record"));
+        }
+        stream::csv_text(field, 0)?;
+        stream::write_field(out, field, column, maximum)?;
+    }
+    Ok(())
+}
+
 /// The header and rows of a table, each field with its decoded text and its span in the source.
 #[derive(Debug)]
 struct Table<'a> {

@@ -2580,6 +2580,10 @@ pub(crate) fn conversion_bytes(
     if crate::CERT_CONVERSIONS.contains(&(mode, source, target)) {
         return crate::cert::convert(source, target, bytes, bound, limits, cancel, final_newline);
     }
+    #[cfg(all(feature = "toml", feature = "jsonl"))]
+    if crate::TOML_RECORD_CONVERSIONS.contains(&(mode, source, target)) {
+        return crate::toml_records::convert(source, target, bytes, limits, cancel, final_newline);
+    }
     #[cfg(feature = "csv")]
     if crate::CSV_CONVERSIONS.contains(&(mode, source, target)) {
         return if source == Profile::Csv {

@@ -249,7 +249,10 @@ pub(super) fn profile(name: &str) -> Result<Profile> {
     let canonical = canonical_format_name(name);
     let Some((_, profile)) = FORMATS.iter().find(|(listed, _)| *listed == canonical) else {
         return Err(
-            match FEATURE_FORMATS.iter().find(|(format, _)| *format == canonical) {
+            match FEATURE_FORMATS
+                .iter()
+                .find(|(format, _)| *format == canonical)
+            {
                 Some((_, feature)) => Error::new(
                     Disposition::Unsupported,
                     "format_feature",
@@ -348,11 +351,16 @@ impl BoundResources {
         let mapping = self.0[1].as_deref();
         // `--mapping` of a dump conversion is its table mapping, not a requirements mapping.
         #[cfg(feature = "sql")]
-        let (mapping, tables) = if profiles
+        let (mapping, tables) = if !profiles
             .clone()
             .into_iter()
             .flatten()
-            .any(regen_formats::sql::is_dump)
+            .any(regen_formats::is_requirements)
+            && profiles
+                .clone()
+                .into_iter()
+                .flatten()
+                .any(regen_formats::sql::is_dump)
         {
             (None, mapping)
         } else {
@@ -374,7 +382,10 @@ impl BoundResources {
                 .any(|p| matches!(p, Some(Profile::RstNeeds | Profile::NeedsJson)));
         let needs_default = self.0[0].is_none()
             && !needs_cert_default
-            && profiles.clone().into_iter().any(|p| p == Some(Profile::RstNeeds))
+            && profiles
+                .clone()
+                .into_iter()
+                .any(|p| p == Some(Profile::RstNeeds))
             && profiles.clone().into_iter().any(|p| {
                 matches!(
                     p,
@@ -401,8 +412,7 @@ impl BoundResources {
                 .into_iter()
                 .any(|p| matches!(p, Some(Profile::Html | Profile::AsciiDoc)))
                 .then_some(&regen_render::html::conversion::READER),
-            needs_configuration: self
-                .0[0]
+            needs_configuration: self.0[0]
                 .as_deref()
                 .or_else(|| needs_cert_default.then_some(regen_formats::DEFAULT_CERT_NEEDS_CONFIG))
                 .or_else(|| needs_default.then_some(regen_formats::DEFAULT_NEEDS_CONFIG)),

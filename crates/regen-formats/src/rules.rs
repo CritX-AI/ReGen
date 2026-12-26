@@ -304,6 +304,8 @@ pub fn all() -> &'static [&'static Adapter] {
         all.extend([&crate::toml::JSON_TO_TOML, &crate::toml::TOML_TO_JSON]);
         #[cfg(any(feature = "yaml", feature = "toml", feature = "jsonl"))]
         data::register(&mut all);
+        #[cfg(all(feature = "toml", feature = "jsonl"))]
+        all.extend(crate::toml_records::tables());
         #[cfg(feature = "csv")]
         all.extend(crate::csv::tables::ALL.iter());
         #[cfg(feature = "markdown")]

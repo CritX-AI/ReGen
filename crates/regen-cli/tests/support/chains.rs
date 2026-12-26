@@ -881,7 +881,8 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
 
     // Requirements <-> Records (csv, jsonl)
     if chain_offered("rst-needs", "jsonl") {
-        let rst_sample = ".. req:: Timer\n   :id: TIME17\n   :status: approved\n\n   Read the clock.\n";
+        let rst_sample =
+            ".. req:: Timer\n   :id: TIME17\n   :status: approved\n\n   Read the clock.\n";
         let jl = convert("rst-needs", "jsonl", rst_sample, &[], "TIME17")?;
         let back = convert("jsonl", "rst-needs", &jl, &[], "TIME17")?;
         assert_eq!(back, rst_sample);
@@ -914,7 +915,12 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         (
             "sysml-json",
             api,
-            &["--mapping", "orig-mapping.json", "--loss", "loss-reduce.json"],
+            &[
+                "--mapping",
+                "orig-mapping.json",
+                "--loss",
+                "loss-reduce.json",
+            ],
         ),
     ];
     for (req_fmt, req_sample, out_flags) in req_sources {
@@ -930,7 +936,8 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         } else {
             &[]
         };
-        let row_csv = "id,kind,title,status,links,statement\nTIME17,req,Timer,approved,,Read the clock.\n";
+        let row_csv =
+            "id,kind,title,status,links,statement\nTIME17,req,Timer,approved,,Read the clock.\n";
         let row_jsonl = "{\"id\":\"TIME17\",\"kind\":\"req\",\"title\":\"Timer\",\"status\":\"approved\",\"links\":\"\",\"statement\":\"Read the clock.\"}\n";
         if chain_offered(req_fmt, "csv") {
             convert(req_fmt, "csv", req_sample, out_flags, marker)?;
@@ -1732,14 +1739,7 @@ fn cross_group_csv_html_and_chains_round_trip() -> Test {
         let out = dir.run(
             "convert",
             &[
-                "--from",
-                "html",
-                "--to",
-                "csv",
-                "--input",
-                "bad.html",
-                "--output",
-                "bad-out",
+                "--from", "html", "--to", "csv", "--input", "bad.html", "--output", "bad-out",
                 "--json",
             ],
         );
@@ -1886,5 +1886,82 @@ fn cross_group_requirements_records_and_plan_chains_round_trip() -> Test {
             "--json",
         ],
     ));
+    Ok(())
+}
+
+#[cfg(all(feature = "sql", feature = "csv", feature = "toml"))]
+#[test]
+fn ordered_record_tables() -> Test {
+    let dir = Directory::new();
+    let convert = |from: &str, to: &str, input: &str| {
+        dir.write("input", input.as_bytes());
+        dir.run(
+            "convert",
+            &[
+                "--from",
+                from,
+                "--to",
+                to,
+                "--input",
+                "input",
+                "--output",
+                "table",
+                "--destination",
+                "data",
+                "--evidence",
+                "none",
+                "--json",
+            ],
+        )
+    };
+    let product = || std::fs::read_to_string(dir.0.join("table/data"));
+    let csv = "z,a\n9,\"Clock, O'Neil\"\n005,\"two\nlines\"\n005,\"\"\n";
+    for peer in ["sql-sqlite", "sql-pg", "toml"] {
+        success(convert("csv", peer, csv));
+        let out = product()?;
+        if peer == "toml" {
+            assert_eq!(out.matches("[[records]]").count(), 3);
+        } else {
+            assert!(out.starts_with(
+                "CREATE TABLE \"records\" (\"z\" TEXT NOT NULL, \"a\" TEXT NOT NULL);\n"
+            ));
+            assert!(out.contains("('9', 'Clock, O''Neil')"));
+        }
+        success(convert(peer, "csv", &out));
+        assert_eq!(product()?, csv);
+        for bad in ["same,same\na,b\n", ",b\na,b\n"] {
+            assert!(!convert("csv", peer, bad).status.success());
+            assert_eq!(product()?, csv);
+        }
+    }
+    for peer in ["sql-sqlite", "sql-pg"] {
+        for bad in [
+            "CREATE TABLE a(x TEXT); CREATE TABLE b(x TEXT);",
+            "CREATE TABLE a(x TEXT); INSERT INTO a VALUES(NULL);",
+            if peer == "sql-pg" {
+                "CREATE TABLE a(x bytea); INSERT INTO a VALUES('\\xFF');"
+            } else {
+                "CREATE TABLE a(x BLOB); INSERT INTO a VALUES(X'FF');"
+            },
+        ] {
+            assert!(!convert(peer, "csv", bad).status.success());
+            assert_eq!(product()?, csv);
+        }
+        success(convert(
+            peer,
+            "csv",
+            "CREATE TABLE a(z INTEGER,a TEXT); INSERT INTO a VALUES(47, '005');",
+        ));
+        assert_eq!(product()?, "z,a\n47,005\n");
+        success(convert("csv", peer, csv));
+        success(convert(peer, "csv", &product()?));
+    }
+    let lines = "{\"id\":12,\"ok\":false}\n";
+    success(convert("jsonl", "toml", lines));
+    success(convert("toml", "jsonl", &product()?));
+    assert_eq!(product()?, lines);
+    for bad in ["id=12", "records=[1]", "other=1\n[[records]]\na=1"] {
+        assert!(!convert("toml", "jsonl", bad).status.success());
+    }
     Ok(())
 }

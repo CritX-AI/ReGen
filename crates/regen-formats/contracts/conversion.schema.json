@@ -124,6 +124,7 @@
       "json-to-toml-checked", "yaml-to-json-checked", "toml-to-json-checked",
       "json-to-yaml-checked", "yaml-to-toml-checked", "toml-to-yaml-checked",
       "jsonl-to-json-checked", "json-to-jsonl-checked",
+      "toml-to-jsonl-checked", "jsonl-to-toml-checked", "toml-to-csv-checked", "csv-to-toml-checked",
       "csv-to-json-checked", "csv-to-jsonl-checked", "jsonl-to-csv-checked", "json-to-csv-checked",
       "csv-to-html-checked", "html-to-csv-checked",
       "rst-needs-to-csv-checked", "csv-to-rst-needs-checked",

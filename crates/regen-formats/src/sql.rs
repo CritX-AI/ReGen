@@ -109,7 +109,7 @@ pub const MAPPING_BYTES: u64 = 8 << 20;
 pub const fn is_dump(p: Profile) -> bool {
     matches!(p, SqlPg | SqlSqlite)
 }
-use Profile::{Json, SqlPg, SqlSqlite, Toml};
+use Profile::{Csv, Json, SqlPg, SqlSqlite, Toml};
 
 const HELD: &[HeldBy] = &[HeldBy {
     test: "dump_commands",
@@ -166,6 +166,17 @@ macro_rules! sql_round_trip {
             except: "",
         })
     };
+    ("csv-to-sql") => {
+        Some(crate::rules::RoundTrip {
+            inverse: "sql-to-csv",
+            preformatted: "bytes",
+            otherwise: "csv-values",
+            except: "",
+        })
+    };
+    ("sql-to-csv") => {
+        None
+    };
     ("sql-to-json-rows") => {
         None
     };
@@ -210,6 +221,10 @@ pairs!(
     FROM_ROWS = "json-rows-to-sql": (Json, SqlPg), (Json, SqlSqlite);
     /// The typed TOML form back to a dump, the default for TOML: no mapping, no type inference.
     FROM_TYPED_TOML = "toml-to-sql-typed": (Toml, SqlPg), (Toml, SqlSqlite);
+    /// A single table in statement order, without type inference.
+    CSV = "sql-to-csv": (SqlPg, Csv), (SqlSqlite, Csv);
+    /// One records table with non-null text columns.
+    FROM_CSV = "csv-to-sql": (Csv, SqlPg), (Csv, SqlSqlite);
     /// A PostgreSQL dump to a SQLite dump by the named type rules.
     TO_SQLITE = "sql-pg-to-sqlite": (SqlPg, SqlSqlite);
     /// A SQLite dump to a PostgreSQL dump by the named type rules.
