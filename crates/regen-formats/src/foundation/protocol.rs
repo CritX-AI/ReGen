@@ -75,6 +75,47 @@ pub(super) fn bindings(v: &V) -> Result<Vec<V>> {
 fn text(v: &V) -> bool {
     !string(v).trim().is_empty()
 }
+pub(super) fn recipe(v: &V) -> bool {
+    fn bounded(authority: &V) -> bool {
+        authority.as_object().is_some_and(|flags| {
+            flags.values().all(|value| value == false)
+                && ((flags.contains_key("executed") && flags.contains_key("authorized"))
+                    || (flags.contains_key("domain_acceptance")
+                        && (flags.contains_key("release_authorized")
+                            || flags.contains_key("external_authority"))))
+        })
+    }
+    let declarative = |record: &V| {
+        [
+            "executed",
+            "authorized",
+            "domain_acceptance",
+            "release_authorized",
+            "external_authority",
+        ]
+        .iter()
+        .all(|key| record.get(key).is_none_or(|value| value == false))
+            && record.get("authority").is_none_or(bounded)
+            && record.get("authority_boundary").is_none_or(bounded)
+    };
+    let steps = &v["steps"];
+    text(&v["id"])
+        && num(&v["revision"]) >= 1
+        && (has(v, "authority") || has(v, "authority_boundary"))
+        && declarative(v)
+        && !array(steps).is_empty()
+        && ordered(steps, "id")
+        && array(steps).iter().all(|step| {
+            text(&step["id"])
+                && matches!(
+                    string(&step["pillar"]),
+                    "test" | "static_analysis" | "model_check" | "prover"
+                )
+                && matches!(string(&step["language"]), "c" | "cpp" | "rust" | "polyglot")
+                && matches!(string(&step["strength"]), "V1" | "V2" | "V3" | "V4" | "V5")
+                && declarative(step)
+        })
+}
 fn criterion(s: &str) -> bool {
     let numbered =
         |s: &str| !s.is_empty() && !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit());

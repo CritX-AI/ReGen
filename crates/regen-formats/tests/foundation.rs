@@ -38,6 +38,58 @@ fn refuses(v: &Value) {
     );
 }
 #[test]
+fn verification_recipe_is_ordered_and_declarative() -> Test {
+    let recipe = json!({
+        "format":"critx.verification-recipe/1", "id":"native", "revision":1,
+        "authority":{"executed":false,"authorized":false},
+        "steps":[
+            {"id":"a","pillar":"test","language":"c","strength":"V1","tool":"ctest"},
+            {"id":"b","pillar":"static_analysis","language":"cpp","strength":"V2"},
+            {"id":"c","pillar":"model_check","language":"rust","strength":"V3","bounds":{"unwind":6}},
+            {"id":"d","pillar":"prover","language":"polyglot","strength":"V5"}
+        ]
+    });
+    let raw = serde_json::to_vec(&recipe)?;
+    let checked = convert(P::Json, P::CritxRecord, &raw)?;
+    let back = convert(P::CritxRecord, P::Json, &checked)?;
+    assert_eq!(serde_json::from_slice::<Value>(&back)?, recipe);
+    assert!(convert(P::Json, P::CritxPlan, &raw).is_err());
+    for (pointer, value) in [
+        ("/id", json!("  ")),
+        ("/revision", json!(0)),
+        ("/revision", json!(1.5)),
+        ("/steps", json!([])),
+        ("/steps/0/id", json!("")),
+        ("/steps/1/id", json!("a")),
+        ("/steps/1/id", json!("z")),
+        ("/steps/0/pillar", json!("execute")),
+        ("/steps/0/language", json!("python")),
+        ("/steps/0/strength", json!("V6")),
+        ("/authority", json!({})),
+        ("/authority/executed", json!(true)),
+        ("/authority/authorized", json!("false")),
+    ] {
+        let mut bad = recipe.clone();
+        *bad.pointer_mut(pointer).ok_or("recipe field")? = value;
+        refuses(&bad);
+    }
+    let mut bounded = recipe;
+    bounded
+        .as_object_mut()
+        .ok_or("recipe")?
+        .shift_remove("authority");
+    refuses(&bounded);
+    bounded["authority_boundary"] = json!({"domain_acceptance":false,"release_authorized":false});
+    convert(
+        P::CritxRecord,
+        P::CritxRecord,
+        &serde_json::to_vec(&bounded)?,
+    )?;
+    bounded["steps"][0]["authorized"] = json!(true);
+    refuses(&bounded);
+    Ok(())
+}
+#[test]
 fn foundation_records() -> Test {
     let mut formats = std::collections::BTreeSet::new();
     for line in PANEL.lines() {

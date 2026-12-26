@@ -670,7 +670,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/foundation.rs",
-        "sha256": "sha256:2fd896e3b68d52ecf72cf71854a7b738d160c910574b293b1dc3c6ad064b34ea",
+        "sha256": "sha256:1dab39733971ddfa684b6abcf4d63276d748681bbf32dd3860950573957be0d6",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"

@@ -122,6 +122,17 @@ fn validate(p: P, mut v: V, size: usize) -> Result<V> {
         crate::cert::validate_for_record(f, &v, size)?;
         return Ok(v);
     }
+    // Recipes have extensible step metadata outside the closed Foundation 0.3.0 table.
+    if p == P::CritxRecord && f == "critx.verification-recipe/1" {
+        return if protocol::recipe(&v) {
+            Ok(v)
+        } else {
+            Err(Error::invalid(
+                "foundation_record",
+                "check the recipe id, positive revision, ordered step ids, pillar, language, strength and false authority flags",
+            ))
+        };
+    }
     if (f == ADD || f.starts_with("critx-wire.")) && size > MIB {
         return Err(invalid());
     }
