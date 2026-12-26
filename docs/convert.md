@@ -27,7 +27,7 @@ For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use 
 format-matrix
 ```
 
-Check which routes your build offers with `regen capabilities --select conversions --select chains`. Choose the command for the cell:
+Download the [matrix data](data/format-matrix.json) to inspect the route for each pair. Check which routes your build offers with `regen capabilities --select conversions --select chains`. Choose the command for the cell:
 
 - Direct: `regen convert --from SOURCE --to TARGET --input FILE --output DIR`.
 - Chain: add `--via auto` or the [listed intermediates](#convert-through-an-intermediate-format), such as `--from compose --via k8s --to nixos`.

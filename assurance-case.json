@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2 conversion across 36 matrix profiles and four additional readers, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 37,
-      "predecessor_sha256": "sha256:29a744be1c46f5f6e5abc7acd981233e2433e33f9feec4b77adbbde4f47770db"
+      "number": 38,
+      "predecessor_sha256": "sha256:fa378ab19a2ebb26f5d3e16e92ba46afac1acd352c280658ab4f7ba689e63983"
     },
     "modules": []
   },
@@ -174,7 +174,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/measure.rs",
-        "sha256": "sha256:8fcbfeb256fc04d6c59007810fec57c13c9c8f274f7f7e4d5c1ea05d3889ec20",
+        "sha256": "sha256:717cac5e44cdcb0242171226f17378ca935df0ee78b33921b80666438a373b26",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"

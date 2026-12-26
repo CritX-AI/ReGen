@@ -437,5 +437,5 @@ regen measure --from commonmark --to html --input examples/transformations/input
 ```
 
 ```text
-Convert: 16 of 16 values, 0 of 0 names, 0 of 1 containers carried; 16 of 16 same value, 16 of 16 same class, 16 of 16 same place, 0 of 0 in order, 5 of 16 same spelling; 118 units not carried; restored: values; 11 of 28 rules exercised. Installed html-forward/regen-metrics.json and regen-trace.json. Evidence none from the default: no record kept.
+Convert: 16 of 16 values, 0 of 0 names, 0 of 1 containers carried; 16 of 16 same value, 16 of 16 same class, 16 of 16 same place, 0 of 0 in order, 5 of 16 same spelling; 118 units not carried; restored: values; 11 of 30 rules exercised. Installed html-forward/regen-metrics.json and regen-trace.json. Evidence none from the default: no record kept.
 ```
