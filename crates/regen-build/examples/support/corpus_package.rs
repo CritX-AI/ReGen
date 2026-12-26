@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::transport::{self, Observer, Request};
-use regen_build::{self as build, assurance::*, executable::*, host::HostRoot, *};
+use regen_build::{assurance::*, executable::*, host::HostRoot, *};
 use regen_core::{contracts::*, *};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,11 +12,7 @@ use std::{
 };
 
 pub fn common_profile() -> Result<BindingStorage> {
-    BindingStorage::new(
-        "urn:regen:contract:common:1",
-        "1.0.0",
-        build::COMMON_SCHEMA_SHA256,
-    )
+    BindingStorage::new("urn:regen:contract:common:1", "1.0.0", COMMON_SCHEMA_SHA256)
 }
 pub fn private_profile() -> Result<BindingStorage> {
     // This private format is defined by these exact consumer source bytes, not by the shared schema.

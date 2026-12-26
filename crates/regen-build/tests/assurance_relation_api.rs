@@ -236,7 +236,7 @@ fn supplied_provider_emits_real_domain_comparison_with_public_borrowed_relation_
                             let result = sink.finish("domain-comparison")?;
                             let result: DimensionStorage = serde_json::from_slice(
                                 result.outputs()[0]
-                                    .read_bytes(16_777_216, &regen_core::NeverCancel)
+                                    .read_bytes(16_777_216, &NeverCancel)
                                     .unwrap()
                                     .as_ref(),
                             )

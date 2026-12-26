@@ -29,6 +29,15 @@ pub struct VerifiedAssurance<'a> {
     pub missing_dimensions: Vec<Dimension>,
     pub verified_artifacts: Vec<&'a ArtifactStorage>,
 }
+impl std::fmt::Debug for VerifiedAssurance<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VerifiedAssurance")
+            .field("disposition", &self.disposition)
+            .field("dimensions", &self.dimensions.len())
+            .field("verified_artifacts", &self.verified_artifacts.len())
+            .finish_non_exhaustive()
+    }
+}
 
 fn invalid(message: impl Into<String>) -> Error {
     Error::invalid("assurance_receipt_binding", message)
@@ -659,9 +668,19 @@ pub struct VerifiedDbVerification<'a> {
     pub assurance: VerifiedAssurance<'a>,
     pub verified_artifacts: Vec<&'a ArtifactStorage>,
 }
+impl std::fmt::Debug for VerifiedDbVerification<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VerifiedDbVerification")
+            .field("profile", &self.profile)
+            .field("cases", &self.cases.len())
+            .field("assurance", &self.assurance)
+            .finish_non_exhaustive()
+    }
+}
 
 /// Closed native transformation-receipt family; neither variant grants a
 /// passing assurance result merely because its schema and bindings validate.
+#[derive(Debug)]
 pub enum VerifiedTransformation<'a> {
     Assurance(VerifiedAssurance<'a>),
     Database(VerifiedDbVerification<'a>),

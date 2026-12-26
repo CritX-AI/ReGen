@@ -878,7 +878,7 @@ impl CopyStage<'_> {
                         .map_err(|error| {
                             if error.code != "copy_disk_full" { return error; }
                             self.available = None;
-                            let available = platform::available(&self.directory).map_or_else(|_| "unavailable".into(), |n| n.to_string());
+                            let available = available(&self.directory).map_or_else(|_| "unavailable".into(), |n| n.to_string());
                             Error::limit(format!("{destination}: copy staging: free disk bytes: could not write {length} bytes (filesystem reports {available} available); free space or quota on the output filesystem"))
                         })?;
                     if expected.is_some_and(|b| b.sha256 != digest) { return Err(crate::changed_source(resource,"differs from cached digest")); }
@@ -938,7 +938,7 @@ impl CopyStage<'_> {
         let available = self
             .available
             .filter(|n| *n >= length)
-            .or_else(|| platform::available(&self.directory).ok());
+            .or_else(|| available(&self.directory).ok());
         if let Some(available) = available.filter(|n| *n < length) {
             return Err(super::quantity(
                 destination,

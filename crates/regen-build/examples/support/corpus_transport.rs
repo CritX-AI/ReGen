@@ -367,7 +367,7 @@ pub fn with_plan<T>(
                 let dimensions=[&Dimension::FormatValidity]; let disclosure=Bool(false);
                 let policy=EvaluationPolicy {dimensions:&dimensions,equivalence:&equivalence,inverse_mode:&InverseMode::PrimaryOutputOnly,inverse:None,comparator:None,extractor:&extractor,expected_relation:None,isolation:EvaluationPolicyIsolation::ConfinedProcess,payload_disclosure_required:&disclosure};
                 let declaration=DeclarationStorage::new("result","primary","application/octet-stream",profile.clone(),1024)?;
-                let data=vec![input.to_vec(),b"{}".to_vec(),b"{}".to_vec(),CONFIG.to_vec(),PROFILE.to_vec(),regen_core::COMMON_SCHEMA_BYTES.to_vec(),serde_json::to_vec(&declaration).map_err(encoding)?,policy_json(&policy,limits.control_bytes)?,operation_json(&extractor,limits.control_bytes)?];
+                let data=vec![input.to_vec(),b"{}".to_vec(),b"{}".to_vec(),CONFIG.to_vec(),PROFILE.to_vec(),COMMON_SCHEMA_BYTES.to_vec(),serde_json::to_vec(&declaration).map_err(encoding)?,policy_json(&policy,limits.control_bytes)?,operation_json(&extractor,limits.control_bytes)?];
                 let mut metadata=Vec::new();
                 for (i,bytes) in data.iter().enumerate() {
                     let (id,role,media,binding)=match i {

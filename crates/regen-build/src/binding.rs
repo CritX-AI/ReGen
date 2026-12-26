@@ -262,6 +262,13 @@ pub struct RelationStorage {
     oracle: OracleStorage,
     selection_manifest: ArtifactStorage,
 }
+impl std::fmt::Debug for RelationStorage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RelationStorage")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 enum OracleStorage {

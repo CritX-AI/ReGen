@@ -189,7 +189,7 @@ impl ReportSchema {
             selected.memory_bytes = selected.memory_bytes.min(remaining.saturating_mul(2));
             selected.control_bytes = selected.control_bytes.min(remaining / 8);
             let bytes = crate::read(reader, artifact, selected.control_bytes)?;
-            let (value, storage) = super::schema_value_with_storage(&bytes, &selected)?;
+            let (value, storage) = schema_value_with_storage(&bytes, &selected)?;
             check_id(&value, &id)?;
             result.retained_storage = result
                 .retained_storage
@@ -282,7 +282,7 @@ pub(crate) fn load_report_schema(
         }
         None
     } else {
-        Some(super::schema_value_with_storage(&bytes, limits)?)
+        Some(schema_value_with_storage(&bytes, limits)?)
     };
     ReportSchema::from_parsed(binding, root, resources, reader, limits, schemas)
 }
@@ -365,7 +365,7 @@ pub(crate) fn admit_report_evidence(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use regen_core::{NeverCancel, contracts::Disposition};
+    use regen_core::NeverCancel;
 
     #[test]
     fn only_a_record_role_with_a_count_failure_carries_the_retry_signal() -> Result<()> {

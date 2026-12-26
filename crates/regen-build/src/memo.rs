@@ -87,6 +87,7 @@ struct Entry {
 }
 
 /// A persistent store in one explicitly selected directory.
+#[derive(Debug)]
 pub struct MemoStore {
     root: PathBuf,
 }
@@ -431,6 +432,13 @@ pub struct Memo {
     store: MemoStore,
     context: MemoContext,
     declarations: BTreeMap<String, InputDeclaration>,
+}
+impl std::fmt::Debug for Memo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Memo")
+            .field("declarations", &self.declarations.len())
+            .finish_non_exhaustive()
+    }
 }
 impl Memo {
     pub fn new(store: MemoStore, context: MemoContext) -> Self {

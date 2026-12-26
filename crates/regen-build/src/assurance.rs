@@ -108,6 +108,7 @@ fn read_error(error: ReadError) -> Error {
 }
 /// Exact selected platform evidence. The host overwrites the isolation part with
 /// observations of the selected registrations; callers cannot assert confinement.
+#[derive(Debug)]
 pub struct ExperimentPlatform<'a> {
     pub os: &'a str,
     pub architecture: &'a str,
@@ -124,7 +125,15 @@ pub struct ByteObservation {
     pub first_difference: Option<u64>,
     pub reason: String,
 }
-#[derive(Serialize)]
+impl std::fmt::Debug for ByteObservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ByteObservation")
+            .field("verdict", &self.verdict)
+            .field("first_difference", &self.first_difference)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug, Serialize)]
 pub struct CoverageObservation {
     pub artifact: String,
     pub universe: Universe,
@@ -145,6 +154,16 @@ pub struct AssuranceEvaluation {
     pub coverage: Vec<CoverageObservation>,
     pub evidence: Vec<AcceptedArtifact>,
     report: Vec<u8>,
+}
+impl std::fmt::Debug for AssuranceEvaluation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AssuranceEvaluation")
+            .field("dimensions", &self.dimensions.len())
+            .field("measurements", &self.measurements.len())
+            .field("evidence", &self.evidence.len())
+            .field("report_bytes", &self.report.len())
+            .finish_non_exhaustive()
+    }
 }
 impl AssuranceEvaluation {
     pub fn report_json(&self) -> &[u8] {
@@ -2086,6 +2105,14 @@ pub struct AssuranceAttempt {
     /// evidence authority. Membership is fixed to this attempt on either result.
     pub provider_diagnostics: crate::ProviderDiagnostics,
 }
+impl std::fmt::Debug for AssuranceAttempt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AssuranceAttempt")
+            .field("succeeded", &self.result.is_ok())
+            .field("rejection_evidence", &self.rejection_evidence.len())
+            .finish_non_exhaustive()
+    }
+}
 pub fn evaluate_observed(
     plan: &BuildPlan<'_>,
     manifest_bytes: &[u8],
@@ -2964,6 +2991,15 @@ pub fn evaluate_bound_observed(
 pub struct ExecutableSelection<'a> {
     pub registration: &'a [u8],
     pub descriptor: &'a [u8],
+}
+#[cfg(feature = "executable")]
+impl std::fmt::Debug for ExecutableSelection<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExecutableSelection")
+            .field("registration_bytes", &self.registration.len())
+            .field("descriptor_bytes", &self.descriptor.len())
+            .finish_non_exhaustive()
+    }
 }
 #[cfg(feature = "executable")]
 pub fn with_executable_registry<T>(

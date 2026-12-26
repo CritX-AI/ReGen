@@ -40,6 +40,7 @@ fn native_evidence(
 }
 
 /// Exact review byte admission, not authentication or reviewer independence.
+#[derive(Debug)]
 pub struct ActivityAdmission<'a> {
     pub case_manifest: &'a ArtifactRef<'a>,
     pub case_sha256: &'a str,
@@ -53,6 +54,15 @@ pub struct CaseActivities<'a> {
     pub admission: Option<&'a ActivityAdmission<'a>>,
     pub experiments: &'a [CaseExperiment<'a>],
     pub native: &'a [NativeActivitySelection<'a>],
+}
+impl std::fmt::Debug for CaseActivities<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaseActivities")
+            .field("case_id", &self.case_id)
+            .field("experiments", &self.experiments.len())
+            .field("native", &self.native.len())
+            .finish_non_exhaustive()
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -141,6 +151,15 @@ pub struct ActivityObservation {
     pub properties: Vec<DimensionStorage>,
     pub evidence: Vec<ArtifactStorage>,
     pub reason: String,
+}
+impl std::fmt::Debug for ActivityObservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ActivityObservation")
+            .field("id", &self.id)
+            .field("expectation_match", &self.expectation_match)
+            .field("actual_disposition", &self.actual_disposition)
+            .finish_non_exhaustive()
+    }
 }
 #[derive(Serialize)]
 struct Failure<'a> {
@@ -309,7 +328,7 @@ fn admit_platform(
         ));
     }
     let bytes = crate::read(frozen, resource, limits.control_bytes)?;
-    schemas.check("Platform", &super::super::schema_value(&bytes, limits)?)?;
+    schemas.check("Platform", &schema_value(&bytes, limits)?)?;
     let captured: PlatformStorage = decode(&bytes, limits, limits.control_bytes)?;
     if !captured.with_view(|bound| {
         Ok::<_, Error>(
@@ -317,12 +336,8 @@ fn admit_platform(
                 && bound.architecture == platform.architecture
                 && bound.target == platform.target
                 && bound.environment_sha256 == platform.environment_sha256
-                && super::super::exact_json(bound.toolchain, platform.toolchain, limits)?
-                && super::super::exact_json(
-                    bound.runtime_closure,
-                    platform.runtime_closure,
-                    limits,
-                )?,
+                && exact_json(bound.toolchain, platform.toolchain, limits)?
+                && exact_json(bound.runtime_closure, platform.runtime_closure, limits)?,
         )
     })? {
         return Err(Error::invalid(
@@ -339,7 +354,7 @@ fn admit_controls(experiment: &CaseExperiment<'_>, frozen: &Frozen, limits: &Lim
         if stages
             .insert(
                 node.id.0,
-                super::super::admit_stage(node, frozen, experiment.registry, &schemas, limits)?,
+                admit_stage(node, frozen, experiment.registry, &schemas, limits)?,
             )
             .is_some()
         {
@@ -363,7 +378,7 @@ fn admit_controls(experiment: &CaseExperiment<'_>, frozen: &Frozen, limits: &Lim
         bound.with_view(|policy| {
             for stage in stages.values() {
                 if stage.node.id.0 == "comparator" || stage.node.id.0 == "mapping-comparator" {
-                    super::super::check_compare_config(stage, frozen, policy, None, limits)?;
+                    check_compare_config(stage, frozen, policy, None, limits)?;
                 }
             }
             if let Some(relation) = policy.expected_relation {
@@ -389,11 +404,7 @@ fn admit_controls(experiment: &CaseExperiment<'_>, frozen: &Frozen, limits: &Lim
                         let stage = stages
                             .get("oracle")
                             .ok_or_else(|| invalid("selected implementation oracle missing"))?;
-                        if !super::super::exact_json(
-                            stage.node.operation,
-                            oracle.operation,
-                            limits,
-                        )? {
+                        if !exact_json(stage.node.operation, oracle.operation, limits)? {
                             return Err(invalid("implementation oracle rebound"));
                         }
                     }
@@ -604,14 +615,9 @@ pub(super) fn admit(
                 return Err(Error::limit("activity experiment manifest"));
             }
             request.verify(e.manifest_bytes)?;
-            let value = super::super::schema_value(e.manifest_bytes, limits)?;
+            let value = schema_value(e.manifest_bytes, limits)?;
             schemas.check("BuildPlan", &value)?;
-            if value
-                != super::super::schema_value(
-                    &crate::bounded_json(e.plan, limits.control_bytes)?,
-                    limits,
-                )?
-            {
+            if value != schema_value(&crate::bounded_json(e.plan, limits.control_bytes)?, limits)? {
                 return Err(invalid("typed plan differs from prebound manifest"));
             }
             if activity.inputs.len() != e.plan.inputs.len()
@@ -1008,7 +1014,7 @@ pub(super) fn execute(
                 .experiment_inputs
                 .as_ref()
                 .ok_or_else(|| invalid("captured experiment inputs absent"))?;
-            let attempt = super::super::evaluate_observed(
+            let attempt = evaluate_observed(
                 experiment.plan,
                 manifest,
                 &activity.request_id,

@@ -221,7 +221,7 @@ fn exact_frozen_resources_close_real_json_dag() {
             .generation
             .get("output")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         b"[false,null,9007199254740993]"
@@ -430,7 +430,7 @@ fn downstream_value_uses_exact_declared_output_id_and_dependency() {
             .generation
             .get("downstream")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         b"[9007199254740993]"
@@ -661,7 +661,7 @@ fn separately_registered_source_parser_and_mixed_profile_output_execute_one_gene
             .generation
             .get("output")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         "exact\r\n😀".as_bytes()
@@ -718,7 +718,7 @@ fn registered_json_parse_is_a_real_forward_operation_and_keeps_its_observation()
             .generation
             .get("output")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         input.as_slice()

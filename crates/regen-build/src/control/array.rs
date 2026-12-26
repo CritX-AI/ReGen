@@ -569,7 +569,7 @@ mod tests {
         let mut limits = Limits::bounded();
         limits.memory_bytes = 4 * 1024 * 1024;
         limits.control_bytes = limits.report_bytes;
-        assert!(super::super::parse(&bytes, &limits).is_err());
+        assert!(parse(&bytes, &limits).is_err());
         assert!(
             schemas
                 .supplied_array_bytes(&schema, &bytes, &[], &limits, &NeverCancel)
@@ -627,11 +627,7 @@ mod tests {
             );
             assert!(
                 schemas
-                    .supplied(
-                        &schema,
-                        &super::super::parse(bytes, &Limits::bounded()).unwrap(),
-                        &[]
-                    )
+                    .supplied(&schema, &parse(bytes, &Limits::bounded()).unwrap(), &[])
                     .is_err()
             );
         }

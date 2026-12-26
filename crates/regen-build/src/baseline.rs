@@ -11,11 +11,13 @@ use regen_formats::json::Document;
 use serde::{Serialize, ser::SerializeStruct};
 use serde_json::{Value, json};
 
+#[derive(Debug)]
 struct ResourceStorage {
     path: String,
     artifact: ArtifactStorage,
     kind: ResourceKind,
 }
+#[derive(Debug)]
 pub struct BaselineClosure {
     pub source: ArtifactStorage,
     pub configuration: ArtifactStorage,
@@ -508,7 +510,7 @@ fn report(evaluation: &crate::Evaluation) -> Result<Box<serde_json::value::RawVa
     serde_json::value::RawValue::from_string(text)
         .map_err(|e| Error::invalid("report", e.to_string()))
 }
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct JsonSelection {
     pub kind: BuildNodeKind,
     pub sources: Vec<String>,
@@ -522,6 +524,13 @@ pub struct JsonTransformation {
     pub selection: JsonSelection,
     pub evaluation: Box<serde_json::value::RawValue>,
     pub provider_diagnostics: crate::ProviderDiagnostics,
+}
+impl std::fmt::Debug for JsonTransformation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JsonTransformation")
+            .field("selection", &self.selection)
+            .finish_non_exhaustive()
+    }
 }
 pub fn transform_json(
     kind: BuildNodeKind,
@@ -566,6 +575,13 @@ pub struct TextExtraction {
     pub selection: crate::text::Selection,
     pub provider_diagnostics: crate::ProviderDiagnostics,
     pub evaluation: Box<serde_json::value::RawValue>,
+}
+impl std::fmt::Debug for TextExtraction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextExtraction")
+            .field("selection", &self.selection)
+            .finish_non_exhaustive()
+    }
 }
 /// String-only extraction through separately bound JSON and UTF-8 parsers,
 /// with exact decoded bytes and no coercion or whole-input inverse assertion.

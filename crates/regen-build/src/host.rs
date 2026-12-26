@@ -254,6 +254,11 @@ pub struct HostRoot {
     root: PathBuf,
     custody: std::sync::Arc<RecoveryCustody>,
 }
+impl std::fmt::Debug for HostRoot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostRoot").finish_non_exhaustive()
+    }
+}
 impl HostRoot {
     pub fn authorize(root: &Path) -> Result<Self> {
         let root = fs::canonicalize(root).map_err(io_error)?;
@@ -2469,6 +2474,13 @@ enum OpenedSource {
 pub struct OpenedReader {
     entries: BTreeMap<String, (ArtifactStorage, OpenedSource)>,
 }
+impl std::fmt::Debug for OpenedReader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OpenedReader")
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
+}
 impl ArtifactReader for OpenedReader {
     fn read_at(
         &self,
@@ -2600,6 +2612,7 @@ pub enum InstallPoint {
 pub trait InstallHooks {
     fn at(&self, point: InstallPoint) -> std::io::Result<()>;
 }
+#[derive(Debug)]
 pub struct NoFault;
 impl InstallHooks for NoFault {
     fn at(&self, _: InstallPoint) -> std::io::Result<()> {

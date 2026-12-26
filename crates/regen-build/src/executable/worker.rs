@@ -63,6 +63,15 @@ pub struct RawInvocation<'a> {
     observations: Vec<RawProcessObservation>,
     failed: bool,
 }
+impl std::fmt::Debug for RawInvocation<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RawInvocation")
+            .field("registrations", &self.registrations.len())
+            .field("files", &self.files.len())
+            .field("failed", &self.failed)
+            .finish_non_exhaustive()
+    }
+}
 fn check(started: Instant, limits: &Limits, cancel: &dyn Cancellation) -> Result<()> {
     if cancel.is_cancelled() {
         return Err(Error::new(
@@ -140,7 +149,7 @@ impl<'a> RawInvocation<'a> {
         &self.observations
     }
     fn reserve_observation(&mut self) -> Result<()> {
-        let slot = std::mem::size_of::<RawProcessObservation>() as u64;
+        let slot = size_of::<RawProcessObservation>() as u64;
         // Three fixed SHA-256 strings per observation, in addition to the
         // typed Vec slots. Partial buffers move here only on terminal failure
         // and are covered by the separately admitted raw-buffer allowance.

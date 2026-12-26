@@ -84,7 +84,7 @@ pub fn with_descriptor<T>(
         targets: &targets,
     })
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Selection {
     pub sources: Vec<String>,
     pub selected_occurrences: Vec<crate::Occurrence>,
@@ -95,6 +95,13 @@ pub struct JsonProvider<'a> {
     node: &'a BuildNode<'a>,
     selection: RefCell<Option<Selection>>,
     selection_bytes: &'a Cell<u64>,
+}
+impl std::fmt::Debug for JsonProvider<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("JsonProvider")
+            .field("node", &self.node.id)
+            .finish_non_exhaustive()
+    }
 }
 impl<'a> JsonProvider<'a> {
     pub fn new(
@@ -281,7 +288,7 @@ impl<'a> JsonProvider<'a> {
             let retained = self
                 .selection_bytes
                 .get()
-                .checked_add(std::mem::size_of::<crate::Occurrence>() as u64 + 512)
+                .checked_add(size_of::<crate::Occurrence>() as u64 + 512)
                 .ok_or_else(|| Error::limit("JSON aggregate provenance"))?;
             if retained > limits.report_bytes.min(limits.memory_bytes / 8) / 2 {
                 return Err(Error::limit("JSON aggregate provenance"));
@@ -331,7 +338,7 @@ impl<'a> JsonProvider<'a> {
         if *invocation.operation.operation != Operation::Parse {
             let estimate = ((selection.selected_occurrences.capacity()
                 + selection.excluded_occurrences.capacity()) as u64)
-                .saturating_mul(std::mem::size_of::<crate::Occurrence>() as u64)
+                .saturating_mul(size_of::<crate::Occurrence>() as u64)
                 .saturating_add((selection.sources.capacity() as u64).saturating_mul(256))
                 .saturating_add(256);
             let retained = self
@@ -468,6 +475,14 @@ pub struct CompiledRegistration<'a> {
     pub node: Option<&'a str>,
     pub provider: &'a dyn OperationProvider,
     pub identity: &'a ExecutionIdentity<'a>,
+}
+impl std::fmt::Debug for CompiledRegistration<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CompiledRegistration")
+            .field("node", &self.node)
+            .field("identity", &self.identity)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Compose per-node providers with explicit, resource-bound format-validity

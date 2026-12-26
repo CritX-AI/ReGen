@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg(feature = "json")]
+#![expect(
+    dead_code_pub_in_binary,
+    reason = "J-TEST: repair cases use run_configured, other assurance suites use the shared run shortcut"
+)]
 //! Consumer regressions against actual supplied providers and the ordinary host.
 use regen_build::{self as build, assurance};
 use regen_core::{contracts::*, *};
@@ -935,7 +939,7 @@ fn native_parser_wire_evidence_and_host_stage_override_and_empty_mapping_loss() 
                         {
                             let process: Value = serde_json::from_slice(
                                 process
-                                    .read_bytes(16_777_216, &regen_core::NeverCancel)
+                                    .read_bytes(16_777_216, &NeverCancel)
                                     .unwrap()
                                     .as_ref(),
                             )
@@ -966,7 +970,7 @@ fn native_parser_wire_evidence_and_host_stage_override_and_empty_mapping_loss() 
                                     );
                                 assert_eq!(
                                     evidence
-                                        .read_bytes(16_777_216, &regen_core::NeverCancel)
+                                        .read_bytes(16_777_216, &NeverCancel)
                                         .unwrap()
                                         .as_ref(),
                                     wire
@@ -1073,7 +1077,7 @@ fn rejected_transform_retains_only_complete_schema_admitted_reports() {
                         .iter()
                         .find(|artifact| artifact.metadata.role() == "invocation-report-evidence")
                         .unwrap()
-                        .read_bytes(16_777_216, &regen_core::NeverCancel)
+                        .read_bytes(16_777_216, &NeverCancel)
                         .unwrap()
                         .as_ref(),
                 )
@@ -1128,7 +1132,7 @@ fn failed_zero_output_parser_retains_bound_report_without_running_forward() {
             assert_eq!(reports.len(), 1);
             assert_eq!(
                 reports[0]
-                    .read_bytes(16_777_216, &regen_core::NeverCancel)
+                    .read_bytes(16_777_216, &NeverCancel)
                     .unwrap()
                     .as_ref(),
                 b"[]"
@@ -1139,7 +1143,7 @@ fn failed_zero_output_parser_retains_bound_report_without_running_forward() {
                     .iter()
                     .find(|artifact| artifact.metadata.role() == "invocation-report-evidence")
                     .unwrap()
-                    .read_bytes(16_777_216, &regen_core::NeverCancel)
+                    .read_bytes(16_777_216, &NeverCancel)
                     .unwrap()
                     .as_ref(),
             )
@@ -1153,7 +1157,7 @@ fn failed_zero_output_parser_retains_bound_report_without_running_forward() {
                 .unwrap();
             let invocation: Value = serde_json::from_slice(
                 invocation
-                    .read_bytes(16_777_216, &regen_core::NeverCancel)
+                    .read_bytes(16_777_216, &NeverCancel)
                     .unwrap()
                     .as_ref(),
             )
@@ -1247,10 +1251,7 @@ fn empty_branch_inventory_retains_its_version_and_never_claims_preservation() {
                 .find(|a| proof.with_view(|p| a.metadata.matches(p)))
                 .unwrap();
             let proof: Value = serde_json::from_slice(
-                proof
-                    .read_bytes(16_777_216, &regen_core::NeverCancel)
-                    .unwrap()
-                    .as_ref(),
+                proof.read_bytes(16_777_216, &NeverCancel).unwrap().as_ref(),
             )
             .unwrap();
             assert_eq!(proof["comparison_artifacts"][0]["id"], "original");
@@ -1409,9 +1410,7 @@ fn assert_completed_host_rejection(
             .any(|a| ["primary", "reconstructed"].contains(&a.metadata.id()))
     );
     for artifact in artifacts {
-        let bytes = artifact
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
-            .unwrap();
+        let bytes = artifact.read_bytes(16_777_216, &NeverCancel).unwrap();
         assert_eq!(artifact.metadata.digest(), sha256(&bytes));
         assert_eq!(artifact.metadata.len(), bytes.len() as u64);
     }
@@ -1420,7 +1419,7 @@ fn assert_completed_host_rejection(
             .iter()
             .find(|a| a.metadata.role() == "host-validation-failure")
             .expect("host owns the rejection binding")
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
     )
@@ -1435,7 +1434,7 @@ fn assert_completed_host_rejection(
         .expect("failure binds the actual rejected stage invocation");
     let invocation: Value = serde_json::from_slice(
         invocation
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
     )
@@ -1447,9 +1446,7 @@ fn assert_completed_host_rejection(
         .filter(|a| a.metadata.role() == "invocation-report-evidence")
         .map(|a| {
             serde_json::from_slice::<Value>(
-                a.read_bytes(16_777_216, &regen_core::NeverCancel)
-                    .unwrap()
-                    .as_ref(),
+                a.read_bytes(16_777_216, &NeverCancel).unwrap().as_ref(),
             )
             .unwrap()
         })
@@ -1533,10 +1530,7 @@ fn completed_extractor_ownership_rejections_retain_actual_reports_at_each_host_s
                     .find(|a| a.metadata.id() == format!("{stage}-source-units"))
                     .unwrap();
                 let units: Value = serde_json::from_slice(
-                    units
-                        .read_bytes(16_777_216, &regen_core::NeverCancel)
-                        .unwrap()
-                        .as_ref(),
+                    units.read_bytes(16_777_216, &NeverCancel).unwrap().as_ref(),
                 )
                 .unwrap();
                 assert_eq!(units[0]["span"]["artifact_id"], "foreign-owner");
@@ -1602,7 +1596,7 @@ fn completed_empty_inventory_rejections_retain_exact_zero_evidence_and_input_pha
                             .iter()
                             .find(|a| a.metadata.role() == "empty-inventories")
                             .unwrap()
-                            .read_bytes(16_777_216, &regen_core::NeverCancel)
+                            .read_bytes(16_777_216, &NeverCancel)
                             .unwrap()
                             .as_ref(),
                     )
@@ -1712,7 +1706,7 @@ fn completed_forward_inventory_resource_provenance_and_reconciliation_rejections
                             .iter()
                             .find(|a| a.metadata.role() == "output-inventory")
                             .unwrap()
-                            .read_bytes(16_777_216, &regen_core::NeverCancel)
+                            .read_bytes(16_777_216, &NeverCancel)
                             .unwrap()
                             .as_ref(),
                     )
@@ -1840,7 +1834,7 @@ fn assurance_reports_obey_selected_provider_units_on_completion_and_failure() {
                             .iter()
                             .find(|a| a.metadata.role() == "invocation-report-evidence")
                             .unwrap()
-                            .read_bytes(16_777_216, &regen_core::NeverCancel)
+                            .read_bytes(16_777_216, &NeverCancel)
                             .unwrap()
                             .as_ref(),
                     )
@@ -1983,7 +1977,7 @@ fn completed_host_rejection_retains_actual_native_parser_process() {
                     );
                 let process: Value = serde_json::from_slice(
                     process
-                        .read_bytes(16_777_216, &regen_core::NeverCancel)
+                        .read_bytes(16_777_216, &NeverCancel)
                         .unwrap()
                         .as_ref(),
                 )
@@ -2004,7 +1998,7 @@ fn completed_host_rejection_retains_actual_native_parser_process() {
                     .collect();
                 assert!(attempt.rejection_evidence.iter().any(|a| {
                     a.metadata.role() == "invocation"
-                        && a.read_bytes(16_777_216, &regen_core::NeverCancel)
+                        && a.read_bytes(16_777_216, &NeverCancel)
                             .unwrap()
                             .as_ref()
                             == wire
@@ -2137,7 +2131,7 @@ fn completed_native_process_budget_rejection_keeps_charged_reports_and_invocatio
                     .iter()
                     .find(|a| {
                         a.metadata.role() == "invocation"
-                            && a.read_bytes(16_777_216, &regen_core::NeverCancel)
+                            && a.read_bytes(16_777_216, &NeverCancel)
                                 .unwrap()
                                 .as_ref()
                                 == wire
@@ -2152,7 +2146,7 @@ fn completed_native_process_budget_rejection_keeps_charged_reports_and_invocatio
                     .expect("already schema-admitted and charged native Report must survive");
                 assert_eq!(
                     retained_report
-                        .read_bytes(16_777_216, &regen_core::NeverCancel)
+                        .read_bytes(16_777_216, &NeverCancel)
                         .unwrap()
                         .as_ref(),
                     report
