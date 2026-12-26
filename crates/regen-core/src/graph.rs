@@ -280,6 +280,15 @@ pub struct Validated<'a> {
     incoming: Vec<Vec<usize>>,
     bounds: Bounds,
 }
+impl std::fmt::Debug for Validated<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Validated")
+            .field("nodes", &self.nodes.len())
+            .field("edges", &self.edges.len())
+            .field("transformations", &self.transformations.len())
+            .finish_non_exhaustive()
+    }
+}
 impl Graph {
     pub fn validate<'a>(
         &'a self,

@@ -402,6 +402,7 @@ impl<'a> UnitTable<'a> {
     }
 }
 /// The unit tables of the two artifacts of one conversion.
+#[derive(Debug)]
 pub struct Tables<'a> {
     pub source: UnitTable<'a>,
     pub output: UnitTable<'a>,
