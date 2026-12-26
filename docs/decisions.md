@@ -114,7 +114,7 @@ A [conversion chain](convert.md#convert-through-an-intermediate-format) reuses c
       {"id":"via","label":"Encoded intermediate","technical":"--via json","focal":true,"data":{"kind":"component","role":"store"},"description":"A JSON array of records and a JSON requirements view have different shapes. The next reader must accept the selected shape."},
       {"id":"second","label":"Second conversion","description":"The reader parses the exact intermediate bytes. The target writer checks its own representation limits."},
       {"id":"output","label":"Final product","data":{"kind":"component","role":"store"},"description":"Installation begins only after the last conversion succeeds."},
-      {"id":"trace","label":"Per-step value links","technical":"regen trace --steps","description":"Follow the source span to the intermediate span, then follow that value to its target span."},
+      {"id":"trace","label":"Per-step value links","technical":"regen trace --steps","data":{"kind":"component","role":"store"},"description":"Follow the source span to the intermediate span, then follow that value to its target span."},
       {"id":"refuse","label":"Stop before installation","technical":"Prior output stays in place","data":{"kind":"component","role":"boundary"},"description":"An unrepresentable value or an exhausted budget ends the selected chain."}
     ],
     "edges":[

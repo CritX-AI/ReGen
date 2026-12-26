@@ -146,10 +146,10 @@ Use a [surgical edit](convert.md#edit-and-restore-a-file) to redact private valu
       {"id":"review","label":"Check the projection","technical":"regen workload","focal":true,"description":"Inspect each field against the selected target and compare the candidate on readback."},
       {"id":"carried","label":"carried","technical":"preserved","description":"The target carries a native counterpart, such as a pinned service image."},
       {"id":"lowered","label":"lowered","technical":"reconstructed","description":"Check the target construct. A port can require both a Service and a container port."},
-      {"id":"screened_out","label":"screened_out","technical":"context_only","description":"Exclude review metadata from runtime expectations. The receipt still records it."},
+      {"id":"screened_out","label":"screened_out","technical":"context_only","data":{"kind":"component","role":"optional"},"description":"Exclude review metadata from runtime expectations. The receipt still records it."},
       {"id":"unsupported","label":"unsupported","technical":"blocked","description":"An unmet obligation blocks a complete projection. A partial review leaves the obligation open.","data":{"kind":"component","role":"boundary"}},
-      {"id":"manifest","label":"Pinned target manifest","description":"Select the reviewed deployment with its service IDs, image digests, ports and read-only settings."},
-      {"id":"gates","label":"Derived CERT gates","technical":"critx-cert-policy/1","focal":true,"description":"Each binding_field_equals criterion compares a service field in workload.json with its expected value."}
+      {"id":"manifest","label":"Pinned target manifest","data":{"kind":"component","role":"input"},"description":"Select the reviewed deployment with its service IDs, image digests, ports and read-only settings."},
+      {"id":"gates","label":"Derived CERT gates","technical":"critx-cert-policy/1","focal":true,"data":{"kind":"component","role":"store"},"description":"Each binding_field_equals criterion compares a service field in workload.json with its expected value."}
     ],
     "edges":[
       {"id":"public","from":"edit","to":"review","label":"Public input"},

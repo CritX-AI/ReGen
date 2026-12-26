@@ -26,14 +26,14 @@ Use the same report format to compare readings from an embedded target, a hardwa
       "lanes":[{"id":"build","label":"Build tools"},{"id":"bench","label":"Test bench"},{"id":"probe","label":"Runtime probes"},{"id":"regen","label":"ReGen"}],
       "steps":[{"id":"capture","label":"Capture"},{"id":"read","label":"Read"},{"id":"map","label":"Map"},{"id":"locate","label":"Locate"}]},
     "nodes":[
-      {"id":"tools","group":"build","stage":"capture","label":"Tool reports","technical":"GCC, Cppcheck, LCOV, CBMC","description":"Select the reader for the compiler, analyzer, coverage tool or prover that produced the file."},
+      {"id":"tools","group":"build","stage":"capture","label":"Tool reports","technical":"GCC, Cppcheck, LCOV, CBMC","data":{"kind":"component","role":"input"},"description":"Select the reader for the compiler, analyzer, coverage tool or prover that produced the file."},
       {"id":"tool-row","group":"build","stage":"read","label":"Reported finding","description":"A diagnostic can also name a line in a separate source file. Bind that file to check the location."},
-      {"id":"samples","group":"bench","stage":"capture","label":"Channel readings","technical":"telemetry-csv","description":"A quoted cell may span several physical lines."},
+      {"id":"samples","group":"bench","stage":"capture","label":"Channel readings","technical":"telemetry-csv","data":{"kind":"component","role":"input"},"description":"A quoted cell may span several physical lines."},
       {"id":"sample","group":"bench","stage":"read","label":"One sample per record","description":"Column names identify the original text values. The status sets the severity."},
-      {"id":"trace","group":"probe","stage":"capture","label":"Execution trace","technical":"instrumentation-jsonl","description":"Each stimulus ID selects one recorded decision and its outputs."},
+      {"id":"trace","group":"probe","stage":"capture","label":"Execution trace","technical":"instrumentation-jsonl","data":{"kind":"component","role":"input"},"description":"Each stimulus ID selects one recorded decision and its outputs."},
       {"id":"decision","group":"probe","stage":"read","label":"One decision per stimulus","description":"A latched fault or nonzero exit code raises a warning."},
       {"id":"row","group":"regen","stage":"map","label":"Located findings","technical":"regen.mapped-report/1","focal":true,"description":"Read the rule, severity and message alongside the selected values."},
-      {"id":"span","group":"regen","stage":"locate","label":"Original report bytes","technical":"[start, end)","description":"Slice the original bytes at the row or field range before decoding text."}
+      {"id":"span","group":"regen","stage":"locate","label":"Original report bytes","technical":"[start, end)","data":{"kind":"component","role":"store"},"description":"Slice the original bytes at the row or field range before decoding text."}
     ],
     "edges":[
       {"id":"tool-input","from":"tools","to":"tool-row","label":"Report"},

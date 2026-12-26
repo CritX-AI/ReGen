@@ -155,14 +155,14 @@ Check the route’s declared inverse before relying on a return conversion. A re
     "layout":{"kind":"architecture","direction":"right"},
     "nodes":[
       {"id":"reports","label":"Report mappers","technical":"regen map","description":"Import tool reports, telemetry samples and instrumented decisions as JSON findings with source byte ranges."},
-      {"id":"data","label":"Structured data","technical":"JSON, YAML, TOML, CSV, SQL","description":"Check the root type, exact number range and table shape for the chosen pair."},
-      {"id":"markup","label":"Markup","technical":"CommonMark, HTML, XML","description":"Writers work with document blocks, inline content or ordered trees. Check the supported elements before selecting an inverse."},
-      {"id":"requirements","label":"Requirements","technical":"ReqIF, Sphinx-Needs, SysML","description":"A shared requirements view carries IDs, typed fields and directed link endpoints."},
-      {"id":"workload","label":"Deployment and orchestration","technical":"critx.workload-spec/2","description":"A workload projection carries service declarations. Review startup order and observed readiness separately."},
-      {"id":"records","label":"Foundation and CERT","technical":"Inventory, policy, case","description":"Record profiles check schema and binding fields. A derived policy retains selected criteria."},
-      {"id":"views","label":"Architecture and GSN","technical":"regen diagram, regen gsn","description":"Render architecture models or project a linked set of assurance cases. Keep the originals for inspection."},
+      {"id":"data","label":"Structured data","technical":"JSON, YAML, TOML, CSV, SQL","data":{"kind":"component","role":"input"},"description":"Check the root type, exact number range and table shape for the chosen pair."},
+      {"id":"markup","label":"Markup","technical":"CommonMark, HTML, XML","data":{"kind":"component","role":"input"},"description":"Writers work with document blocks, inline content or ordered trees. Check the supported elements before selecting an inverse."},
+      {"id":"requirements","label":"Requirements","technical":"ReqIF, Sphinx-Needs, SysML","data":{"kind":"component","role":"input"},"description":"A shared requirements view carries IDs, typed fields and directed link endpoints."},
+      {"id":"workload","label":"Deployment and orchestration","technical":"critx.workload-spec/2","data":{"kind":"component","role":"input"},"description":"A workload projection carries service declarations. Review startup order and observed readiness separately."},
+      {"id":"records","label":"Foundation and CERT","technical":"Inventory, policy, case","data":{"kind":"component","role":"input"},"description":"Record profiles check schema and binding fields. A derived policy retains selected criteria."},
+      {"id":"views","label":"Architecture and GSN","technical":"regen diagram, regen gsn","data":{"kind":"component","role":"store"},"description":"Render architecture models or project a linked set of assurance cases. Keep the originals for inspection."},
       {"id":"route","label":"Typed conversion profiles","technical":"regen convert","focal":true,"description":"A route pairs a specific reader and writer. Check its mapping, representable values and loss rules."},
-      {"id":"inverse","label":"Reversible projections","technical":"regen roundtrip","description":"For a route with an inverse, compare the reconstructed values and the original bytes separately."}
+      {"id":"inverse","label":"Reversible projections","technical":"regen roundtrip","data":{"kind":"component","role":"store"},"description":"For a route with an inverse, compare the reconstructed values and the original bytes separately."}
     ],
     "edges":[
       {"id":"import","from":"reports","to":"data","label":"Findings"},
