@@ -29,7 +29,9 @@
       "type": "object", "additionalProperties": false, "required": ["source", "title", "slug", "id"],
       "properties": {
         "order": {"type": "integer"}, "source": {"type": "string"}, "title": {"type": "string"}, "slug": {"type": "string"}, "id": {"type": "string"},
-        "description": {"type": "string"}, "features": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}}
+        "description": {"type": "string"},
+        "features": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"}},
+        "assurance": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,31}:)?[A-Za-z][A-Za-z0-9_-]{0,47}$"}}
       }
     }},
     "supplementary_roots": {"type": "array", "maxItems": 8, "items": {"type": "string"}},

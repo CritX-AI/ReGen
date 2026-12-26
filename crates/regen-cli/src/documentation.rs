@@ -187,10 +187,29 @@ struct Page {
     description: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     features: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    assurance: Vec<String>,
     source: String,
     title: String,
     slug: String,
     id: String,
+}
+
+fn valid_assurance_tag(tag: &str) -> bool {
+    let (case, node) = tag.split_once(':').map_or(("", tag), |(c, n)| (c, n));
+    let valid_case = case.is_empty()
+        || (case.len() <= 32
+            && case.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+            && case
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+    let valid_node = !node.is_empty()
+        && node.len() <= 48
+        && node.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && node
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    valid_case && valid_node
 }
 
 /// Retain the reading table's code spans. The template inserts this fragment
@@ -2981,7 +3000,7 @@ impl FooterNotice {
         let source_id = blob.artifact.id().to_owned();
         let name = format!("pages/{}.json", self.id);
         let page = json!({"title":self.title,"description":format!("Verbatim rendering of {}.", self.source),
-            "data":{"features":[],"body":body,"contents":[{"id":"verbatim-notice","level":1,"title":self.title,
+            "data":{"features":[],"assurance":[],"body":body,"contents":[{"id":"verbatim-notice","level":1,"title":self.title,
                 "source_start":0,"source_end":bytes.len()}],"source":self.source,"source_url":source_url,
                 "source_sha256":sha256(bytes),"source_bytes":bytes.len(),"source_artifact":source_id,
                 "planned_route":planned_route,"normalized_resource":name,"verbatim_file":true}});
@@ -3300,6 +3319,21 @@ fn run_memoised(
             return Err(Error::invalid(
                 "docs_pages",
                 "unsafe or duplicate page identity",
+            ));
+        }
+        let mut assurance = BTreeSet::new();
+        if page.assurance.len() > 16
+            || page
+                .assurance
+                .iter()
+                .any(|tag| !valid_assurance_tag(tag) || !assurance.insert(tag.as_str()))
+        {
+            return Err(Error::invalid(
+                "docs_pages",
+                format!(
+                    "{}: use up to 16 distinct assurance claim references ([case:]ID)",
+                    page.source
+                ),
             ));
         }
     }
@@ -3749,6 +3783,7 @@ fn run_memoised(
                     order: None,
                     description: None,
                     features: Vec::new(),
+                    assurance: Vec::new(),
                     source: chosen.source.clone(),
                     title: page.title.clone(),
                     slug: page.slug.clone(),
@@ -3898,7 +3933,7 @@ fn run_memoised(
         }
         let planned_route = route(page);
         let mut normalized = json!({"title":page.title,"description":description,
-            "data":{"features":page.features,"body":body,"map_opening":opening,"contents":contents,"source":page.source,"source_url":relative(&planned_route,&original_destination),
+            "data":{"features":page.features,"assurance":page.assurance,"body":body,"map_opening":opening,"contents":contents,"source":page.source,"source_url":relative(&planned_route,&original_destination),
                 "source_sha256":source_sha256,"source_bytes":source_bytes,"source_artifact":source_id,
                 "planned_route":planned_route,"normalized_resource":format!("pages/{}.json",page.id)}});
         let data = normalized
@@ -4659,6 +4694,7 @@ mod tests {
                 order: None,
                 description: None,
                 features: Vec::new(),
+                assurance: Vec::new(),
                 source: "docs/a.md".into(),
                 title: "A".into(),
                 slug: "a".into(),
@@ -4668,6 +4704,7 @@ mod tests {
                 order: None,
                 description: None,
                 features: Vec::new(),
+                assurance: Vec::new(),
                 source: "docs/b.md".into(),
                 title: "B".into(),
                 slug: "b".into(),
@@ -4753,6 +4790,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "Guide".into(),
             slug: "".into(),
@@ -4873,6 +4911,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "Diagram".into(),
             slug: "".into(),
@@ -4928,6 +4967,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "Case".into(),
             slug: "".into(),
@@ -5002,6 +5042,7 @@ mod tests {
                 order: None,
                 description: None,
                 features: Vec::new(),
+                assurance: Vec::new(),
                 source: "README.md".into(),
                 title: "Reading".into(),
                 slug: "".into(),
@@ -5011,6 +5052,7 @@ mod tests {
                 order: None,
                 description: None,
                 features: Vec::new(),
+                assurance: Vec::new(),
                 source: "guide.md".into(),
                 title: "Guide".into(),
                 slug: "guide".into(),
@@ -5085,6 +5127,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "A".into(),
             slug: "a".into(),
@@ -5153,6 +5196,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "A".into(),
             slug: "a".into(),
@@ -5319,6 +5363,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: filename.into(),
             title: "A".into(),
             slug: "".into(),
@@ -5949,6 +5994,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "A".into(),
             slug: "".into(),

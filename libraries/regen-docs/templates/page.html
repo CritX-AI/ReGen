@@ -281,6 +281,12 @@
           <a class="feature-badge" data-feature="{{ feature }}" href="{{ site_root }}features/index.html#doc-diagram-1-view-{{ view }}-node-{{ node }}" aria-label="{{ feature }}: build feature outside the default build">{{ feature }}</a>
         {% endfor %}</span>{% endif %}
       </nav>
+      {% if page.data.assurance is defined and page.data.assurance | length > 0 %}
+      <nav class="doc-assurance-links" aria-label="Related assurance claims">
+        <span class="doc-assurance-links__label">Assurance</span>
+        {% for claim in page.data.assurance %}{% set claim_ref = claim %}{% if ":" not in claim %}{% set claim_ref = "regen:" ~ claim %}{% endif %}<a class="doc-assurance-chip" data-assurance-claim="{{ claim_ref }}" href="https://critx.ai/assurance/#argument-map-node-{{ claim_ref }}">{{ claim }}</a>{% endfor %}
+      </nav>
+      {% endif %}
       {% if shared.regen_brand is defined and shared.regen_brand and translation_id == "home" %}
       {% for task_map in map_pages %}{% for start in navigation | filter(attribute="id", value="start") %}
       <aside class="readme-note" aria-label="About this page" data-icon="information">

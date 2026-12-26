@@ -153,6 +153,7 @@ pub(super) fn select(
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: path.clone(),
             title: format!("{parent}: {heading}"),
             id: slug.clone(),

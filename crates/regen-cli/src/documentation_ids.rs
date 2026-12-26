@@ -300,6 +300,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "b.md".into(),
             title: "B".into(),
             slug: "b".into(),
