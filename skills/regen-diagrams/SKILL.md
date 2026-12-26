@@ -32,7 +32,7 @@ On exit 2, fix the model or layout (`diagram_render`) or the syntax or view choi
 
 1. Give [native nodes](references/native.md) stable IDs, short labels and a `child` for detail. Start with the [worked example](examples/worked.md).
 2. Check the [exchange subset](references/exchange.md) and compare endpoints and roles in the result. Use `--projection topology` only for intentional reduction.
-3. For [GSN](references/gsn.md), trace the original claims and report open challenges and unsupported goals.
+3. For [GSN](references/gsn.md), bind each CERT `assurance-case` original by key. Report open challenges and unsupported goals. Keep `examination` findings separate from claims.
 4. Choose `--from trace|workload|rollout|repo-graph` and `--depth summary|steps|structure|full` for a generated book. The default is `full`. See [sources and exports](references/interfaces.md).
 
 ## Embed and report

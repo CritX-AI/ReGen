@@ -6,7 +6,7 @@ license: Apache-2.0
 
 # ReGen convert
 
-Convert one file with `regen convert`. Use `normalize` for the same format, `measure` for counts and `trace` to follow a value.
+Use `convert` across formats, `normalize` within one, `measure` for counts and `trace` to follow a value.
 
 ## Interfaces
 
@@ -24,29 +24,29 @@ Use the tool when the session offers it and either the server has a root or the 
 
 ## Fail closed
 
-Check `regen capabilities` first. For `needs_feature`, report `next.feature`; for `conversion_profile`, check `chains` before requesting an external candidate. Keep inputs outside the dedicated output directory. On `recovery_required`, observe with `regen recover --root ROOT --output DIR --action observe --json`.
-
-For the [36 default profiles](references/options.md), check the advertised pairs. Use `record` for Foundation JSON and `regen workload` for deployment reviews. Use `regen edit` or `regen_edit` to splice spans. Tag private changes with `--pii`, keep `--openings` outside public output, and use `regen edit --reverse` for exact bytes.
+Check `regen capabilities` for the [40 default profiles](references/options.md) and their pairs. For `needs_feature`, report `next.feature`. For `conversion_profile`, check `chains` before requesting a candidate. Keep inputs outside the output directory. On `recovery_required`, run `regen recover --root ROOT --output DIR --action observe --json`.
 
 ## Choose the operation
 
-- Match `from`, `to` and `mode` in `conversions[]`. Check normalization support separately. Use `regen-diagrams` for diagram notations.
-- For a checked TOML projection, run `roundtrip --from toml --via json --relation toml-values` and use `forward.json`.
-- Use [JSON operations](references/options.md) to select, reshape or join values. Use `source-index` to locate bytes.
-- Inspect undeclared scope in `requirement-set` before extracting the set. For SARIF, Clippy or JUnit, bind a mapping and exact analyzed sources with `map`. Never open report URIs as paths.
+- Match `from`, `to` and `mode` in `conversions[]`. Check normalization separately. For a checked TOML projection, use `roundtrip --from toml --via json --relation toml-values` and read `forward.json`.
+- Use [JSON operations](references/options.md) to reshape values and `source-index` to locate bytes. Check undeclared scope in `requirement-set` before extraction.
+- Use `record` for Foundation JSON, `regen workload` for deployment reviews and `cert-policy`, `test-discovery`, `assurance-case` or `examination` for CERT artifacts.
+- Splice spans with `regen edit` or `regen_edit`. Mark private edits with `--pii`, keep `--openings` outside public output and restore bytes with `regen edit --reverse`.
 
-## Reading a result
+## Map a report
 
-Use `--via json` (`via: "json"`) for a JSON intermediate or `--via auto` to choose an advertised route. Set `--evidence none` explicitly for these [chains](references/chain.md). A YAML sequence can become JSON Lines, but a mapping cannot take that path. Use `trace --steps` separately for element links.
+Select `regen map --format FORMAT --input REPORT` or pass `format` and `source` to `regen_map`. C, C++ and Rust verification readers include `ctest-xml`, `cppcheck-xml`, `clang-tidy`, `cbmc-json` and `kani-json`. Other readers include `lcov`, `cobertura`, `llvm-cov`, `gcc-json`, `otr` and `cyclonedx@1.6`. Use `--mapping` for Clippy, SARIF or JUnit.
 
-Use the [format options](references/options.md) for mappings, ReqIF, Sphinx-Needs and SysML v2. Select loss explicitly. Check the installed file before comparing counts. `none` writes the product alone; `summary` adds counts and digests; `complete` retains stage records in `regen-evidence.zip`. A trace prints to stdout.
+Diagnostic coordinates resolve only against files bound with `--source URI=FILE` or `sources`. Never open report URIs as paths.
 
-## Report
+## Read the result
 
-Give the paths, selected relation, measured population, exclusions and unknowns. Name the first failing step of a [chain](references/chain.md). See [records](references/records.md) and [examples](examples/worked.md).
+For [chains](references/chain.md), set `--evidence none` and choose `--via json` or `--via auto`. A YAML sequence can reach JSON Lines via JSON. A mapping cannot. Trace links with `trace --steps`. Check [format options](references/options.md) and select loss explicitly.
+
+Check the installed file. `none` writes the product alone, `summary` adds counts and digests, and `complete` retains stage records in `regen-evidence.zip`. Report paths, relation, population, exclusions, unknowns and the first failing step. See [records](references/records.md) and [examples](examples/worked.md).
 
 ## Related skills
 
-- `regen-adapter-engineering`: a conversion this build lacks, written outside ReGen and measured as a candidate. https://github.com/CritX-AI/ReGen
-- `regen-transformation-verification`: compare the result against independent expectations. https://github.com/CritX-AI/ReGen
-- `regen-diagrams`: import, export and render diagram sources. https://github.com/CritX-AI/ReGen
+- `regen-adapter-engineering`: measure an external candidate. https://github.com/CritX-AI/ReGen
+- `regen-transformation-verification`: check independent expectations. https://github.com/CritX-AI/ReGen
+- `regen-diagrams`: exchange and render diagrams. https://github.com/CritX-AI/ReGen

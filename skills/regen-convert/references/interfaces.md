@@ -12,7 +12,8 @@
 | Source-index | `regen source-index --format FORMAT < FILE` | `regen_source_index` |
 | Model of a format | `regen model --format FORMAT` | `regen_model` |
 | Requirement-set | `regen requirement-set --format markdown --input FILE` | `regen_requirement_set` |
-| Map | `regen map --mapping MAPPING --input REPORT` | `regen_map` |
+| Read a built-in report format | `regen map --format FORMAT --input REPORT --source URI=FILE` | `regen_map` with `format`, `source` and optional `sources` |
+| Apply a TOML mapping | `regen map --mapping MAPPING --input REPORT` | `regen_map` with `mapping` and `source` |
 | Trace | `regen trace --steps STEPS.json` | `regen_trace` with `steps` |
 | Roundtrip | `regen roundtrip --from json --via toml --input FILE --output DIR` | None: local files |
 | Compare a launch | `regen workload --from pod --to nixos --input FILE --public-data --ack-projection-only --json` | `regen_workload` |

@@ -1,6 +1,6 @@
 # Formats, conversions and options
 
-The capability record of the build in use is the list that counts: `regen capabilities --select formats --select conversions`, or `regen_capabilities` with `select`. This page says what the names mean.
+ReGen 2.2 includes 40 default profiles. The support matrix covers 38. The two additional profiles are `yaml-frontmatter` and `toml-frontmatter`. Check the installed build with `regen capabilities --select formats --select conversions` or `regen_capabilities` with `select`.
 
 ## Formats and their features
 
@@ -39,7 +39,8 @@ A known name this build lacks is refused with `format_feature`, exit 3, `next: {
 - `html-convert` and `xhtml` together exchange an HTML body fragment and an XHTML document. HTML via XHTML checks `document-values`; the reverse conversion has no declared inverse. For CommonMark, AsciiDoc or RST to XML, use `--via html,xhtml`. Reverse the order on return. XML exchanges its ordered tree with JSON. XML and XHTML convert directly for an XHTML root. The XML tree is available to other writers through the JSON intermediate.
 - `sql` exchanges SQL dumps in typed form (`sql-to-json-typed` / `json-typed-to-sql` and `sql-to-toml-typed` / `toml-to-sql-typed`) with JSON and TOML. Select `sql-to-json-rows` for table arrays. Convert the dump to TOML (`sql-to-toml-mapping`, the default mode to TOML) for a starter mapping, then select `json-rows-to-sql` with `--mapping` (`mapping` in MCP) to convert the plain rows to SQL. `--strict` (`strict: true`) refuses omitted dump statements.
 - `reqif`, `rst`, `sysml`, and `sysml-json` convert among `reqif`, `rst-needs`, `needs-json`, `sysml`, `sysml-json`, and `json`; each row of `conversions[]` states its inverse and whether it has a rule table.
-- `workload` converts all ten deployment and CM formats (`compose`, `quadlet`, `k8s`, `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, `salt`) bidirectionally with one another, with `json`, `yaml`, and `toml` (`critx.workload-spec/2`), with `csv`, `jsonl`, `html`, `xhtml`, and `xml` service tables, and forward into Foundation `inventory`, `packet`, and `record`, plus deterministic `cert-policy` (`critx-cert-policy/1`). Under `foundation`, the four CritX CERT profiles (`cert-policy`, `test-discovery`, `assurance-case`, `examination`) also exchange with `json`, `yaml`, `toml`, `record`, and tabular/requirements bridges, while requirements, `plan`, and `assurance-case` derive fail-closed `cert-policy` documents. Legacy `critx-*` names remain accepted as CLI/MCP aliases for the `foundation` profiles.
+- `workload` converts all ten deployment and CM formats (`compose`, `quadlet`, `k8s`, `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, `salt`) bidirectionally with one another, with `json`, `yaml`, and `toml` (`critx.workload-spec/2`), with `csv`, `jsonl`, `html`, `xhtml`, and `xml` service tables, and forward into Foundation `inventory`, `packet`, and `record`, plus deterministic `cert-policy` (`critx-cert-policy/1`).
+- The four CritX CERT profiles under `foundation` exchange with `json`, `yaml`, `toml` and `record`. Select `cert-policy` for policy rules and `test-discovery` for suites. Both exchange flat records with CSV. Project `examination` obligations to `csv`, `rst-needs` or `inventory`. Derive `cert-policy` from `assurance-case`, `plan`, a supported requirements profile or a deployment profile. The CLI and MCP also accept the legacy `critx-*` aliases for Foundation profiles.
 - `--conversion MODE` (`conversion` on the tools) names a conversion that the two formats do not select alone, for example a requirements conversion from `json` to `json`. A mode the build does not declare between the two formats is `conversion_profile`, exit 3.
 - Without `--via`, a missing direct pair returns `conversion_profile` (exit 3). Check `chains` in the capability record or measure a supplied candidate (skill `regen-adapter-engineering`).
 
@@ -68,7 +69,23 @@ For original half-open byte ranges, run `regen source-index --format json < inpu
 
 Use `regen requirement-set --format FORMAT --input FILE` with `markdown`, `reqif`, `rst-needs`, `sysml` or `sysml-json`. Supply `--mapping`, `--needs-config` and `--property` when the input needs them; `--emit report` includes undeclared scope, `--emit set` returns just the set. On `regen_requirement_set`, pass the files as `mapping`, `needs_config` and `property` artifacts and choose `emit: "set"` or `"report"` (default).
 
-Use `regen map --mapping MAPPING --input REPORT` for Clippy JSON Lines, SARIF 2.1.0, or JUnit XML (the default build includes `xml`). Bind each located file with `--source URI=PATH` (`sources: [{"uri": URI, "artifact": ARTIFACT}]` on `regen_map`), including byte-only SARIF locations; a missing binding is `mapping_source_missing`. For JUnit, bind the test files or set `junit_line_base = "none"` in the mapping to omit positions. A `raise_limit` refusal names the budget in `next.limit`: `--mapping-bytes`, `--report-bytes`, `--output-bytes`, `--rows`, `--steps` or `--work` (`limits` on the tool). Tool limit names use underscores, for example `limits.report_bytes`.
+### Select a report reader
+
+Choose one built-in reader with `regen map --format FORMAT --input REPORT` or pass `format` and a report artifact as `source` to `regen_map`. Check `regen.map` in the capability record for the readers enabled in this build.
+
+| Report | Built-in readers |
+| --- | --- |
+| C, C++ and Rust verification | `ctest-xml`, `cppcheck-xml`, `clang-tidy`, `cbmc-json`, `kani-json` |
+| Coverage | `lcov`, `cobertura`, `llvm-cov` |
+| Compiler diagnostics, test events and component inventories | `gcc-json`, `otr`, `cyclonedx@1.6` |
+
+For CTest, check omissions as well as outcomes. For CBMC and Kani, inspect each obligation and its status. A successful import can contain failed checks.
+
+Bind analyzed files with `--source URI=FILE` or `sources: [{"uri": URI, "artifact": ARTIFACT}]`. ReGen matches diagnostic URIs literally and never opens a reported path. Without a binding, verification diagnostics retain reported coordinates. Only bound source bytes can establish source offsets. The report's `bytes` spans always refer to the report.
+
+For Clippy JSON Lines, SARIF 2.1.0 or JUnit XML, supply a TOML mapping with `regen map --mapping MAPPING --input REPORT` or `mapping` on `regen_map`. Bind every located source, including byte-only SARIF locations, to avoid `mapping_source_missing`. For JUnit, bind the test files or set `junit_line_base = "none"` to omit positions.
+
+For `raise_limit`, follow `next.limit` and adjust `--mapping-bytes`, `--report-bytes`, `--output-bytes`, `--rows`, `--steps` or `--work`. MCP uses underscores under `limits`, for example `limits.report_bytes`.
 
 ## Installed files
 

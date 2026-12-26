@@ -31,6 +31,8 @@ Use trusted templates and explicit resources. Choose a dedicated output disjoint
 3. For an external theme, declare `libraries` in `regen.project/2` and bind it with `--library ui=PATH`. A guide can select `"shell":"ui"`. Compile Sass with `scss` before compaction and content addressing. Use `files` for exact copies. Set project `limits` or override one with `--limit KEY=VALUE`.
 4. For a guide, edit the Markdown named by `docs/guide-pages.json`. Use `regen-include` for a declared fragment, `regen-diagram` for native JSON, `regen-mermaid` or `regen-plantuml` for portable text. Preview with `docs-dev` and a fresh output outside the sources.
 
+For a verification report, map the original with `regen map --format` or `regen_map` before rendering. Bind diagnostic sources explicitly. Keep CERT `examination` findings separate from `cert-policy` criteria, `test-discovery` suites and `assurance-case` claims.
+
 ## Open a source from the browser
 
 Follow [source navigation](references/inspection.md) for a trusted local project. Install ReGen Source Navigation in VSCodium and ReGen Dev Inspector in Firefox or Chromium; a static site needs `--evidence complete` and `editor-session` with the original build bindings, while a live guide needs `docs-dev --evidence complete` and a current `editor_session`. Ordinary `preview` does not pair. Have the user authorize the exact paths and origin: Ctrl+click selects content and Alt+click selects the template.

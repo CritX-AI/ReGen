@@ -33,6 +33,8 @@ Keep originals and expectations outside each dedicated output directory. Bind th
 2. Check the [products and relation](references/interfaces.md). Compare each chain layer with the expected digest. For a case set, pin `population.manifest_sha256` with `--expect-population` and inspect each outcome, even on exit 0.
 3. For a round trip, state the relation and compare the installed forward product separately. With `--preformat native`, reconstruction uses the formatted input.
 
+For C, C++ or Rust reports, select a reader with `regen map --format` or `regen_map`. Bind sources with `--source URI=FILE` or `sources`. Check test omissions and each property, unwinding assertion and cover result against the original. For CERT, compare `examination` findings with `cert-policy`, `test-discovery` and the cited `assurance-case` revision.
+
 ## Compare
 
 Use [cases](references/use-cases.md) and pinned [upstream suites](references/upstream.md) where available. Check both directions separately. For a rendered page, check the delivered artifact and its [consumer](references/consumers.md) instead of demanding an inverse.
