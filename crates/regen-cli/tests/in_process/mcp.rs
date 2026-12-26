@@ -318,6 +318,81 @@ mod served {
 
     #[cfg(feature = "imports")]
     #[test]
+    fn verification_reports_match_cli_and_mcp() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = Directory::new();
+        dir.write("source.c", b"int x;\n");
+        let mut session = Session::open();
+        let capabilities: Value = serde_json::from_slice(&dir.run("capabilities", &[]).stdout)?;
+        let formats = &named(&capabilities["operations"], "id", "regen.map")["formats"];
+        for (format, report) in [
+            (
+                "ctest-xml",
+                r#"<Site><Testing><Test Status="failed"><Name>one</Name></Test></Testing></Site>"#,
+            ),
+            (
+                "cppcheck-xml",
+                r#"<results version="2"><errors><error id="unusedVariable" severity="style" msg="unused"><location file="source.c" line="1" column="5"/></error></errors></results>"#,
+            ),
+            (
+                "clang-tidy",
+                "source.c:1:5: warning: unused [unused-variable]",
+            ),
+            (
+                "cbmc-json",
+                r#"[{"result":[{"property":"p","status":"SUCCESS"}]},{"cProverStatus":"SUCCESS"}]"#,
+            ),
+            (
+                "kani-json",
+                r#"{"harnesses":[{"name":"proof","status":"FAILED"}],"verification":"FAILED"}"#,
+            ),
+        ] {
+            let available = !format.ends_with("-xml") || cfg!(feature = "xml");
+            assert_eq!(formats[format], available);
+            assert!(crate::EXPERT_HELP.contains(format));
+            let mut args = json!({"format":format, "source":{"content":report},
+                "sources":[{"uri":"source.c","artifact":{"content":"int x;\n"}}]});
+            if !available {
+                assert_eq!(
+                    cause(&session.failure("regen_map", args)),
+                    "xml_unavailable"
+                );
+                continue;
+            }
+            dir.write("report", report.as_bytes());
+            let flags = [
+                "--format",
+                format,
+                "--input",
+                "report",
+                "--source",
+                "source.c=source.c",
+            ];
+            let cli = dir.run("map", &flags);
+            assert!(cli.status.success(), "{format}: {}", text(&cli.stderr));
+            assert_eq!(session.viewed("regen_map", args.clone()), cli.stdout);
+            args["limits"] = json!({"work":1});
+            let cli = dir.run("map", &[&flags[..], &["--work", "1", "--json"]].concat());
+            assert_eq!(cli.status.code(), Some(5));
+            assert_eq!(
+                session.failure("regen_map", args),
+                serde_json::from_slice::<Value>(&cli.stdout)?
+            );
+        }
+        for args in [
+            json!({"source":{"content":"x"}}),
+            json!({"source":{"content":"x"},"format":"kani-json","mapping":{"content":"x"}}),
+        ] {
+            assert_eq!(
+                cause(&session.failure("regen_map", args)),
+                "invalid_arguments"
+            );
+        }
+        assert!(session.finish().is_empty());
+        Ok(())
+    }
+
+    #[cfg(feature = "imports")]
+    #[test]
     fn sarif_sources_match_cli_and_mcp() -> Result<(), Box<dyn std::error::Error>> {
         let mut session = Session::open();
         let example = |name| file(&format!("examples/report-mapping/{name}"));

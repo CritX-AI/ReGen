@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-map:2",
   "title": "Map a report",
-  "description": "Map Clippy, SARIF or JUnit with TOML and supplied sources.",
+  "description": "Supply a report and either a built-in format or a TOML mapping.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -11,6 +11,13 @@
     },
     "mapping": {
       "$ref": "#/$defs/artifact"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "ctest-xml", "cppcheck-xml", "clang-tidy", "cbmc-json", "kani-json",
+        "gcc-json", "lcov", "cobertura", "llvm-cov", "otr", "cyclonedx@1.6", "cyclonedx"
+      ]
     },
     "sources": {
       "type": "array",
@@ -68,8 +75,7 @@
     }
   },
   "required": [
-    "source",
-    "mapping"
+    "source"
   ],
   "$defs": {
     "artifact": {

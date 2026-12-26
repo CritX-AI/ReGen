@@ -538,6 +538,11 @@ pub(super) fn record(limits: &Limits) -> Result<Value> {
                 "cobertura": cfg!(all(feature="imports", feature="xml")),
                 "llvm-cov": cfg!(feature="imports"),
                 "gcc-json": cfg!(feature="imports"),
+                "ctest-xml": cfg!(all(feature="imports", feature="xml")),
+                "cppcheck-xml": cfg!(all(feature="imports", feature="xml")),
+                "clang-tidy": cfg!(feature="imports"),
+                "cbmc-json": cfg!(feature="imports"),
+                "kani-json": cfg!(feature="imports"),
                 "otr": cfg!(all(feature="imports", feature="xml")),
                 "cyclonedx@1.6": cfg!(feature="imports")
             }));

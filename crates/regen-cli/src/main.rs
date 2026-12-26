@@ -161,14 +161,25 @@ verify-inventory, recover and explicit adapter commands.
   regen --version        Package version
 "#;
 
-const EXPERT_HELP: &str = r#"ReGen: document transformation engine
+macro_rules! map_help {
+    () => {
+        r#"  regen map (--mapping FILE | --format FORMAT) --input REPORT
+            [--output-format regen.mapped-report/1|critx.coverage-report/1] [--root DIR]
+            [--rows N] [--steps N] [--work N] [--mapping-bytes N] [--report-bytes N] [--output-bytes N] [--source URI=FILE ...]
+      FORMAT accepts ctest-xml, cppcheck-xml, clang-tidy, cbmc-json, kani-json,
+      gcc-json, lcov, cobertura, llvm-cov, otr or cyclonedx@1.6.
+"#
+    };
+}
+
+const EXPERT_HELP: &str = concat!(
+    r#"ReGen: document transformation engine
 
 USAGE:
   regen requirement-set --format markdown|reqif|rst-needs|sysml|sysml-json --input FILE [--mapping FILE] [--needs-config FILE] [--property FILE] [--emit report|set] [--root DIR]
-  regen map (--mapping FILE | --format lcov|cobertura|llvm-cov|gcc-json|otr|cyclonedx@1.6) --input REPORT
-            [--output-format regen.mapped-report/1|critx.coverage-report/1] [--root DIR]
-            [--rows N] [--steps N] [--work N] [--mapping-bytes N] [--report-bytes N] [--output-bytes N] [--source URI=FILE ...]
-  regen init --kind site|report --output DIR [--root DIR] [--json]
+"#,
+    map_help!(),
+    r#"  regen init --kind site|report --output DIR [--root DIR] [--json]
   regen run [--root DIR] [--project FILE] [--capacity NAME] [--evidence none|summary|complete] [--json]
   regen preview [--root DIR] [--project FILE] [--http IP:PORT] [--ticks N]
       [--capacity NAME] [--json]
@@ -519,7 +530,8 @@ no row; --expand applies to the roles source-unit-table, output-unit-table,
 dispositions and provenance. unpack creates NEW_DIR and replaces nothing; it is
 refused on Windows (read the members one by one, or extract the ZIP with any
 archive tool, which does not check the members against the manifest).
-"#;
+"#
+);
 mod edit_cli;
 struct Args {
     rendering: project_cli::Rendering,
@@ -2355,6 +2367,9 @@ fn information(values: &[String]) -> io::Result<bool> {
         }
         [help, flag] if matches!(help.as_str(), "help" | "--help") && flag == "--expert" => {
             stdout.write_all(format_cli::help(EXPERT_HELP).as_bytes())?
+        }
+        [command, flag] if command == "map" && flag == "--help" => {
+            stdout.write_all(map_help!().as_bytes())?
         }
         [command, flag] if command == "convert" && flag == "--help" => {
             writeln!(

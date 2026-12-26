@@ -8,13 +8,58 @@ use regen_formats::{
 };
 use serde_json::json;
 
+pub(super) enum Mapping {
+    Builtin(report_map::BuiltinFormat, report_map::MapLimits),
+    Selectors(Box<report_map::Compiled>),
+}
+
+impl Mapping {
+    pub(super) fn builtin(name: &str, limits: report_map::MapLimits) -> Result<Self> {
+        use report_map::BuiltinFormat;
+        let format = BuiltinFormat::named(name).ok_or_else(|| {
+            Error::invalid(
+                "mapping_source",
+                "choose a report format listed by regen map --help",
+            )
+        })?;
+        if !cfg!(feature = "xml")
+            && matches!(
+                format,
+                BuiltinFormat::CTestXml
+                    | BuiltinFormat::CppcheckXml
+                    | BuiltinFormat::Cobertura
+                    | BuiltinFormat::Otr
+            )
+        {
+            return Err(Error::new(
+                Disposition::Unsupported,
+                "xml_unavailable",
+                "enable the xml feature to map this XML report",
+            ));
+        }
+        Ok(Self::Builtin(format, limits))
+    }
+
+    pub(super) fn maps_positions(&self) -> bool {
+        match self {
+            Self::Selectors(mapping) => mapping.maps_positions(),
+            Self::Builtin(format, _) => !matches!(format, report_map::BuiltinFormat::CTestXml),
+        }
+    }
+}
+
 pub(super) fn map(
-    mapping: report_map::Compiled,
+    mapping: Mapping,
     source: &[u8],
     files: &BTreeMap<String, Vec<u8>>,
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
-    let report = mapping.apply(source, files, cancel)?;
+    let report = match mapping {
+        Mapping::Selectors(compiled) => compiled.apply(source, files, cancel)?,
+        Mapping::Builtin(format, limits) => {
+            report_map::map_builtin(format, source, files, &limits, cancel)?
+        }
+    };
     let bytes = serde_json::to_vec(&report)
         .map_err(|e| Error::invalid("internal_result", e.to_string()))?;
     if cancel.is_cancelled() {
@@ -108,74 +153,42 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<Vec<u8>> {
     let key = args.get("--input")?;
     if is_map {
         let interrupt = format_cli::interrupt::command()?;
-        if let Some(builtin_name) = args.values.get("--format") {
+        let output = args.values.get("--output-format").map(String::as_str);
+        let mapping = if let Some(name) = args.values.get("--format") {
             if args.values.contains_key("--mapping") {
                 return Err(Error::invalid(
                     "usage",
-                    "choose either --mapping or --format for regen map, not both",
+                    "choose either --mapping or --format for regen map",
                 ));
             }
-            let builtin = report_map::BuiltinFormat::named(builtin_name).ok_or_else(|| {
-                Error::invalid(
-                    "mapping_source",
-                    "use lcov, cobertura, llvm-cov, gcc-json, otr, or cyclonedx@1.6 with --format",
-                )
-            })?;
-            let output_format = args
-                .values
-                .get("--output-format")
-                .map_or("regen.mapped-report/1", String::as_str);
             if !matches!(
-                output_format,
-                "regen.mapped-report/1" | report_map::COVERAGE_REPORT_FORMAT
+                output,
+                None | Some("regen.mapped-report/1" | report_map::COVERAGE_REPORT_FORMAT)
             ) {
                 return Err(Error::invalid(
                     "usage",
                     "--output-format must be regen.mapped-report/1 or critx.coverage-report/1",
                 ));
             }
-            let source = map_capture(
-                key,
-                map_limits.report_bytes,
-                regen_core::MapLimit::ReportBytes,
-            )?;
-            let mut files = BTreeMap::new();
-            let mut remaining = map_limits.report_bytes;
-            for (uri, path) in &args.sources {
-                let bytes = map_capture(path, remaining, regen_core::MapLimit::ReportBytes)
-                    .map_err(|mut error| {
-                        error.message = format!("--source {uri}={path}: {}", error.message);
-                        error
-                    })?;
-                remaining -= bytes.len();
-                files.insert(uri.clone(), bytes);
+            Mapping::builtin(name, map_limits)?
+        } else {
+            if output.is_some() {
+                return Err(Error::invalid(
+                    "usage",
+                    "--output-format requires --format lcov|cobertura|llvm-cov",
+                ));
             }
-            if output_format == report_map::COVERAGE_REPORT_FORMAT {
-                let value =
-                    report_map::coverage_report(builtin, &source, &files, &map_limits, &interrupt)?;
-                return serde_json::to_vec(&value)
-                    .map_err(|e| Error::invalid("internal_result", e.to_string()));
-            }
-            let report =
-                report_map::map_builtin(builtin, &source, &files, &map_limits, &interrupt)?;
-            return serde_json::to_vec(&report)
-                .map_err(|e| Error::invalid("internal_result", e.to_string()));
-        }
-        if args.values.contains_key("--output-format") {
-            return Err(Error::invalid(
-                "usage",
-                "--output-format requires --format lcov|cobertura|llvm-cov",
-            ));
-        }
-        let mapping = report_map::compile(
-            &map_capture(
+            let bytes = map_capture(
                 args.get("--mapping")?,
                 map_limits.mapping_bytes,
                 regen_core::MapLimit::MappingBytes,
-            )?,
-            &map_limits,
-            &interrupt,
-        )?;
+            )?;
+            Mapping::Selectors(Box::new(report_map::compile(
+                &bytes,
+                &map_limits,
+                &interrupt,
+            )?))
+        };
         let source = map_capture(
             key,
             map_limits.report_bytes,
@@ -183,10 +196,7 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<Vec<u8>> {
         )?;
         let mut files = BTreeMap::new();
         let mut remaining = map_limits.report_bytes;
-        if !mapping.maps_positions() {
-            return map(mapping, &source, &files, &interrupt);
-        }
-        for (uri, path) in &args.sources {
+        for (uri, path) in args.sources.iter().filter(|_| mapping.maps_positions()) {
             let bytes = map_capture(path, remaining, regen_core::MapLimit::ReportBytes).map_err(
                 |mut error| {
                     error.message = format!("--source {uri}={path}: {}", error.message);
@@ -195,6 +205,14 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<Vec<u8>> {
             )?;
             remaining -= bytes.len();
             files.insert(uri.clone(), bytes);
+        }
+        if let Mapping::Builtin(format, _) = &mapping
+            && output == Some(report_map::COVERAGE_REPORT_FORMAT)
+        {
+            let value =
+                report_map::coverage_report(*format, &source, &files, &map_limits, &interrupt)?;
+            return serde_json::to_vec(&value)
+                .map_err(|e| Error::invalid("internal_result", e.to_string()));
         }
         return map(mapping, &source, &files, &interrupt);
     }

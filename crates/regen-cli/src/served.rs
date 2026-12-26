@@ -272,23 +272,36 @@ pub(super) fn imported(name: &str, args: &Value, call: &mut Call<'_>) -> Outcome
     fn borrowed<'a>(v: &'a Option<(String, Vec<u8>)>) -> Option<(&'a str, &'a [u8])> {
         v.as_ref().map(|(k, b)| (k.as_str(), b.as_slice()))
     }
-    let mapping = input(call, args, "mapping")?;
     let body = if name == "regen_map" {
         let limits: regen_formats::report_map::MapLimits = args
             .get("limits")
             .map(|v| serde_json::from_value(v.clone()).map_err(|_| invalid()))
             .transpose()?
             .unwrap_or_default();
-        let compiled = regen_formats::report_map::compile(
-            borrowed(&mapping).ok_or_else(invalid)?.1,
-            &limits,
-            call.cancel,
-        )?;
+        let mapping = match (text(args, "format"), args.get("mapping")) {
+            (Some(format), None) => import_cli::Mapping::builtin(format, limits)?,
+            (None, Some(artifact)) => {
+                let bytes = call.taken("mapping", Some(artifact))?.ok_or_else(invalid)?;
+                import_cli::Mapping::Selectors(Box::new(regen_formats::report_map::compile(
+                    &bytes,
+                    &limits,
+                    call.cancel,
+                )?))
+            }
+            _ => {
+                return Err(Refused::new(
+                    "invalid_arguments",
+                    Disposition::InvalidInput,
+                    "supply exactly one of format and mapping for regen_map",
+                )
+                .at("/mapping", "selection"));
+            }
+        };
         let mut files = BTreeMap::new();
         let mut remaining = limits.report_bytes;
         for (index, binding) in args
             .get("sources")
-            .filter(|_| compiled.maps_positions())
+            .filter(|_| mapping.maps_positions())
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
@@ -315,7 +328,7 @@ pub(super) fn imported(name: &str, args: &Value, call: &mut Call<'_>) -> Outcome
             files.insert(uri.to_owned(), bytes);
         }
         import_cli::map(
-            compiled,
+            mapping,
             &call
                 .taken("source", args.get("source"))?
                 .ok_or_else(invalid)?,
@@ -323,6 +336,7 @@ pub(super) fn imported(name: &str, args: &Value, call: &mut Call<'_>) -> Outcome
             call.cancel,
         )?
     } else {
+        let mapping = input(call, args, "mapping")?;
         let (key, source) = input(call, args, "source")?.ok_or_else(invalid)?;
         let property = input(call, args, "property")?;
         let config = input(call, args, "needs_config")?;
