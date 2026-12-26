@@ -31,7 +31,7 @@ Use trusted templates and explicit resources. Choose a dedicated output disjoint
 3. For an external theme, declare `libraries` in `regen.project/2` and bind it with `--library ui=PATH`. A guide can select `"shell":"ui"`. Compile Sass with `scss` before compaction and content addressing. Use `files` for exact copies. Set project `limits` or override one with `--limit KEY=VALUE`.
 4. For a guide, edit the Markdown named by `docs/guide-pages.json`. Use `regen-include` for a declared fragment, `regen-diagram` for native JSON, `regen-mermaid` or `regen-plantuml` for portable text. Preview with `docs-dev` and a fresh output outside the sources.
 
-For a verification report, map the original with `regen map --format` or `regen_map` before rendering. Bind diagnostic sources explicitly. Keep CERT `examination` findings separate from `cert-policy` criteria, `test-discovery` suites and `assurance-case` claims.
+For a verification report, map the original with `regen map --format` or `regen_map` before rendering. Bind diagnostic sources explicitly. Keep CERT `examination` findings separate from `policy` criteria, `test-discovery` suites and `assurance-case` claims.
 
 ## Open a source from the browser
 

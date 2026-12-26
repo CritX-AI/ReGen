@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-convert:3",
-  "title": "Convert or normalize a document",
-  "description": "Use via with evidence none for chains. Treat raw HTML as untrusted.",
+  "title": "Convert or normalize",
+  "description": "Chains use via and evidence none. HTML is unsanitized.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -32,7 +32,7 @@
         "summary",
         "complete"
       ],
-      "description": "none: result only; summary: adds JSON summary; complete: adds base64 run record. Default: REGEN_EVIDENCE, else none."
+      "description": "Add a JSON summary or complete base64 record. Defaults to REGEN_EVIDENCE or none."
     },
     "mode": {
       "type": "string",
@@ -41,10 +41,11 @@
     },
     "needs_config": {
       "$ref": "#/$defs/artifact",
-      "description": "Resources of a requirements format: Sphinx-Needs configuration, mapping, loss selection."
+      "description": "Sphinx-Needs configuration."
     },
     "mapping": {
-      "$ref": "#/$defs/artifact"
+      "$ref": "#/$defs/artifact",
+      "description": "Requirements, SQL tables or GSN inventory."
     },
     "loss": {
       "$ref": "#/$defs/artifact"
@@ -63,7 +64,7 @@
     "conversion": {
       "type": "string",
       "maxLength": 64,
-      "description": "Explicit mode from capabilities."
+      "description": "Mode from capabilities."
     },
     "detail": {
       "enum": [

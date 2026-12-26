@@ -1,13 +1,13 @@
 # Formats, conversions and options
 
-ReGen 2.2 includes 40 default profiles. The support matrix covers 38. The two additional profiles are `yaml-frontmatter` and `toml-frontmatter`. Check the installed build with `regen capabilities --select formats --select conversions` or `regen_capabilities` with `select`.
+ReGen 2.2 includes 40 default profiles. The matrix lists 36. The additional readers are `binder`, `add-bundle`, `yaml-frontmatter` and `toml-frontmatter`. Check the installed build with `regen capabilities --select formats --select conversions` or `regen_capabilities` with `select`.
 
 ## Formats and their features
 
 | Name | Feature | In the default build |
 | --- | --- | --- |
 | `json` | none | Yes |
-| `inventory`, `packet`, `binder`, `plan`, `add-bundle`, `record`, `cert-policy`, `test-discovery`, `assurance-case`, `examination` | `foundation` | Yes |
+| `inventory`, `packet`, `binder`, `plan`, `add-bundle`, `record`, `policy`, `test-discovery`, `assurance-case`, `examination` | `foundation` | Yes |
 | `csv` | `csv` | Yes |
 | `yaml` | `yaml` | Yes |
 | `toml` | `toml` | Yes |
@@ -31,16 +31,17 @@ A known name this build lacks is refused with `format_feature`, exit 3, `next: {
 
 ## Conversions
 
-- Where `conversions[]` lists `same-profile`, use `--from` equal to `--to` or `regen normalize --format`. A reader alone does not provide normalization. HTML has no normalizer.
+- Where `conversions[]` lists `same-profile`, use `--from` equal to `--to` or `regen normalize --format`. HTML normalization checks the serialized body against the input tree.
 - In the default build, all listed formats are available. JSON/YAML, JSON/TOML, YAML/TOML, and JSON/JSON Lines each convert both ways (`FROM-to-TO-checked`, with `jsonl` for JSON Lines; the JSON side of a JSON Lines conversion is one array, not one object).
 - `csv` normalizes tables and converts bidirectionally with `jsonl`, `json` (`csv-to-jsonl-checked` / `jsonl-to-csv-checked` and `csv-to-json-checked` / `json-to-csv-checked`), single-table `html` fragments (`csv-to-html-checked` / `html-to-csv-checked`), `compose` service rows (`compose-to-csv-checked` / `csv-to-compose-checked`), and `rst-needs` requirement rows (`rst-needs-to-csv-checked` / `csv-to-rst-needs-checked`). For `jsonl` or `json` to `csv`, supply ordered objects with identical names and only string values.
 - Plain `rst` converts both ways with `commonmark` and `asciidoc` under `markdown` and with `html` under `html-convert`. Its JSON bridge uses the document view. Use `rst-needs` for Sphinx-Needs.
+- CSV and JSON Lines exchange a nonempty TOML `[[records]]` array. Use CSV for one SQL table of non-null text columns in input order. The dump reader refuses multiple tables, NULL and binary cells on the CSV route.
 - `markdown` and `html-convert` convert CommonMark and AsciiDoc (`asciidoc`) bidirectionally with each other and with HTML body fragments. Raw HTML and link destinations pass through unsanitized.
 - `html-convert` and `xhtml` together exchange an HTML body fragment and an XHTML document. HTML via XHTML checks `document-values`; the reverse conversion has no declared inverse. For CommonMark, AsciiDoc or RST to XML, use `--via html,xhtml`. Reverse the order on return. XML exchanges its ordered tree with JSON. XML and XHTML convert directly for an XHTML root. The XML tree is available to other writers through the JSON intermediate.
 - `sql` exchanges SQL dumps in typed form (`sql-to-json-typed` / `json-typed-to-sql` and `sql-to-toml-typed` / `toml-to-sql-typed`) with JSON and TOML. Select `sql-to-json-rows` for table arrays. Convert the dump to TOML (`sql-to-toml-mapping`, the default mode to TOML) for a starter mapping, then select `json-rows-to-sql` with `--mapping` (`mapping` in MCP) to convert the plain rows to SQL. `--strict` (`strict: true`) refuses omitted dump statements.
 - `reqif`, `rst`, `sysml`, and `sysml-json` convert among `reqif`, `rst-needs`, `needs-json`, `sysml`, `sysml-json`, and `json`; each row of `conversions[]` states its inverse and whether it has a rule table.
-- `workload` converts all ten deployment and CM formats (`compose`, `quadlet`, `k8s`, `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, `salt`) bidirectionally with one another, with `json`, `yaml`, and `toml` (`critx.workload-spec/2`), with `csv`, `jsonl`, `html`, `xhtml`, and `xml` service tables, and forward into Foundation `inventory`, `packet`, and `record`, plus deterministic `cert-policy` (`critx-cert-policy/1`).
-- The four CritX CERT profiles under `foundation` exchange with `json`, `yaml`, `toml` and `record`. Select `cert-policy` for policy rules and `test-discovery` for suites. Both exchange flat records with CSV. Project `examination` obligations to `csv`, `rst-needs` or `inventory`. Derive `cert-policy` from `assurance-case`, `plan`, a supported requirements profile or a deployment profile. The CLI and MCP also accept the legacy `critx-*` aliases for Foundation profiles.
+- `workload` converts all ten deployment and CM formats (`compose`, `quadlet`, `k8s`, `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, `salt`) bidirectionally with one another, with `json`, `yaml`, and `toml` (`critx.workload-spec/2`), with `csv`, `jsonl`, `html`, `xhtml`, and `xml` service tables, and forward into Foundation `inventory`, `packet`, and `record`, plus deterministic `policy` (`critx-cert-policy/1`).
+- The four CritX CERT profiles under `foundation` exchange with `json`, `yaml`, `toml` and `record`. Select `policy` for policy rules and `test-discovery` for suites. Both exchange flat records with CSV. Project `examination` obligations to `csv`, `rst-needs` or `inventory`. Derive `policy` from `assurance-case`, `plan`, a supported requirements profile or a deployment profile. The CLI and MCP accept `cert-policy` and `critx-cert-policy` as aliases for `policy`. Use `packet` for disclosure binders and `record` for ADD handoffs. When projecting GSN citations to `inventory` or `packet`, supply a matching inventory with `--mapping`.
 - `--conversion MODE` (`conversion` on the tools) names a conversion that the two formats do not select alone, for example a requirements conversion from `json` to `json`. A mode the build does not declare between the two formats is `conversion_profile`, exit 3.
 - Without `--via`, a missing direct pair returns `conversion_profile` (exit 3). Check `chains` in the capability record or measure a supplied candidate (skill `regen-adapter-engineering`).
 

@@ -30,7 +30,7 @@ Check `regen capabilities` for the [40 default profiles](references/options.md) 
 
 - Match `from`, `to` and `mode` in `conversions[]`. Check normalization separately. For a checked TOML projection, use `roundtrip --from toml --via json --relation toml-values` and read `forward.json`.
 - Use [JSON operations](references/options.md) to reshape values and `source-index` to locate bytes. Check undeclared scope in `requirement-set` before extraction.
-- Use `record` for Foundation JSON, `regen workload` for deployment reviews and `cert-policy`, `test-discovery`, `assurance-case` or `examination` for CERT artifacts.
+- Use `record` for Foundation JSON, `regen workload` for deployment reviews and `policy`, `test-discovery`, `assurance-case` or `examination` for CERT artifacts.
 - Splice spans with `regen edit` or `regen_edit`. Mark private edits with `--pii`, keep `--openings` outside public output and restore bytes with `regen edit --reverse`.
 
 ## Map a report
