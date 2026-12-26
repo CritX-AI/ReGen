@@ -110,7 +110,7 @@ fn clip(value: &str, max: usize) -> std::borrow::Cow<'_, str> {
 }
 
 fn view_title(case: &str, anchor: &str, part: usize) -> String {
-    // Reserve room for the entire continuation suffix, including (128).
+    // Reserve room for the entire continuation suffix, including (256).
     let mut title = format!(
         "{} / {}",
         clip(case, if part >= 100 { 27 } else { 28 }),

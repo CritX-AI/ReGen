@@ -9,7 +9,7 @@ Use `regen diagram` for an authored view. Use `regen gsn` to construct views, a 
 3. Direct `challenges` from a goal, away goal or solution to the disputed node or edge ID. Keep IDs distinct. For several supporting goals, challenge the strategy rather than one support link. Leave an open goal or strategy `undeveloped: true` without outgoing support. Only use `defeated` when the argument records that judgment. Use `status` to distinguish `planned`, `in_progress`, `supported`, `challenged`, `unknown` and `not_run`.
 4. On a solution, cite the original `evidence` with relative `path`, `sha256` (64 lowercase hex digits without a prefix), `kind` and optional `class`. Keep the original accessible separately. Run `regen diagram --input assurance-case.json --output case` and inspect **Outline**, **Diagram** and **Case key**. In the example, two goals share a solution; the goal about matching instructions remains open.
 
-Each view admits twelve elements, sixteen relations, six support levels and six elements per level including context. A diagram containing only these views admits 128 views and child depth 32. Split with a module or away goal whose `child` names another case view. No topology export.
+Each view admits twelve elements, sixteen relations, six support levels and six elements per level including context. A diagram containing only these views admits 256 views and child depth 32. Split with a module or away goal whose `child` names another case view. No topology export.
 
 ## Trace a claim into another case
 

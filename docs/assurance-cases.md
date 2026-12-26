@@ -113,7 +113,7 @@ Challenge a disputed statement at its node, a single inference at its edge ID, o
 
 ### Share a reviewable view
 
-A native assurance view holds at most 12 elements and 16 relations, with six support levels and six elements per level including context. Give a module or away goal a [child view](diagrams.md#add-a-detail-view) for a larger branch. A diagram consisting entirely of assurance cases allows 128 views and a child depth of 32. [Other size limits](agents/diagrams.md#budgets) can bind first.
+A native assurance view holds at most 12 elements and 16 relations, with six support levels and six elements per level including context. Give a module or away goal a [child view](diagrams.md#add-a-detail-view) for a larger branch. A diagram consisting entirely of assurance cases allows 256 views and a child depth of 32. [Other size limits](agents/diagrams.md#budgets) can bind first.
 
 In a standalone diagram, [Sn1](#doc-diagram-1-view-case-node-Sn1) shows a citation without opening or bundling the file. In this guide, a [source-link note](agents/diagrams.md#assurance-case) links the retained copy and the guide build checks its digest. The note takes one of the view’s eight slots. [Printing](diagram-styling.md#print-or-export-a-view) gives the full outline; use a [figure export](diagrams.md#export-a-vector-image-or-bitmap) for the drawing.
 

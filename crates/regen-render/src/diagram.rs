@@ -180,7 +180,7 @@ fn state(value: &ComponentState) -> Result<()> {
     }
     Ok(())
 }
-const CASE_VIEWS: usize = 128;
+const CASE_VIEWS: usize = 256;
 
 fn depth<'a>(
     name: &'a str,

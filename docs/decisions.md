@@ -38,7 +38,7 @@ The refusal names the offending byte, and an existing `out/` directory stays unt
 
 The [graph planner](agents/diagrams.md#graph-planner) tries different node orders and compares edges for crossings. Doubling the number of edges more than triples the number of pairs to consider: 12 edges form 66 pairs; 24 form 276. ReGen bounds that work before layout, treating the [diagram limits](agents/diagrams.md#budgets) as admission rules rather than measured performance thresholds.
 
-An overview allows 9 nodes and 12 edges, and specialized layouts impose tighter bounds; move detail into child views rather than shrinking labels or dropping relationships. A diagram allows 32 views and a child depth of 6, while an assurance view allows 12 elements and 16 relations. If every view is an assurance case, one diagram can link 128 views to a depth of 32 within the output and memory budgets.
+An overview allows 9 nodes and 12 edges, and specialized layouts impose tighter bounds; move detail into child views rather than shrinking labels or dropping relationships. A diagram allows 32 views and a child depth of 6, while an assurance view allows 12 elements and 16 relations. If every view is an assurance case, one diagram can link 256 views to a depth of 32 within the output and memory budgets.
 
 ## Intermediate representations
 

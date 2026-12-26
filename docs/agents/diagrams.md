@@ -318,7 +318,7 @@ regen diagram --root /path/to/work \
 ## Budgets
 
 - Input: 1 MiB and the caller's native limits; stricter limits win.
-- Diagram: 32 views and child depth 6, or 128 views and child depth 32 if every view uses `assurance_case`. No child cycles; shared child views allowed.
+- Diagram: 32 views and child depth 6, or 256 views and child depth 32 if every view uses `assurance_case`. No child cycles; shared child views allowed.
 - Overview: 9 nodes, 12 edges.
 - `assurance_case`: 12 elements, 16 relations, 6 levels of support, 6 elements per level (counting the contextual elements beside them).
 - Emphasis: at most 2 focal elements.
