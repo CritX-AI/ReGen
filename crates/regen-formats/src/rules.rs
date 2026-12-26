@@ -1483,7 +1483,9 @@ mod tests {
         4 + 5 * usize::from(cfg!(feature = "yaml"))
             + 3 * usize::from(cfg!(feature = "jsonl"))
             + 5 * usize::from(cfg!(feature = "csv"))
-            + 18 * usize::from(cfg!(feature = "sql"))
+            + 22 * usize::from(cfg!(feature = "sql"))
+            + 2 * usize::from(cfg!(all(feature = "toml", feature = "jsonl")))
+            + 2 * usize::from(cfg!(all(feature = "toml", feature = "csv")))
             + crate::MARKUP_CONVERSIONS
                 .iter()
                 .filter(|(mode, from, to)| {

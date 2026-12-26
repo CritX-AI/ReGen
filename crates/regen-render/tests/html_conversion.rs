@@ -400,7 +400,7 @@ fn tables_agree_with_fragment_conversions() -> regen_core::Result<()> {
                 }
                 Ok(())
             };
-        for input in [include_bytes!("../../../examples/transformations/inputs/article.md").as_slice(), b"# One\n\n[link](x \"title\") and *em*, **strong**, `code`, ![*alt*](pic).\n\n> quote\n\n3. item\n\n***\n", b"*left*\n*right*\\\nend\n", b"before <i>inline</i>.\n\n<div>\nraw\n</div>\n"] {
+        for input in [b"| Name | Unit |\n| --- | --- |\n| Inlet | kPa |\n".as_slice(), include_bytes!("../../../examples/transformations/inputs/article.md").as_slice(), b"# One\n\n[link](x \"title\") and *em*, **strong**, `code`, ![*alt*](pic).\n\n> quote\n\n3. item\n\n***\n", b"*left*\n*right*\\\nend\n", b"before <i>inline</i>.\n\n<div>\nraw\n</div>\n"] {
             let html = READER.render(input, &limits, &NeverCancel)?;
             let target = READER.marks(&html, &limits, &NeverCancel)?;
             if reverse {

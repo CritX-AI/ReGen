@@ -2956,13 +2956,6 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
     // same-profile stage. The original bytes stay captured and identified; the round trip then starts from,
     // and is compared with, the formatted bytes.
     let formatting = if preformat {
-        if Route::normalization(source).is_none() {
-            return Err(Error::new(
-                Disposition::Unsupported,
-                "roundtrip_preformat",
-                "HTML has no native preformatter; omit --preformat native",
-            ));
-        }
         match stage(
             &original,
             source,

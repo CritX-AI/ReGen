@@ -340,6 +340,10 @@ fn all_profile_pairs_compose() {
                 Route::checked().any(|r| (r.key().1, r.key().2) == (a, b))
             );
             let path = Chain::select(a, b);
+            if !a.available() || !b.available() {
+                assert!(path.is_none());
+                continue;
+            }
             if let Some(via) = select(a, b) {
                 invariants(a, b, via);
                 let mut from = a;

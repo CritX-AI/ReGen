@@ -14,7 +14,7 @@
       "boundaries": [
         "Markup adapters refuse opaque directives, substitutions, computed roles, raw HTML and target readback drift.",
         "At most 24 RST block levels within caller byte, memory, scalar, unit and depth limits.",
-        "Strict CommonMark has no table syntax."
+        "Use the HTML body table adapter for a CommonMark pipe table."
       ],
       "comparison_policy": "Ordered block and inline values on markup routes. Native normalization and the JSON bridge retain the Docutils document view without a Needs configuration.",
       "operations": [

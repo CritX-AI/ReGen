@@ -3047,7 +3047,7 @@ fn blocks_to_cmark_events<'a>(
             Block::Table { span, .. } => {
                 return Err(unsupported(
                     "asciidoc_markdown_table",
-                    "strict CommonMark 0.31.2 has no table grammar; convert to html instead",
+                    "use HTML as the intermediate for a CommonMark pipe table",
                     span.start,
                 ));
             }
@@ -4399,7 +4399,7 @@ mod tests {
             "AsciiDoc <-> CommonMark round-trips canonically"
         );
 
-        // Pipe table normalizes idempotently and refuses strict CommonMark 0.31.2 with asciidoc_markdown_table.
+        // Pipe tables normalize idempotently and reach CommonMark through the HTML table adapter.
         let with_table = b"[%header]\n|===\n| Format | Role\n| AsciiDoc | Markup\n|===\n";
         let canon_table = serialize(with_table, &limits, &NeverCancel)?;
         assert_eq!(canon_table, with_table);

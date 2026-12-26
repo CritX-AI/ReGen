@@ -80,7 +80,7 @@ const BLOCKS: &[Adapter] = &[
             stop(
                 &["rst", "table"],
                 "rst_commonmark_table",
-                "CommonMark lacks tables"
+                "convert tables via HTML"
             ),
             stop(
                 &["rst", "table-section"],
@@ -1373,7 +1373,7 @@ pub(crate) fn convert(
             if let Some(table) = original.values.iter().find(|m| m.kind == "table") {
                 return Err(unsupported(
                     "rst_commonmark_table",
-                    "strict CommonMark has no table syntax. Convert the table to HTML or AsciiDoc.",
+                    "use HTML as the intermediate for a CommonMark pipe table",
                     table.span.as_ref().map_or(0, |s| s.start),
                 ));
             }

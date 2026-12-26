@@ -267,7 +267,13 @@ impl<'a> Events<'a, '_, '_> {
             "html" if node.source.is_none() => {
                 return self.contents(node);
             }
-            "table" => Tag::Table(Vec::new()),
+            "table"
+                if children(node)
+                    .next()
+                    .is_some_and(|(section, _)| self::local(section) == "thead") =>
+            {
+                Tag::Table(Vec::new())
+            }
             "thead" | "tbody" => return self.contents(node),
             "tr" => {
                 let mut cells = children(node);
