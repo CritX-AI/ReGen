@@ -6,7 +6,7 @@
     "construction": "git diff --no-index --binary between original and instrumented trees, each with package-name directories",
     "reconstruction": "Extract each pristine archive into its package-name directory with its top-level archive directory stripped; apply eof-block-scalar.patch with strip count 2 from that package-directory root.",
     "meaning": "Exact source-byte delta for YAML block-scalar EOF values, a scalar and tag source-extent limit the embedding sets, behavior-focused regressions, downstream fork identities and Rust minimums, and a crate root that builds shared types without either codec; not execution or qualification evidence",
-    "sha256": "abc32de205c8b8738f108ee9bc3bfc606b14c625d4f89ebf13bb5325e413a931"
+    "sha256": "b2efd582bfafa24fbaa334f39c78a8b49f56f55233fa6050ee2f0e9d2be4c97a"
   },
   "archives": "The unmodified registry archives are pinned, not carried in this repository: each package records its registry download URL, size and SHA-256. `python3 scripts/materialize_upstream.py --suite crates` downloads and verifies them into .regen-upstream/crates/, where regenerate.py reads them.",
   "packages": [
@@ -48,7 +48,7 @@
   ],
   "vendor_tree": {
     "files": 702,
-    "sha256": "0ee9e99578ac40998c612b1ae436ce1a8906304d7dc7c715384a28ffaa2317df",
+    "sha256": "00909a85ec883b775bac3cf2a59f39c06f6f6de3852d89f97e89cb9b641e50b1",
     "binding": "SHA256 of sorted UTF-8 package-relative path, NUL, lowercase file SHA256, LF records for tracked files under vendor/regen-formats; reconstruction requires a Git checkout",
     "entries": [
       {
@@ -165,15 +165,15 @@
       },
       {
         "path": "granit-parser/src/input.rs",
-        "sha256": "f7f45b70fb8171a7fa73f6029a36de724aa169d26e68fe6538fc4a89fca5892d"
+        "sha256": "792e3e5a25ff46d874f2e8bd3ddd5c9a1f34f939ead5bfc56f853508106fcfed"
       },
       {
         "path": "granit-parser/src/input/buffered.rs",
-        "sha256": "08ee6d9146c1a614aa14881ea30567845591020ca456b8a0da54b18ccc5882b3"
+        "sha256": "37fa4ea046a5c2b723dfe822b28862b260979f3517c94e8d028de5e5958a7b05"
       },
       {
         "path": "granit-parser/src/input/str.rs",
-        "sha256": "08254515fca428116e4edc0406fecf2e5ed89cbe9a3fe0c3c3ca9d33d252bc6b"
+        "sha256": "740208e1ec984b226110b633ef6403ef79dfdae6c6ea63a479fbbe88cf110003"
       },
       {
         "path": "granit-parser/src/lib.rs",
@@ -193,7 +193,7 @@
       },
       {
         "path": "granit-parser/src/parser_stack.rs",
-        "sha256": "a85a4901d9db117053a298df870d1b59611515039bd1f03c009f14205d5804e0"
+        "sha256": "e33e23f17ca9bbea6e170d7fa7cf39970254a63a129e0b2d261bc945fbebc163"
       },
       {
         "path": "granit-parser/src/scanner.rs",
@@ -621,11 +621,11 @@
       },
       {
         "path": "serde-saphyr/src/de/deserializer.rs",
-        "sha256": "4759b704305e5dfcdce38a288458f35b30a32641424a77f5f13c33d0fd84dab9"
+        "sha256": "ac33d32581e4d9586351d475d6f948feb7f1775bd16e34af641a81520f55e0e6"
       },
       {
         "path": "serde-saphyr/src/de/error.rs",
-        "sha256": "d2fd4fb89cfd43646e28b390e03b97015bcb20e366006efa0a565ced8dcb679d"
+        "sha256": "01df8010a3ed60286a41c91cc8f7ba877a9ca8c8405254a8be4209cb138d4fad"
       },
       {
         "path": "serde-saphyr/src/de/events.rs",
@@ -745,7 +745,7 @@
       },
       {
         "path": "serde-saphyr/src/long_strings.rs",
-        "sha256": "0100f4852387c6a50f4111076a5e578b6f6eb9cfd8e0f387366518c49cb925b2"
+        "sha256": "5379ad9aeda64d3de6ee736d719f12b3f5b4bf1240e9e47dcbb41ca804f2546c"
       },
       {
         "path": "serde-saphyr/src/macros.rs",
@@ -781,11 +781,11 @@
       },
       {
         "path": "serde-saphyr/src/ser/serializer.rs",
-        "sha256": "96b32a70fa788cea6c5140310ef76d89fc014a1d5d8f43416f8ea9353d6e594a"
+        "sha256": "2d59df02f2efc17e301226ef1dbf2d23b321aa1c64b8556afb586c3f6aec4302"
       },
       {
         "path": "serde-saphyr/src/ser/serializer/compound.rs",
-        "sha256": "71a687cb3f8129d7cf5ba2359a92ffb0e622ddc011a31c076201272ac7e4fdff"
+        "sha256": "4f7d9a76313612daabe803c7c4621f6f071ae2a7176584ad1f7544de27cd5e44"
       },
       {
         "path": "serde-saphyr/src/ser/serializer/helpers.rs",

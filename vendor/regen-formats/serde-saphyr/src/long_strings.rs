@@ -51,6 +51,14 @@ pub(crate) const NAME_FOLD_STR: &str = "__yaml_fold_str";
 #[derive(Clone, Copy)]
 pub struct LitStr<'a>(pub &'a str);
 
+impl core::fmt::Debug for LitStr<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("LitStr")
+            .field("bytes", &self.0.len())
+            .finish_non_exhaustive()
+    }
+}
+
 /// Owned-string variant of [`LitStr`] that forces a YAML block literal string using the `|` style.
 ///
 /// This works the same as [`LitStr`] but takes ownership of a String. Useful when you already
@@ -112,6 +120,14 @@ pub struct LitString(pub String);
 /// ```
 #[derive(Clone, Copy)]
 pub struct FoldStr<'a>(pub &'a str);
+
+impl core::fmt::Debug for FoldStr<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("FoldStr")
+            .field("bytes", &self.0.len())
+            .finish_non_exhaustive()
+    }
+}
 
 /// Owned-string variant of [`FoldStr`] that forces a YAML folded block string using the `>` style.
 ///

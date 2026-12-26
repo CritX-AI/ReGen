@@ -271,6 +271,14 @@ pub struct RenderOptions<'a> {
     pub source_name: Option<&'a str>,
 }
 
+impl core::fmt::Debug for RenderOptions<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("RenderOptions")
+            .field("line_offset", &self.line_offset)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Default for RenderOptions<'_> {
     #[inline]
     fn default() -> Self {

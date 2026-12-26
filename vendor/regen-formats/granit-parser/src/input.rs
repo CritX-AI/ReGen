@@ -825,7 +825,7 @@ pub trait Input {
 /// let previous_result = WhitespaceResult::new(true, true);
 /// input.skip_ws_to_eol(previous_result); // Expected SkipTabs, not WhitespaceResult.
 /// ```
-#[derive(Copy, Clone, Eq, PartialEq)]
+#[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum SkipTabs {
     /// Skip all tabs as whitespace.
     Yes,

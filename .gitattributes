@@ -2,6 +2,9 @@
 extensions/regen-inspector/** text eol=lf
 extensions/regen-inspector/**/*.png binary
 extensions/regen-db/tests/dumps/*.sql -text
+# An empty context line in a generated unified diff consists of a single space.
+crates/*/source-provenance/*.patch text eol=lf whitespace=-blank-at-eol
+providers/site-images/source-provenance/*.patch whitespace=-blank-at-eol
 .github/workflows/release.yml text eol=lf
 # Model inventory digests must survive checkouts with automatic CRLF conversion.
 proofs/lean/** text eol=lf
