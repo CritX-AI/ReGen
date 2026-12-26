@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Closed Foundation 0.3.0 records. Only local assertions are examined here.
+//! Check local assertions in Foundation records and declarative verification recipes.
+//! Recipes retain tool-specific step metadata without interpreting it as instructions.
 //! File bindings are declarations until a consumer checks the original bodies.
 use crate::{Profile as P, json::Document};
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
@@ -365,7 +366,10 @@ fn plan_to_rst_needs(
             {
                 (prop, Some(format!("/criteria/{c_idx}/claim/property")))
             } else if !cond_str.is_empty() {
-                (cond_str.clone(), Some(format!("/criteria/{c_idx}/condition")))
+                (
+                    cond_str.clone(),
+                    Some(format!("/criteria/{c_idx}/condition")),
+                )
             } else {
                 (
                     format!("Criterion {id} for {subject}"),
