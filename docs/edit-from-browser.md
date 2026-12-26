@@ -14,17 +14,17 @@ Both site and guide inspection need complete evidence and a private catalog. Ord
 
 Use the default ReGen 2.2 CLI. Use a [ReGen release](https://github.com/CritX-AI/ReGen/releases) that includes the packages below. Compare the SHA-256 of each download with its entry in that release’s `SHA256SUMS` before installing.
 
-1. In desktop VSCodium, run **Extensions: Install from VSIX…** and select `critx.regen-2.1.3.vsix`. **ReGen Source Navigation** (`critx.regen`) stays installed in that profile. It needs VS Code API `^1.101.0` and a trusted local workspace. Installation starts no listener.
+1. In desktop VSCodium, run **Extensions: Install from VSIX…** and select `critx.regen-2.2.0.vsix`. **ReGen Source Navigation** (`critx.regen`) stays installed in that profile. It needs VS Code API `^1.101.0` and a trusted local workspace. Installation starts no listener.
 2. Install **ReGen Dev Inspector**:
-   - **Chromium** (120 to below 160): extract `regen-dev-inspector-chromium-2.1.3.zip` to a directory you will keep. At `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Leave it there for subsequent starts.
-   - **Firefox** (128 to below 163): open `about:addons`. From the gear menu, choose **Install Add-on From File…** and select the Mozilla-signed `regen-dev-inspector-firefox-2.1.3.xpi` without extracting it. Confirm the installation. The inspector stays installed after a restart. For a temporary test of an unsigned build, use **Load Temporary Add-on** at `about:debugging#/runtime/this-firefox` instead.
+   - **Chromium** (120 to below 160): extract `regen-dev-inspector-chromium-2.2.0.zip` to a directory you will keep. At `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Leave it there for subsequent starts.
+   - **Firefox** (128 to below 163): open `about:addons`. From the gear menu, choose **Install Add-on From File…** and select the Mozilla-signed `regen-dev-inspector-firefox-2.2.0.xpi` without extracting it. Confirm the installation. The inspector stays installed after a restart. For a temporary test of an unsigned build, use **Load Temporary Add-on** at `about:debugging#/runtime/this-firefox` instead.
 3. Allow access to `http://127.0.0.1` and pin the inspector to the browser toolbar. Its popup and extension options share the same controls.
 
 ## Launch the ReGen checkout on Linux
 
-Open one or more project folders in a trusted desktop VSCodium workspace, or open their common parent. Include any checkout that provides shared templates through `--resource-root`. ReGen Source Navigation 2.1.3 checks each workspace folder and up to 64 immediate child directories for Linux launcher markers. It skips hidden children, symbolic links, `node_modules` and `target`. Add a deeper project directly to the workspace.
+Open one or more project folders in a trusted desktop VSCodium workspace, or open their common parent. Include any checkout that provides shared templates through `--resource-root`. ReGen Source Navigation 2.2.0 checks each workspace folder and up to 64 immediate child directories for Linux launcher markers. It skips hidden children, symbolic links, `node_modules` and `target`. Add a deeper project directly to the workspace.
 
-Use the browser with ReGen Dev Inspector 2.1.3 as your default. If your checkout includes the launcher, run the following command from that checkout.
+Use the browser with ReGen Dev Inspector 2.2.0 as your default. If your checkout includes the launcher, run the following command from that checkout.
 
 ```sh
 ./serve.sh --open

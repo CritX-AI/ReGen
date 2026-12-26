@@ -1,8 +1,15 @@
 ReGen Dev Inspector
 
-The ReGen 2.1 loopback browser inspector and report decoder are licensed
+The ReGen 2.2 loopback browser inspector and report decoder are licensed
 under the Apache License, Version 2.0 (see LICENSE).
 Copyright © 2026 Jan Toennemann <jt@critx.ai> (inspector and report decoder)
+
+Jan Toennemann <jt@critx.ai> holds the rights to the bundled ReGen icon
+artwork (icons/icon-16.png, icons/icon-32.png, icons/icon-48.png and
+icons/icon-128.png) and authorizes its use in unmodified ReGen packages.
+The Apache-2.0 grant does not cover this icon artwork or grant trademark
+rights; modified distributions must remove or replace it and must not imply
+affiliation with or endorsement by the rights holder.
 
 This package displays bound source locations in the browser and supports
 optional source navigation in a paired local editor.

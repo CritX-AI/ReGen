@@ -408,6 +408,30 @@ fn kani_counts_and_harness_verdicts_cannot_hide_failures() -> Test {
     assert_eq!(summary.rows[0].fields["level"].value, "error");
     assert_eq!(summary.completion.ok_or("completion")?.value, false);
     assert!(map(Format::KaniJson, b" ** 3 of 2 failed\n").is_err());
+    let rust_path_check = map(
+        Format::KaniJson,
+        b"Checking harness crate::FOO::HARNESS...\nCheck 1: crate::FOO::INVARIANT\n - Status: SUCCESS\nVERIFICATION:- SUCCESSFUL\nComplete - 1 successfully verified harnesses, 0 failures, 1 total.\n",
+    )?;
+    assert_eq!(
+        rust_path_check.rows[0].fields["rule"].value,
+        "crate::FOO::INVARIANT"
+    );
+    assert_eq!(rust_path_check.completion.ok_or("completion")?.value, true);
+    let partial_complete = map(
+        Format::KaniJson,
+        b"Checking harness demo::one...\nVERIFICATION:- SUCCESSFUL\nComplete - 1 successfully verified harnesses, 0 failures, 2 total.\n",
+    )?;
+    assert_eq!(
+        partial_complete.completion.ok_or("completion")?.value,
+        false
+    );
+    assert!(
+        map(
+            Format::KaniJson,
+            b"Complete - 3 successfully verified harnesses, 0 failures, 2 total.\n"
+        )
+        .is_err()
+    );
     for bad in [
         r#"{"harnesses":[{"name":"h","status":"SUCCESS","verdict":"FAILED"}],"verification":"SUCCESS"}"#,
         r#"{"harnesses":[{"name":"h","checks":[]}],"verification":"SUCCESS"}"#,

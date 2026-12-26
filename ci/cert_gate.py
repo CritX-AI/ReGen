@@ -12,11 +12,17 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from typing import NoReturn
 
 SAFE_KEY = re.compile(r"^[A-Za-z0-9_./-]+$")
+SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
+MAX_CASE_BYTES = 1_048_576
+MAX_FILES = 16_384
+MAX_FILE_BYTES = 268_435_456
+MAX_TOTAL_BYTES = 4_294_967_296
 
 
-def fail(message: str) -> "NoReturn":
+def fail(message: str) -> NoReturn:
     print(f"cert_gate: error: {message}", file=sys.stderr, flush=True)
     raise SystemExit(1)
 
@@ -33,20 +39,32 @@ def resolve_cert(explicit: Path | None) -> str:
 
 
 def validate_rel_key(raw: str) -> str:
-    if not raw or not SAFE_KEY.fullmatch(raw):
+    if not raw or len(raw.encode("utf-8")) > 1024 or not SAFE_KEY.fullmatch(raw):
         fail(f"invalid artifact key: {raw!r}")
     parts = raw.split("/")
-    if any(part in ("", ".", "..") for part in parts):
+    if any(part in ("", ".", "..") or len(part.encode("utf-8")) > 128 for part in parts):
         fail(f"unsafe relative artifact key: {raw!r}")
     return raw
 
 
-def binding_entry(key: str, data: bytes) -> dict[str, object]:
-    return {
-        "key": key,
-        "byte_len": len(data),
-        "sha256": hashlib.sha256(data).hexdigest(),
-    }
+def parse_required_sha(raw_sha: object, case_key: str, key: str) -> str:
+    if not isinstance(raw_sha, str):
+        fail(f"{case_key}: missing sha256 digest for {key}")
+    digest = raw_sha.removeprefix("sha256:")
+    if not SHA256_HEX.fullmatch(digest):
+        fail(f"{case_key}: invalid sha256 digest for {key}: {raw_sha!r}")
+    return digest
+
+
+def hash_bounded_file(path: Path, max_bytes: int, label: str) -> tuple[int, str]:
+    if path.is_symlink() or not path.is_file():
+        fail(f"missing or non-regular file: {label}")
+    size = path.stat().st_size
+    if size > max_bytes:
+        fail(f"{label} exceeds {max_bytes}-byte limit ({size} bytes)")
+    with path.open("rb") as handle:
+        digest = hashlib.file_digest(handle, "sha256").hexdigest()
+    return size, digest
 
 
 def collect_case_bindings(case_doc: dict[str, object], case_key: str) -> dict[str, str | None]:
@@ -60,49 +78,61 @@ def collect_case_bindings(case_doc: dict[str, object], case_key: str) -> dict[st
         evidence = node.get("evidence")
         if isinstance(evidence, dict) and isinstance(evidence.get("path"), str):
             key = validate_rel_key(evidence["path"])
-            sha = evidence.get("sha256")
-            digest = sha.removeprefix("sha256:") if isinstance(sha, str) else None
-            if key in expected and expected[key] not in (None, digest) and digest is not None:
+            digest = parse_required_sha(evidence.get("sha256"), case_key, key)
+            if key in expected and expected[key] not in (None, digest):
                 fail(f"{case_key}: conflicting expected digests for {key}")
-            expected[key] = digest or expected.get(key)
+            expected[key] = digest
         cites = node.get("cites")
         if isinstance(cites, list):
             for cite in cites:
                 if isinstance(cite, dict) and isinstance(cite.get("path"), str):
                     key = validate_rel_key(cite["path"])
-                    sha = cite.get("sha256")
-                    digest = sha.removeprefix("sha256:") if isinstance(sha, str) else None
-                    if key in expected and expected[key] not in (None, digest) and digest is not None:
+                    digest = parse_required_sha(cite.get("sha256"), case_key, key)
+                    if key in expected and expected[key] not in (None, digest):
                         fail(f"{case_key}: conflicting expected digests for {key}")
-                    expected[key] = digest or expected.get(key)
+                    expected[key] = digest
+    if len(expected) > MAX_FILES:
+        fail(f"{case_key}: cited file count {len(expected)} exceeds {MAX_FILES}")
     return expected
 
 
 def check_case(args: argparse.Namespace) -> None:
     repo = args.repo.resolve()
     case_key = validate_rel_key(args.case)
-    case_path = (repo / case_key).resolve()
-    if not case_path.is_relative_to(repo) or not case_path.is_file():
+    case_path = repo / case_key
+    if case_path.is_symlink():
+        fail(f"{case_key}: refusing symlinked case file")
+    resolved_case = case_path.resolve()
+    if not resolved_case.is_relative_to(repo) or not resolved_case.is_file():
         fail(f"missing case file {case_key} under {repo}")
+    case_size = resolved_case.stat().st_size
+    if case_size > MAX_CASE_BYTES:
+        fail(f"{case_key}: exceeds {MAX_CASE_BYTES}-byte case limit ({case_size} bytes)")
     try:
-        case_doc = json.loads(case_path.read_bytes().decode("utf-8"))
-    except (UnicodeDecodeError, ValueError) as exc:
+        case_doc = json.loads(resolved_case.read_bytes().decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError) as exc:
         fail(f"{case_key}: invalid UTF-8 JSON: {exc}")
 
     expected = collect_case_bindings(case_doc, case_key)
-    files: dict[str, bytes] = {}
+    verified: dict[str, tuple[Path, int, str]] = {}
+    total_bytes = 0
     for key, pinned_sha in sorted(expected.items()):
-        src = (repo / key).resolve()
+        candidate = repo / key
+        if candidate.is_symlink():
+            fail(f"{case_key}: refusing symlinked original {key}")
+        src = candidate.resolve()
         if not src.is_relative_to(repo) or not src.is_file():
             fail(f"{case_key}: missing bound original {key}")
-        raw = src.read_bytes()
-        actual_sha = hashlib.sha256(raw).hexdigest()
+        byte_len, actual_sha = hash_bounded_file(src, MAX_FILE_BYTES, f"{case_key}:{key}")
+        total_bytes += byte_len
+        if total_bytes > MAX_TOTAL_BYTES:
+            fail(f"{case_key}: aggregate bound bytes exceed {MAX_TOTAL_BYTES}")
         if pinned_sha is not None and actual_sha != pinned_sha:
             fail(f"{case_key}: digest mismatch at {key}: expected {pinned_sha}, got {actual_sha}")
-        files[key] = raw
+        verified[key] = (src, byte_len, actual_sha)
 
     if args.bindings_only:
-        print(f"cert_gate: verified {len(files)} bound originals for {repo.name}/{case_key}", flush=True)
+        print(f"cert_gate: verified {len(verified)} bound originals for {repo.name}/{case_key}", flush=True)
         return
 
     cert = resolve_cert(args.cert)
@@ -117,11 +147,13 @@ def check_case(args: argparse.Namespace) -> None:
 
     with tempfile.TemporaryDirectory(prefix="critx-cert-case-") as tmp:
         stage = Path(tmp).resolve()
-        for key, raw in files.items():
+        entries = []
+        for key in sorted(verified):
+            src, byte_len, actual_sha = verified[key]
             dst = stage / key
             dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.write_bytes(raw)
-        entries = [binding_entry(key, files[key]) for key in sorted(files)]
+            shutil.copyfile(src, dst)
+            entries.append({"key": key, "byte_len": byte_len, "sha256": actual_sha})
         (stage / "inventory.json").write_text(
             json.dumps({"format": "critx.inventory/1", "entries": entries}, indent=2) + "\n",
             encoding="utf-8",
@@ -135,12 +167,14 @@ def check_case(args: argparse.Namespace) -> None:
 
 def check_junit(args: argparse.Namespace) -> None:
     cert = resolve_cert(args.cert)
+    if args.discovery.is_symlink():
+        fail(f"refusing symlinked test discovery manifest: {args.discovery}")
+    if args.report.is_symlink():
+        fail(f"refusing symlinked JUnit report: {args.report}")
     discovery = args.discovery.resolve()
     report = args.report.resolve()
-    if not discovery.is_file():
-        fail(f"missing test discovery manifest: {discovery}")
-    if not report.is_file():
-        fail(f"missing JUnit report: {report}")
+    hash_bounded_file(discovery, MAX_FILE_BYTES, f"discovery:{discovery}")
+    hash_bounded_file(report, MAX_FILE_BYTES, f"junit:{report}")
     with tempfile.TemporaryDirectory(prefix="critx-cert-junit-") as tmp:
         stage = Path(tmp).resolve()
         shutil.copyfile(discovery, stage / "discovery.json")

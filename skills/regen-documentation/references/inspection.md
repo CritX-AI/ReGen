@@ -4,7 +4,7 @@ Use this workflow for a trusted local site or live Markdown guide. An ordinary `
 
 ## Install the two extensions
 
-Use the matching ReGen 2.1 CLI and [extension packages](https://regen.critx.ai/guide/edit-from-browser/). In desktop VSCodium, install **ReGen Source Navigation** (`critx.regen`) from the VSIX in a trusted local workspace. In Firefox install the Mozilla-signed **ReGen Dev Inspector** XPI; in Chromium extract the ZIP and use **Load unpacked** on the directory with `manifest.json`. Allow access to `http://127.0.0.1`. Installing the extensions does not start a listener.
+Use the matching ReGen 2.2 CLI and [extension packages](https://regen.critx.ai/guide/edit-from-browser/). In desktop VSCodium, install **ReGen Source Navigation** (`critx.regen`) from the VSIX in a trusted local workspace. In Firefox install the Mozilla-signed **ReGen Dev Inspector** XPI; in Chromium extract the ZIP and use **Load unpacked** on the directory with `manifest.json`. Allow access to `http://127.0.0.1`. Installing the extensions does not start a listener.
 
 On Linux, if the ReGen checkout includes `serve.sh`, run `./serve.sh --open` from its root with the inspector in the default browser. In a trusted single-folder VSCodium window, have the user check the origin and paths and choose **Pair Once** or **Always Pair This Folder**. Later automatic launches use fresh single-use links. A reading-only address is not a pairing link. **ReGen: Forget Automatic Pairing** clears the saved choice and detaches. For other projects, use one of the manual preparations below.
 

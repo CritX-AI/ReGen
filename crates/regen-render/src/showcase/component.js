@@ -597,7 +597,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     over?.addEventListener('cancel', event => { event.preventDefault(); leave(); });
     over?.addEventListener('close', () => { if (step && !over.open && !is(over, ':popover-open')) clear(); });
     addEventListener('beforeprint', () => clear({refocus:false}));
-    reader.addEventListener('rg-full-escape', event => { if (sheet.open) event.preventDefault(); });
+    reader.addEventListener('rg-full-escape', event => { if (sheet.open || step || focused) event.preventDefault(); });
     // A modal sheet reports Escape as cancel; otherwise the page listens.
     sheet.addEventListener('cancel', event => { event.preventDefault(); clear(); });
     document.addEventListener('keydown', event => {
@@ -636,10 +636,10 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       let id; try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
       // A link to a level opens it in the overlay; a link to a record asks for its bytes.
       if (over && levels.has(id)) { if (step && opened.at(-1)?.id === id) return; viewport.scrollIntoView({ block: 'nearest', behavior: 'instant' }); enter(id); return; }
-      if (!id && step) { clear(); return; }
+      if (!id) { if (step || selected || focused) clear({ refocus: false }); return; }
       const record = order.find(item => item.id === id); if (!record) return;
       viewport.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      focused = record.dataset.rgsRecord; trail = []; tracingTo(true);
+      origin = null; focused = record.dataset.rgsRecord; trail = []; tracingTo(true);
     };
     root.classList.add('rgs-scripted'); store.hidden = true; if (trace) trace.hidden = false;
     for (const item of root.querySelectorAll('[data-rgs-traced]')) item.hidden = true;

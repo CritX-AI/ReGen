@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2: deterministic two-way conversion and chaining across 40 format profiles, fail-closed CERT policy derivation, reversible UTF-8 edits, site and diagram rendering, deployment and startup-wave analysis, and file installation for the selected fixtures and profiles",
     "root_goal": "G1",
     "revision": {
-      "number": 33,
-      "predecessor_sha256": "sha256:80170d636cd30c7de750bb67914fa34eb8d5c1a90390ceea7e0ae2ec9b272198"
+      "number": 34,
+      "predecessor_sha256": "sha256:b75416abb7ec5e932f32d895cd2ea219ebd935a61106dc6b56c5dc02d8a2de3e"
     },
     "modules": []
   },
@@ -98,7 +98,7 @@
     {
       "id": "Sn40",
       "kind": "solution",
-      "statement": "The test reads the three TOML entries by key, compares installed bytes at none, summary and complete, checks the conversion digest and compares the measurement ZIP’s forward file byte for byte.",
+      "statement": "The test reads the three TOML entries by key, compares installed bytes at none, summary and complete, checks the conversion digest and compares the measurement ZIP\u2019s forward file byte for byte.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,

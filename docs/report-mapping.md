@@ -73,7 +73,7 @@ Choose the reader for the report your build already produces. The default build 
 
 For CTest, `completed_subjects` includes tests that ran and failed. Skipped tests and entries in `TestList` without a result appear in `omissions`. A run with omissions or no executed tests has `completion.value` set to false.
 
-For CBMC and Kani, read `fields.obligation.value` alongside `fields.status.value`. A failed `unwinding-assertion` identifies an insufficient loop bound. An unmet `cover` check identifies a target the run did not reach. Failures produce errors and unknown results produce warnings. Both withhold completion, even if the producer reports success. A missing CBMC prover status also leaves completion false.
+For CBMC and Kani, read `fields.obligation.value` alongside `fields.status.value`; a failed `unwinding-assertion` identifies an insufficient loop bound, while an unmet `cover` check identifies a target the run did not reach. Failures produce errors and unknown results produce warnings; both withhold completion even if the producer reports success, and a missing CBMC prover status also leaves completion false.
 
 ### Bind the source file
 

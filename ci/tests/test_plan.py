@@ -232,7 +232,7 @@ class Sealing(unittest.TestCase):
         signed = packages / 'owner-return.xpi'
         for path in (unsigned, signed):
             with zipfile.ZipFile(path, 'w') as bundle:
-                bundle.writestr('manifest.json', b'{"version":"2.1.3"}')
+                bundle.writestr('manifest.json', b'{"version":"2.2.0"}')
                 if path == signed:
                     bundle.writestr('META-INF/signature', b'return')
         self.enterContext(patch.object(editor_assets, 'build', return_value=packages))
@@ -299,8 +299,8 @@ class Sealing(unittest.TestCase):
                     host.assert_called_with(target)
             inventory = inv.load_sealed(directory / 'sealed', None)
             self.assertEqual(inventory.commit, fixture.commit)
-            expected = [*sorted(support.ARCHIVES), 'critx.regen-2.1.3.vsix', 'regen-dev-inspector-chromium-2.1.3.zip',
-                        'regen-dev-inspector-firefox-2.1.3.xpi', 'SHA256SUMS']
+            expected = [*sorted(support.ARCHIVES), 'critx.regen-2.2.0.vsix', 'regen-dev-inspector-chromium-2.2.0.zip',
+                        'regen-dev-inspector-firefox-2.2.0.xpi', 'SHA256SUMS']
             self.assertEqual([c.id for c in inventory.children if c.kind == 'release-asset'],
                              [f'asset:{name}' for name in expected])
             self.assertEqual((directory / 'sealed' / editor_assets.XPI).read_bytes(), signed.read_bytes())

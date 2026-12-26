@@ -13,8 +13,10 @@ bb3343f6ed1421e337c1817ff0c3b5a89f374e4847e39578a6bac590290ee207 | r1.svg
 4ad063d5b169002c6b1488b1a950091a71711b49082a4524bfbdba8e0540f77a | r1-tile.svg
 8130fe149019f313a11af7e044c98171c9d86f7d5ccc155bd6af1ad9a24acc26 | favicon.ico
 3798ce8f73dd956aef39eb9a95f43c6df304780c14fee49b647b57313f4bef97 | touch.png
-9051039bc93df793d4cea0501f9219857b5ddf6e57a154dd3e81bfc9e14cf4d8 | social-preview.png
+f11d3d31221190e3a649954538c9269469ee92c4719133d045a1e0dd337810f0 | social-preview.png
 
+Jan Toennemann <jt@critx.ai> also holds the rights to the ReGen inspector icon
+PNGs in extensions/regen-inspector/extension/icons/ and extensions/regen-inspector/vscode/icon.png.
 The Apache-2.0 grant does not cover this artwork or grant trademark rights.
 Modified distributions must remove or replace all forms of the CritX symbol and must
 not imply affiliation with or endorsement by the rights holder. Reusing or

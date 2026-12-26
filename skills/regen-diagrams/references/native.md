@@ -4,7 +4,7 @@ Keep `format: "regen.diagram/1"`, `id`, `title`, `description`, `root` and `view
 
 ## Choose a layout
 
-Use the [layout gallery](https://regen.critx.ai/guide/diagram-layouts/) or copy a matching example from `examples/diagrams/` in a ReGen 2.1 checkout. The closed schema is `crates/regen-render/contracts/diagram.schema.json`.
+Use the [layout gallery](https://regen.critx.ai/guide/diagram-layouts/) or copy a matching example from `examples/diagrams/` in a ReGen 2.2 checkout. The closed schema is `crates/regen-render/contracts/diagram.schema.json`.
 
 | Question | Native kinds | Example directory |
 | --- | --- | --- |

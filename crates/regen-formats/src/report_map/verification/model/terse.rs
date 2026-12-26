@@ -89,12 +89,12 @@ impl Run<'_, '_> {
         let header = pattern(r"^\s*(?:Checking harness |Harness: )(.+?)(?:\.\.\.)?\s*$")?;
         let check = pattern(r"^\s*Check [0-9]+: (.+?)\s*$")?;
         let detail = pattern(r#"^\s*-\s*(Status|Description|Location):\s*"?(.+?)"?\s*$"#)?;
-        let result = pattern(r"^\s*(?:(Harness|Check|Property|Cover) )?(.+?):\s*([A-Z_]+)\s*$")?;
+        let result = pattern(r"^\s*(?:(Harness|Check|Property|Cover) )?(.+?[^:]):\s+([A-Z_]+)\s*$")?;
         let verdict = pattern(r"^\s*VERIFICATION:\s*-?\s*([A-Z_]+)\s*$")?;
         let failed = pattern(r"^\s*(Failed) Checks?:\s*(.+?)\s*$")?;
         let counts = pattern(r"^\s*\*\*\s+([0-9]+) of ([0-9]+) failed(?: \(.*\))?\.?$")?;
         let complete = pattern(
-            r"^Complete - [0-9]+ successfully verified harnesses, ([0-9]+) failures?, [0-9]+ total\.$",
+            r"^Complete - ([0-9]+) successfully verified harnesses, ([0-9]+) failures?, ([0-9]+) total\.$",
         )?;
         let mut name = None;
         let mut last_harness = None;
@@ -153,6 +153,14 @@ impl Run<'_, '_> {
                 let kind = obligation(id.value, id.value, "");
                 let row = self.result(start..end, &id, &id, &status, kind, name.as_ref())?;
                 self.map.report.rows.push(row);
+            } else if let Some(fields) = check.captures(body) {
+                let id = Text::capture(fields.get(1).ok_or_else(invalid)?, start)?;
+                pending = Some(Check {
+                    id,
+                    description: None,
+                    status: None,
+                    start,
+                });
             } else if let Some(fields) = result.captures(body) {
                 let id = Text::capture(fields.get(2).ok_or_else(invalid)?, start)?;
                 let status = Text::capture(fields.get(3).ok_or_else(invalid)?, start)?;
@@ -168,24 +176,32 @@ impl Run<'_, '_> {
                     let row = self.result(start..end, &id, &id, &status, kind, name.as_ref())?;
                     self.map.report.rows.push(row);
                 }
-            } else if let Some(fields) = check.captures(body) {
-                let id = Text::capture(fields.get(1).ok_or_else(invalid)?, start)?;
-                pending = Some(Check {
-                    id,
-                    description: None,
-                    status: None,
-                    start,
-                });
             } else if let Some(fields) = counts.captures(body) {
                 let failed = Text::capture(fields.get(1).ok_or_else(invalid)?, start)?;
                 let total = Text::capture(fields.get(2).ok_or_else(invalid)?, start)?;
                 self.counts(&failed, &total, name.as_ref())?;
             } else if let Some(fields) = complete.captures(body) {
-                let failed = Text::capture(fields.get(1).ok_or_else(invalid)?, start)?;
-                let value = if failed.decimal(0)? == 0 {
-                    "SUCCESS"
-                } else {
+                let verified = Text::capture(fields.get(1).ok_or_else(invalid)?, start)?
+                    .value
+                    .parse::<usize>()
+                    .map_err(|_e| invalid())?;
+                let failures = Text::capture(fields.get(2).ok_or_else(invalid)?, start)?
+                    .value
+                    .parse::<usize>()
+                    .map_err(|_e| invalid())?;
+                let total = Text::capture(fields.get(3).ok_or_else(invalid)?, start)?
+                    .value
+                    .parse::<usize>()
+                    .map_err(|_e| invalid())?;
+                if verified.checked_add(failures).is_none_or(|sum| sum > total) {
+                    return Err(invalid());
+                }
+                let value = if failures > 0 {
                     "FAILURE"
+                } else if total == 0 || verified < total {
+                    "UNKNOWN"
+                } else {
+                    "SUCCESS"
                 };
                 self.verdict(&Text {
                     value,

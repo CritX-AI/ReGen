@@ -4,7 +4,7 @@
 
 Double-click inside the box or choose **Edit** to change the rendered text in place. Select Markdown text to apply bold (**Ctrl+B**), italic (**Ctrl+I**), inline code (**Ctrl+E**), strikethrough or a link (**Ctrl+K**). Code and supported string fields use plain text. **Approve & Save** (**Ctrl+S** or **Ctrl+Enter**) writes the verified range without switching to the editor. **Discard** or Escape restores the original content. Use **Cmd** for editing shortcuts on macOS.
 
-Use ReGen 2.1 with **ReGen Dev Inspector 2.1.3** and **ReGen Source Navigation 2.1.3**. In desktop VSCodium, choose **Extensions: Install from VSIX…** and select `critx.regen-2.1.3.vsix`. The extension requires the VS Code API `^1.101.0` and a trusted local workspace. It does not run in a remote or web editor. Installation starts no listener.
+Use ReGen 2.2 with **ReGen Dev Inspector 2.2.0** and **ReGen Source Navigation 2.2.0**. In desktop VSCodium, choose **Extensions: Install from VSIX…** and select `critx.regen-2.2.0.vsix`. The extension requires the VS Code API `^1.101.0` and a trusted local workspace. It does not run in a remote or web editor. Installation starts no listener.
 
 ## Pair multiple running guides on Linux
 
