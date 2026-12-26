@@ -52,6 +52,8 @@ use canonical::{canonical, json_value};
 pub mod asciidoc;
 #[cfg(feature = "csv")]
 pub mod csv;
+#[cfg(any(feature = "csv", feature = "report-map"))]
+mod csv_record;
 #[cfg(feature = "markdown")]
 pub mod frontmatter;
 #[cfg(feature = "html-convert")]
