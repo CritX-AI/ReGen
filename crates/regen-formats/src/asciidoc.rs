@@ -11,7 +11,7 @@ use crate::{
     Profile,
     rules::{Adapter, Effect, HeldBy, RoundTrip, Rule, SPELLING},
     semantic::{Binder, Native, Step},
-    source::{Budget, Inventory, RunPath, admit, append, check_cancel, unsupported},
+    source::{Budget, Inventory, admit, append, check_cancel, unsupported},
 };
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, LinkType, Tag, TagEnd};
 use regen_core::{
@@ -444,6 +444,7 @@ impl AdmonitionKind {
         }
     }
 
+    #[cfg(feature = "html-convert")]
     fn from_class(class: &str) -> Option<Self> {
         let mut has_block = false;
         let mut found = None;
@@ -3694,7 +3695,7 @@ pub fn to_html(
     let mut out = Vec::new();
     write_blocks_html(&doc.blocks, &mut out, maximum, true, cancel)?;
     budget.charge_named(out.capacity(), "AsciiDoc HTML output")?;
-    let plain = RunPath::Plain.limits(limits);
+    let plain = crate::source::RunPath::Plain.limits(limits);
     crate::html_conversion::validate_in(html_reader, &out, &plain, cancel)?;
     Ok(out)
 }

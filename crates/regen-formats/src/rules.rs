@@ -45,10 +45,7 @@ impl Effect {
 }
 /// The serialization of a table row's effect: a rewriting rule is a mapped one with `"value": "rewritten"`.
 impl serde::Serialize for Effect {
-    fn serialize<S: serde::Serializer>(
-        &self,
-        serializer: S,
-    ) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(None)?;
         match self {
@@ -118,10 +115,7 @@ pub struct Adapter {
     pub round_trip: Option<RoundTrip>,
     pub held_by: &'static [HeldBy],
 }
-fn profile<S: serde::Serializer>(
-    profile: &Profile,
-    serializer: S,
-) -> std::result::Result<S::Ok, S::Error> {
+fn profile<S: serde::Serializer>(profile: &Profile, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(profile.id())
 }
 impl Adapter {
@@ -1502,7 +1496,7 @@ mod tests {
             + extra_md
             + extra_wl
             + 2 * usize::from(cfg!(all(feature = "rst", feature = "csv")))
-            + super::all()
+            + all()
                 .iter()
                 .filter(|t| {
                     crate::is_foundation(t.source)

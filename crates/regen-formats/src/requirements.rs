@@ -342,7 +342,6 @@ pub fn conversion(
 /// order. Empty until a package implements one: a table is listed only beside its conversion.
 pub fn tables() -> Vec<&'static crate::rules::Adapter> {
     #[cfg(any(feature = "reqif", feature = "rst", feature = "sysml"))]
-    use view::Format;
     let mut all: Vec<&'static crate::rules::Adapter> = Vec::new();
     #[cfg(feature = "reqif")]
     all.extend_from_slice(crate::reqif::Reqif::tables());

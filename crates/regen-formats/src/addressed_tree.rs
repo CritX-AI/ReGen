@@ -46,6 +46,14 @@ pub struct TreeBuilder {
     nodes: Vec<Node>,
     maximum: u64,
 }
+impl std::fmt::Debug for TreeBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TreeBuilder")
+            .field("nodes", &self.nodes.len())
+            .field("maximum", &self.maximum)
+            .finish_non_exhaustive()
+    }
+}
 
 impl TreeBuilder {
     #[must_use]

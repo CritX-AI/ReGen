@@ -27,6 +27,18 @@ pub enum Metadata<'a> {
     // TOML root only when that explicitly selected frontmatter is present.
     Toml(Box<crate::toml::Document<'a>>),
 }
+#[cfg(any(feature = "yaml", feature = "toml"))]
+impl std::fmt::Debug for Metadata<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            #[cfg(feature = "yaml")]
+            Self::Yaml(_) => "Yaml(..)",
+            #[cfg(feature = "toml")]
+            Self::Toml(_) => "Toml(..)",
+        })
+    }
+}
+#[derive(Debug)]
 pub struct Delimiters {
     pub opening: Range<usize>,
     pub metadata: Range<usize>,
@@ -36,6 +48,14 @@ pub struct Occurrence<'a> {
     pub event: Event<'a>,
     pub span: Range<usize>,
 }
+impl std::fmt::Debug for Occurrence<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Occurrence")
+            .field("span", &self.span)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug)]
 pub struct Definition {
     pub span: Range<usize>,
 }

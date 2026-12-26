@@ -51,6 +51,14 @@ pub struct Document<'a> {
     number_spans: Vec<NumberSpan>,
     root: usize,
 }
+impl std::fmt::Debug for Document<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Document")
+            .field("original_len", &self.original_len)
+            .field("nodes", &self.nodes.len())
+            .finish_non_exhaustive()
+    }
+}
 struct Builder<'a, 'l, 'o> {
     parser: Parser<'a, granit_parser::StrInput<'a>>,
     // How far the parser library may read one scalar or tag: what the budget has left for decoding it.
@@ -1481,7 +1489,7 @@ pub(crate) fn integer_decimal_bounded<'a>(
         .ok_or_else(|| Error::limit("YAML radix decimal size"))?;
     let capacity = upper.div_ceil(9);
     if capacity
-        .checked_mul(std::mem::size_of::<u32>())
+        .checked_mul(size_of::<u32>())
         .and_then(|n| n.checked_add(upper))
         .is_none_or(|n| n as u64 > maximum)
     {

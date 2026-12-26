@@ -620,6 +620,7 @@ pub fn from_json_checked(
     .map_err(|error| recode(error, CODES))
 }
 /// The reStructuredText profile with a Sphinx-Needs configuration.
+#[derive(Debug)]
 pub struct RstNeeds;
 impl Format for RstNeeds {
     const NAME: &'static str = "rst-needs";

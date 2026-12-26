@@ -1015,12 +1015,8 @@ impl<'a> FormatProvider<'a> {
                     });
                     let output_digest = metadata.digest();
                     let output_identity = regen_core::sha256(
-                        format!(
-                            "{}\0{output_digest}\0{}",
-                            declaration.id,
-                            crate::source::UNIVERSE_VERSION
-                        )
-                        .as_bytes(),
+                        format!("{}\0{output_digest}\0{}", declaration.id, UNIVERSE_VERSION)
+                            .as_bytes(),
                     );
                     let mut rows = dispositions
                         .map(|report| {
@@ -1056,9 +1052,9 @@ impl<'a> FormatProvider<'a> {
                         table.write(b"[")?;
                         table.row(&crate::records::UNITS_FORMAT)?;
                         table.row(input)?;
-                        table.row(&crate::source::UNIVERSE_VERSION)?;
+                        table.row(&UNIVERSE_VERSION)?;
                         stream.row(&crate::records::DISPOSITIONS_FORMAT)?;
-                        stream.row(&crate::source::UNIVERSE_VERSION)?;
+                        stream.row(&UNIVERSE_VERSION)?;
                         stream.row(&[input])?;
                         metadata.with_view(|output| stream.row(&[output]))?;
                         stream.row(&decisions.reasons().collect::<Vec<_>>())?;
@@ -1197,7 +1193,7 @@ impl<'a> FormatProvider<'a> {
                         stream.json(&disposition)?;
                         stream.write(b",\"outputs\":[")?;
                         if byte_passthrough || (mapped && exact_output) {
-                            stream.json(&crate::source::rebind_unit(
+                            stream.json(&rebind_unit(
                                 unit,
                                 &declaration.id,
                                 output_digest,
@@ -1372,7 +1368,7 @@ impl<'a> FormatProvider<'a> {
                         table.write(b"[")?;
                         table.row(&crate::records::UNITS_FORMAT)?;
                         metadata.with_view(|output| table.row(output))?;
-                        table.row(&crate::source::UNIVERSE_VERSION)?;
+                        table.row(&UNIVERSE_VERSION)?;
                         // Every reason an edge can state is known before the first edge: the dictionary precedes the rows.
                         let covered = covers(below);
                         let mut reasons = vec![CONTRIBUTORS, UNRESOLVED_ORIGIN];
@@ -1381,7 +1377,7 @@ impl<'a> FormatProvider<'a> {
                         }
                         stream.write(b"[")?;
                         stream.row(&crate::records::PROVENANCE_FORMAT)?;
-                        stream.row(&crate::source::UNIVERSE_VERSION)?;
+                        stream.row(&UNIVERSE_VERSION)?;
                         stream.row(&invocation_digest)?;
                         stream.row(&[input])?;
                         metadata.with_view(|output| stream.row(&[output]))?;
@@ -2582,15 +2578,7 @@ pub(crate) fn conversion_bytes(
     }
     #[cfg(feature = "foundation")]
     if crate::CERT_CONVERSIONS.contains(&(mode, source, target)) {
-        return crate::cert::convert(
-            source,
-            target,
-            bytes,
-            bound,
-            limits,
-            cancel,
-            final_newline,
-        );
+        return crate::cert::convert(source, target, bytes, bound, limits, cancel, final_newline);
     }
     #[cfg(feature = "csv")]
     if crate::CSV_CONVERSIONS.contains(&(mode, source, target)) {
@@ -2929,9 +2917,9 @@ fn output_root<'a>(
     digest: &'a str,
     identity: &str,
     length: u64,
-) -> crate::source::ReboundUnit<'a> {
+) -> ReboundUnit<'a> {
     referenced();
-    crate::source::ReboundUnit {
+    ReboundUnit {
         id: unit_id(
             identity,
             Universe::TypedValues,
@@ -2940,8 +2928,8 @@ fn output_root<'a>(
             std::iter::empty(),
         ),
         universe: &Universe::TypedValues,
-        universe_version: &Version(crate::source::UNIVERSE_VERSION),
-        span: Some(crate::source::ReboundSpan {
+        universe_version: &Version(UNIVERSE_VERSION),
+        span: Some(ReboundSpan {
             artifact_id: artifact,
             sha256: digest,
             start: 0,

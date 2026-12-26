@@ -46,6 +46,14 @@ pub struct Lexed<'a> {
     /// opening token; `u32::MAX` for every other token.
     pub pair: Vec<u32>,
 }
+impl std::fmt::Debug for Lexed<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lexed")
+            .field("tokens", &self.tokens.len())
+            .field("source_bytes", &self.source.len())
+            .finish_non_exhaustive()
+    }
+}
 impl<'a> Lexed<'a> {
     pub fn text(&self, index: usize) -> &'a str {
         let token = self.tokens[index];

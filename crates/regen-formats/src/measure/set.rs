@@ -47,7 +47,16 @@ pub struct MemberInput {
     /// Digest of the input's canonical value form, where its profile has one.
     pub value_sha256: Option<String>,
 }
+impl std::fmt::Debug for MemberInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MemberInput")
+            .field("held", &self.held)
+            .field("fired", &self.fired.len())
+            .finish_non_exhaustive()
+    }
+}
 /// A case of the manifest whose input could not be read. It stays in the population.
+#[derive(Debug)]
 pub struct MissingCase {
     pub id: String,
     pub label: String,
@@ -68,6 +77,15 @@ pub struct SetInput {
     pub chain: Option<Metric>,
     pub reference: Option<Reference>,
     pub caveats: Vec<String>,
+}
+impl std::fmt::Debug for SetInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SetInput")
+            .field("members", &self.members.len())
+            .field("missing", &self.missing.len())
+            .field("models", &self.models.len())
+            .finish_non_exhaustive()
+    }
 }
 const CAVEATS: [&str; 16] = [
     "producer_asserted_mapping",

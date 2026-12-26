@@ -440,7 +440,7 @@ impl<'a> Index<'a> {
     pub(crate) fn stated_at<'p, T>(
         &self,
         node: usize,
-        statements: &'p std::collections::BTreeMap<String, T>,
+        statements: &'p BTreeMap<String, T>,
     ) -> Option<(String, usize, &'p T)> {
         let pointer = self.pointer(node);
         let mut length = pointer.len();
@@ -872,18 +872,16 @@ impl<'a> Index<'a> {
         let profiles = [self.profile, other.profile];
         let req_family = profiles.iter().any(|p| crate::has_document_view(*p))
             && profiles.iter().all(|p| {
-                matches!(p, Profile::Json | Profile::Toml | Profile::Yaml | Profile::Csv)
-                    || crate::has_document_view(*p)
+                matches!(
+                    p,
+                    Profile::Json | Profile::Toml | Profile::Yaml | Profile::Csv
+                ) || crate::has_document_view(*p)
             });
         let wl_family = profiles.iter().any(|p| crate::is_workload(*p))
             && profiles.iter().all(|p| {
                 matches!(
                     p,
-                    Profile::Json
-                        | Profile::Toml
-                        | Profile::Yaml
-                        | Profile::Csv
-                        | Profile::Jsonl
+                    Profile::Json | Profile::Toml | Profile::Yaml | Profile::Csv | Profile::Jsonl
                 ) || crate::is_workload(*p)
             });
         self.profile != other.profile
@@ -937,7 +935,10 @@ impl<'a> Index<'a> {
             Class::Number => 4,
             Class::Boolean => 5,
             Class::Null => 6,
-            _ => 7,
+            #[cfg(feature = "toml")]
+            Class::Datetime => 7,
+            #[cfg(any(feature = "yaml", feature = "toml"))]
+            Class::Reference => 7,
         };
         let (left, right) = (group(a.native.class()), group(b.native.class()));
         left == right
@@ -1468,6 +1469,13 @@ pub(crate) enum Model<'a> {
     #[cfg(feature = "csv")]
     Csv(crate::csv::Document<'a>),
     /// The addressed typed-value tree of a domain view, with the resources the artifact was read under.
+    #[cfg_attr(
+        not(any(feature = "requirements", feature = "workload")),
+        expect(
+            dead_code,
+            reason = "J-INTERFACE: only the requirements and workload readers construct this shared domain view"
+        )
+    )]
     Tree(crate::addressed_tree::Tree, crate::Context<'a>),
 }
 impl<'a> Model<'a> {
@@ -1803,19 +1811,19 @@ impl<'a> Model<'a> {
 
 /// One native typed semantic address component. String keys and ordinals never
 /// share an identity; aliases/records retain their explicit native roles.
-#[derive(Clone, Copy, serde::Serialize)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 #[serde(untagged)]
 pub enum SourceAddressValue<'a> {
     Key(&'a str),
     Ordinal(u64),
     None,
 }
-#[derive(Clone, Copy, serde::Serialize)]
+#[derive(Clone, Copy, Debug, serde::Serialize)]
 pub struct SourceAddressPart<'a> {
     pub kind: &'static str,
     pub value: SourceAddressValue<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct SourceIndexNode<'a> {
     pub address: &'a [SourceAddressPart<'a>],
     pub kind: &'static str,

@@ -50,7 +50,7 @@ fn every_node(
             )
             .unwrap_err()
             .disposition,
-            regen_core::contracts::Disposition::Unsupported
+            Disposition::Unsupported
         )
     }
     a.visit(profile, source, "source", &limits, &cancel, |unit| {
@@ -260,7 +260,7 @@ fn checked_json_toml_and_toml_json_preserve_representable_nodes() {
     let limits = Limits::bounded();
     let cancel = regen_core::NeverCancel;
     let source = br#"{"a":{"b":[1,-0.0,{},[]]},"s":"x"}"#;
-    let document = crate::json::Document::parse(source, &limits).unwrap();
+    let document = json::Document::parse(source, &limits).unwrap();
     let output = crate::toml::from_json_checked(&document, &limits, &cancel).unwrap();
     every_node(Profile::Json, source, &output, true, Profile::Toml);
     let source = b"a.b = [0x10, 2]\n[[items]]\nx = true\n";
@@ -604,10 +604,7 @@ fn a_requirements_tree_binds_at_the_addresses_of_its_json() {
         );
         assert!(index.ordered() && !other.ordered());
         // A conversion's statement about a value covers the value and everything below it, and nothing beside it.
-        let statements = std::collections::BTreeMap::from([(
-            "/items".to_owned(),
-            "mapping-exclusion".to_owned(),
-        )]);
+        let statements = BTreeMap::from([("/items".to_owned(), "mapping-exclusion".to_owned())]);
         for node in 0..index.len() {
             let pointer = index.pointer(node);
             let found = index.stated_at(node, &statements);

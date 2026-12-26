@@ -2246,13 +2246,13 @@ fn a_reqif_file_is_read_as_reqif_or_not_at_all() {
     let Some(nodes) = &read.items[0].text else {
         panic!("no text")
     };
-    let regen_formats::requirements::view::TextNode::Element { children, .. } = &nodes[0] else {
+    let requirements::view::TextNode::Element { children, .. } = &nodes[0] else {
         panic!("no div")
     };
     let attributes: Vec<(String, String)> = children
         .iter()
         .filter_map(|child| match child {
-            regen_formats::requirements::view::TextNode::Element { attributes, .. } => Some(
+            requirements::view::TextNode::Element { attributes, .. } => Some(
                 attributes
                     .iter()
                     .map(|(name, value)| (name.value.clone(), value.value.clone())),
@@ -2806,7 +2806,7 @@ fn a_schema_valid_document_reads_whatever_it_names_and_bounds() {
             .unwrap()
             .keys()
             .map(String::as_str)
-            .collect::<std::collections::BTreeSet<_>>(),
+            .collect::<BTreeSet<_>>(),
         ["o2", "ot"].into()
     );
     assert_eq!(view["items"]["A"]["type"], "ot");

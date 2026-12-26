@@ -264,10 +264,10 @@ fn blocks_are_read_or_refused_as_docutils_delimits_them() {
     assert_eq!(body(included), serde_json::json!([{"outline":[{"opaque":".. include:: shared/header.rst\n   :start-line: 2"},{"body":[{"e":"p","c":["Text."]}]}]}]).to_string());
     assert_eq!(ok(normal(included)), included);
     assert!(
-        regen_formats::rst::is_include(".. INCLUDE:: x")
-            && regen_formats::rst::is_include("..  include:: x")
-            && !regen_formats::rst::is_include(".. includes:: x")
-            && !regen_formats::rst::is_include(".. include x")
+        rst::is_include(".. INCLUDE:: x")
+            && rst::is_include("..  include:: x")
+            && !rst::is_include(".. includes:: x")
+            && !rst::is_include(".. include x")
     );
     // A block quote directive ends in an attribution as a block quote does, and writes it back.
     let epigraph = ".. epigraph::\n\n   Do not play this piece fast.\n\n   -- Scott Joplin\n";

@@ -1388,11 +1388,11 @@ pub fn unresolved_references(
     )
 }
 /// The first number of the view that JSON has no number for: `INF`, `-INF` or `NaN`, as a real value or a bound.
-fn nonfinite(view: &View) -> Option<&crate::requirements::view::Spanned<String>> {
-    fn residue(members: &[Member]) -> Option<&crate::requirements::view::Spanned<String>> {
+fn nonfinite(view: &View) -> Option<&requirements::view::Spanned<String>> {
+    fn residue(members: &[Member]) -> Option<&requirements::view::Spanned<String>> {
         members.iter().find_map(|member| one(&member.value))
     }
-    fn one(value: &Residue) -> Option<&crate::requirements::view::Spanned<String>> {
+    fn one(value: &Residue) -> Option<&requirements::view::Spanned<String>> {
         match value {
             Residue::Number(lexeme) if !schema::lexical::finite(&lexeme.value) => Some(lexeme),
             Residue::Map(members) => residue(members),
@@ -1400,9 +1400,7 @@ fn nonfinite(view: &View) -> Option<&crate::requirements::view::Spanned<String>>
             _ => None,
         }
     }
-    fn outline(
-        nodes: &[crate::requirements::view::Node],
-    ) -> Option<&crate::requirements::view::Spanned<String>> {
+    fn outline(nodes: &[requirements::view::Node]) -> Option<&requirements::view::Spanned<String>> {
         nodes
             .iter()
             .find_map(|node| residue(&node.residue).or_else(|| outline(&node.outline)))
@@ -1735,6 +1733,7 @@ fn ordered(tree: &Tree) -> Vec<Ordered<'_>> {
 }
 
 /// The ReqIF profile.
+#[derive(Debug)]
 pub struct Reqif;
 impl Format for Reqif {
     const NAME: &'static str = "reqif";

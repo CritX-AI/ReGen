@@ -41,6 +41,7 @@ struct Case {
     id: String,
     profile: String,
     input: Binding,
+    #[cfg(any(feature = "csv", feature = "frontmatter"))]
     oracle: Option<Binding>,
     expected_disposition: String,
     source: Source,

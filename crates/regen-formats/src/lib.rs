@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
+#![cfg_attr(
+    test,
+    expect(
+        dead_code_pub_in_binary,
+        reason = "J-TEST: the unit test binary has no downstream callers of the library's public API"
+    )
+)]
 //! Read, write and compare structured data and markup with a parser selected for each format.
 //!
 //! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
@@ -2107,8 +2114,10 @@ pub fn compare_in(
             == foundation::normalize(p, right, limits, cancel)?),
         #[cfg(feature = "json")]
         #[cfg(feature = "foundation")]
-        p if is_cert(p) => Ok(cert::normalize(p, left, limits, cancel)?
-            == cert::normalize(p, right, limits, cancel)?),
+        p if is_cert(p) => {
+            Ok(cert::normalize(p, left, limits, cancel)?
+                == cert::normalize(p, right, limits, cancel)?)
+        }
         #[cfg(feature = "json")]
         Profile::Json => json_support::compare(left, right, policy, limits, cancel),
         #[cfg(feature = "csv")]

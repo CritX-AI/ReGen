@@ -29,7 +29,7 @@ impl Offsets {
     }
     fn storage(&self) -> usize {
         match self {
-            Self::Utf16 { pairs } => pairs.capacity() * std::mem::size_of::<usize>(),
+            Self::Utf16 { pairs } => pairs.capacity() * size_of::<usize>(),
             _ => 0,
         }
     }
@@ -68,7 +68,7 @@ pub(super) fn lexical<F: FnMut(&UnitRef<'_>) -> Result<()>>(
     }
     let mut characters = 0;
     let mut original_start = 0;
-    crate::source::lexical_ranges(text, |range, role| {
+    lexical_ranges(text, |range, role| {
         characters += text[range.clone()].chars().count();
         let original_end = offsets.at(characters, range.end);
         inventory.emit(

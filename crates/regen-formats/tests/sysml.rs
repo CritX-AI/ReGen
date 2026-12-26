@@ -244,7 +244,7 @@ fn the_tokenizer_refuses_with_a_code_and_an_offset() {
             lexical(source),
             (expected, Some(offset)),
             "{:?}",
-            std::string::String::from_utf8_lossy(source)
+            String::from_utf8_lossy(source)
         );
     }
     // Non-ASCII text stands inside names, strings, comments and notes.
@@ -1396,7 +1396,7 @@ fn limits_and_cancellation_stop_the_reader() {
         "limit_exceeded"
     );
     // A long flat file stays within its bounds: 20,000 members, no recursion.
-    let mut flat = std::string::String::from("package 'P' {\n");
+    let mut flat = String::from("package 'P' {\n");
     for index in 0..20_000 {
         flat.push_str(&format!("    requirement <'R{index}'>;\n"));
     }

@@ -653,9 +653,6 @@ fn yaml_core_tags_resolve_by_uri_and_non_specific_tags_keep_their_type() {
         let error = Document::parse(source.as_bytes(), &Limits::bounded())
             .err()
             .unwrap();
-        assert_eq!(
-            error.disposition,
-            regen_core::contracts::Disposition::InvalidInput
-        );
+        assert_eq!(error.disposition, Disposition::InvalidInput);
     }
 }

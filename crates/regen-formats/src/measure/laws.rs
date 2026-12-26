@@ -116,6 +116,15 @@ pub struct Trip<'a> {
     /// An earlier form of the same input, compared with the same reconstruction.
     pub original: Option<(&'a str, &'a [u8])>,
 }
+impl std::fmt::Debug for Trip<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Trip")
+            .field("profile", &self.profile)
+            .field("source_bytes", &self.source.len())
+            .field("back_bytes", &self.back.len())
+            .finish_non_exhaustive()
+    }
+}
 /// `G(F(a))` against `a`: stated under the strongest relation that holds, with every relation tried as a part.
 /// Returns the metric and the grade: `bytes`, `values` or `none`.
 pub fn source_restored(
