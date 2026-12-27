@@ -1,0 +1,25 @@
+{
+  "format": "regen.diagram/1",
+  "id": "layer-stack",
+  "title": "From pressure samples to operator alerts",
+  "description": "Each band adds context to the sensor reading. The upper bands operate on calibrated values.",
+  "root": "layer-stack",
+  "views": [{
+    "id": "layer-stack",
+    "title": "From pressure samples to operator alerts",
+    "description": "Each band adds context to the sensor reading. The upper bands operate on calibrated values.",
+    "size": "fit",
+    "layout": {
+      "kind": "layer_stack",
+      "axis_label": "Abstraction",
+      "axis_direction": "up"
+    },
+    "nodes": [
+      {"id": "band-1", "label": "Operator display", "data": {"kind": "layer_band", "index": "L1", "note": "Present the alarm and sample age"}},
+      {"id": "band-2", "label": "Alarm policy", "data": {"kind": "layer_band", "index": "L2", "note": "Apply hysteresis and persistence"}},
+      {"id": "band-3", "label": "Engineering units", "focal": true, "data": {"kind": "layer_band", "index": "L3", "note": "Map counts to calibrated pressure"}},
+      {"id": "band-4", "label": "Acquisition", "data": {"kind": "layer_band", "index": "L4", "note": "Check the frame counter and timestamp"}},
+      {"id": "band-5", "label": "Transducer", "data": {"kind": "layer_band", "index": "L5", "note": "Convert diaphragm displacement to voltage"}}
+    ]
+  }]
+}

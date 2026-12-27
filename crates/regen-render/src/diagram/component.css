@@ -88,7 +88,8 @@
 .rgd-svg .rgd-soft {stroke:var(--rgd-soft)}
 .rgd-svg .rgd-accent {stroke:var(--rgd-accent)}
 .rgd-svg .rgd-link {stroke:var(--rgd-link)}
-.rgd-svg .rgd-connector {fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.rgd-svg .rgd-connector,.rgd-svg .rgd-stop {fill:none;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.rgd-svg .rgd-ribbon {fill:var(--rgd-paint-stroke,var(--rgd-muted));fill-opacity:.32;stroke-width:.5;stroke-opacity:.55}
 .rgd-svg .rgd-label-mask {fill:var(--rgd-paper);stroke:none}
 /* GSN marks drawn beside an outline: undeveloped and uninstantiated marks, the module band. */
 .rgd-svg .rgd-gsn-mark {fill:var(--rgd-paper);stroke:var(--rgd-paint-stroke,var(--rgd-rule-solid));stroke-width:1.5}

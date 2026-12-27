@@ -324,7 +324,12 @@ impl<'a> Scene<'a> {
             self.writer.color(&format!("{palette}-stroke"), &p.stroke)?;
             self.writer.color(&format!("{palette}-ink"), &p.text)?;
             for (name, kind) in kinds {
-                self.writer.style(&name, &palette, kind == Target::Edge)?;
+                self.writer.style(
+                    &name,
+                    &palette,
+                    kind == Target::Edge,
+                    matches!(self.view.layout, super::Layout::Sankey { .. }),
+                )?;
             }
         }
         Ok(styles)
@@ -467,7 +472,13 @@ impl<'a> Scene<'a> {
                     self.writer.line(&pts, false, ctx.style, "", "", dashed)?;
                 }
                 "path" if ctx.edge.is_some() => {
-                    self.edge(ctx, get("marker-start"), get("marker-end"), dashed)?;
+                    self.edge(
+                        ctx,
+                        get("d"),
+                        get("marker-start"),
+                        get("marker-end"),
+                        dashed,
+                    )?;
                 }
                 "path" => self.outline(
                     ctx,
@@ -492,14 +503,13 @@ impl<'a> Scene<'a> {
         end: &str,
         dashed: bool,
     ) -> Result<()> {
-        let closed = path.ends_with('Z');
-        for points in outlines(path)? {
-            let pts = points
-                .into_iter()
-                .map(|p| self.coord(ctx, p, ctx.node))
-                .collect::<Vec<_>>();
+        for outline in outlines(path)? {
+            let path = outline.project(
+                |_, p| self.coord(ctx, p, ctx.node),
+                |_, p| self.coord(ctx, p, ctx.node),
+            );
             self.writer
-                .line(&pts, closed, ctx.style, start, end, dashed)?;
+                .path(&path, ctx.style, start, end, dashed, false)?;
         }
         Ok(())
     }
@@ -542,7 +552,14 @@ impl<'a> Scene<'a> {
         Ok(())
     }
 
-    fn edge(&mut self, ctx: Context<'_>, start: &str, end: &str, dashed: bool) -> Result<()> {
+    fn edge(
+        &mut self,
+        ctx: Context<'_>,
+        d: &str,
+        start: &str,
+        end: &str,
+        dashed: bool,
+    ) -> Result<()> {
         let id = ctx.edge.ok_or_else(geometry)?;
         let edge = self
             .view
@@ -568,7 +585,51 @@ impl<'a> Scene<'a> {
             (s.from.as_str(), s.to.as_str())
         });
         self.writer.comment(&format!("Edge {id}: {from} -> {to}"))?;
-        if path["kind"] == "orthogonal" {
+        let ribbon = path["kind"] == "ribbon";
+        if ribbon || path["kind"] == "orthogonal" && d.contains(['Q', 'C']) {
+            let outlines = outlines(d)?;
+            let [outline] = outlines.as_slice() else {
+                return Err(geometry());
+            };
+            if ribbon
+                && (!outline.closed
+                    || outline.vertices.len() != 4
+                    || data["d"] != d
+                    || !start.is_empty()
+                    || !end.is_empty())
+            {
+                return Err(geometry());
+            }
+            let projected = outline.project(
+                |i, p| {
+                    let port = if ribbon {
+                        Some(if i == 0 || i == 3 { from } else { to })
+                    } else if i == 0 {
+                        Some(from)
+                    } else if i + 1 == outline.vertices.len() {
+                        Some(to)
+                    } else {
+                        None
+                    };
+                    self.coord(ctx, p, port)
+                },
+                // Keep each horizontal tangent tied to the same bar as
+                // its endpoint if a typesetter grows a title frame.
+                |i, p| {
+                    self.coord(
+                        ctx,
+                        p,
+                        if ribbon {
+                            Some(if i == 0 || i == 3 { from } else { to })
+                        } else {
+                            None
+                        },
+                    )
+                },
+            );
+            self.writer
+                .path(&projected, ctx.style, start, end, dashed, ribbon)?;
+        } else if path["kind"] == "orthogonal" {
             let corners = array(data, "points")?;
             let points = corners
                 .iter()
@@ -588,7 +649,7 @@ impl<'a> Scene<'a> {
                 })
                 .collect::<Result<Vec<_>>>()?;
             self.writer
-                .line(&points, false, ctx.style, start, end, dashed)
+                .line(&points, false, ctx.style, start, end, dashed)?;
         } else {
             let source = point(&data["start"])?;
             let target = point(&data["end"])?;
@@ -615,15 +676,70 @@ impl<'a> Scene<'a> {
             } else {
                 self.writer
                     .line(&[first, last], false, ctx.style, start, end, dashed)
-            }
+            }?;
+        }
+        if end.ends_with("-blocked)") {
+            // A real bar, attached to the target frame, works independently of
+            // the host's available arrow-tip names and line dash settings.
+            let [.., previous, last] = array(data, "points")? else {
+                return Err(geometry());
+            };
+            let (x, y) = point(last)?;
+            let (u, v) = point(previous)?;
+            let (dx, dy) = if x == u && y != v {
+                (4., 0.)
+            } else if y == v && x != u {
+                (0., 4.)
+            } else {
+                return Err(geometry());
+            };
+            let bar = [
+                self.coord(ctx, (x - dx, y - dy), Some(to)),
+                self.coord(ctx, (x + dx, y + dy), Some(to)),
+            ];
+            self.writer.line(&bar, false, ctx.style, "", "", false)?;
+        }
+        Ok(())
+    }
+}
+
+struct Vertex<T> {
+    point: T,
+    controls: Option<[T; 2]>,
+}
+
+struct Path<T> {
+    vertices: Vec<Vertex<T>>,
+    closed: bool,
+}
+
+impl Path<XY> {
+    fn project(
+        &self,
+        point: impl Fn(usize, XY) -> String,
+        control: impl Fn(usize, XY) -> String,
+    ) -> Path<String> {
+        Path {
+            closed: self.closed,
+            vertices: self
+                .vertices
+                .iter()
+                .enumerate()
+                .map(|(i, v)| Vertex {
+                    point: point(i, v.point),
+                    controls: v
+                        .controls
+                        .map(|[a, b]| [control(i.saturating_sub(1), a), control(i, b)]),
+                })
+                .collect(),
         }
     }
 }
 
-// Only the native canvas's outlines, not an SVG importer. Projected rounded
-// faces keep the endpoints of each corner; decorative icon paths never enter.
-fn outlines(path: &str) -> Result<Vec<Vec<XY>>> {
-    let mut paths = Vec::new();
+// Native absolute commands only. Elevate quadratic corners exactly to cubic
+// segments so both writers can preserve the original endpoint tangents.
+fn outlines(path: &str) -> Result<Vec<Path<XY>>> {
+    let mut paths: Vec<Path<XY>> = Vec::new();
     let mut xy = (0., 0.);
     let mut starts = path
         .match_indices(|c: char| c.is_ascii_uppercase())
@@ -634,23 +750,41 @@ fn outlines(path: &str) -> Result<Vec<Vec<XY>>> {
             .get(i..starts.peek().copied().unwrap_or(path.len()))
             .ok_or_else(geometry)?;
         let (op, args) = segment.split_at(1);
-        let mut args = args.split_whitespace();
+        let mut args = args
+            .split(|c: char| c.is_ascii_whitespace() || c == ',')
+            .filter(|v| !v.is_empty());
         let mut number = || {
             args.next()
                 .and_then(|s| s.parse::<f64>().ok())
+                .filter(|n| n.is_finite())
                 .ok_or_else(geometry)
         };
+        let mut controls = None;
         match op {
             "M" | "L" => xy = (number()?, number()?),
             "H" => xy.0 = number()?,
             "V" => xy.1 = number()?,
+            "Q" => {
+                let q = (number()?, number()?);
+                let end = (number()?, number()?);
+                let toward = |(x, y): XY| ((x + 2. * q.0) / 3., (y + 2. * q.1) / 3.);
+                controls = Some([toward(xy), toward(end)]);
+                xy = end;
+            }
+            "C" => {
+                controls = Some([(number()?, number()?), (number()?, number()?)]);
+                xy = (number()?, number()?);
+            }
             "A" => {
                 for _ in 0..5 {
                     number()?;
                 }
                 xy = (number()?, number()?);
             }
-            "Z" => continue,
+            "Z" => {
+                paths.last_mut().ok_or_else(geometry)?.closed = true;
+                continue;
+            }
             _ => {
                 return Err(invalid(format!(
                     "unsupported native publication outline {op}"
@@ -658,9 +792,19 @@ fn outlines(path: &str) -> Result<Vec<Vec<XY>>> {
             }
         }
         if op == "M" {
-            paths.push(Vec::new());
+            paths.push(Path {
+                vertices: Vec::new(),
+                closed: false,
+            });
         }
-        paths.last_mut().ok_or_else(geometry)?.push(xy);
+        paths
+            .last_mut()
+            .ok_or_else(geometry)?
+            .vertices
+            .push(Vertex {
+                point: xy,
+                controls,
+            });
     }
     Ok(paths)
 }

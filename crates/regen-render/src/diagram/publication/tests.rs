@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use super::{Format, render};
+use super::{Format, ImageFormat, render, render_images};
 use crate::diagram::{Config, NodeData, decode};
 use regen_core::{NeverCancel, contracts::Limits};
 use std::{collections::BTreeSet, error::Error, fs, path::Path};
@@ -116,7 +116,7 @@ fn examples_keep_each_node_occurrence_and_directed_edge() -> Result<(), Box<dyn 
             }
         }
     }
-    assert_eq!(families.len(), 15);
+    assert_eq!(families.len(), 24);
     Ok(())
 }
 
@@ -210,7 +210,15 @@ fn check_routes(
                     .filter_map(|s| s.split_once('"').map(|p| p.0))
                     .collect(),
             };
-            let expected: Vec<_> = [from, to]
+            let ribbon = matches!(view.layout, crate::diagram::Layout::Sankey { .. });
+            // Each pair of control points shares its endpoints' frames.
+            // CeTZ takes the endpoint before its controls, TikZ after them.
+            let endpoints = match (ribbon, format) {
+                (true, Format::Tikz) => vec![from, from, to, to, to, to, from, from],
+                (true, Format::Cetz) => vec![from, to, from, to, to, from, to, from],
+                (false, _) => vec![from, to],
+            };
+            let expected: Vec<_> = endpoints
                 .into_iter()
                 .filter(|id| view.nodes.iter().any(|n| n.id == **id))
                 .map(|id| super::name(variant, id))
@@ -230,7 +238,30 @@ fn check_routes(
                         (!a.is_empty(), !b.is_empty())
                     }),
             };
-            assert_eq!((a, b), (!start.is_empty(), !end.is_empty()), "{line}");
+            let stopped = end.ends_with("-blocked)");
+            assert_eq!(
+                (a, b),
+                (!start.is_empty(), !end.is_empty() && !stopped),
+                "{line}"
+            );
+            if ribbon {
+                assert!(!a && !b);
+                let (curve, fill, close) = match format {
+                    Format::Tikz => (".. controls", "fill opacity=", "-- cycle"),
+                    Format::Cetz => ("bezier(", "transparentize(", "close: true"),
+                };
+                assert_eq!(line.matches(curve).count(), 2);
+                assert!(line.contains(fill) && line.contains(close), "{line}");
+            }
+            if stopped {
+                let bar = source
+                    .lines()
+                    .skip_while(|l| *l != line)
+                    .nth(1)
+                    .ok_or("missing stop bar")?;
+                assert!(!bar.contains(dash));
+                assert_eq!(bar.matches(&super::name(variant, to)).count(), 2);
+            }
         }
         assert!(
             routes.next().is_none(),
@@ -307,6 +338,115 @@ fn abridged_case_title_prints_the_whole_authored_claim_once() -> Result<(), Box<
         };
         assert_eq!(source.matches(&printed).count(), 1);
         assert!(!source.contains("Short introduction…"));
+    }
+    Ok(())
+}
+
+#[test]
+fn engineering_images_keep_waveforms_gate_curves_and_filled_ribbons() -> Result<(), Box<dyn Error>>
+{
+    let limits = Limits::bounded();
+    for (kind, bytes) in crate::diagram::tests::ENGINEERING {
+        let images = render_images(bytes, &config()?, ImageFormat::Svg, &limits, &NeverCancel)?;
+        let [image] = images.as_slice() else {
+            return Err("expected one engineering view".into());
+        };
+        let svg = std::str::from_utf8(&image.source)?;
+        match kind {
+            "sankey" => {
+                let ribbons = svg
+                    .split("<path ")
+                    .skip(1)
+                    .filter(|path| path.contains(" C"))
+                    .collect::<Vec<_>>();
+                assert_eq!(ribbons.len(), 4);
+                for path in ribbons {
+                    let path = path.split_once('>').ok_or("unclosed ribbon")?.0;
+                    assert!(
+                        path.contains(" Z\"")
+                            && !path.contains("marker-end")
+                            && !path.contains("fill=\"none\"")
+                    );
+                }
+            }
+            "sequence" => assert!(svg.contains("stroke-dasharray=") && svg.contains("marker-end=")),
+            "fault_tree" => assert!(svg.contains(" Q") && svg.contains(" C")),
+            "timing_diagram" => {
+                assert!(svg.contains("DEADLINE") && svg.contains("stroke-dasharray="))
+            }
+            _ => assert!(svg.contains("<text ")),
+        }
+        #[cfg(feature = "diagram-png")]
+        {
+            let png = render_images(bytes, &config()?, ImageFormat::Png, &limits, &NeverCancel)?;
+            assert!(png[0].source.starts_with(b"\x89PNG\r\n\x1a\n"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn blocked_routes_stop_outside_both_target_kinds_on_every_output() -> Result<(), Box<dyn Error>> {
+    use crate::diagram::{canvas::DrawMode, draw, render_fragment};
+    use serde_json::json;
+    let limits = Limits::bounded();
+    for layout in [
+        json!({"kind":"architecture","direction":"right"}),
+        json!({"kind":"data_flow","lanes":[{"id":"ops","label":"Operations"}],"steps":[{"id":"build","label":"Build"},{"id":"deploy","label":"Deploy"}]}),
+    ] {
+        let mut nodes =
+            json!([{"id":"job","label":"Build job"},{"id":"runtime","label":"Runtime"}]);
+        if layout["kind"] == "data_flow" {
+            for (i, key) in ["build", "deploy"].iter().enumerate() {
+                nodes[i]["stage"] = json!(key);
+                nodes[i]["group"] = json!("ops");
+            }
+        }
+        let bytes = serde_json::to_vec(
+            &json!({"format":"regen.diagram/1","id":"routes","title":"Deployment policy","description":"An unreviewed job cannot deploy directly.","root":"road","views":[{
+                "id":"road","title":"Deployment policy","description":"Direct deployment is blocked.","size":"fit","layout":layout,"nodes":nodes,
+                "edges":[{"id":"bypass","from":"job","to":"runtime","relation":"blocked","label":"Direct deploy"}]
+            }]}),
+        )?;
+        let book = decode(&bytes, &limits, &NeverCancel)?;
+        let view = &book.views[0];
+        let drawing = draw(view, "road", &limits, &NeverCancel, DrawMode::INTERACTIVE)?;
+        let geo = &drawing.geometry;
+        let bounds = &geo["nodes"]
+            .as_array()
+            .ok_or("missing geometry")?
+            .iter()
+            .find(|r| r["id"] == "runtime")
+            .ok_or("missing target")?["bounds"];
+        let end = geo["paths"][0]["data"]["points"]
+            .as_array()
+            .and_then(|points| points.last())
+            .ok_or("missing stop")?;
+        let outside = [("x", "width"), ("y", "height")]
+            .into_iter()
+            .any(|(axis, size)| {
+                let d = 100. * end[axis].as_f64().unwrap() - bounds[axis].as_f64().unwrap();
+                d <= -400. || d >= bounds[size].as_f64().unwrap() + 400.
+            });
+        assert!(outside);
+        let html = String::from_utf8(render_fragment(
+            &bytes,
+            "road",
+            None,
+            &limits,
+            &NeverCancel,
+        )?)?;
+        assert!(html.contains("-blocked)") && html.contains("stops before runtime"));
+        for format in [Format::Tikz, Format::Cetz] {
+            let figs = render(&bytes, &config()?, format, &limits, &NeverCancel)?;
+            check_routes(view, std::str::from_utf8(&figs[0].source)?, format, &limits)?;
+        }
+        let svg = render_images(&bytes, &config()?, ImageFormat::Svg, &limits, &NeverCancel)?;
+        assert!(std::str::from_utf8(&svg[0].source)?.contains("M7 0 H9 V8 H7 Z"));
+        #[cfg(feature = "diagram-png")]
+        assert!(
+            !render_images(&bytes, &config()?, ImageFormat::Png, &limits, &NeverCancel)?.is_empty()
+        );
     }
     Ok(())
 }

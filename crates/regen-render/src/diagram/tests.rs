@@ -938,7 +938,10 @@ fn every_family_keeps_full_world_geometry_in_a_responsive_embedding() {
         include_bytes!("../../../../examples/diagrams/spatial/loop.json"),
         include_bytes!("../../../../examples/diagrams/spatial/exploded-axonometric.json"),
     ];
-    for source in sources {
+    for source in sources
+        .into_iter()
+        .chain(ENGINEERING.iter().map(|(_, data)| *data))
+    {
         let admitted = decode(source, &Limits::bounded(), &NeverCancel).unwrap();
         let fragment =
             render_fragment(source, "family", None, &Limits::bounded(), &NeverCancel).unwrap();
@@ -1086,6 +1089,18 @@ fn pattern_holds(pattern: &str, text: &str) -> Result<bool, String> {
                     .bytes()
                     .all(|c| c.is_ascii_alphanumeric() || b"._:/-".contains(&c))
         }
+        r"^(?=[0-9.]*[1-9])[0-9]{1,9}(\.[0-9]{1,3})?$"
+        | r"^(?=[+0-9.]*[1-9])\+?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$" => {
+            // The regex crate has no lookahead. Check the nonzero
+            // significand separately from the decimal grammar.
+            let (_, body) = pattern.split_once(')').ok_or("missing decimal grammar")?;
+            text.split(['e', 'E'])
+                .next()
+                .is_some_and(|s| s.bytes().any(|b| matches!(b, b'1'..=b'9')))
+                && regex::Regex::new(&format!("^{body}"))
+                    .map_err(|e| e.to_string())?
+                    .is_match(text)
+        }
         other => return Err(format!("pattern {other} has no native rule in this check")),
     })
 }
@@ -1115,6 +1130,7 @@ fn conforms(schema: &Value, root: &Value, value: &Value, at: &str) -> Result<(),
             "items",
             "minItems",
             "maxItems",
+            "maxProperties",
             "minLength",
             "maxLength",
             "minimum",
@@ -1201,6 +1217,13 @@ fn conforms(schema: &Value, root: &Value, value: &Value, at: &str) -> Result<(),
     }
     match value {
         Value::Object(object) => {
+            if node
+                .get("maxProperties")
+                .and_then(Value::as_u64)
+                .is_some_and(|max| object.len() as u64 > max)
+            {
+                return fail("property count");
+            }
             let properties = node.get("properties").and_then(Value::as_object);
             for name in node
                 .get("required")
@@ -1221,7 +1244,13 @@ fn conforms(schema: &Value, root: &Value, value: &Value, at: &str) -> Result<(),
                     None if node.get("additionalProperties") == Some(&json!(false)) => {
                         return fail(&format!("unknown member {name}"));
                     }
-                    None => {}
+                    None => {
+                        if let Some(schema) =
+                            node.get("additionalProperties").filter(|v| v.is_object())
+                        {
+                            conforms(schema, root, member, &format!("{at}/{name}"))?;
+                        }
+                    }
                 }
             }
         }
@@ -1429,13 +1458,19 @@ fn assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solu
         "boolean"
     );
     let view = &schema["$defs"]["view"];
-    assert_eq!(view["properties"]["nodes"]["maxItems"], 12);
-    assert_eq!(view["properties"]["edges"]["maxItems"], 16);
-    assert_eq!(
-        view["if"]["properties"]["layout"]["properties"]["kind"]["const"],
-        "assurance_case"
-    );
-    assert_eq!(view["else"]["properties"]["nodes"]["maxItems"], 9);
+    let budgets = view["oneOf"].as_array().unwrap();
+    let cases = budgets
+        .iter()
+        .find(|b| b["properties"]["layout"]["properties"]["kind"]["const"] == "assurance_case")
+        .unwrap();
+    assert_eq!(cases["properties"]["nodes"]["maxItems"], 12);
+    assert_eq!(cases["properties"]["edges"]["maxItems"], 16);
+    let ordinary = budgets
+        .iter()
+        .find(|b| b["properties"]["layout"]["properties"]["kind"]["enum"].is_array())
+        .unwrap();
+    assert_eq!(ordinary["properties"]["nodes"]["maxItems"], 9);
+    assert_eq!(ordinary["properties"]["edges"]["maxItems"], 12);
     assert_eq!(
         schema["$defs"]["evidence"]["required"],
         json!(["path", "sha256", "kind"])
@@ -2714,4 +2749,281 @@ fn generated_sources_obey_reduced_caller_limits() {
             }
         }
     }
+}
+
+pub(super) const ENGINEERING: [(&str, &[u8]); 9] = [
+    (
+        "sequence",
+        include_bytes!("../../../../examples/diagrams/graph/sequence.json"),
+    ),
+    (
+        "steps",
+        include_bytes!("../../../../examples/diagrams/structured/steps.json"),
+    ),
+    (
+        "layer_stack",
+        include_bytes!("../../../../examples/diagrams/structured/layer-stack.json"),
+    ),
+    (
+        "packet_structure",
+        include_bytes!("../../../../examples/diagrams/structured/packet-structure.json"),
+    ),
+    (
+        "requirement_traceability",
+        include_bytes!("../../../../examples/diagrams/structured/requirement-traceability.json"),
+    ),
+    (
+        "schedule_network",
+        include_bytes!("../../../../examples/diagrams/spatial/schedule-network.json"),
+    ),
+    (
+        "sankey",
+        include_bytes!("../../../../examples/diagrams/spatial/sankey.json"),
+    ),
+    (
+        "timing_diagram",
+        include_bytes!("../../../../examples/diagrams/spatial/timing-diagram.json"),
+    ),
+    (
+        "fault_tree",
+        include_bytes!("../../../../examples/diagrams/graph/fault-tree.json"),
+    ),
+];
+
+fn example(kind: &str) -> Value {
+    serde_json::from_slice(ENGINEERING.iter().find(|(k, _)| *k == kind).unwrap().1).unwrap()
+}
+
+#[test]
+fn engineering_views_keep_closed_records_and_selectable_geometry() {
+    let limits = Limits::bounded();
+    let schema: Value = serde_json::from_slice(DATA_SCHEMA).unwrap();
+    for (kind, source) in ENGINEERING {
+        let book = decode(source, &limits, &NeverCancel).unwrap();
+        let raw: Value = serde_json::from_slice(source).unwrap();
+        conforms(&schema, &schema, &raw, kind).unwrap();
+        let bytes = serde_json::to_vec(&book).unwrap();
+        conforms(
+            &schema,
+            &schema,
+            &serde_json::from_slice(&bytes).unwrap(),
+            kind,
+        )
+        .unwrap();
+        let view = &book.views[0];
+        assert_eq!(view.layout.kind(), kind);
+        let drawing = draw(
+            view,
+            "sample",
+            &limits,
+            &NeverCancel,
+            canvas::DrawMode::INTERACTIVE,
+        )
+        .unwrap();
+        let svg = std::str::from_utf8(&drawing.svg).unwrap();
+        let geometry = &drawing.geometry;
+        let nodes = geometry["nodes"].as_array().unwrap();
+        let paths = geometry["paths"].as_array().unwrap();
+        assert_eq!(nodes.len(), view.nodes.len());
+        assert_eq!(paths.len(), view.edges.len());
+        for node in &view.nodes {
+            let item = nodes.iter().find(|n| n["id"] == node.id).unwrap();
+            for key in ["x", "y", "width", "height"] {
+                assert_eq!(
+                    item["bounds"][key].as_u64().unwrap() % 400,
+                    0,
+                    "{kind} {} {key}",
+                    node.id
+                );
+            }
+            let start = format!("data-node=\"{}\"", node.id);
+            let group = svg
+                .split_once(&start)
+                .unwrap()
+                .1
+                .split_once("</a>")
+                .unwrap()
+                .0;
+            assert!(group.contains("class=\"rgd-name\""));
+        }
+        for edge in &view.edges {
+            assert!(svg.contains(&format!("data-edge=\"{}\"", edge.id)));
+            let p = paths.iter().find(|p| p["id"] == edge.id).unwrap();
+            if kind == "sankey" {
+                assert_eq!(p["kind"], "ribbon");
+                assert!(p["data"]["thickness"].as_f64().unwrap() >= 4.);
+                let d = p["data"]["d"].as_str().unwrap();
+                let coords = d
+                    .split_ascii_whitespace()
+                    .map(|s| s.trim_start_matches(['M', 'C', 'L']))
+                    .filter(|s| *s != "Z")
+                    .map(|s| s.parse::<f64>().unwrap())
+                    .collect::<Vec<_>>();
+                assert_eq!(coords.len(), 16);
+                for i in [0, 8] {
+                    assert_eq!(coords[i + 1], coords[i + 3]);
+                    assert_eq!(coords[i + 5], coords[i + 7]);
+                    assert_eq!(coords[i + 2], coords[i + 4]);
+                    assert_eq!(coords[i + 2], coords[i].midpoint(coords[i + 6]));
+                }
+            } else {
+                let points = p["data"]["points"].as_array().unwrap();
+                assert!(points.len() >= 2);
+                for pair in points.windows(2) {
+                    assert!(pair[0]["x"] == pair[1]["x"] || pair[0]["y"] == pair[1]["y"]);
+                }
+            }
+        }
+        let html = String::from_utf8(
+            render_fragment(&bytes, "sample", None, &limits, &NeverCancel).unwrap(),
+        )
+        .unwrap();
+        for word in match kind {
+            "sequence" => vec!["ALT [cache valid]", "Asynchronous message", "-open)"],
+            "steps" => vec!["Step 03 of 4"],
+            "layer_stack" => vec!["Abstraction", "Layer L3"],
+            "packet_structure" => vec!["Bits 32–32 / 1b", "64–95 / 32b"],
+            "requirement_traceability" => vec!["No verification", "No linked element"],
+            "schedule_network" => vec![
+                "PROJECT FINISH 1.875 h",
+                "DUR 0.875, ES 0.125, EF 1, LS 0.75, LF 1.625, TF 0.625, FLOAT",
+                "Critical dependency",
+            ],
+            "sankey" => vec![
+                "in 80 records, out 72 records",
+                "in 120 records, out 0 records",
+            ],
+            "timing_diagram" => vec!["200–500 us Blocked (Wait for bus)", "DEADLINE"],
+            "fault_tree" => vec!["Voting gate, at least 2 of 3", "AND gate", "OR gate"],
+            _ => unreachable!(),
+        } {
+            assert!(html.contains(word), "{kind} lacks {word}");
+        }
+    }
+}
+
+#[test]
+fn engineering_admission_refuses_gaps_wrong_graphs_and_irrelevant_fields() {
+    for (kind, at, value) in [
+        (
+            "sequence",
+            "/layout/fragments/0/regions/1/end_message",
+            json!(8),
+        ),
+        (
+            "sequence",
+            "/layout/fragments/0/regions/1/start_message",
+            json!(3),
+        ),
+        ("sequence", "/edges/0/deactivate", json!(true)),
+        ("sequence", "/edges/0/quantity", json!("1")),
+        ("steps", "/nodes/1/data/number", json!("01")),
+        (
+            "steps",
+            "/edges",
+            json!([{"id":"skip","from":"zero","to":"fit"}]),
+        ),
+        (
+            "layer_stack",
+            "/edges",
+            json!([{"id":"jump","from":"band-1","to":"band-3"}]),
+        ),
+        ("packet_structure", "/nodes/1/data/bit_offset", json!(3)),
+        ("packet_structure", "/nodes/1/data/bit_offset", json!(5)),
+        ("packet_structure", "/nodes/3/data/bit_width", json!(17)),
+        ("packet_structure", "/nodes/9/data/bit_width", json!(31)),
+        ("packet_structure", "/nodes/0/data/bit_width", json!(0)),
+        (
+            "requirement_traceability",
+            "/nodes/1/data/verified_by_label",
+            json!("No ID"),
+        ),
+        ("schedule_network", "/edges/0/from", json!("D")),
+        (
+            "schedule_network",
+            "/nodes/1/data/duration",
+            json!("0.0001"),
+        ),
+        ("schedule_network", "/nodes/1/data/duration", json!("000")),
+        ("schedule_network", "/edges/0/message_kind", json!("sync")),
+        ("sankey", "/edges/0/quantity", json!("1e9999")),
+        ("sankey", "/edges/0/quantity", json!("0")),
+        ("sankey", "/edges/1/quantity", Value::Null),
+        ("sankey", "/edges/1/to", json!("frames")),
+        ("sankey", "/nodes/0/stage", json!("missing")),
+        (
+            "timing_diagram",
+            "/nodes/0/data/segments/1/until",
+            json!(100),
+        ),
+        (
+            "timing_diagram",
+            "/nodes/0/data/segments/2/until",
+            json!(999),
+        ),
+        ("timing_diagram", "/layout/markers/0/at", json!(1001)),
+        ("fault_tree", "/layout/top_event", json!("vote")),
+        ("fault_tree", "/nodes/3/data/gate", json!({"kind":"and"})),
+        ("fault_tree", "/nodes/1/data/gate/of", json!(2)),
+        ("fault_tree", "/edges/1/to", json!("miss")),
+    ] {
+        let mut book = example(kind);
+        let (prefix, key) = at.rsplit_once('/').unwrap();
+        book["views"][0].pointer_mut(prefix).unwrap()[key] = value;
+        let err = decode(
+            &serde_json::to_vec(&book).unwrap(),
+            &Limits::bounded(),
+            &NeverCancel,
+        )
+        .unwrap_err();
+        assert_eq!(err.disposition, Disposition::InvalidInput, "{kind} {at}");
+    }
+}
+
+#[test]
+fn vertical_steps_keep_the_return_loop_and_packet_limits_are_layout_specific() {
+    let mut steps = example("steps");
+    let v = &mut steps["views"][0];
+    v["layout"]["direction"] = json!("down");
+    v["edges"] = json!([
+        {"id":"a","from":"zero","to":"sample"},
+        {"id":"b","from":"sample","to":"fit"},
+        {"id":"c","from":"fit","to":"check"},
+        {"id":"again","from":"check","to":"zero"}
+    ]);
+    let html = String::from_utf8(
+        render_fragment(
+            &serde_json::to_vec(&steps).unwrap(),
+            "steps",
+            None,
+            &Limits::bounded(),
+            &NeverCancel,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(html.contains("width=\"56\""));
+    assert!(html.contains("data-edge=\"again\""));
+    let mut packet = example("packet_structure");
+    let v = &mut packet["views"][0];
+    v["layout"]["bits_per_row"] = json!(64);
+    v["nodes"]=Value::Array((0..16).rev().map(|i|json!({"id":format!("f{i}"),"label":"Flag","data":{"kind":"bit_field","bit_offset":i*4,"bit_width":4}})).collect());
+    let schema: Value = serde_json::from_slice(DATA_SCHEMA).unwrap();
+    conforms(&schema, &schema, &packet, "packet").unwrap();
+    let bytes = serde_json::to_vec(&packet).unwrap();
+    let html = String::from_utf8(
+        render_fragment(&bytes, "bits", None, &Limits::bounded(), &NeverCancel).unwrap(),
+    )
+    .unwrap();
+    assert!(html.contains("60–63 / 4b"));
+    packet["views"][0]["size"] = json!("doc_inline");
+    packet["views"][0]["nodes"][0]["label"] = json!("Long field name that needs a wider grid");
+    assert!(
+        decode(
+            &serde_json::to_vec(&packet).unwrap(),
+            &Limits::bounded(),
+            &NeverCancel
+        )
+        .is_err()
+    );
 }

@@ -1,0 +1,37 @@
+{
+  "format": "regen.diagram/1",
+  "id": "timing-diagram",
+  "title": "Sensor acquisition window",
+  "description": "The task waits for the bus, decodes the reading and publishes it before the end of the sampling period.",
+  "root": "timing-diagram",
+  "views": [{
+    "id": "timing-diagram",
+    "title": "Sensor acquisition window",
+    "description": "The task waits for the bus, decodes the reading and publishes it before the end of the sampling period.",
+    "size": "fit",
+    "layout": {
+      "kind": "timing_diagram",
+      "duration": 1000,
+      "unit": "us",
+      "markers": [
+        {
+          "id": "budget",
+          "at": 500,
+          "label": "Bus budget"
+        },
+        {
+          "id": "deadline",
+          "at": 900,
+          "label": "Publish",
+          "deadline": true
+        }
+      ]
+    },
+    "nodes": [
+      {"id": "drdy", "label": "Data ready", "data": {"kind": "timing_track", "segments": [{"until": 100, "state": "low"}, {"until": 200, "state": "high"}, {"until": 1000, "state": "low"}]}},
+      {"id": "bus", "label": "Sensor bus", "data": {"kind": "timing_track", "segments": [{"until": 200, "state": "idle"}, {"until": 500, "state": "value", "label": "0x03A1"}, {"until": 1000, "state": "idle"}]}},
+      {"id": "task", "label": "Acquisition task", "data": {"kind": "timing_track", "segments": [{"until": 100, "state": "idle"}, {"until": 200, "state": "executing"}, {"until": 500, "state": "blocked", "label": "Wait for bus"}, {"until": 800, "state": "executing", "label": "Decode"}, {"until": 1000, "state": "idle"}]}},
+      {"id": "valid", "label": "Output valid", "data": {"kind": "timing_track", "segments": [{"until": 800, "state": "low"}, {"until": 1000, "state": "high"}]}}
+    ]
+  }]
+}

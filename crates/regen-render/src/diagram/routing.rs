@@ -342,6 +342,38 @@ fn borders(frame: Rect) -> [Segment; 4] {
         Segment { a, b: d },
     ]
 }
+/// A blocked crossing from outside a group ends before its first entry.
+/// Trim the corners before the solver places labels or reserves any tracks.
+fn stop_before_frame(points: &mut Vec<Point>, frame: Rect) {
+    let frame = expanded(frame, 4.);
+    for i in 1..points.len() {
+        let leg = Segment {
+            a: points[i - 1],
+            b: points[i],
+        };
+        if !crosses_box(leg, frame) {
+            continue;
+        }
+        let distance = |p: Point| Segment { a: leg.a, b: p }.length();
+        let Some(hit) = borders(frame)
+            .into_iter()
+            .filter_map(|side| intersection(leg, side))
+            .min_by(|&u, &v| distance(u).total_cmp(&distance(v)))
+        else {
+            continue;
+        };
+        let reach = distance(hit);
+        // A turn directly at the boundary can be removed entirely.
+        if reach <= 8. && i > 1 {
+            points.truncate(i);
+        } else {
+            points[i] = along(hit, leg.a, 8_f64.min(reach / 2.));
+            points.truncate(i + 1);
+        }
+        break;
+    }
+}
+
 /// Whether a box can be crossed by any segment of a ray from `a` along its
 /// row or column: the part of `crosses_box` that does not depend on the reach.
 fn spans_ray(a: Point, row: bool, b: Rect) -> bool {
@@ -1636,6 +1668,13 @@ pub(super) fn solve(
         };
         let start_lead = lead(a, start, from, reach[index].0);
         let end_lead = lead(b, end, to, reach[index].1);
+        // Keep the stop outside the target. Shorten before solving labels and
+        // recording geometry so all outputs agree on the end of the line.
+        let end = if matches!(r.end_marker, Marker::Blocked) {
+            lead(b, end, to, if reach[index].1 >= 16.0 { 8.0 } else { 4.0 })
+        } else {
+            end
+        };
         let leads = [
             Segment {
                 a: start,
@@ -1652,7 +1691,15 @@ pub(super) fn solve(
             points.push(start);
             points.extend(interior);
             points.push(end);
-            let points = simplify(points);
+            let mut points = simplify(points);
+            if matches!(r.end_marker, Marker::Blocked)
+                && let Some(wall) = scene
+                    .walls
+                    .iter()
+                    .find(|frame| frame.intersects(b.bounds) && !frame.intersects(a.bounds))
+            {
+                stop_before_frame(&mut points, *wall);
+            }
             let segments: Vec<_> = points
                 .windows(2)
                 .map(|p| Segment { a: p[0], b: p[1] })
@@ -1998,7 +2045,13 @@ pub(super) fn emit(
         out.checkpoint()?;
         let (r, points) = (&routes[index], &solution.routed[index].points);
         out.edge_open(r.id)?;
-        out.raw("<path class=\"rgd-connector ")?;
+        // The fitted graph key recognizes ordinary dashed connectors as
+        // cycles or optional paths. A stop has its own symbol and text key.
+        out.raw(if matches!(r.end_marker, Marker::Blocked) {
+            "<path class=\"rgd-stop "
+        } else {
+            "<path class=\"rgd-connector "
+        })?;
         out.raw(r.tone.class())?;
         out.raw("\" data-edge=\"")?;
         out.escaped(r.id)?;
