@@ -38,12 +38,17 @@ node_modules/
 # Local settings, assistant state and profiling output
 **/.DS_Store
 Thumbs.db
+*.swp
+*.swo
+*~
 .critx/
 .omp/
 /.claude/
 /.codex/
 /.gemini/
 /.vibe/
+.local.*
+*.local.*
 *.local.toml
 *.local.json
 *.profraw
