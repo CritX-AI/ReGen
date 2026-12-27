@@ -4,19 +4,30 @@ Keep `format: "regen.diagram/1"`, `id`, `title`, `description`, `root` and `view
 
 ## Choose a layout
 
-Use the [layout gallery](https://regen.critx.ai/guide/diagram-layouts/) or copy a matching example from `examples/diagrams/` in a ReGen 2.2 checkout. The closed schema is `crates/regen-render/contracts/diagram.schema.json`.
+Choose one of 24 layouts in the [layout gallery](https://regen.critx.ai/guide/diagram-layouts/) or copy a matching example from `examples/diagrams/` in a ReGen checkout. The closed schema is `crates/regen-render/contracts/diagram.schema.json`.
 
-| Question | Native kinds | Example directory |
+| Question | Native kinds | Source or fields |
 | --- | --- | --- |
 | Which components connect, and which depend on each other? | `architecture`, `high_level`, `dependency_graph` | `graph/` |
 | What happens next, which state changes, or where does data go? | `flowchart`, `state_machine`, `data_flow` | `graph/` |
 | Which parts or arguments support the whole? | `tree`, `assurance_case` | `graph/` |
 | What is blocked or deployed, and how do types or tables relate? | `kanban`, `deployment`, `uml_class`, `database_schema` | `structured/` |
 | What changed, repeats, or fits together physically? | `architecture_delta`, `loop`, `exploded_axonometric` | `spatial/` |
+| Which calls, returns and notifications cross lifelines? | `sequence` | `participant`, edge `message_kind`, `activate`, `deactivate`, optional `fragments` |
+| Which operations follow or block each other? | `steps` | `stage_step.number`, `direction`, `flow` and `blocked` relations |
+| Which responsibilities occupy each level? | `layer_stack` | `layer_band.index`, `note`, `axis_label`, `axis_direction` |
+| Where does each field start and end? | `packet_structure` | `bits_per_row`, `source`, `bit_field.bit_offset` and `bit_width` |
+| Which requirements have design and verification links? | `requirement_traceability` | `trace_row.source_id`, optional `satisfied_by_id`, `verified_by_id` and labels |
+| Which tasks have zero float? | `schedule_network` | `unit`, `schedule_task.duration` as a positive decimal string and precedence edges |
+| How much reaches each destination? | `sankey` | `stages`, node `stage`, `sankey_node.value_text`, edge `quantity` as a string |
+| Which states and deadlines share an axis? | `timing_diagram` | `duration`, `unit`, `markers` and `timing_track.segments` ending at the duration |
+| Which events cause a failure? | `fault_tree` | `top_event`, `fault_event.event_kind`, `gate` with `and`, `or` or `voting` |
 
 Name each node with `id` and `label`. An edge's `from` and `to` name endpoints in that view. Use distinct edge IDs. For a graph, set `layout.direction` to `right` or `down` where supported. Add `focal: true` to at most two nodes. A node's `child` names a view; several parents can share it. No child cycles. Use text as well as color to indicate status.
 
 Allow 1 MiB per diagram and normally 32 views at child depth 6. Start with at most nine nodes and twelve edges per overview. Deployment allows six hosts, eight paths and nine artifacts; UML permits seven classes and eight relationships; a database view permits five tables and six foreign keys. A delta compares two snapshots with up to eight components, ten relationships and eight changes. A loop needs five or six stations and a hub. An exploded assembly has two to five parts and no process arrows. See [GSN limits](gsn.md) for all-argument diagrams.
+
+Use up to eight trace rows per view. A requirement node carries the requirement ID and statement. Omit absent design and test IDs. Never infer a test from a strength or a target. For a schedule, the earliest and latest starts determine total float. For timing tracks, use strictly increasing `until` values and `low`, `high`, `value`, `idle`, `executing` or `blocked` states. A voting gate specifies `at_least` and `of`.
 
 ## Choose a target
 

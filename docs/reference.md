@@ -272,13 +272,18 @@ regen diagram --input orders.json --output orders
 
 | Option | Meaning |
 | --- | --- |
-| `--from regen\|mermaid\|plantuml` | Read a native JSON diagram (default) or the [portable diagram subset](diagrams.md#exchange-diagrams) |
+| `--from regen\|mermaid\|plantuml` | Read a native JSON diagram (default) or a [supported text diagram](diagrams.md#exchange-diagrams) |
+| `--from trace\|workload\|rollout\|repo-graph` | Generate a book from a trace, a workload or rollout review, or a repository graph. Rollout steps include the startup schedule and total float. |
+| `--from requirements\|metrics\|measurement` | Generate requirement trace rows, a Sankey of source dispositions or a timing diagram of declared limits. See [input records](diagrams.md#generate-diagrams-from-traces-and-deployments). |
+| `--depth summary\|steps\|structure\|full` | Choose generated views. The default `full` includes both step and structure details where available. |
 | `--to html\|tikz\|cetz` | Write one offline page (default), or figure source and a preview document per view |
 | `--to svg\|png` | Write one static vector image or bitmap per view (both included in the default build) |
-| `--projection topology` | Export connectivity from a native view to Mermaid or PlantUML. Check `diagram-exchange.json` for renamed IDs and omitted details. |
+| `--projection topology` | Export directed connections from a linked view to Mermaid or PlantUML. Check `diagram-exchange.json` for renamed IDs and omitted details. |
 | `--to regen\|mermaid\|plantuml` | Write a complete diagram (`diagram-data.json`) or one view (`diagram.mmd` or `diagram.puml`) |
 | `--view ID` | Open HTML on this view or export just this view; omit for `--to regen` |
 | `--config FILE` | [Appearance, palette and starting view](diagram-styling.md) for rendering; excludes `--view` and source output |
+
+The [24 native layouts](diagram-layouts.md#choose-a-layout) share one book format. Text export selects `portable-graph`, `flowchart`, `flat-state-machine`, `uml-class`, `sequence`, `er-diagram` or `sankey` from the chosen view. Only Mermaid supports Sankey quantities. Use `--projection topology` to discard them explicitly for PlantUML. The exchange report identifies the projection and UTF-8 byte ranges for text elements.
 
 ReGen replaces the entire output directory on the next export. Export to a dedicated directory, copy `figure.tex` or `figure.typ` into the paper's tree, then edit that copy. See [Use a figure in a paper](diagrams.md#use-a-figure-in-a-paper).
 

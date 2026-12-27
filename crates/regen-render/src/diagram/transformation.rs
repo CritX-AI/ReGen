@@ -7,11 +7,13 @@
 //!   chain, and 10-format deployment projections),
 //! - `critx.workload-review/2`, `critx.public-workload/1`, and `critx.stack-verdict/1`,
 //! - `critx.rollout-review/1` (manifest-driven and typed-plan startup wave reviews),
-//! - `critx.repo-graph/1` and `regen.graph/1` repository and evidence graphs.
+//! - `critx.repo-graph/1` and `regen.graph/1` repository and evidence graphs,
+//! - requirement sets, ADD bundles, transformation metrics and measured sets,
+//! - target measurement and instrumentation equivalence declarations.
 
 use super::{
-    Book, Direction, Edge, Group, Layout, Node, NodeData, Relation, Role, Size, View, palette,
-    validate,
+    Book, Direction, Edge, Group, Layout, Node, NodeData, Relation, Role, Size, TimingMarker,
+    TimingSegment, View, WaveformState, palette, validate,
 };
 use regen_core::{
     Cancellation, Error, Result,
@@ -148,7 +150,7 @@ fn parse_bounded_json(bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) 
     if bytes.is_empty() {
         return Err(invalid(
             "diagram_source_empty",
-            "supply a nonempty JSON trace, workload receipt, rollout review or repository graph",
+            "supply a nonempty JSON diagram source",
         ));
     }
     let observed = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
@@ -388,12 +390,21 @@ fn make_edge(
     relation: Relation,
 ) -> Edge {
     Edge {
-        id,
-        from,
-        to,
         label: clip_edge(label),
         description: clip_desc(&description),
         relation,
+        ..empty_flow(id, from, to)
+    }
+}
+
+fn empty_flow(id: String, from: String, to: String) -> Edge {
+    Edge {
+        id,
+        from,
+        to,
+        label: String::new(),
+        description: String::new(),
+        relation: Relation::Flow,
         optional: false,
         defeated: false,
         claim_point: None,
@@ -401,6 +412,10 @@ fn make_edge(
         to_field: None,
         multiplicity: None,
         on_delete: None,
+        message_kind: None,
+        activate: false,
+        deactivate: false,
+        quantity: None,
         before: None,
         after: None,
         metadata: palette::Metadata::default(),
@@ -3558,6 +3573,22 @@ pub fn from_rollout(
     let mut extra_views = Vec::new();
     let mut remaining = MAX_VIEWS.saturating_sub(1);
 
+    let schedule = if depth.include_steps() {
+        if root
+            .get("strict_dependencies")
+            .is_some_and(|v| !v.is_array())
+        {
+            return Err(invalid_schedule());
+        }
+        let schedule = startup_schedule(slots_arr, strict_arr, &key_names)?;
+        let id = schedule.id.clone();
+        extra_views.push(schedule);
+        remaining -= 1;
+        Some(id)
+    } else {
+        None
+    };
+
     // Tier 2A: Rollout verification pipeline view (Steps or Full)
     let step_view_id = if depth.include_steps() && remaining > 0 {
         remaining = remaining.saturating_sub(1);
@@ -3584,7 +3615,7 @@ pub fn from_rollout(
             },
             nodes: vec![
                 make_node("in".to_owned(), format!("Source ({source_format})"), format!("{} jobs; gen {generation}", slots_arr.len()), format!("Bounded {source_format} rollout input with {} selected jobs.", slots_arr.len()), Role::Input, Some("in".to_owned()), false, None),
-                make_node("dag".to_owned(), "DAG and cycle gate".to_owned(), format!("{} waves; {} strict", by_wave.len(), strict_arr.len()), format!("Computes earliest legal startup waves ({} waves) across {} strict dependencies; strict cycles fail closed.", by_wave.len(), strict_arr.len()), Role::Backend, Some("gates".to_owned()), true, None),
+                make_node("dag".to_owned(), "DAG and cycle gate".to_owned(), format!("{} waves; {} strict", by_wave.len(), strict_arr.len()), format!("Computes earliest legal startup waves ({} waves) across {} strict dependencies; strict cycles fail closed.", by_wave.len(), strict_arr.len()), Role::Backend, Some("gates".to_owned()), true, schedule),
                 make_node("conf".to_owned(), "Port and mount conflicts".to_owned(), format!("{port_conflicts} port; {mount_conflicts} mount"), format!("Checks concurrent host port bindings ({port_conflicts} conflicts) and writable mounts ({mount_conflicts} conflicts)."), Role::Boundary, Some("gates".to_owned()), false, None),
                 make_node("avail".to_owned(), "Availability and evidence".to_owned(), format!("{deadlocked} deadlock; {single_gaps} gap"), format!("Evaluates OrchestratorRollout bounds ({} services; {deadlocked} deadlocked; {single_gaps} single-slot gaps) and {} guard obligations ({} outstanding).", avail_arr.len(), obligations_arr.len(), outstanding_arr.len()), Role::Backend, Some("gates".to_owned()), true, None),
                 make_node("verdict".to_owned(), format!("Verdict: {status}"), format!("{} outstanding", outstanding_arr.len()), format!("Offline rollout review status: {status}. Applied: false."), Role::Store, Some("out".to_owned()), false, None),
@@ -5477,4 +5508,1343 @@ pub fn from_repo_graph(
         palette: None,
     };
     finish_book(book, detected_profile, limits, cancel)
+}
+
+// Generated views share the same admission and final validation as trace books.
+fn artifact_view(id: &str, title: &str, description: &str, layout: Layout) -> View {
+    View {
+        id: id.into(),
+        title: clip_title(title),
+        description: clip_desc(description),
+        size: Size::Fit,
+        layout,
+        nodes: Vec::new(),
+        edges: Vec::new(),
+        notes: Vec::new(),
+    }
+}
+
+fn artifact_book(
+    views: Vec<View>,
+    profile: &'static str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<GeneratedDiagram> {
+    let root = views
+        .first()
+        .ok_or_else(|| invalid("diagram_source_empty", "no records to draw"))?;
+    let book = Book {
+        format: "regen.diagram/1".into(),
+        id: format!("{}-diagram", root.layout.kind()),
+        title: root.title.clone(),
+        description: root.description.clone(),
+        root: root.id.clone(),
+        views,
+        palette: None,
+    };
+    finish_book(book, profile, limits, cancel)
+}
+
+fn typed_node(id: &str, label: &str, data: NodeData) -> Node {
+    Node {
+        id: id.into(),
+        label: sanitize_text(label, 80, "Item"),
+        data,
+        description: String::new(),
+        technical: String::new(),
+        focal: false,
+        child: None,
+        group: None,
+        stage: None,
+        metadata: palette::Metadata::default(),
+    }
+}
+
+fn flow_edge(id: usize, from: &str, to: &str) -> Edge {
+    empty_flow(format!("flow-{id}"), from.into(), to.into())
+}
+
+fn supplied<'a>(item: &'a Value, field: &str) -> Result<&'a str> {
+    item.get(field)
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty() && s.len() <= 4096 && !s.chars().any(char::is_control))
+        .ok_or_else(|| {
+            invalid(
+                "diagram_source_field",
+                format!("expected nonempty text in {field}"),
+            )
+        })
+}
+
+fn count_field(item: &Value, field: &str) -> Result<u64> {
+    item.get(field).and_then(Value::as_u64).ok_or_else(|| {
+        invalid(
+            "diagram_source_count",
+            format!("expected an unsigned integer in {field}"),
+        )
+    })
+}
+
+// Keep navigation shallow even for a full book. The caller reserves these
+// node positions separately from its own links to detail views.
+fn link_pages(pages: &mut [View], slots: &[usize; 4]) -> Result<()> {
+    for index in 1..pages.len() {
+        let link = index - 1;
+        let child = pages.get(index).map(|p| p.id.clone());
+        let target = pages
+            .get_mut(link / slots.len())
+            .and_then(|v| {
+                slots
+                    .get(link % slots.len())
+                    .and_then(|&i| v.nodes.get_mut(i))
+            })
+            .ok_or_else(|| invalid("diagram_pages", "missing page link"))?;
+        target.child = child;
+    }
+    Ok(())
+}
+
+struct TraceLinks {
+    design: Option<(String, String)>,
+    verification: Option<(String, String)>,
+}
+
+fn trace_link(value: Option<Value>) -> Result<Option<(String, String)>> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let (id, label) = if let Some(id) = value.as_str() {
+        (id, id)
+    } else {
+        let id = supplied(&value, "id")?;
+        let label = if value.get("label").is_some() {
+            supplied(&value, "label")?
+        } else {
+            id
+        };
+        (id, label)
+    };
+    if !regen_core::valid_id(id) {
+        return Err(invalid(
+            "diagram_requirement_link",
+            "use a single named trace endpoint",
+        ));
+    }
+    Ok(Some((id.into(), clip_label(label))))
+}
+
+fn requirements(
+    mut root: Value,
+) -> Result<(regen_core::requirement_set::RequirementSet, Vec<TraceLinks>)> {
+    // The portable set has scope, strength and an optional property, but no
+    // implementation or test IDs. Accept explicitly supplied links separately.
+    let rows = root
+        .get_mut("requirements")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| invalid("diagram_requirements", "expected a requirements array"))?;
+    if rows.is_empty() || rows.len() > MAX_VIEWS * 8 {
+        return Err(invalid(
+            "diagram_requirements",
+            "supply 1 to 256 requirements",
+        ));
+    }
+    let mut links = Vec::with_capacity(rows.len());
+    for row in rows {
+        let fields = row
+            .as_object_mut()
+            .ok_or_else(|| invalid("diagram_requirements", "expected a requirement object"))?;
+        links.push(TraceLinks {
+            design: trace_link(fields.remove("satisfied_by"))?,
+            verification: trace_link(fields.remove("verified_by"))?,
+        });
+    }
+    let set: regen_core::requirement_set::RequirementSet =
+        serde_json::from_value(root).map_err(|_| {
+            invalid(
+                "diagram_requirements",
+                "expected a bound requirement set with ID, shall, acceptance and strength",
+            )
+        })?;
+    set.validate()?;
+    Ok((set, links))
+}
+
+fn trace_node(
+    req: &regen_core::requirement_set::Requirement,
+    links: &TraceLinks,
+    source: &str,
+) -> Node {
+    let strength = format!("{:?}", req.strength);
+    let mut node = typed_node(
+        &req.id,
+        &req.shall,
+        NodeData::TraceRow {
+            source_id: if regen_core::valid_id(source) {
+                source.into()
+            } else {
+                "sources".into()
+            },
+            source_label: source.into(),
+            satisfied_by_id: links.design.as_ref().map(|(id, _)| id.clone()),
+            satisfied_by_label: links
+                .design
+                .as_ref()
+                .map(|(_, label)| label.clone())
+                .unwrap_or_default(),
+            verified_by_id: links.verification.as_ref().map(|(id, _)| id.clone()),
+            verified_by_label: links
+                .verification
+                .as_ref()
+                .map(|(_, label)| clip_label(&format!("{label} {strength}")))
+                .unwrap_or_default(),
+        },
+    );
+    let property = req.property.as_ref().map_or_else(String::new, |p| {
+        format!(" Property {} in {}.", p.element_id, p.record.key)
+    });
+    node.technical = clip_tech(&format!(
+        "Required strength {strength}. {}",
+        req.domain.as_deref().unwrap_or_default()
+    ));
+    node.description = clip_desc(&format!(
+        "{} Acceptance: {}. Required strength {strength}.{property}",
+        req.shall, req.acceptance
+    ));
+    node
+}
+
+fn domain_tree(id: &str, source: &str, rows: &[regen_core::requirement_set::Requirement]) -> View {
+    // One root, up to four domains, up to four leaves. Preserve source order
+    // within each domain and use the actual requirement IDs in both views.
+    let mut tree = artifact_view(
+        id,
+        "Requirements by domain",
+        "Declared domains and requirement statements.",
+        Layout::Tree {
+            root: "source".into(),
+            direction: Direction::Right,
+        },
+    );
+    tree.nodes
+        .push(typed_node("source", source, NodeData::default()));
+    let mut domains = BTreeMap::new();
+    for req in rows {
+        let domain = req.domain.as_deref().unwrap_or("No domain specified");
+        let parent = domains.entry(domain).or_insert_with(|| {
+            let key = format!("domain-{}", tree.nodes.len());
+            tree.nodes
+                .push(typed_node(&key, domain, NodeData::default()));
+            tree.edges
+                .push(flow_edge(tree.edges.len() + 1, "source", &key));
+            key
+        });
+        tree.nodes
+            .push(typed_node(&req.id, &req.shall, NodeData::default()));
+        tree.edges
+            .push(flow_edge(tree.edges.len() + 1, parent, &req.id));
+    }
+    tree
+}
+
+fn trace_pages(
+    root: Value,
+    depth: TransformationDepth,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<View>> {
+    let (set, links) = requirements(root)?;
+    let source = if let [one] = set.sources.as_slice() {
+        sanitize_text(&one.key, 80, "Source")
+    } else {
+        format!("{} bound sources", set.sources.len())
+    };
+    let citation = set
+        .sources
+        .iter()
+        .map(|s| s.key.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let description = clip_desc(&format!(
+        "Source bindings: {citation}. Strength is a verification requirement. Only explicit links name designs and tests."
+    ));
+    let pages = set.requirements.len().div_ceil(8);
+    let trees = if depth.include_structure() {
+        set.requirements.len().div_ceil(4)
+    } else {
+        0
+    };
+    if pages + trees > MAX_VIEWS {
+        return Err(Error::limit(
+            "requirement domains exceed 32 views; split the set or use --depth summary",
+        ));
+    }
+    let mut views = Vec::new();
+    let mut details = Vec::new();
+    for (i, (rows, refs)) in set.requirements.chunks(8).zip(links.chunks(8)).enumerate() {
+        crate::check(cancel)?;
+        let id = if i == 0 {
+            "overview".into()
+        } else {
+            format!("requirements-{}", i + 1)
+        };
+        let mut page = artifact_view(
+            &id,
+            &format!("Requirement traceability {} of {pages}", i + 1),
+            &description,
+            Layout::RequirementTraceability {},
+        );
+        page.nodes = rows
+            .iter()
+            .zip(refs)
+            .map(|(req, links)| trace_node(req, links, &source))
+            .collect();
+        if depth.include_structure() {
+            for (chunk, nodes) in rows.chunks(4).zip(page.nodes.chunks_mut(4)) {
+                let key = format!("domains-{}", details.len() + 1);
+                for node in nodes {
+                    node.child = Some(key.clone());
+                }
+                details.push(domain_tree(&key, &source, chunk));
+            }
+        }
+        views.push(page);
+    }
+    link_pages(&mut views, &[7, 6, 5, 3])?;
+    views.extend(details);
+    Ok(views)
+}
+
+fn bundle_trace(root: &Value, depth: TransformationDepth) -> Result<Vec<View>> {
+    let id = supplied(root, "id")?;
+    let summary = root
+        .get("trace_summary")
+        .ok_or_else(|| invalid("diagram_bundle", "missing trace summary"))?;
+    let total = count_field(summary, "requirements_total")?;
+    let implemented = count_field(summary, "implemented_count")?;
+    let verified = count_field(summary, "verified_count")?;
+    if implemented > total || verified > total || !regen_core::valid_id(id) {
+        return Err(invalid(
+            "diagram_bundle",
+            "invalid bundle ID or inconsistent trace counts",
+        ));
+    }
+    let binding = |name: &str| {
+        root.get(name)
+            .ok_or_else(|| invalid("diagram_bundle", "missing trace binding"))
+            .and_then(|v| supplied(v, "key"))
+    };
+    let graph = binding("repo_graph")?;
+    let case = binding("assurance_case")?;
+    let mut page = artifact_view(
+        "overview",
+        "Requirement trace summary",
+        "Bundle counts and record bindings only. The bundle does not identify individual requirements or assign evidence to them.",
+        Layout::RequirementTraceability {},
+    );
+    let mut node = typed_node(
+        "trace-summary",
+        &format!("{total} requirements"),
+        NodeData::TraceRow {
+            source_id: id.into(),
+            source_label: "ADD bundle".into(),
+            satisfied_by_id: Some(sanitize_text(graph, 80, "Graph")),
+            satisfied_by_label: format!("{implemented} implemented"),
+            verified_by_id: Some(sanitize_text(case, 80, "Case")),
+            verified_by_label: format!("{verified} verified"),
+        },
+    );
+    node.description = clip_desc(&format!(
+        "{graph} and {case} are aggregate bindings. {} stale notes and {} unresolved challenges.",
+        count_field(summary, "stale_forged_notes")?,
+        count_field(summary, "unresolved_challenges")?
+    ));
+    let mut views = Vec::new();
+    if depth.include_structure() {
+        let mut tree = artifact_view(
+            "bindings",
+            "Bundle bindings",
+            "Bound documents and their roles.",
+            Layout::Tree {
+                root: "bundle".into(),
+                direction: Direction::Right,
+            },
+        );
+        tree.nodes
+            .push(typed_node("bundle", id, NodeData::default()));
+        for (key, label) in [
+            ("repo_graph", graph),
+            ("assurance_case", case),
+            ("guidelines_lock", binding("guidelines_lock")?),
+        ] {
+            tree.nodes.push(typed_node(key, label, NodeData::default()));
+            tree.edges
+                .push(flow_edge(tree.edges.len() + 1, "bundle", key));
+        }
+        node.child = Some(tree.id.clone());
+        views.push(tree);
+    }
+    page.nodes.push(node);
+    views.insert(0, page);
+    Ok(views)
+}
+
+/// Draw requirement rows or the aggregate trace and record bindings of an ADD bundle.
+///
+/// # Errors
+/// Refuses malformed sets, inconsistent counts and books outside the view budget.
+pub fn from_requirements(
+    bytes: &[u8],
+    depth: TransformationDepth,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<GeneratedDiagram> {
+    let root = parse_bounded_json(bytes, limits, cancel)?;
+    let (profile, views) = match root.get("format").and_then(Value::as_str) {
+        Some("regen.requirement-set/1") => {
+            ("regen.requirement-set/1", trace_pages(root, depth, cancel)?)
+        }
+        Some("critx.add-bundle/1") => ("critx.add-bundle/1", bundle_trace(&root, depth)?),
+        _ => {
+            return Err(invalid(
+                "diagram_requirements_format",
+                "expected regen.requirement-set/1 or critx.add-bundle/1",
+            ));
+        }
+    };
+    artifact_book(views, profile, limits, cancel)
+}
+
+// Sum disjoint categories from a single source universe. A coverage share
+// and its own breakdown (e.g. scalar values) must never be added together.
+type Counts = BTreeMap<&'static str, u64>;
+
+fn bad_metrics() -> Error {
+    invalid(
+        "diagram_metrics_counts",
+        "supply consistent, nonempty source counts or a coverage share with a positive denominator",
+    )
+}
+
+fn increment(counts: &mut Counts, category: &'static str, amount: u64) -> Result<()> {
+    if amount > 0 {
+        let total = counts.entry(category).or_default();
+        *total = total.checked_add(amount).ok_or_else(bad_metrics)?;
+    }
+    Ok(())
+}
+
+fn population_size(counts: &Counts) -> Result<u64> {
+    counts
+        .values()
+        .try_fold(0u64, |sum, n| sum.checked_add(*n).ok_or_else(bad_metrics))
+}
+
+fn dispositions(row: &Value, counts: &mut Counts, kind: bool) -> Result<()> {
+    let mut parts = Counts::new();
+    let categories: &[(&str, &'static str)] = if kind {
+        &[
+            ("mapped", "Carried"),
+            ("passthrough", "Carried"),
+            ("consumed", "Consumed"),
+            ("excluded", "Excluded"),
+            ("failed", "Refused"),
+            ("unknown", "Unclassified"),
+        ]
+    } else {
+        &[
+            ("carried", "Carried"),
+            ("reconstructed", "Reconstructed"),
+            ("excluded", "Excluded"),
+            ("omitted", "Omitted"),
+            ("refused", "Refused"),
+        ]
+    };
+    for &(field, name) in categories {
+        if kind || row.get(field).is_some() {
+            increment(&mut parts, name, count_field(row, field)?)?;
+        }
+    }
+    let sum = population_size(&parts)?;
+    if kind || row.get("total").is_some() {
+        let total = count_field(row, "total")?;
+        let missing = total.checked_sub(sum).ok_or_else(bad_metrics)?;
+        increment(&mut parts, "Omitted", missing)?;
+    }
+    for (name, value) in parts {
+        increment(counts, name, value)?;
+    }
+    Ok(())
+}
+
+struct MetricFlow {
+    label: String,
+    unit: String,
+    counts: Counts,
+}
+
+fn case_status(record: &Value) -> Result<&'static str> {
+    match record.get("disposition").and_then(Value::as_str) {
+        Some("completed") => Ok("Completed"),
+        Some("unsupported" | "refused") => Ok("Refused"),
+        Some("invalid" | "invalid_input") => Ok("Invalid"),
+        Some(
+            "failed" | "limit_exceeded" | "protocol_error" | "provider_error" | "timeout"
+            | "cancelled",
+        ) => Ok("Failed"),
+        Some("held") => Ok("Held"),
+        Some("missing" | "dependency_incomplete") => Ok("Missing"),
+        _ => Err(bad_metrics()),
+    }
+}
+
+fn coverage(record: &Value) -> Result<(String, Counts)> {
+    let metrics = match record.get("metrics").or_else(|| record.get("headline")) {
+        Some(value) => value.as_array().ok_or_else(bad_metrics)?.as_slice(),
+        None => &[],
+    };
+    for (key, unit) in [
+        ("coverage.typed_values", "typed values"),
+        ("coverage.elements", "elements"),
+        ("coverage.scalars", "scalars"),
+    ] {
+        let mut rows = metrics
+            .iter()
+            .filter(|row| row.get("id").and_then(Value::as_str) == Some(key));
+        let Some(row) = rows.next() else {
+            continue;
+        };
+        if rows.next().is_some() {
+            return Err(bad_metrics());
+        }
+        let total = count_field(row, "of")?;
+        let carried = count_field(row, "value")?;
+        let missing = total.checked_sub(carried).ok_or_else(bad_metrics)?;
+        if total == 0 {
+            continue;
+        }
+        let mut counts = Counts::new();
+        increment(&mut counts, "Carried", carried)?;
+        let refused = matches!(
+            record.get("disposition").and_then(Value::as_str),
+            Some("unsupported" | "refused")
+        );
+        increment(
+            &mut counts,
+            if refused { "Refused" } else { "Omitted" },
+            missing,
+        )?;
+        return Ok((unit.into(), counts));
+    }
+    // A missing case or a member without a measured denominator contributes
+    // one case. It never contributes an invented source element.
+    let outcome = case_status(record)?;
+    Ok(("cases".into(), Counts::from([(outcome, 1)])))
+}
+
+fn metric_flow(record: &Value, cancel: &dyn Cancellation) -> Result<MetricFlow> {
+    let label = str_any(record, &["label", "id", "conversion"]).unwrap_or("Transformation");
+    crate::check(cancel)?;
+    let mut counts = Counts::new();
+    let unit = if let Some(parts) = record.get("dispositions") {
+        let fields = parts.as_object().ok_or_else(bad_metrics)?;
+        if fields.keys().all(|key| key == "total")
+            || fields.keys().any(|key| {
+                !matches!(
+                    key.as_str(),
+                    "carried" | "reconstructed" | "excluded" | "omitted" | "refused" | "total"
+                )
+            })
+        {
+            return Err(bad_metrics());
+        }
+        dispositions(parts, &mut counts, false)?;
+        "elements".to_owned()
+    } else if let Some(kinds) = record.get("kinds") {
+        let rows = kinds.as_array().ok_or_else(bad_metrics)?;
+        let measured = record
+            .pointer("/measured/universe")
+            .and_then(Value::as_str)
+            .or_else(|| rows.first()?.get("universe")?.as_str())
+            .ok_or_else(bad_metrics)?;
+        let mut known_kinds = BTreeSet::new();
+        for row in rows {
+            crate::check(cancel)?;
+            if supplied(row, "universe")? == measured {
+                if !known_kinds.insert(supplied(row, "kind")?) {
+                    return Err(bad_metrics());
+                }
+                dispositions(row, &mut counts, true)?;
+            }
+        }
+        match measured {
+            "typed_values" => "typed values".to_owned(),
+            "scalar_values" => "scalars".to_owned(),
+            _ => sanitize_text(measured, 60, "elements"),
+        }
+    } else {
+        let (unit, share) = coverage(record)?;
+        counts = share;
+        unit
+    };
+    if population_size(&counts)? == 0 {
+        return Err(bad_metrics());
+    }
+    Ok(MetricFlow {
+        label: clip_label(label),
+        counts,
+        unit,
+    })
+}
+
+fn flow_node(id: &str, label: &str, stage: &str, value: u64) -> Node {
+    let mut node = typed_node(
+        id,
+        label,
+        NodeData::SankeyNode {
+            value_text: value.to_string(),
+        },
+    );
+    node.stage = Some(stage.into());
+    node
+}
+
+fn quantity_edge(i: usize, from: &str, to: &str, count: u64) -> Edge {
+    let mut edge = flow_edge(i, from, to);
+    edge.quantity = Some(count.to_string());
+    edge
+}
+
+fn metrics_view(id: &str, flow: &MetricFlow) -> Result<View> {
+    let size = population_size(&flow.counts)?;
+    if size == 0 || flow.counts.len() > 7 {
+        return Err(bad_metrics());
+    }
+    let mut view = artifact_view(
+        id,
+        &format!("{} by disposition", flow.label),
+        &format!(
+            "{} source {}. Each unit contributes to exactly one outcome. Unclassified units have no known disposition.",
+            size, flow.unit
+        ),
+        Layout::Sankey {
+            stages: vec![
+                make_group("stage-1", "Source universe", ""),
+                make_group("stage-2", "Transformation", ""),
+                make_group("stage-3", "Dispositions", ""),
+            ],
+            unit: flow.unit.clone(),
+        },
+    );
+    let label = clip_label(&format!("Source {}", flow.unit));
+    let step = clip_label(&format!("Step {}", flow.label));
+    view.nodes
+        .push(flow_node("source", &label, "stage-1", size));
+    view.nodes
+        .push(flow_node("transform", &step, "stage-2", size));
+    view.edges
+        .push(quantity_edge(1, "source", "transform", size));
+    for (name, value) in &flow.counts {
+        let key = name.to_ascii_lowercase();
+        view.nodes.push(flow_node(&key, name, "stage-3", *value));
+        view.edges.push(quantity_edge(
+            view.edges.len() + 1,
+            "transform",
+            &key,
+            *value,
+        ));
+    }
+    Ok(view)
+}
+
+fn metrics_records(root: &Value) -> Result<Vec<&Value>> {
+    let members = root
+        .get("members")
+        .or_else(|| root.get("records"))
+        .and_then(Value::as_array)
+        .filter(|rows| !rows.is_empty())
+        .ok_or_else(bad_metrics)?;
+    if members.len() > 256 {
+        return Err(Error::limit("more than 256 metrics members; split the set"));
+    }
+    // The set embeds at most 32 records. Missing cases have only a manifest
+    // entry. Never zip the two lists or mistake a headline for another case.
+    let mut by_id = BTreeMap::new();
+    if let Some(records) = root.get("records") {
+        let rows = records.as_array().ok_or_else(bad_metrics)?;
+        if rows.len() > members.len() {
+            return Err(bad_metrics());
+        }
+        for row in rows {
+            if by_id.insert(supplied(row, "id")?, row).is_some() {
+                return Err(bad_metrics());
+            }
+        }
+    }
+    let mut seen = BTreeSet::new();
+    let mut resolved = Vec::with_capacity(members.len());
+    for member in members {
+        let id = supplied(member, "id")?;
+        if !seen.insert(id) {
+            return Err(bad_metrics());
+        }
+        let record = by_id.remove(id).unwrap_or(member);
+        if let Some(status) = member.get("disposition")
+            && record.get("disposition") != Some(status)
+        {
+            return Err(bad_metrics());
+        }
+        resolved.push(record);
+    }
+    if !by_id.is_empty() {
+        return Err(bad_metrics());
+    }
+    Ok(resolved)
+}
+
+fn combined_flow(root: &Value, records: &[&Value], members: &[MetricFlow]) -> Result<MetricFlow> {
+    let mut counts = Counts::new();
+    let first = members.first().ok_or_else(bad_metrics)?;
+    let population = root.get("population");
+    let held = if let Some(declared) = population {
+        if count_field(declared, "cases")? != records.len() as u64 {
+            return Err(bad_metrics());
+        }
+        count_field(declared, "held")?
+    } else {
+        0
+    };
+    let unit = if held == 0 && members.iter().all(|flow| flow.unit == first.unit) {
+        for flow in members {
+            for (&name, &value) in &flow.counts {
+                increment(&mut counts, name, value)?;
+            }
+        }
+        first.unit.clone()
+    } else {
+        // A mixed set cannot use a sum of scalars and document elements.
+        if let Some(declared) = population {
+            for name in [
+                "Completed",
+                "Refused",
+                "Invalid",
+                "Failed",
+                "Held",
+                "Missing",
+            ] {
+                increment(
+                    &mut counts,
+                    name,
+                    count_field(declared, &name.to_ascii_lowercase())?,
+                )?;
+            }
+            if population_size(&counts)? != records.len() as u64 {
+                return Err(bad_metrics());
+            }
+        } else {
+            for row in records {
+                increment(&mut counts, case_status(row)?, 1)?;
+            }
+        }
+        "cases".into()
+    };
+    Ok(MetricFlow {
+        label: "Measure set".into(),
+        unit,
+        counts,
+    })
+}
+
+fn member_index(id: &str, entries: &[View]) -> View {
+    let mut index = artifact_view(
+        id,
+        "Measured cases",
+        "Open a case to inspect its own source universe.",
+        Layout::Tree {
+            root: "cases".into(),
+            direction: Direction::Right,
+        },
+    );
+    index
+        .nodes
+        .push(typed_node("cases", "Cases", NodeData::default()));
+    for (i, view) in entries.iter().enumerate() {
+        let mut node = typed_node(&view.id, &view.title, NodeData::default());
+        node.child = Some(view.id.clone());
+        index.nodes.push(node);
+        index.edges.push(flow_edge(i + 1, "cases", &view.id));
+    }
+    index
+}
+
+fn metrics_details(views: &mut Vec<View>, members: &[MetricFlow]) -> Result<()> {
+    if members.len() > 25 {
+        return Err(Error::limit(
+            "more than 25 detail cases; split the measure set or use --depth summary",
+        ));
+    }
+    let details = members
+        .iter()
+        .enumerate()
+        .map(|(i, flow)| metrics_view(&format!("member-{}", i + 1), flow))
+        .collect::<Result<Vec<_>>>()?;
+    let mut indexes = Vec::new();
+    if details.len() > 5 {
+        for (i, chunk) in details.chunks(5).enumerate() {
+            let mut page = member_index(&format!("cases-{}", i + 1), chunk);
+            page.title = format!("Cases {} to {}", i * 5 + 1, i * 5 + chunk.len());
+            indexes.push(page);
+        }
+    }
+    let index = member_index(
+        "members",
+        if indexes.is_empty() {
+            &details
+        } else {
+            &indexes
+        },
+    );
+    if let Some(step) = views.first_mut().and_then(|v| v.nodes.get_mut(1)) {
+        step.child = Some(index.id.clone());
+    }
+    views.push(index);
+    views.extend(indexes);
+    views.extend(details);
+    Ok(())
+}
+
+/// Draw source-unit conservation from a metrics record or a measured set.
+///
+/// # Errors
+/// Refuses unknown formats, duplicate cases, invalid counts, overflows and oversized detail sets.
+pub fn from_metrics(
+    bytes: &[u8],
+    depth: TransformationDepth,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<GeneratedDiagram> {
+    let root = parse_bounded_json(bytes, limits, cancel)?;
+    let (profile, set) = match root.get("format").and_then(Value::as_str) {
+        Some("regen.metrics/1") => ("regen.metrics/1", false),
+        Some("regen.measure-set/1") => ("regen.measure-set/1", true),
+        Some("regen.transformation-metrics/1") => ("regen.transformation-metrics/1", false),
+        Some("regen.transformation-metrics/2") => ("regen.transformation-metrics/2", false),
+        Some("regen.transformation-metrics-set/1") => ("regen.transformation-metrics-set/1", true),
+        Some("regen.transformation-metrics-set/2") => ("regen.transformation-metrics-set/2", true),
+        _ => {
+            return Err(invalid(
+                "diagram_metrics_format",
+                "expected a metrics record or measure set",
+            ));
+        }
+    };
+    let mut views = Vec::new();
+    if set {
+        let records = metrics_records(&root)?;
+        let members = records
+            .iter()
+            .map(|r| metric_flow(r, cancel))
+            .collect::<Result<Vec<_>>>()?;
+        views.push(metrics_view(
+            "overview",
+            &combined_flow(&root, &records, &members)?,
+        )?);
+        if depth.include_steps() {
+            metrics_details(&mut views, &members)?;
+        }
+    } else {
+        views.push(metrics_view("overview", &metric_flow(&root, cancel)?)?);
+    }
+    artifact_book(views, profile, limits, cancel)
+}
+
+fn segment(until: u64, state: WaveformState, label: &str) -> TimingSegment {
+    TimingSegment {
+        until,
+        state,
+        label: sanitize_text(label, 40, ""),
+    }
+}
+
+fn timing_track(id: &str, name: &str, segments: Vec<TimingSegment>) -> Node {
+    typed_node(id, name, NodeData::TimingTrack { segments })
+}
+
+fn timing_view(
+    id: &str,
+    title: &str,
+    description: &str,
+    duration: u64,
+    unit: &str,
+    marker: TimingMarker,
+) -> View {
+    artifact_view(
+        id,
+        title,
+        description,
+        Layout::TimingDiagram {
+            duration,
+            unit: unit.into(),
+            markers: vec![marker],
+        },
+    )
+}
+
+fn bad_measurement() -> Error {
+    invalid(
+        "diagram_measurement",
+        "supply a declared timing budget or bounded channel sample requirements",
+    )
+}
+
+fn instrumentation(root: &Value, environment: &str) -> Result<View> {
+    let budget = root.get("timing_budget").ok_or_else(bad_measurement)?;
+    let deadline = count_field(budget, "deadline_us")?;
+    let overhead = count_field(budget, "max_overhead_us")?;
+    let within = budget
+        .get("require_instrumented_within_deadline")
+        .and_then(Value::as_bool)
+        .ok_or_else(bad_measurement)?;
+    let duration = if within {
+        deadline
+    } else {
+        deadline.checked_add(overhead).ok_or_else(bad_measurement)?
+    };
+    if deadline == 0 {
+        return Err(bad_measurement());
+    }
+    let baseline = duration.checked_sub(overhead).ok_or_else(bad_measurement)?;
+    let mut view = timing_view(
+        "overview",
+        &format!("Instrumentation budget on {environment}"),
+        &format!(
+            "Declared budget in {environment}. The baseline reserves the maximum overhead of {overhead} us. Instrumented execution must meet the deadline: {within}. No observed runtime is supplied."
+        ),
+        duration,
+        "us",
+        TimingMarker {
+            id: "deadline".into(),
+            at: deadline,
+            label: "Deadline".into(),
+            deadline: true,
+        },
+    );
+    let mut base = Vec::new();
+    if baseline > 0 {
+        base.push(segment(baseline, WaveformState::Executing, "Budget"));
+    }
+    if overhead > 0 {
+        base.push(segment(duration, WaveformState::Idle, "Reserve"));
+    }
+    let mut plain = timing_track("baseline", "Baseline", base);
+    let mut traced = timing_track(
+        "instrumented",
+        "Instrumented",
+        vec![segment(duration, WaveformState::Executing, "Budget")],
+    );
+    for (node, field) in [
+        (&mut plain, "uninstrumented_artifact"),
+        (&mut traced, "instrumented_artifact"),
+    ] {
+        if let Some(binding) = root.get(field) {
+            node.technical = clip_tech(supplied(binding, "key")?);
+        }
+    }
+    view.nodes.push(plain);
+    view.nodes.push(traced);
+    let kind = supplied(root, "instrumentation_kind")?;
+    if !matches!(
+        kind,
+        "tracing" | "profiling" | "coverage" | "sanitizer" | "assertion_probes"
+    ) {
+        return Err(bad_measurement());
+    }
+    view.nodes.push(timing_track(
+        "overhead",
+        "Overhead limit",
+        vec![segment(
+            duration,
+            WaveformState::Value,
+            &format!("{kind} {overhead} us"),
+        )],
+    ));
+    Ok(view)
+}
+
+fn channel_track(channel: &Value, duration: u64, number: usize) -> Result<Node> {
+    let id = supplied(channel, "id")?;
+    let samples = count_field(channel, "min_samples")?;
+    let scale = count_field(channel, "scale")?;
+    let unit = supplied(channel, "unit")?;
+    let bound = |key: &str| {
+        channel
+            .get(key)
+            .map(|v| v.as_i64().ok_or_else(bad_measurement))
+            .transpose()
+    };
+    let (low, high) = (bound("min_value")?, bound("max_value")?);
+    if !matches!(
+        scale,
+        1 | 10
+            | 100
+            | 1_000
+            | 10_000
+            | 100_000
+            | 1_000_000
+            | 10_000_000
+            | 100_000_000
+            | 1_000_000_000
+    ) || samples == 0
+        || (low.is_none() && high.is_none())
+        || low.zip(high).is_some_and(|(lo, hi)| lo > hi)
+    {
+        return Err(bad_measurement());
+    }
+    let text = |bound: Option<i64>| bound.map_or_else(|| "open".into(), |n| n.to_string());
+    let mut segments = vec![segment(
+        samples,
+        WaveformState::Value,
+        &format!("{samples} samples"),
+    )];
+    if samples < duration {
+        segments.push(segment(duration, WaveformState::Idle, ""));
+    }
+    let mut track = timing_track(&format!("channel-{number}"), id, segments);
+    track.technical = clip_tech(&format!(
+        "{} to {} at scale {scale} {unit}",
+        text(low),
+        text(high)
+    ));
+    track.description = clip_desc(&format!(
+        "{} requires at least {samples} samples of {}. {}.",
+        id,
+        supplied(channel, "column")?,
+        track.technical
+    ));
+    Ok(track)
+}
+
+fn target_channels(root: &Value, environment: &str) -> Result<Vec<View>> {
+    let clock = root
+        .pointer("/provenance/clock_domain")
+        .and_then(Value::as_str)
+        .filter(|s| regen_core::valid_id(s))
+        .ok_or_else(bad_measurement)?;
+    let channels = root
+        .get("channels")
+        .and_then(Value::as_array)
+        .filter(|v| !v.is_empty() && v.len() <= 128)
+        .ok_or_else(bad_measurement)?;
+    let mut ids = BTreeSet::new();
+    let mut duration = 0;
+    for channel in channels {
+        if !ids.insert(supplied(channel, "id")?) {
+            return Err(bad_measurement());
+        }
+        duration = duration.max(count_field(channel, "min_samples")?);
+    }
+    let mut pages = Vec::new();
+    for (i, chunk) in channels.chunks(4).enumerate() {
+        let id = if i == 0 {
+            "overview".to_owned()
+        } else {
+            format!("channels-{}", i + 1)
+        };
+        let mut view = timing_view(
+            &id,
+            &format!("Sample requirements on {environment}"),
+            &format!(
+                "Declared channel minima in {environment}, clock {clock}. The horizontal axis counts samples. No sampling period or observed trace is implied."
+            ),
+            duration,
+            "samples",
+            TimingMarker {
+                id: "minimum".into(),
+                at: duration,
+                label: "Sample minimum".into(),
+                deadline: false,
+            },
+        );
+        view.nodes.push(timing_track(
+            "clock",
+            "Clock domain",
+            vec![segment(duration, WaveformState::Value, clock)],
+        ));
+        for (j, channel) in chunk.iter().enumerate() {
+            view.nodes
+                .push(channel_track(channel, duration, i * 4 + j + 1)?);
+        }
+        pages.push(view);
+    }
+    link_pages(&mut pages, &[1, 2, 3, 4])?;
+    Ok(pages)
+}
+
+/// Draw declared limits. Time is in microseconds for instrumentation and
+/// sample indices for channels without a declared sampling period.
+///
+/// # Errors
+/// Refuses a missing clock or budget, invalid channels and arithmetic overflow.
+pub fn from_measurement(
+    bytes: &[u8],
+    _depth: TransformationDepth,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<GeneratedDiagram> {
+    let root = parse_bounded_json(bytes, limits, cancel)?;
+    let environment = supplied(&root, "environment")?;
+    if !matches!(
+        environment,
+        "sil_simulation" | "hil_bench" | "embedded_target"
+    ) {
+        return Err(bad_measurement());
+    }
+    let (profile, mut views) = match root.get("format").and_then(Value::as_str) {
+        Some("critx.target-measurement/1") => (
+            "critx.target-measurement/1",
+            target_channels(&root, environment)?,
+        ),
+        Some("critx.instrumentation-equivalence/1") => (
+            "critx.instrumentation-equivalence/1",
+            vec![instrumentation(&root, environment)?],
+        ),
+        _ => {
+            return Err(invalid(
+                "diagram_measurement_format",
+                "expected critx.target-measurement/1 or critx.instrumentation-equivalence/1",
+            ));
+        }
+    };
+    let declaration = supplied(&root, "id")?;
+    let mut note = format!("Declaration {declaration} uses {environment}.");
+    if root.get("required_environment").is_some() {
+        let required = supplied(&root, "required_environment")?;
+        let _ = write!(note, " Required environment is {required}.");
+    }
+    for view in &mut views {
+        view.notes
+            .push(sanitize_text(&note, 1024, "Declared environment"));
+    }
+    artifact_book(views, profile, limits, cancel)
+}
+
+struct Startup {
+    id: String,
+    name: String,
+    wave: usize,
+    earliest: usize,
+    latest: usize,
+    successors: BTreeSet<usize>,
+}
+
+fn invalid_schedule() -> Error {
+    invalid(
+        "diagram_rollout_schedule",
+        "strict dependencies must name selected jobs and agree with their earliest startup waves",
+    )
+}
+
+fn startup_tasks(
+    slots: &[Value],
+    strict: &[Value],
+    names: &BTreeMap<String, String>,
+) -> Result<Vec<Startup>> {
+    if strict.len() > 1024 {
+        return Err(Error::limit("more than 1024 strict rollout dependencies"));
+    }
+    let mut keys = BTreeMap::new();
+    let mut tasks = Vec::new();
+    for (i, slot) in slots.iter().enumerate() {
+        let key = format_rollout_key(slot.get("key").ok_or_else(invalid_schedule)?);
+        if key == "unknown" || key.len() > 256 || keys.insert(key.clone(), i).is_some() {
+            return Err(invalid_schedule());
+        }
+        let wave = usize::try_from(count_field(slot, "wave")?).map_err(|_| invalid_schedule())?;
+        if wave >= slots.len() {
+            return Err(invalid_schedule());
+        }
+        tasks.push(Startup {
+            id: format!("task-{}", i + 1),
+            name: names.get(&key).cloned().unwrap_or(key),
+            wave,
+            earliest: 0,
+            latest: 0,
+            successors: BTreeSet::new(),
+        });
+    }
+    let last = tasks
+        .iter()
+        .map(|t| t.wave)
+        .max()
+        .ok_or_else(invalid_schedule)?;
+    for edge in strict {
+        let endpoint = |field: &str| {
+            edge.get(field)
+                .map(format_rollout_key)
+                .and_then(|key| keys.get(&key).copied())
+                .ok_or_else(invalid_schedule)
+        };
+        let (from, to) = (endpoint("provider")?, endpoint("consumer")?);
+        let task = tasks.get_mut(from).ok_or_else(invalid_schedule)?;
+        task.successors.insert(to);
+        let start = task.wave + 1;
+        let next = tasks.get_mut(to).ok_or_else(invalid_schedule)?;
+        next.earliest = next.earliest.max(start);
+    }
+    // A strict edge increases the validated wave, so reverse wave order is
+    // topological. Unit durations make latest minus earliest exact in waves.
+    if tasks.iter().any(|t| t.earliest != t.wave) {
+        return Err(invalid_schedule());
+    }
+    for wave in (0..=last).rev() {
+        for i in 0..tasks.len() {
+            let task = tasks.get(i).ok_or_else(invalid_schedule)?;
+            if task.wave != wave {
+                continue;
+            }
+            let mut latest = last;
+            for &to in &task.successors {
+                let successor = tasks.get(to).ok_or_else(invalid_schedule)?;
+                latest = latest.min(
+                    successor
+                        .latest
+                        .checked_sub(1)
+                        .ok_or_else(invalid_schedule)?,
+                );
+            }
+            tasks.get_mut(i).ok_or_else(invalid_schedule)?.latest = latest;
+        }
+    }
+    Ok(tasks)
+}
+
+fn joined_schedule(tasks: &[Startup]) -> bool {
+    let mut seen = BTreeSet::from([0usize]);
+    loop {
+        let before = seen.len();
+        for (i, task) in tasks.iter().enumerate() {
+            if seen.contains(&i) || !seen.is_disjoint(&task.successors) {
+                seen.insert(i);
+                seen.extend(&task.successors);
+            }
+        }
+        if seen.len() == before {
+            return seen.len() == tasks.len();
+        }
+    }
+}
+
+fn task_node(id: &str, name: &str, duration: usize) -> Node {
+    let title: String = name
+        .chars()
+        .take(18)
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    typed_node(
+        id,
+        &title,
+        NodeData::ScheduleTask {
+            duration: duration.to_string(),
+        },
+    )
+}
+
+fn wave_schedule(view: &mut View, jobs: &[Startup], waves: usize) {
+    // Summarize only after computing each job's float on the complete DAG.
+    // Each range spans the stated number of waves along a longest path.
+    view.description = "Critical wave ranges. Each task spans consecutive waves on the longest path. Inspect the task for individual service float from the complete DAG.".into();
+    let width = waves.div_ceil(5);
+    for first in (0..waves).step_by(width) {
+        let end = waves.min(first + width);
+        let label = if first + 1 == end {
+            format!("Wave {first}")
+        } else {
+            format!("Waves {first} to {}", end - 1)
+        };
+        let mut task = task_node(&format!("wave-{first}"), &label, end - first);
+        let mut details = String::new();
+        for job in jobs.iter().filter(|j| (first..end).contains(&j.wave)) {
+            let _ = write!(details, "{} TF {}. ", job.name, job.latest - job.wave);
+        }
+        if details.chars().count() > 3900 {
+            // Use one-based slot numbers when full service names would hide
+            // the tail of a large wave. Every scheduled job retains its float.
+            details = "Slot numbers in input order. ".to_owned();
+            for (i, job) in jobs
+                .iter()
+                .enumerate()
+                .filter(|(_, job)| (first..end).contains(&job.wave))
+            {
+                let _ = write!(details, "{} TF {}. ", i + 1, job.latest - job.wave);
+            }
+        }
+        task.description = clip_desc(&details);
+        if let Some(prev) = view.nodes.last() {
+            view.edges
+                .push(flow_edge(view.edges.len() + 1, &prev.id, &task.id));
+        }
+        view.nodes.push(task);
+    }
+}
+
+fn startup_schedule(
+    slots: &[Value],
+    strict: &[Value],
+    names: &BTreeMap<String, String>,
+) -> Result<View> {
+    let jobs = startup_tasks(slots, strict, names)?;
+    let waves = jobs
+        .iter()
+        .map(|t| t.wave + 1)
+        .max()
+        .ok_or_else(invalid_schedule)?;
+    let mut view = artifact_view(
+        "startup-schedule",
+        "Startup critical path",
+        "Each service takes one startup wave. Total float (TF) is the delay in waves that leaves project completion unchanged. TF 0 identifies every critical service.",
+        Layout::ScheduleNetwork {
+            unit: "waves".into(),
+        },
+    );
+    let gate = jobs.len() == 1 || !joined_schedule(&jobs);
+    let links: usize = jobs
+        .iter()
+        .map(|job| job.successors.len().max(usize::from(gate)))
+        .sum();
+    if jobs.len() + usize::from(gate) > 8 || links > 12 || waves + usize::from(gate) > 5 {
+        wave_schedule(&mut view, &jobs, waves);
+    } else {
+        for job in &jobs {
+            let mut node = task_node(&job.id, &job.name, 1);
+            let slack = job.latest - job.wave;
+            let status = if slack == 0 { "critical" } else { "slack" };
+            node.technical = format!("TF {slack} waves, {status}");
+            node.description = format!(
+                "{} starts in wave {}. {}.",
+                job.name, job.wave, node.technical
+            );
+            for &to in &job.successors {
+                let next = jobs.get(to).ok_or_else(invalid_schedule)?;
+                view.edges
+                    .push(flow_edge(view.edges.len() + 1, &job.id, &next.id));
+            }
+            if gate && job.successors.is_empty() {
+                view.edges
+                    .push(flow_edge(view.edges.len() + 1, &job.id, "ready"));
+            }
+            view.nodes.push(node);
+        }
+    }
+    if view.nodes.len() == 1 {
+        view.edges.push(flow_edge(1, "wave-0", "ready"));
+    }
+    if view.edges.iter().any(|e| e.to == "ready") {
+        view.nodes.push(task_node("ready", "Readiness gate", 1));
+        view.description.push_str(" A shared one-wave readiness gate joins independent services and leaves their float unchanged.");
+    }
+    Ok(view)
 }

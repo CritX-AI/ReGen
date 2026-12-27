@@ -302,3 +302,286 @@ fn full_trace_prioritizes_scalar_spans_below_root_and_row_groups()
     }
     Ok(())
 }
+
+fn foundation_record(profile: &str) -> Option<&'static [u8]> {
+    include_str!("../../../../regen-formats/tests/fixtures/foundation.jsonl")
+        .lines()
+        .find(|line| line.contains(&format!("\"format\":\"{profile}\"")))
+        .map(str::as_bytes)
+}
+
+#[test]
+fn requirement_pages_keep_gaps_links_domains_and_aggregate_counts()
+-> Result<(), Box<dyn std::error::Error>> {
+    use diagram::{Layout, NodeData};
+    use transformation::TransformationDepth::{Full, Summary};
+    let mut set: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../../examples/specification/entries-set.json"
+    ))?;
+    let rows = set
+        .get_mut("requirements")
+        .and_then(serde_json::Value::as_array_mut)
+        .ok_or("requirements")?;
+    for n in 4..=9 {
+        rows.push(json!({"id":format!("REQ-SET-{n}"),"shall":"Retain a field.","acceptance":"Field kept.","strength":"V2",
+            "domain":"entries","satisfied_by":"serializer","verified_by":{"id":"test-save","label":"Save"}}));
+    }
+    let bytes = serde_json::to_vec(&set)?;
+    let limits = Limits::bounded();
+    for depth in [Summary, Full] {
+        let generated = transformation::from_requirements(&bytes, depth, &limits, &NeverCancel)?;
+        let pages: Vec<_> = generated
+            .book
+            .views
+            .iter()
+            .filter(|v| matches!(v.layout, Layout::RequirementTraceability {}))
+            .collect();
+        assert_eq!(
+            pages.iter().map(|p| p.nodes.len()).collect::<Vec<_>>(),
+            [8, 1]
+        );
+        let page = pages.first().ok_or("page")?;
+        assert!(
+            page.nodes
+                .iter()
+                .any(|n| n.child.as_deref() == Some("requirements-2"))
+        );
+        let first = page.nodes.first().ok_or("first requirement")?;
+        assert_eq!(first.id, "REQ-SET-1");
+        assert!(
+            matches!(&first.data,NodeData::TraceRow {source_label,satisfied_by_id:None,verified_by_id:None,..} if source_label=="entries.md")
+        );
+        assert!(
+            matches!(&page.nodes.get(3).ok_or("linked requirement")?.data,NodeData::TraceRow {satisfied_by_id:Some(id),verified_by_id:Some(test),..} if id=="serializer" && test=="test-save")
+        );
+        assert_eq!(
+            generated
+                .book
+                .views
+                .iter()
+                .any(|v| Some(&v.id) == first.child.as_ref()
+                    && matches!(v.layout, Layout::Tree { .. })),
+            depth == Full
+        );
+    }
+    let bundle = foundation_record("critx.add-bundle/1").ok_or("bundle")?;
+    let generated = transformation::from_requirements(bundle, Full, &limits, &NeverCancel)?;
+    let summary = generated
+        .book
+        .views
+        .first()
+        .and_then(|v| v.nodes.first())
+        .ok_or("trace summary")?;
+    assert!(
+        matches!(&summary.data,NodeData::TraceRow{verified_by_label,..} if verified_by_label=="0 verified")
+    );
+    Ok(())
+}
+
+#[test]
+fn metrics_preserve_one_population_and_open_members_by_id() -> Result<(), Box<dyn std::error::Error>>
+{
+    use transformation::TransformationDepth::{Steps, Summary};
+    let limits = Limits::bounded();
+    let record = include_bytes!(
+        "../../../../regen-core/contracts/fixtures/measure/example.cases.metrics-set.json"
+    );
+    let book = transformation::from_metrics(record, Steps, &limits, &NeverCancel)?.book;
+    let root = book.views.first().ok_or("metric overview")?;
+    assert!(matches!(&root.layout,diagram::Layout::Sankey { stages,.. } if stages.len()==3));
+    let amount = |id: &str| {
+        root.edges
+            .iter()
+            .find(|e| e.to == id)
+            .and_then(|e| e.quantity.as_deref())
+    };
+    assert_eq!(amount("transform"), Some("37"));
+    assert_eq!(amount("carried"), Some("32"));
+    assert_eq!(amount("refused"), Some("1"));
+    assert_eq!(amount("unclassified"), Some("4"));
+    for id in ["member-1", "member-2"] {
+        assert!(
+            book.views
+                .iter()
+                .flat_map(|v| &v.nodes)
+                .any(|n| n.child.as_deref() == Some(id))
+        );
+    }
+    let mermaid = exchange::write(
+        exchange::Notation::Mermaid,
+        &book,
+        Some("overview"),
+        &limits,
+        &NeverCancel,
+    )?;
+    assert!(std::str::from_utf8(&mermaid.bytes)?.contains("Step Measure set,Carried,32"));
+    let fixture: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../../examples/transformations/expected/measure-json-to-toml.json"
+    ))?;
+    let metric = json!({"format":"regen.metrics/1","metrics":fixture});
+    let single = transformation::from_metrics(
+        &serde_json::to_vec(&metric)?,
+        Summary,
+        &limits,
+        &NeverCancel,
+    )?;
+    assert_eq!(
+        single
+            .book
+            .views
+            .first()
+            .and_then(|v| v.edges.first())
+            .and_then(|e| e.quantity.as_deref()),
+        Some("8")
+    );
+    for invalid in [
+        json!({"format":"regen.metrics/1","metrics":[{"id":"coverage.scalars","value":2,"of":1}]}),
+        json!({"format":"regen.metrics/1","dispositions":{"carried":u64::MAX,"omitted":1}}),
+        json!({"format":"regen.measure-set/1","members":[]}),
+    ] {
+        assert!(
+            transformation::from_metrics(
+                &serde_json::to_vec(&invalid)?,
+                Summary,
+                &limits,
+                &NeverCancel
+            )
+            .is_err()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn missing_cases_keep_their_own_units_and_do_not_shift_measurements()
+-> Result<(), Box<dyn std::error::Error>> {
+    let set = json!({
+        "format":"regen.measure-set/1",
+        "members":[{"id":"absent","disposition":"dependency_incomplete"},{"id":"read","disposition":"completed"}],
+        "records":[{"id":"read","disposition":"completed","dispositions":{"total":9,"carried":5,"reconstructed":3,"excluded":1}}]
+    });
+    let book = transformation::from_metrics(
+        &serde_json::to_vec(&set)?,
+        transformation::TransformationDepth::Full,
+        &Limits::bounded(),
+        &NeverCancel,
+    )?
+    .book;
+    for (view, sink, count) in [
+        ("overview", "missing", "1"),
+        ("member-1", "missing", "1"),
+        ("member-2", "reconstructed", "3"),
+    ] {
+        assert_eq!(
+            book.views
+                .iter()
+                .find(|v| v.id == view)
+                .and_then(|v| v.edges.iter().find(|e| e.to == sink))
+                .and_then(|e| e.quantity.as_deref()),
+            Some(count)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn measurement_axes_distinguish_deadlines_from_sample_counts()
+-> Result<(), Box<dyn std::error::Error>> {
+    use transformation::TransformationDepth::Full;
+    let limits = Limits::bounded();
+    for (profile, expected, unit, deadline) in [
+        ("critx.instrumentation-equivalence/1", 15, "us", true),
+        ("critx.target-measurement/1", 2, "samples", false),
+    ] {
+        let bytes = foundation_record(profile).ok_or("declaration")?;
+        let generated = transformation::from_measurement(bytes, Full, &limits, &NeverCancel)?;
+        let view = generated.book.views.first().ok_or("timing view")?;
+        assert!(
+            matches!(&view.layout,diagram::Layout::TimingDiagram{duration,unit:u,markers} if *duration==expected && u==unit
+            && markers.first().is_some_and(|m|m.at==expected && m.deadline==deadline))
+        );
+        for node in &view.nodes {
+            let diagram::NodeData::TimingTrack { segments } = &node.data else {
+                return Err("timing track".into());
+            };
+            assert_eq!(segments.last().map(|s| s.until), Some(expected));
+        }
+        let mut invalid: serde_json::Value = serde_json::from_slice(bytes)?;
+        let pointer = if deadline {
+            "/timing_budget/deadline_us"
+        } else {
+            "/channels/0/min_samples"
+        };
+        *invalid.pointer_mut(pointer).ok_or("timing bound")? = json!(0);
+        assert!(
+            transformation::from_measurement(
+                &serde_json::to_vec(&invalid)?,
+                Full,
+                &limits,
+                &NeverCancel
+            )
+            .is_err()
+        );
+        assert!(
+            matches!(exchange::write_topology(exchange::Notation::Mermaid,&generated.book,None,&limits,&NeverCancel),
+            Err(e) if e.code=="diagram_exchange_unsupported")
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn rollout_uses_the_whole_dag_to_distinguish_slack_and_critical_services()
+-> Result<(), Box<dyn std::error::Error>> {
+    use transformation::TransformationDepth::{Steps, Structure};
+    let limits = Limits::bounded();
+    let key = |n: u32| json!(["compose", 0, 1, n]);
+    let slots: Vec<_> = [0, 1, 1, 2]
+        .into_iter()
+        .zip(0..)
+        .map(|(wave, i)| json!({"key":key(i),"wave":wave}))
+        .collect();
+    let edges: Vec<_> = [(0, 1), (0, 2), (1, 3)]
+        .map(|(a, b)| json!({"provider":key(a),"consumer":key(b),"mode":"order"}))
+        .into();
+    let record = serde_json::to_vec(
+        &json!({"format":"critx.rollout-review/1","slots":slots,"strict_dependencies":edges}),
+    )?;
+    for depth in [Steps, Structure] {
+        let book = transformation::from_rollout(&record, depth, &limits, &NeverCancel)?.book;
+        let view = book
+            .views
+            .iter()
+            .find(|v| matches!(v.layout, diagram::Layout::ScheduleNetwork { .. }));
+        assert_eq!(view.is_some(), depth == Steps);
+        if let Some(view) = view {
+            assert!(
+                book.views
+                    .iter()
+                    .flat_map(|v| &v.nodes)
+                    .any(|n| n.child.as_ref() == Some(&view.id))
+            );
+            assert_eq!(
+                view.nodes
+                    .iter()
+                    .filter(|n| n.technical.contains("TF 0"))
+                    .count(),
+                3
+            );
+            assert!(
+                view.nodes
+                    .get(2)
+                    .is_some_and(|n| n.technical.contains("TF 1"))
+            );
+            assert_eq!(view.edges.len(), 3);
+            exchange::write_topology(
+                exchange::Notation::PlantUml,
+                &book,
+                Some(&view.id),
+                &limits,
+                &NeverCancel,
+            )?;
+        }
+    }
+    Ok(())
+}

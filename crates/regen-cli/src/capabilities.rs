@@ -526,6 +526,8 @@ pub(super) fn record(limits: &Limits) -> Result<Value> {
             fields.insert("targets".into(), json!(diagram_cli::TARGETS));
             fields.insert("depths".into(), json!(diagram_cli::DEPTHS));
             fields.insert("projections".into(), json!(["topology"]));
+            let exchange: Vec<_> = diagram_cli::EXCHANGE_PROJECTIONS.iter().map(|(_, name)| *name).collect();
+            fields.insert("exchange_projections".into(), json!(exchange));
         }
         if operation.id == "regen.map" && let Some(fields) = entry.as_object_mut() {
             fields.insert("mappings".into(), json!({

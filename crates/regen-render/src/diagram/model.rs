@@ -116,6 +116,43 @@ pub enum Layout {
     /// Supported-by relations rank elements downward; in-context-of elements
     /// stand beside the element they qualify.
     AssuranceCase {},
+    Sequence {
+        #[serde(default)]
+        fragments: Vec<SequenceFragment>,
+    },
+    Steps {
+        #[serde(default)]
+        direction: Direction,
+    },
+    LayerStack {
+        #[serde(default)]
+        axis_label: String,
+        #[serde(default)]
+        axis_direction: LayerAxisDirection,
+    },
+    PacketStructure {
+        bits_per_row: u32,
+        #[serde(default)]
+        source: String,
+    },
+    RequirementTraceability {},
+    ScheduleNetwork {
+        unit: String,
+    },
+    Sankey {
+        stages: Vec<Group>,
+        #[serde(default)]
+        unit: String,
+    },
+    TimingDiagram {
+        duration: u64,
+        unit: String,
+        #[serde(default)]
+        markers: Vec<TimingMarker>,
+    },
+    FaultTree {
+        top_event: String,
+    },
 }
 impl Layout {
     pub fn kind(&self) -> &'static str {
@@ -135,6 +172,15 @@ impl Layout {
             Self::Loop { .. } => "loop",
             Self::ExplodedAxonometric { .. } => "exploded_axonometric",
             Self::AssuranceCase {} => "assurance_case",
+            Self::Sequence { .. } => "sequence",
+            Self::Steps { .. } => "steps",
+            Self::LayerStack { .. } => "layer_stack",
+            Self::PacketStructure { .. } => "packet_structure",
+            Self::RequirementTraceability {} => "requirement_traceability",
+            Self::ScheduleNetwork { .. } => "schedule_network",
+            Self::Sankey { .. } => "sankey",
+            Self::TimingDiagram { .. } => "timing_diagram",
+            Self::FaultTree { .. } => "fault_tree",
         }
     }
 }
@@ -348,7 +394,141 @@ pub enum NodeData {
         #[serde(default)]
         defeated: bool,
     },
+    Participant {
+        #[serde(default)]
+        actor: bool,
+    },
+    StageStep {
+        number: String,
+    },
+    LayerBand {
+        index: String,
+        #[serde(default)]
+        note: String,
+    },
+    BitField {
+        bit_offset: u32,
+        bit_width: u32,
+    },
+    TraceRow {
+        source_id: String,
+        #[serde(default)]
+        source_label: String,
+        #[serde(default)]
+        satisfied_by_id: Option<String>,
+        #[serde(default)]
+        satisfied_by_label: String,
+        #[serde(default)]
+        verified_by_id: Option<String>,
+        #[serde(default)]
+        verified_by_label: String,
+    },
+    ScheduleTask {
+        duration: String,
+    },
+    SankeyNode {
+        #[serde(default)]
+        value_text: String,
+    },
+    TimingTrack {
+        segments: Vec<TimingSegment>,
+    },
+    FaultEvent {
+        event_kind: FaultEventKind,
+        #[serde(default)]
+        gate: Option<FaultGate>,
+    },
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerAxisDirection {
+    #[default]
+    Down,
+    Up,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FragmentOperator {
+    Opt,
+    Alt,
+    Loop,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FragmentRegion {
+    pub guard: String,
+    pub start_message: u32,
+    pub end_message: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SequenceFragment {
+    pub id: String,
+    pub operator: FragmentOperator,
+    pub regions: Vec<FragmentRegion>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageKind {
+    #[default]
+    Sync,
+    Return,
+    Async,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimingSegment {
+    pub until: u64,
+    pub state: WaveformState,
+    #[serde(default)]
+    pub label: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaveformState {
+    Low,
+    High,
+    Value,
+    Idle,
+    Executing,
+    Blocked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimingMarker {
+    pub id: String,
+    pub at: u64,
+    pub label: String,
+    #[serde(default)]
+    pub deadline: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaultEventKind {
+    Intermediate,
+    Basic,
+    Undeveloped,
+    Conditioning,
+    External,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum FaultGate {
+    And {},
+    Or {},
+    Voting { at_least: u32, of: u32 },
+}
+
 /// The eight GSN element kinds of an assurance case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CaseKind {
@@ -745,6 +925,14 @@ pub struct Edge {
     pub after: Option<EdgeState>,
     #[serde(default)]
     pub metadata: super::palette::Metadata,
+    #[serde(default)]
+    pub message_kind: Option<MessageKind>,
+    #[serde(default)]
+    pub activate: bool,
+    #[serde(default)]
+    pub deactivate: bool,
+    #[serde(default)]
+    pub quantity: Option<String>,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -771,6 +959,7 @@ pub enum Relation {
     /// Solution to the element or relationship it challenges. `to` names a
     /// node or, for a challenge to a relationship, an edge of the same view.
     Challenges,
+    Blocked,
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

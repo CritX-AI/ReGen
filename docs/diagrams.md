@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Draw and exchange diagrams
 
-Choose the source you want to edit. A native ReGen diagram links an overview to detail views; `regen diagram` also generates multi-depth transformation, deployment, and repository-overview diagrams directly from element traces, deployment reviews, rollout plans, and repository graphs (`--from repo-graph`). To work in Mermaid or PlantUML, check the [support matrix](#support-matrix) or [exchange a review decision](#exchange-a-review-decision). You can [export an image](#export-a-vector-image-or-bitmap) or [prepare a figure for a paper](#use-a-figure-in-a-paper) from any supported source.
+Use a native diagram to link an overview to detail views. If you already have a trace, a review or a measurement declaration, [generate the book from that record](#generate-diagrams-from-traces-and-deployments). For editable Mermaid or PlantUML, check the [support matrix](#support-matrix) or [exchange a review decision](#exchange-a-review-decision). You can [export an image](#export-a-vector-image-or-bitmap) or [prepare a figure for a paper](#use-a-figure-in-a-paper) from any supported source.
 
 If you already have a `regen.diagram/1` file, run this from its directory with your filename:
 
@@ -152,18 +152,23 @@ Keep an overview to nine boxes and twelve arrows. Split a larger picture into de
 
 ## Generate diagrams from traces and deployments
 
-Reviewers often need to see how a transformation step operates and how source and target artifacts are structured without hand-authoring diagram JSON. `regen diagram` constructs deterministic, bounded multi-view `regen.diagram/1` books from element traces (`--from trace`), workload reviews (`--from workload`), and startup-wave rollout reviews (`--from rollout`), at four selectable depths via `--depth`.
+Choose the record that contains the relationship you want to inspect. ReGen reads one JSON artifact and builds a native diagram. Use `--to regen` to keep that book for editing or omit `--to` for offline HTML.
 
-| Depth | Views included | What it explains |
+| `--from` | Input | What to inspect |
 | --- | --- | --- |
-| `summary` | Overview only | Source, intermediate, and target artifacts linked through each transformation step or startup wave |
-| `steps` | Overview and per-step views | Admission checks, rule dispositions, loss policies, secret screening, and conflict or readback gates |
-| `structure` | Overview and per-artifact views | Internal anatomy of each artifact (services, requirements, resources, or top-level path groups) with UTF-8 byte ranges |
-| `full` (default) | Three-tier interactive book | Both step views and artifact structure views, plus field-level source-to-target byte-span mapping views |
+| `trace` | `regen.element-trace/1` or `/2` | Conversion steps, artifact structure and source-to-target byte ranges |
+| `workload` | Workload review, public workload or stack verdict | Services, target decisions and outstanding obligations |
+| `rollout` | `critx.rollout-review/1` | Startup waves, strict precedence and service readiness |
+| `repo-graph` | `critx.repo-graph/1` or `regen.graph/1` | Subsystems, packages, definitions and bindings |
+| `requirements` | `regen.requirement-set/1` or `critx.add-bundle/1` | Requirement statements, missing links or aggregate trace counts |
+| `metrics` | A transformation metrics record or measure set | How many source units reached each disposition |
+| `measurement` | `critx.target-measurement/1` or `critx.instrumentation-equivalence/1` | Channel minima, clock domain or instrumentation budget |
+
+Use `--depth summary` for the overview, `steps` for operations and checks, or `structure` for source and target details. The default `full` combines both and includes field mappings where supplied. Requirement rows and measurement channels can span pages at any depth.
 
 Generated sources can occupy up to 4 MiB by default or 16 MiB with `--capacity large`. Both limits include the entire JSON file. The view and layout limits stay the same.
 
-Generate a book from a saved trace or review record and render it to HTML, SVG, PNG, TikZ, CeTZ, native JSON, or topology Mermaid and PlantUML:
+Use a separate output directory for each product.
 
 ```sh
 regen diagram --from trace --depth full --input trace.json --output trace-book
@@ -180,6 +185,42 @@ regen trace --from json --to toml --input examples/transformations/inputs/toml-c
 
 `regen workload ... --diagram` combines the deployment receipt gates and the UTF-8 byte-span element trace into one interactive book; `regen trace ... --diagram` installs the HTML book while keeping standard output as the `regen.element-trace/2` JSON record.
 
+### Find critical startup services
+
+At `steps` or `full` depth, open **DAG and cycle gate** in the rollout checks. Each selected service takes one wave. An arrow runs from the provider to the consumer. ReGen checks the earliest wave against all strict predecessors, then works backward from the last wave to calculate the latest start. Total float is the difference. A service with zero float lies on a critical path, including every tied branch.
+
+For independent branches, a common readiness gate can add one wave to the displayed finish while preserving each service's float. Larger schedules show consecutive wave ranges. Inspect a range for each service’s float computed before grouping. In a long list, the slot number refers to the position in the input, starting at one.
+
+### Inspect requirements and verification links
+
+A trace page holds up to eight requirements in source order. The overview can span up to 32 pages. Domain trees share that 32-view budget. The source cell cites the bound document or the set of sources. The requirement ID and statement identify the row. The final two cells name the linked design and verification elements. The standard requirement set supplies scope and strength. The diagram reader also accepts explicit `satisfied_by` and `verified_by` fields on a row, each an ID or an object with `id` and `label`. **No linked element** and **No verification** mark missing references. A required strength such as V2 describes the requested check. It cannot establish that the check ran.
+
+At `structure` or `full` depth, open a row to inspect the domain hierarchy. An ADD bundle supplies implementation and verification counts plus bindings to the repository graph and assurance case. Its summary preserves that aggregate scope.
+
+```sh
+regen diagram --from requirements --input examples/specification/entries-set.json \
+  --depth structure --output requirement-book
+```
+
+### Compare transformation outcomes
+
+Use `--from metrics` for `regen.metrics/1`, `regen.measure-set/1`, or the `regen.transformation-metrics` and `regen.transformation-metrics-set` files that ReGen writes in versions 1 and 2. Read the Sankey from source universe through the transformation to the outcomes. Each source unit contributes once. Mapped and passthrough values count as carried. Excluded and failed units retain separate outcomes. A share alone supplies the carried count and its denominator.
+
+A set with different units or missing cases uses case outcomes in its overview. At `steps` or `full` depth, open the transformation to inspect each member in its own units. A book fits 25 member views with their navigation trees. Use `summary` for larger sets of up to 256 cases. To exchange a single view, select it by ID.
+
+```sh
+regen diagram --from metrics --input regen-metrics-set.json --depth steps --output outcomes
+regen diagram --input outcomes/diagram-data.json --view overview --to mermaid --output flows
+```
+
+### Read a declared measurement budget
+
+Use `--from measurement` to inspect the declared environment and compare it with the required environment, if supplied. A target measurement names its clock and specifies minimum sample counts. The axis counts samples. Select a channel to read its bounds, scale and unit. An instrumentation declaration supplies a deadline and maximum overhead in microseconds. If the instrumented run must meet the deadline, the baseline track reserves the overhead within that budget. Otherwise the axis extends by the allowed overhead. These tracks illustrate limits. They contain no runtime observations.
+
+```sh
+regen diagram --from measurement --input instrumentation.json --to svg --output budget
+```
+
 ### Generate repository overview books
 
 To maintain an architectural overview that agents update automatically and humans inspect or forge with architectural annotations, supply either a `critx.repo-graph/1` JSON artifact (such as one emitted by `critx-workflow repo-graph` with `.critx/repo-graph.forge.json` overlays) or a `regen.graph/1` lineage graph to `regen diagram --from repo-graph`:
@@ -193,7 +234,9 @@ Each depth produces a bounded `regen.diagram/1` book within nine nodes, twelve e
 
 ## Exchange diagrams
 
-Use `regen diagram` to exchange directed graphs, decision flows, flat state machines and class diagrams. Choose a [supported profile](#support-matrix) and set `--from` explicitly. The default input is a native JSON diagram, regardless of the filename. The default output is interactive HTML. You do not need Java, Node.js or a diagram server.
+Set `--from mermaid` or `--from plantuml` to read text. The filename never selects a reader. ReGen parses the supplied bytes locally and validates the resulting view. It refuses directives, includes, markup and scripts. No diagram server or preprocessor runs.
+
+The [support matrix](#support-matrix) distinguishes seven editable projections. A text export writes the projection name in `diagram-exchange.json`. Match each node and edge ID to its half-open UTF-8 byte range in the original or emitted text. An implicit node can share part of its first edge's range.
 
 ### Start with a Mermaid graph
 
@@ -297,6 +340,54 @@ Page "1" *-- "1..*" Section : owns
 
 Save the source as `page.mmd`. Run `regen diagram --from mermaid --input page.mmd --to plantuml --output classes`. In `classes/diagram.puml`, the writer may reverse the statement to put the owner on the right. The filled diamond and `1` still belong to `Page`.
 
+### Keep message order and activation
+
+A sequence has two to six participants and one to twelve ordered messages. Declare each participant or actor, or let its first message introduce it. An activation starts at the receiver. A deactivation ends at the sender. A standalone `activate` or `deactivate` applies to the preceding message. Up to two nonnested `opt`, `loop` or `alt` blocks can group messages. Each branch needs a guard and at least one message.
+
+```mermaid
+sequenceDiagram
+actor Client
+participant Queue as Work queue
+Client->>+Queue: submit
+Queue-->>-Client: accepted
+opt subscribed
+Queue-)Client: notify
+end
+```
+
+Mermaid writes calls as `->>`, returns as `-->>` and asynchronous messages as `-)`. PlantUML uses `->`, `-->` and `->>` respectively. The PlantUML suffixes `++` and `--` follow the receiver. Compare the message kinds when moving between the two languages.
+
+### Exchange tables and foreign keys
+
+An [ER diagram](https://mermaid.js.org/syntax/entityRelationshipDiagram.html) or a [PlantUML entity](https://plantuml.com/ie-diagram) names tables at each end of a relationship. ReGen also needs the columns. Mark the referencing column `FK` and its target `PK` or `UK`. Use a name such as `Account_id` to distinguish competing references to `Account.id`. ReGen refuses ambiguous matches.
+
+```mermaid
+erDiagram
+Account {
+    int id PK
+}
+Invoice {
+    int id PK
+    int Account_id FK
+}
+Account ||--o{ Invoice : owns
+```
+
+The native edge runs from `Invoice.Account_id` to `Account.id`. The edge description retains both counts and the reading direction of the verb. The importer uses the `public` schema and `NO ACTION` for deletes. Keep other delete actions and indexes in native JSON. A view holds up to five tables and six links. All 1–16 columns per table survive import, with up to eight visible rows including the key endpoints.
+
+### Exchange quantitative flows
+
+Start a Mermaid Sankey with `sankey-beta` or `sankey`. Each CSV record contains a source label, a target label and a positive finite quantity. Enclose commas and line breaks in double quotes and double an embedded quote. Blank lines and whole-line `%%` comments are skipped.
+
+```mermaid
+sankey-beta
+"Source, typed values",Convert,12
+Convert,Carried,10
+Convert,Excluded,2
+```
+
+ReGen assigns stages by longest path from a source. The larger of a node's incoming and outgoing totals determines its throughput. Keep the graph acyclic with two to nine nodes, one to twelve flows and two to four stages. The writer emits `sankey-beta` and preserves each quantity's spelling. CSV uses labels for identity and omits native IDs, stage names, units and child links. PlantUML has no native Sankey projection. Use Mermaid for quantities or request topology for connections alone.
+
 ### Keep the connections of a richer view
 
 A dependency graph has more information than boxes and arrows. For example, a dependency can name a package role and mark a return edge in a cycle. To share just the connections, use `--projection topology` explicitly:
@@ -315,7 +406,7 @@ Open `dependencies/diagram.mmd` to edit the graph. Check `diagram-exchange.json`
 ```regen-matrix
 {
   "title": "Exchange by diagram type",
-  "rows": {"label":"Diagram type","items":["Architecture","Flowchart","State machine","Tree","High-level platform","Data flow","Dependencies","Kanban","Deployment","UML classes","Database schema","Architecture delta","Loop","Exploded assembly","Assurance case"]},
+  "rows": {"label":"Diagram type","items":["Architecture","Flowchart","State machine","Tree","High-level platform","Data flow","Dependencies","Kanban","Deployment","UML classes","Database schema","Architecture delta","Loop","Exploded assembly","Assurance case","Sequence","Steps","Layer stack","Packet structure","Requirement traceability","Schedule network","Sankey","Timing diagram","Fault tree"]},
   "columns": {"label":"Format and operation","items":["Mermaid read","Mermaid write","PlantUML read","PlantUML write"],"hints":{"Mermaid read":"Import a `Mermaid` source into ReGen","Mermaid write":"Export one ReGen view to `Mermaid`","PlantUML read":"Import a `PlantUML` source into ReGen","PlantUML write":"Export one ReGen view to `PlantUML`"}},
   "legend": [["E","Editable subset"],["T","Topology export only"],["A","Related notation only"],["-","No exchange"]],
   "cells": {
@@ -329,11 +420,20 @@ Open `dependencies/diagram.mmd` to edit the graph. Check `diagram-exchange.json`
     "Kanban": "AA--",
     "Deployment": "ATAT",
     "UML classes": "EEEE",
-    "Database schema": "ATAT",
+    "Database schema": "EEEE",
     "Architecture delta": "-T-T",
     "Loop": "ATAT",
     "Exploded assembly": "----",
-    "Assurance case": "----"
+    "Assurance case": "----",
+    "Sequence": "EEEE",
+    "Steps": "-T-T",
+    "Layer stack": "----",
+    "Packet structure": "----",
+    "Requirement traceability": "----",
+    "Schedule network": "-T-T",
+    "Sankey": "EE-T",
+    "Timing diagram": "----",
+    "Fault tree": "-T-T"
   },
   "hints": {
     "Architecture": {"Mermaid read":"Rectangles in `flowchart LR` or `TB`. No groups or custom roles.","Mermaid write":"Rectangles in `flowchart LR` or `TB`. No groups or custom roles.","PlantUML read":"Rectangles with directed links. No groups or custom roles.","PlantUML write":"Rectangles with directed links. No groups or custom roles."},
@@ -346,20 +446,25 @@ Open `dependencies/diagram.mmd` to edit the graph. Check `diagram-exchange.json`
     "Kanban": {"Mermaid read":"`Mermaid` has a distinct Kanban syntax. No typed import.","Mermaid write":"`Mermaid` has a distinct Kanban syntax. No typed export."},
     "Deployment": {"Mermaid read":"Architecture diagrams can show services. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"Deployment diagrams can show nodes and artifacts. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
     "UML classes": {"Mermaid read":"`classDiagram` with fields, operations and typed relationships.","Mermaid write":"`classDiagram` with fields, operations and typed relationships.","PlantUML read":"Classes, interfaces and abstract classes with typed relationships.","PlantUML write":"Classes, interfaces and abstract classes with typed relationships."},
-    "Database schema": {"Mermaid read":"Entity relationship diagrams can show tables. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"Information engineering diagrams can show tables. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
+    "Database schema": {"Mermaid read":"Use `erDiagram` with explicit keys.","Mermaid write":"Keep recoverable column endpoints and counts.","PlantUML read":"Use entity blocks and crow's feet.","PlantUML write":"Use NO ACTION and the imported cardinalities."},
+    "Sequence": {"Mermaid read":"Use sequenceDiagram.","Mermaid write":"Preserve message order and guards.","PlantUML read":"Start with a participant, actor or labeled message.","PlantUML write":"Calls and asynchronous messages use different arrows from Mermaid."},
+    "Steps": {"Mermaid write":"Only directed links survive.","PlantUML write":"Only directed links survive."},
+    "Schedule network": {"Mermaid write":"Durations and float are omitted.","PlantUML write":"Durations and float are omitted."},
+    "Sankey": {"Mermaid read":"Use three CSV fields per flow.","Mermaid write":"Keep labels and quantities.","PlantUML write":"Topology omits quantities."},
+    "Fault tree": {"Mermaid write":"Topology omits gates.","PlantUML write":"Topology omits gates."},
     "Architecture delta": {"Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML write":"`--projection topology`. Only nodes and connections survive."},
     "Loop": {"Mermaid read":"A graph can show a cycle. No typed import.","Mermaid write":"`--projection topology`. Only nodes and connections survive.","PlantUML read":"An activity can show a loop. No typed import.","PlantUML write":"`--projection topology`. Only nodes and connections survive."}
   }
 }
 ```
 
-The [layout gallery](diagram-layouts.md) shows all 15 native ReGen layouts. **Read** imports a text source into the named layout. **Write** exports one native view; use `--view ID` to select it.
+The [layout gallery](diagram-layouts.md) covers all 24 native ReGen layouts. **Read** imports a text source into the named layout. **Write** exports one native view; use `--view ID` to select it.
 
-**Editable subset** requires a view that fits the [portable profile](agents/diagrams.md#portable-source-notation). Keep the native source for roles, notes, styling and other views.
+**Editable subset** covers `portable-graph`, `flowchart`, `flat-state-machine`, `uml-class`, `sequence`, `er-diagram` and `sankey`. Keep the native source for custom roles, notes, styling and other views.
 
-**Topology export** uses `--projection topology`. ReGen writes a directed graph, not the original diagram type. Importing that graph gives an architecture. You can also request this reduction for a linked view with an editable subset.
+**Topology export** uses `--projection topology`. ReGen writes a directed graph of labeled rectangles. Importing that graph gives an architecture. You can also request this reduction for a linked view with an editable subset.
 
-**Related notation** means the language has a similar construct, but ReGen does not convert it. For example, [Mermaid ER diagrams](https://mermaid.js.org/syntax/entityRelationshipDiagram.html) and [PlantUML information engineering diagrams](https://plantuml.com/ie-diagram) describe relationships. They do not specify how to recover a native schema’s column constraints or delete actions.
+**Related notation** identifies a similar construct outside the exchange subset. A Mermaid Kanban board, for instance, requires a native book to express the column limits ReGen checks.
 
 **Rendering** is one-way for every row. HTML retains interactive views. SVG and PNG are images. The [TikZ and CeTZ figures](#use-a-figure-in-a-paper) remain editable in the typesetter. ReGen does not read them back as models.
 

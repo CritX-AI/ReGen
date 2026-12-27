@@ -2,7 +2,7 @@
 use super::{ARROWS, Member, budget, class_id, count, label};
 use crate::diagram::{
     Book, Edge, Layout, Multiplicity, Node, NodeData, Relation, Size, View,
-    exchange::{Imported, Notation, Origin, fixed, invalid, unsupported},
+    exchange::{Imported, Notation, Origin, fixed, invalid, plain_edge, unsupported},
     palette::Metadata,
     structured_layout, validate,
 };
@@ -268,25 +268,12 @@ impl Classes<'_> {
         budget(self.view.nodes.len(), number, self.members, self.limits)?;
         let id = format!("edge-{number}");
         self.view.edges.push(Edge {
-            id: id.clone(),
-            from: from.into(),
-            to: to.into(),
             relation,
-            label: title.into(),
             multiplicity: counts.map(|(from, to)| Multiplicity {
                 from: from.into(),
                 to: to.into(),
             }),
-            description: String::new(),
-            optional: false,
-            defeated: false,
-            claim_point: None,
-            from_field: None,
-            to_field: None,
-            on_delete: None,
-            before: None,
-            after: None,
-            metadata: Metadata::default(),
+            ..plain_edge(id.clone(), from, to, title)
         });
         Ok(Origin {
             kind: "edge",

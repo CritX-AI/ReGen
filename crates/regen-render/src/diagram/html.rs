@@ -651,6 +651,7 @@ pub(super) fn relation_type(edge: &Edge) -> &'static str {
         Relation::SupportedBy => "Supported by",
         Relation::InContextOf => "In context of",
         Relation::Challenges => "Challenges",
+        Relation::Blocked => "Blocked",
     }
 }
 pub(super) fn base64(out: &mut Text, bytes: &[u8]) -> Result<()> {
