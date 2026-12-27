@@ -19,7 +19,7 @@ pub(super) const INPUTS: [&str; 6] = [
 ];
 
 const TRACE_TITLE: &str = "ReGen 2.2 & CritX CERT verification cell";
-const TRACE_SUMMARY: &str = "Audit an existing legacy Ansible deployment against six release requirements, catch its unpinned cert-gate image fail-closed, harden the cell in Compose, redact operator PII in the TOML gate policy, and project the stack to Kubernetes, Podman Quadlet, a CSV service table, a CritX CERT policy, a CERT inventory, and a traced HTML report.";
+const TRACE_SUMMARY: &str = "Step 1 audits legacy Ansible and refuses the unpinned cert-gate:latest image with zero output bytes. Step 2 projects the SHA-256-pinned Compose stack and six requirements to Kubernetes, Podman Quadlet, CSV, redacted TOML, CritX CERT policy and inventory, and a traced HTML report.";
 
 fn bad(message: impl Into<String>) -> Error {
     Error::invalid("docs_showcase", message)
@@ -156,7 +156,7 @@ fn requirements_layer(source: &[u8], rows: &[Requirement; 6]) -> Result<trace::L
         label: "Requirements".to_owned(),
         role: "source".to_owned(),
         rank: 0,
-        lane: 1,
+        lane: 2,
         artifact: trace::LayerArtifact {
             id: "requirements".to_owned(),
             media_type: "text/markdown".to_owned(),
@@ -990,7 +990,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         &legacy_bytes,
         Profile::Yaml,
         0,
-        2,
+        0,
         limits,
     )?;
     let legacy_image_path = "/0/tasks/2/containers.podman.podman_container/image";
@@ -1038,7 +1038,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         &compose_bytes,
         Profile::Yaml,
         0,
-        0,
+        1,
         limits,
     )?;
     let req_layer = requirements_layer(&req_bytes, reqs.rows())?;
@@ -1067,7 +1067,12 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
     ];
     let mut layers = vec![compose_layer.clone(), req_layer.clone()];
     let mut views = Vec::new();
-    let mut relations = Vec::new();
+    let mut relations = vec![json!({
+        "from":"legacy-cell","to":"refusal","label":"Audit legacy",
+        "check":{"view":"refuse-unpinned","title":"Unpinned legacy cert-gate refused","outcome":"refused",
+            "summary":format!("legacy-cell.ansible.yaml uses cert-gate:latest at byte {image_offset}. ReGen refused projection and policy derivation with zero candidate bytes."),
+            "evidence":"refusal","facts":[fact("Refusal code","sha256_pin_required"),fact("Policy refusal","cert_policy_unpinned_image"),fact("Offset",image_offset.to_string()),fact("Target bytes","0")]}
+    })];
     let mut steps = Vec::new();
     let mut counts = Vec::new();
     let mut receipts = Vec::new();
@@ -1810,7 +1815,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
     }
     let refuse_step = trace::Step {
         id: "refuse-unpinned".to_owned(),
-        label: "Check legacy".to_owned(),
+        label: "Audit legacy".to_owned(),
         disposition: "unsupported".to_owned(),
         sources: vec!["legacy-cell".to_owned()],
         target: None,
@@ -2347,6 +2352,14 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         )?,
     ]);
 
+    // Present the refusal first without changing the file indices bound by the target audit.
+    artifacts.sort_by_key(|file| match file.get("id").and_then(Value::as_str) {
+        Some("legacy-cell") => 0,
+        Some("refusal") => 1,
+        Some("compose") => 2,
+        _ => 3,
+    });
+
     views.extend([
         json!({
             "id": "service-table",
@@ -2519,7 +2532,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         json!({
             "id": "refuse-unpinned",
             "level": "transformation",
-            "title": "Check legacy",
+            "title": "Audit legacy",
             "source": "Legacy Ansible",
             "target": "No output",
             "unit": "values",
@@ -2663,12 +2676,6 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         }
         relations.push(relation);
     }
-    relations.push(json!({
-        "from":"legacy-cell","to":"refusal","label":"Check legacy",
-        "check":{"view":"refuse-unpinned","title":"Unpinned legacy cert-gate refused","outcome":"refused",
-            "summary":format!("legacy-cell.ansible.yaml uses cert-gate:latest at byte {image_offset}. ReGen refused projection and policy derivation with zero candidate bytes."),
-            "evidence":"refusal","facts":[fact("Refusal code","sha256_pin_required"),fact("Policy refusal","cert_policy_unpinned_image"),fact("Offset",image_offset.to_string()),fact("Target bytes","0")]}
-    }));
     Case::capture(json!({
         "format":"regen.static-showcase/1","title":TRACE_TITLE,"summary":TRACE_SUMMARY,
         "artifacts":artifacts,"views":views,"explore":{"trace":"element-trace","metrics":"metrics"},"relations":relations,

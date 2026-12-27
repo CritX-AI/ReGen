@@ -216,13 +216,8 @@
             ></span>
             <strong>Convert</strong>
             <p>
-              Exchange <a href="guide/formats/index.html">JSON, TOML, XML and Markdown</a>
-              or add an <a href="guide/adapters/index.html">adapter</a>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/integration/index.html" %}, or integrate <a href="{{ guide.href }}">third-party import and export</a>{% endif %}{% endfor %}{% endif %}.
-              {% if page.data.format_matrix is defined and page.data.format_matrix %}
-              See <a href="#supported-formats">supported formats</a>, including
-              10 deployment and CM profiles across Compose, Kubernetes, Terraform,
-              Ansible, Puppet, Chef, Salt, NixOS and Quadlet.
-              {% endif %}
+              Exchange <a href="guide/formats/index.html">data, document, and deployment formats</a>{% if page.data.format_matrix is defined and page.data.format_matrix %} across <a href="#supported-formats">36 matrix profiles</a>{% endif %}.
+              Add a custom <a href="guide/adapters/index.html">adapter</a>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/integration/index.html" %} or wrap <a href="{{ guide.href }}">external tools</a> in your existing workflow{% endif %}{% endfor %}{% endif %}.
             </p>
           </li>
           <li>
@@ -234,15 +229,10 @@
             ></span>
             <strong>Trace</strong>
             <p>
-              <a href="guide/trace/index.html">Trace a value</a> through a
-              conversion and check
-              <a href="guide/verify/index.html#leave-values-out-on-purpose"
-                >declared loss</a
-              >. On a local site,
-              <a href="guide/edit-from-browser/index.html"
-                >open the source in VSCodium</a
-              >
-              from the browser for easy editing.
+              <a href="guide/trace/index.html">Follow every value</a> across multi-hop conversions,
+              audit <a href="guide/verify/index.html#leave-values-out-on-purpose">declared loss</a>,
+              and <a href="guide/edit-from-browser/index.html">open the source in VSCodium</a>
+              from an element in your local preview.
             </p>
           </li>
           <li>
@@ -254,39 +244,32 @@
             ></span>
             <strong>Reconstruct</strong>
             <p>
-              <a href="guide/verify/index.html"
-                >Rebuild the input from the output and compare</a
-              >, by value or byte for byte. Exact matches depend on selected
-              <a href="guide/verify/index.html#keep-a-verdict">relations</a> and
-              are subject to normalization.
+              <a href="guide/verify/index.html">Rebuild inputs from outputs</a> and check
+              whether values or exact bytes match under your choice of
+              <a href="guide/verify/index.html#keep-a-verdict">comparison relations</a>
+              and normalization rules.
             </p>
           </li>
         </ul>
         {{ page.data.showcase | safe }}
         <p id="verification-cell" class="support-note">
-          In this ReGen 2.2 and CritX CERT verification cell, an existing legacy
-          Ansible playbook is audited against six release requirements, catching
-          its unpinned <code>cert-gate:latest</code> image fail-closed before
-          the stack is hardened in Compose across three health-gated startup waves.
-          Open <strong>Explore</strong> to trace every requirement across
-          Kubernetes, Podman Quadlet, a CSV service table, a surgical TOML PII
-          policy redaction, a deterministic Hephaestus CERT policy, and a sealed
-          CERT inventory.
-        </p>
-        <p class="support-note">
-          <strong><a href="guide/assets/showcase/deployment-review/report.html">Open the verification-cell transformation report</a></strong>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/deployment/index.html" %}
-          or <a href="{{ guide.href }}#from-legacy-ansible-to-multi-target-deployment">transform and rebuild the stack</a>{% endif %}{% endfor %}{% endif %}.
-          Compare the
-          <a href="guide/assets/showcase/deployment-review/legacy-cell.txt">Legacy Ansible</a>,
-          <a href="guide/assets/showcase/deployment-review/refusal.txt">Refusal record</a>,
-          <a href="guide/assets/showcase/deployment-review/compose.txt">Hardened Compose</a>,
-          <a href="guide/assets/showcase/deployment-review/k8s-manifest.txt">Kubernetes YAML</a>,
-          <a href="guide/assets/showcase/deployment-review/podman-quadlet.txt">Podman Quadlet</a>,
-          <a href="guide/assets/showcase/deployment-review/rebuilt-compose.txt">Rebuilt Compose</a>,
-          <a href="guide/assets/showcase/deployment-review/service-table.txt">Service CSV</a>,
+          <strong class="support-step">Step 1 — Refuse unpinned input</strong>
+          ReGen audits <a href="guide/assets/showcase/deployment-review/legacy-cell.txt">Legacy Ansible</a>
+          against six release requirements. The unpinned <code>cert-gate:latest</code>
+          image stops the conversion with zero output bytes
+          (<a href="guide/assets/showcase/deployment-review/refusal.txt">refusal record</a>).
+          <strong class="support-step">Step 2 — Project and verify</strong>
+          With images pinned by digest in <a href="guide/assets/showcase/deployment-review/compose.txt">Hardened Compose</a>,
+          ReGen projects the stack to <a href="guide/assets/showcase/deployment-review/k8s-manifest.txt">Kubernetes</a>,
+          <a href="guide/assets/showcase/deployment-review/podman-quadlet.txt">Podman Quadlet</a>
+          (<a href="guide/assets/showcase/deployment-review/rebuilt-compose.txt">rebuilt to Compose</a>),
+          and <a href="guide/assets/showcase/deployment-review/service-table.txt">Service CSV</a>.
+          Inspect the <a href="guide/assets/showcase/deployment-review/edited-policy.txt">redacted TOML</a>,
           <a href="guide/assets/showcase/deployment-review/cell-policy.txt">CERT policy</a>,
-          <a href="guide/assets/showcase/deployment-review/edited-policy.txt">Redacted TOML policy</a>,
-          and <a href="guide/assets/showcase/deployment-review/release-inventory.txt">CERT inventory</a>.
+          and <a href="guide/assets/showcase/deployment-review/release-inventory.txt">sealed CERT inventory</a>.
+          Open <strong>Explore</strong> or the
+          <strong><a href="guide/assets/showcase/deployment-review/report.html">traced HTML report</a></strong>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/deployment/index.html" %}
+          (<a href="{{ guide.href }}#from-legacy-ansible-to-multi-target-deployment">walkthrough</a>){% endif %}{% endfor %}{% endif %}.
         </p>
         <h2 id="keep-exploring">Keep exploring</h2>
         {# Each figure shows what its linked page produces. #}
@@ -330,9 +313,8 @@
               >Getting started: installing ReGen</span
             >
             <span class="explore-note"
-              >Install ReGen 2.2 for deterministic two-way conversions,
-              multi-hop --via chains, surgical edits, round-trip checks, and
-              byte-span traces across 36 matrix profiles and four additional readers.</span
+              >Install ReGen for deterministic conversions, multi-hop --via
+              chains, surgical edits, and byte-span traces across 36 profiles.</span
             >
           </a>
           <a class="explore-entry" href="guide/verify/index.html">
@@ -379,8 +361,8 @@
               >Check round trip, coverage and reversibility</span
             >
             <span class="explore-note"
-              >Convert there and back, count what was carried, compare the
-              bytes.</span
+              >Convert forward and back, count carried and omitted fields, and
+              verify value parity or exact byte restoration.</span
             >
           </a>
           <a class="explore-entry" href="guide/trace/index.html">
@@ -402,8 +384,8 @@
               >Trace a result to its source</span
             >
             <span class="explore-note"
-              >Follow a port or hardening requirement from a deployment target
-              back to its Compose source and specification.</span
+              >Follow a projected port, hardening flag, or report cell back to
+              its exact source span and release requirement.</span
             >
           </a>
           <a
@@ -481,9 +463,8 @@
               >Draw and exchange diagrams</span
             >
             <span class="explore-note"
-              >Generate multi-depth transformation and deployment structure
-              diagrams, exchange Mermaid and PlantUML, or export SVG and
-              TikZ.</span
+              >Render multi-depth transformation, workload, and GSN diagrams,
+              exchange Mermaid or PlantUML, and export SVG or TikZ.</span
             >
           </a>
           {# The step counts come from docs/model.md, run and checked by
@@ -558,8 +539,8 @@
               >Turn a specification into a model</span
             >
             <span class="explore-note"
-              >Follow a requirement from a Sphinx-Needs specification through
-              ReqIF into a SysML v2 model.</span
+              >Carry traced requirements from Sphinx-Needs through ReqIF into
+              SysML v2 while measuring exact loss at each hop.</span
             >
           </a>
           {% set_global has_deployment = false %}
@@ -608,8 +589,8 @@
               >Browser extension</span
             >
             <span class="explore-note"
-              >Ctrl+click a preview element to edit its content in VSCodium.
-              Alt+click opens the template.</span
+              >Ctrl+click a rendered preview element to open its authored source
+              in VSCodium, or Alt+click to open its template.</span
             >
           </a>
           {% if has_deployment %}
@@ -618,26 +599,38 @@
             href="guide/deployment/index.html"
           >
             <span class="explore-figure" aria-hidden="true">
-              <span class="fig-pair">
-                <span class="fig-pane" data-name="compose.yaml">
-                  <span class="fig-code">
-                    <i class="k">cert-gate</i>:<br />
-                    &nbsp;&nbsp;<i class="k">image</i>: <i class="s">"…@sha256:9e2d…"</i><br />
-                    &nbsp;&nbsp;<i class="k">ports</i>: [<i class="s">"8443:8443/tcp"</i>]<br />
-                    &nbsp;&nbsp;<i class="k">read_only</i>: <i class="n">true</i>
+              <span class="fig-stack">
+                <span class="fig-pair fig-pair--deployment">
+                  <span class="fig-pane" data-name="compose.yaml">
+                    <span class="fig-code">
+                      <i class="k">cert-gate</i>:
+                      <span class="fig-source">
+                        <i class="k">image</i>: <i class="s">"…@sha256:9e2d…"</i><br />
+                        <i class="k">read_only</i>: <i class="n">true</i>
+                      </span>
+                      <i class="k">ports</i>: [<i class="trace-number">"8443:8443/tcp"</i>]<br />
+                      <i class="q"># startup waves: 3</i>
+                    </span>
+                  </span>
+                  <span class="fig-step">
+                    <span class="fig-code"><b>regen</b> convert<br />k8s &middot; quadlet &middot; nixos</span>
+                  </span>
+                  <span class="fig-stack">
+                    <span class="fig-pane" data-name="result.k8s.yaml">
+                      <span class="fig-code">
+                        <span class="fig-rendered">readOnlyRootFilesystem: <i class="n">true</i></span>
+                        <i class="k">ClusterIP</i>: <i class="trace-number">8443</i>
+                      </span>
+                    </span>
+                    <span class="fig-pane" data-name="cert-gate.container">
+                      <span class="fig-code">
+                        <span class="fig-rendered">PublishPort=<i class="trace-number">8443:8443/tcp</i></span>
+                        Notify=<i class="s">healthy</i>
+                      </span>
+                    </span>
                   </span>
                 </span>
-                <span class="fig-step">
-                  <span class="fig-code"><b>regen</b> convert</span>
-                </span>
-                <span class="fig-stack">
-                  <span class="fig-pane" data-name="result.k8s.yaml">
-                    <span class="fig-code"><i class="k">kind</i>: <i class="s">"Deployment"</i>, <i class="k">readOnlyRootFilesystem</i>: <i class="n">true</i></span>
-                  </span>
-                  <span class="fig-pane" data-name="result.container">
-                    <span class="fig-code"><i class="k">[Container]</i> PublishPort=<i class="s">8443:8443/tcp</i></span>
-                  </span>
-                </span>
+                <span class="fig-records"><i>critx.workload-review/2</i> &middot; <i>10 profiles</i></span>
               </span>
             </span>
             <span
@@ -647,9 +640,8 @@
               >Transform and rebuild deployments</span
             >
             <span class="explore-note"
-              >Audit legacy Ansible tasks, harden the stack in Compose, and
-              project directly to Kubernetes, Podman Quadlet, and eight other
-              deployment profiles.</span
+              >Audit legacy Ansible playbooks, harden a Compose stack, and
+              project it to Kubernetes, Podman Quadlet, or NixOS.</span
             >
           </a>
           {% endif %}
@@ -696,8 +688,8 @@
               >Site rendering</span
             >
             <span class="explore-note"
-              >Build a multilingual site from one HTML template, page content
-              and shared assets.</span
+              >Build a multilingual site from one HTML template, separate page
+              content by language, and share assets across pages.</span
             >
           </a>
           {% if has_deployment_audit %}
@@ -723,14 +715,15 @@
               >Compare projections and derive policies</span
             >
             <span class="explore-note"
-              >Check four-tier field dispositions, refuse unpinned images or
-              secrets, and derive deterministic CritX CERT policies.</span
+              >Inspect four-tier field dispositions, refuse unpinned images or
+              exposed secrets, and derive deterministic CritX CERT policies.</span
             >
           </a>
           {% endif %}
         </nav>
         {% if page.data.format_matrix is defined and page.data.format_matrix %}
-        <section id="supported-formats" class="landing-support" aria-label="Supported formats">
+        <h2 id="supported-formats">ReGen format support</h2>
+        <section class="landing-support" aria-labelledby="supported-formats">
           <div class="landing-formats">
             {{ page.data.format_matrix | safe }}
           </div>

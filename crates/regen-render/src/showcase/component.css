@@ -196,6 +196,7 @@
  @starting-style{.rgs-over[open],.rgs-sheet[open]{opacity:0}}
 }
 .rgs-over,.rgs-sheet,.rgs-sheet-body{overscroll-behavior:contain}
+.rgs-over[data-rg-chain]:not(:modal,[data-rg-full] *){overscroll-behavior-y:auto}
 .rgs-over{padding:0 1rem 1rem}
 .rgs-over-bar,.rgs-sheet-bar{display:flex;flex:none;align-items:center;gap:.35rem;min-height:44px;padding:.1875rem .5rem;border-block-end:1px solid var(--rgs-rule);background:var(--rgs-plane);font-size:.875rem}
 .rgs-over-bar{margin-inline:-1rem}

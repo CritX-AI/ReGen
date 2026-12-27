@@ -757,14 +757,17 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
 .documentation-landing { padding-block: 2.5rem 0; }
 .documentation-landing .regen-showcase { margin-block-start: 3rem; }
 /* The format support matrix spans the full twelve-column landing width. */
-.landing-support {
-  display: grid; grid-template-columns: minmax(0, 1fr); margin-block: 3rem 0;
-}
+.landing-support { display: grid; grid-template-columns: minmax(0, 1fr); margin-block-start: 1.5rem; }
 .landing-formats { min-width: 0; }
 .landing-formats .regen-matrix { margin: 0; }
+.landing-formats .regen-matrix > figcaption {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
 .landing-formats .rgm-scroll { max-block-size: none; }
 .landing-support [data-icon-end] { display: inline-flex; gap: .5rem; align-items: center; }
 .support-note { margin: 0; margin-block: .625rem .875rem; font-size: .9375rem; line-height: 1.45; color: var(--half-ink); }
+.support-step { display: block; margin-block-start: .875rem; color: var(--ink); }
 @media (max-width: 42rem) {
   .landing-formats .rgm-scroll { max-block-size: 70vh; }
 }
@@ -843,12 +846,17 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
 .explore-entry:is(:hover, :focus-visible) .explore-figure { border-color: var(--context-ink); }
 .explore-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-block-start: 1rem; font: 500 1.375rem/1.3 var(--cx-content); letter-spacing: -.012em; text-wrap: balance; }
 .cx-ui .explore-title::after { color: var(--context-ink); }
-.explore-note { margin-block-start: .25rem; max-inline-size: 56ch; color: var(--cx-muted-ink); font-size: .9375rem; line-height: 1.55; }
+.explore-note { margin-block-start: .25rem; max-inline-size: 62ch; color: var(--cx-muted-ink); font-size: .9375rem; line-height: 1.55; text-wrap: balance; }
 /* Figure parts. Machine text is Terminess at whole-pixel advances; tokens take the syntax scheme. */
 .fig-stack { display: grid; gap: 1.5rem; justify-items: stretch; inline-size: 100%; max-inline-size: 40rem; }
 .fig-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 1rem; inline-size: 100%; max-inline-size: 42rem; }
 .fig-pair--diagram { grid-template-columns: max-content auto minmax(0, 1fr); }
 .fig-pair--site { grid-template-columns: minmax(0, 1.12fr) auto minmax(0, .88fr); }
+.fig-pair--deployment { gap: .75rem; }
+.fig-pair--deployment .fig-code { font-size: clamp(var(--cx-code-tag), 2cqi, .8125rem); }
+.fig-pair--deployment + .fig-records > i::before { content: none; }
+.fig-pair--deployment .fig-rendered { margin-block: 0 .25rem; }
+.fig-pair--deployment .fig-stack .trace-number { border-color: var(--identity-second); }
 .fig-trace { gap: .75rem; max-inline-size: 30rem; }
 .fig-offset { position: absolute; inset: 0 .625rem auto auto; translate: 0 -50%; padding-inline: .375rem; background: var(--void); color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.5 var(--cx-code); }
 .trace-number { background: var(--raised); border-bottom: 2px solid var(--identity-first); }

@@ -42,7 +42,7 @@ The existing [legacy Ansible playbook](../examples/documentation/showcase/legacy
 {"producer":"deployment-review","layout":"auto"}
 ```
 
-1. Open [Check legacy](#doc-showcase-1~level-refuse-unpinned). Transforming `legacy-cell.ansible.yaml` to Compose or deriving a CERT policy fails closed at `tasks[2].podman_container.image` with `sha256_pin_required` and `cert_policy_unpinned_image`, writing zero candidate bytes.
+1. Open [Audit legacy](#doc-showcase-1~level-refuse-unpinned). Transforming `legacy-cell.ansible.yaml` to Compose or deriving a CERT policy fails closed at `tasks[2].podman_container.image` with `sha256_pin_required` and `cert_policy_unpinned_image`, writing zero candidate bytes.
 2. Compare [Kubernetes YAML](#doc-showcase-1~level-k8s-manifest) and [Podman Quadlet](#doc-showcase-1~level-podman-quadlet). Quadlet and [rebuilt Compose](#doc-showcase-1~level-reconstruct) satisfy 6/6 requirements on readback. Kubernetes satisfies 4/6, with 2/6 conditional on deployment controls.
    - `REQ-REL-2` requires the gate to publish `8443:8443/tcp`. The generated `ClusterIP` Service is internal. External access requires an Ingress, Gateway or LoadBalancer that exposes the required endpoint.
    - `REQ-REL-6` requires three health-gated startup waves and `on-failure` restart. Kubernetes does not enforce the `io.critx.depends-on` annotations. A `readinessProbe` controls traffic eligibility, and Deployments restart containers with `Always`.

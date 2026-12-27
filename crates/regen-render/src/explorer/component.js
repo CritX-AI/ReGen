@@ -123,17 +123,22 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
 };
 // Some wheel devices chain a new gesture at the boundary even with CSS containment.
 if (typeof window !== 'undefined') window.RegenContainScroll ??= (pane,signal) => {
+  // A fitted inline pane leaves the gesture to the page.
+  const isolated = () => pane.matches?.(':modal') || pane.closest?.('[data-rg-full]');
   pane.addEventListener('wheel', e => {
     const start = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
     if (e.defaultPrevented || e.ctrlKey || !start || start.closest('.rg-input-view')) return;
     if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
       const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
       if (!dx) return;
+      let blockedHoriz = false;
       for (let n=start; pane.contains(n); n=n.parentElement) {
-        if (n.scrollWidth>n.clientWidth && /auto|scroll/.test(getComputedStyle(n).overflowX)
-            && (dx<0 ? n.scrollLeft>0 : n.scrollLeft+n.clientWidth<n.scrollWidth-1)) return;
+        if (n.scrollWidth>n.clientWidth && /auto|scroll/.test(getComputedStyle(n).overflowX)) {
+          if (dx<0 ? n.scrollLeft>0 : n.scrollLeft+n.clientWidth<n.scrollWidth-1) return;
+          blockedHoriz = true;
+        }
       }
-      e.preventDefault();
+      if (blockedHoriz || isolated()) e.preventDefault();
       return;
     }
     if (!e.deltaY) return;
@@ -149,7 +154,7 @@ if (typeof window !== 'undefined') window.RegenContainScroll ??= (pane,signal) =
         blockedInner = true;
       }
     }
-    e.preventDefault();
+    if (blockedInner || isolated()) e.preventDefault();
   },{passive:false,signal});
 };
 if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, signal) => {
