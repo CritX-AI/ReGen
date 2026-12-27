@@ -92,7 +92,11 @@ const BLOCKS: &[Adapter] = &[
                 "rst_table_row",
                 "inconsistent column count"
             ),
-            stop(&["rst", "table-cell"], "rst_table_cell", "empty pipe header")
+            stop(
+                &["rst", "table-cell"],
+                "rst_table_cell",
+                "empty pipe header"
+            )
         ]
     ),
     blocks_adapter!(CommonMark, Rst, "commonmark", "rst", "document-values", []),

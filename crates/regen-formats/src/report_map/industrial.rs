@@ -93,7 +93,11 @@ struct FileCoverage {
     lines: BTreeMap<usize, u64>,
     declared_lf: Option<usize>,
     declared_lh: Option<usize>,
-    branches: Vec<(usize, String, String, Option<u64>)>,
+    branches: Vec<(usize, String, String, u64)>,
+    aggregate_brf: usize,
+    aggregate_brh: usize,
+    branch_misses: Vec<Value>,
+    last_branch_line: Option<usize>,
     declared_brf: Option<usize>,
     declared_brh: Option<usize>,
 }
@@ -127,7 +131,7 @@ fn bind_optional_source(
             )
             .in_phase(DiagnosticPhase::Input)
         })?;
-        let line_count = text.lines().count().max(1);
+        let line_count = text.lines().count();
         if line_num > line_count {
             return Err(fault(
                 "coverage_line_out_of_bounds",
@@ -289,9 +293,9 @@ fn parse_lcov(
                             .in_phase(DiagnosticPhase::Input)
                     })?;
                 let taken = if *taken_s == "-" {
-                    Some(0)
+                    0
                 } else {
-                    Some(taken_s.parse::<u64>().map_err(|_err| {
+                    taken_s.parse::<u64>().map_err(|_err| {
                         fault(
                             "lcov_syntax",
                             1,
@@ -299,41 +303,38 @@ fn parse_lcov(
                             "BRDA taken must be an unsigned integer or '-'",
                         )
                         .in_phase(DiagnosticPhase::Input)
-                    })?)
+                    })?
                 };
                 rec.branches
                     .push((ln, (*blk).to_owned(), (*br).to_owned(), taken));
             }
-            "LF" => {
-                if let Some(rec) = current.as_mut() {
-                    rec.declared_lf = Some(body.parse::<usize>().map_err(|_err| {
-                        fault("lcov_syntax", 1, Some(line_start), "LF must be unsigned")
-                            .in_phase(DiagnosticPhase::Input)
-                    })?);
-                }
-            }
-            "LH" => {
-                if let Some(rec) = current.as_mut() {
-                    rec.declared_lh = Some(body.parse::<usize>().map_err(|_err| {
-                        fault("lcov_syntax", 1, Some(line_start), "LH must be unsigned")
-                            .in_phase(DiagnosticPhase::Input)
-                    })?);
-                }
-            }
-            "BRF" => {
-                if let Some(rec) = current.as_mut() {
-                    rec.declared_brf = Some(body.parse::<usize>().map_err(|_err| {
-                        fault("lcov_syntax", 1, Some(line_start), "BRF must be unsigned")
-                            .in_phase(DiagnosticPhase::Input)
-                    })?);
-                }
-            }
-            "BRH" => {
-                if let Some(rec) = current.as_mut() {
-                    rec.declared_brh = Some(body.parse::<usize>().map_err(|_err| {
-                        fault("lcov_syntax", 1, Some(line_start), "BRH must be unsigned")
-                            .in_phase(DiagnosticPhase::Input)
-                    })?);
+            "LF" | "LH" | "BRF" | "BRH" => {
+                let rec = current.as_mut().ok_or_else(|| {
+                    fault(
+                        "lcov_syntax",
+                        1,
+                        Some(line_start),
+                        "Summary outside SF record",
+                    )
+                    .in_phase(DiagnosticPhase::Input)
+                })?;
+                let count = body.parse::<usize>().map_err(|_err| {
+                    fault(
+                        "lcov_syntax",
+                        1,
+                        Some(line_start),
+                        "Summary must be unsigned",
+                    )
+                    .in_phase(DiagnosticPhase::Input)
+                })?;
+                let slot = match tag {
+                    "LF" => &mut rec.declared_lf,
+                    "LH" => &mut rec.declared_lh,
+                    "BRF" => &mut rec.declared_brf,
+                    _ => &mut rec.declared_brh,
+                };
+                if slot.replace(count).is_some_and(|prior| prior != count) {
+                    return Err(lcov_conflict(line_start));
                 }
             }
             "FN" | "FNDA" | "FNF" | "FNH" | "VER" => {}
@@ -358,6 +359,65 @@ fn parse_lcov(
         .in_phase(DiagnosticPhase::Input));
     }
     Ok(files)
+}
+
+fn lcov_conflict(at: usize) -> Error {
+    fault(
+        "lcov_summary_conflict",
+        1,
+        Some(at),
+        "LCOV totals conflict with the coverage records",
+    )
+    .in_phase(DiagnosticPhase::Input)
+}
+
+fn coverage_sum(total: usize, n: usize) -> Result<usize> {
+    total.checked_add(n).ok_or_else(|| {
+        fault(
+            "coverage_overflow",
+            1,
+            None,
+            "Coverage total exceeds the supported range",
+        )
+        .in_phase(DiagnosticPhase::Input)
+    })
+}
+
+#[cfg(feature = "xml")]
+fn condition_coverage(
+    entry: &mut FileCoverage,
+    line: usize,
+    condition: &str,
+    at: usize,
+) -> Result<()> {
+    let invalid = || {
+        fault(
+            "cobertura_condition",
+            1,
+            Some(at),
+            "Expected condition coverage with (hit/total) and hit <= total",
+        )
+        .in_phase(DiagnosticPhase::Input)
+    };
+    let (hits, total) = condition
+        .split_once('(')
+        .and_then(|(_, counts)| counts.strip_suffix(')'))
+        .and_then(|counts| counts.split_once('/'))
+        .ok_or_else(invalid)?;
+    let hits = hits.trim().parse::<usize>().map_err(|_err| invalid())?;
+    let total = total.trim().parse::<usize>().map_err(|_err| invalid())?;
+    if hits > total {
+        return Err(invalid());
+    }
+    entry.aggregate_brf = coverage_sum(entry.aggregate_brf, total)?;
+    entry.aggregate_brh = coverage_sum(entry.aggregate_brh, hits)?;
+    if hits < total {
+        entry
+            .branch_misses
+            .push(json!({"line":line,"branch_detail":"aggregate_only",
+            "branches_found":total,"branches_hit":hits,"branches_missed":total-hits}));
+    }
+    Ok(())
 }
 
 #[cfg(feature = "xml")]
@@ -471,25 +531,59 @@ fn parse_cobertura(
                         .attributes
                         .iter()
                         .find(|a| a.name == "condition-coverage")
-                        .and_then(|a| a.value.split('(').nth(1))
-                        .and_then(|rest| rest.split(')').next())
-                    && let Some((hit_s, tot_s)) = cond.split_once('/')
-                    && let (Ok(bh), Ok(bt)) =
-                        (hit_s.trim().parse::<usize>(), tot_s.trim().parse::<usize>())
                 {
-                    for b_idx in 0..bt {
-                        entry.branches.push((
-                            num,
-                            "0".to_owned(),
-                            b_idx.to_string(),
-                            Some(u64::from(b_idx < bh)),
-                        ));
-                    }
+                    condition_coverage(entry, num, &cond.value, entry_el.span.start)?;
                 }
             }
         }
     }
     Ok(by_file.into_values().collect())
+}
+
+// LLVM exports [line, column, end line, end column, true count, false count, ...].
+fn llvm_branches(fc: &mut FileCoverage, branches: &Value, limits: &MapLimits) -> Result<()> {
+    let invalid = || {
+        fault(
+            "llvm_cov_branch",
+            1,
+            None,
+            "Expected LLVM branch coordinates and true/false counts",
+        )
+        .in_phase(DiagnosticPhase::Input)
+    };
+    for branch in branches.as_array().ok_or_else(invalid)? {
+        let [line, column, end_line, end_column, yes, no, ..] =
+            branch.as_array().ok_or_else(invalid)?.as_slice()
+        else {
+            return Err(invalid());
+        };
+        let coordinate = |v: &Value| {
+            v.as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .filter(|&n| n > 0)
+                .ok_or_else(invalid)
+        };
+        let (line, column) = (coordinate(line)?, coordinate(column)?);
+        let (end_line, end_column) = (coordinate(end_line)?, coordinate(end_column)?);
+        if (end_line, end_column) < (line, column) {
+            return Err(invalid());
+        }
+        fc.last_branch_line = Some(fc.last_branch_line.unwrap_or_default().max(end_line));
+        for (outcome, count) in [("true", yes), ("false", no)] {
+            fc.aggregate_brf += 1;
+            if count.as_u64().ok_or_else(invalid)? == 0 {
+                if fc.branch_misses.len() >= limits.rows {
+                    return Err(limit(1, None, MapLimit::Rows).in_phase(DiagnosticPhase::Input));
+                }
+                fc.branch_misses
+                    .push(json!({"line":line,"column":column,"end_line":end_line,
+                    "end_column":end_column,"outcome":outcome}));
+            } else {
+                fc.aggregate_brh += 1;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn parse_llvm_cov(
@@ -557,26 +651,20 @@ fn parse_llvm_cov(
                 ..FileCoverage::default()
             };
             if let Some(summary) = f.get("summary") {
-                if let Some(lines) = summary.get("lines") {
-                    fc.declared_lf = lines
-                        .get("count")
+                let total = |group: &str, key: &str| {
+                    summary
+                        .get(group)
+                        .and_then(|row| row.get(key))
                         .and_then(Value::as_u64)
-                        .and_then(|v| usize::try_from(v).ok());
-                    fc.declared_lh = lines
-                        .get("covered")
-                        .and_then(Value::as_u64)
-                        .and_then(|v| usize::try_from(v).ok());
-                }
-                if let Some(br) = summary.get("branches") {
-                    fc.declared_brf = br
-                        .get("count")
-                        .and_then(Value::as_u64)
-                        .and_then(|v| usize::try_from(v).ok());
-                    fc.declared_brh = br
-                        .get("covered")
-                        .and_then(Value::as_u64)
-                        .and_then(|v| usize::try_from(v).ok());
-                }
+                        .and_then(|v| usize::try_from(v).ok())
+                };
+                fc.declared_lf = total("lines", "count");
+                fc.declared_lh = total("lines", "covered");
+                fc.declared_brf = total("branches", "count");
+                fc.declared_brh = total("branches", "covered");
+            }
+            if let Some(branches) = f.get("branches") {
+                llvm_branches(&mut fc, branches, limits)?;
             }
             // llvm-cov segments: [line, col, count, hasCount, isRegionEntry, ...]
             if let Some(segments) = f.get("segments").and_then(Value::as_array) {
@@ -622,34 +710,71 @@ fn build_coverage_outputs(
     let mut rows = Vec::with_capacity(files.len());
 
     for fc in files {
-        let max_line = fc.lines.keys().next_back().copied();
+        let max_line = fc
+            .lines
+            .keys()
+            .next_back()
+            .copied()
+            .max(fc.branches.iter().map(|b| b.0).max())
+            .max(fc.last_branch_line);
         let src_digest = bind_optional_source(&fc.path, sources, &mut used, max_line)?;
         let lf = fc.declared_lf.unwrap_or(fc.lines.len());
-        let lh = fc
-            .declared_lh
-            .unwrap_or_else(|| fc.lines.values().filter(|&&h| h > 0).count());
-        let brf = fc.declared_brf.unwrap_or(fc.branches.len());
-        let brh = fc
-            .declared_brh
-            .unwrap_or_else(|| fc.branches.iter().filter(|b| b.3.unwrap_or(0) > 0).count());
-        lines_total += lf;
-        lines_covered += lh;
-        branches_total += brf;
-        branches_covered += brh;
+        let line_hits = fc.lines.values().filter(|&&h| h > 0).count();
+        let branch_hits = fc.branches.iter().filter(|b| b.3 > 0).count();
+        let lh = fc.declared_lh.unwrap_or(line_hits);
+        let brf = fc
+            .declared_brf
+            .unwrap_or(fc.aggregate_brf + fc.branches.len());
+        let brh = fc.declared_brh.unwrap_or(fc.aggregate_brh + branch_hits);
+        if producer == BuiltinFormat::Lcov
+            && (lh > lf
+                || brh > brf
+                || !fc.lines.is_empty() && (lf != fc.lines.len() || lh != line_hits)
+                || !fc.branches.is_empty() && (brf != fc.branches.len() || brh != branch_hits))
+        {
+            return Err(lcov_conflict(fc.span.start));
+        }
+        if lh > lf || brh > brf {
+            return Err(fault(
+                "coverage_summary_conflict",
+                1,
+                Some(fc.span.start),
+                "Covered count exceeds total",
+            )
+            .in_phase(DiagnosticPhase::Input));
+        }
+        lines_total = coverage_sum(lines_total, lf)?;
+        lines_covered = coverage_sum(lines_covered, lh)?;
+        branches_total = coverage_sum(branches_total, brf)?;
+        branches_covered = coverage_sum(branches_covered, brh)?;
 
         let uncovered_lines: Vec<usize> = fc
             .lines
             .iter()
             .filter_map(|(&ln, &hits)| (hits == 0).then_some(ln))
             .collect();
-        let uncovered_branches: Vec<Value> = fc
-            .branches
-            .iter()
-            .filter(|b| b.3.unwrap_or(0) == 0)
-            .map(|(ln, blk, br, _)| json!({"line": ln, "block": blk, "branch": br}))
-            .collect();
+        let mut uncovered_branches = fc.branch_misses;
+        uncovered_branches.extend(
+            fc.branches
+                .iter()
+                .filter(|b| b.3 == 0)
+                .map(|(ln, blk, br, _)| json!({"line": ln, "block": blk, "branch": br})),
+        );
+        let detail = if producer == BuiltinFormat::Cobertura && brf > 0 {
+            Some("aggregate_only")
+        } else if brh < brf && uncovered_branches.is_empty() {
+            Some("unavailable")
+        } else {
+            None
+        };
 
         let mut fields = Fields::new();
+        if let Some(label) = detail {
+            fields.insert(
+                "branch_detail".into(),
+                selected(json!(label), fc.span.clone()),
+            );
+        }
         fields.insert("file".into(), selected(json!(fc.path), fc.span.clone()));
         fields.insert("lines_found".into(), selected(json!(lf), fc.span.clone()));
         fields.insert("lines_hit".into(), selected(json!(lh), fc.span.clone()));
@@ -661,13 +786,15 @@ fn build_coverage_outputs(
         fields.insert(
             "level".into(),
             selected(
-                json!(
-                    if uncovered_lines.is_empty() && uncovered_branches.is_empty() && lh == lf {
-                        "note"
-                    } else {
-                        "warning"
-                    }
-                ),
+                json!(if uncovered_lines.is_empty()
+                    && uncovered_branches.is_empty()
+                    && lh == lf
+                    && brh == brf
+                {
+                    "note"
+                } else {
+                    "warning"
+                }),
                 fc.span.clone(),
             ),
         );
@@ -699,7 +826,7 @@ fn build_coverage_outputs(
             locations: Vec::new(),
         });
 
-        file_summaries.push(json!({
+        let mut summary = json!({
             "path": fc.path,
             "source_sha256": src_digest,
             "lines_found": lf,
@@ -708,7 +835,13 @@ fn build_coverage_outputs(
             "branches_hit": brh,
             "uncovered_lines": uncovered_lines,
             "uncovered_branches": uncovered_branches,
-        }));
+        });
+        if let Some(label) = detail
+            && let Some(obj) = summary.as_object_mut()
+        {
+            obj.insert("branch_detail".into(), json!(label));
+        }
+        file_summaries.push(summary);
     }
 
     let used_vec: Vec<Source> = used.into_values().collect();
@@ -748,6 +881,220 @@ fn build_coverage_outputs(
     Ok((report, coverage_doc))
 }
 
+#[derive(Clone, Copy)]
+struct GccPoint {
+    line: usize,
+    column: Option<usize>,
+    byte: bool,
+}
+
+impl GccPoint {
+    fn parse(value: &Value) -> Option<Self> {
+        let positive = |n: &Value| {
+            n.as_u64()
+                .and_then(|v| usize::try_from(v).ok())
+                .filter(|&v| v > 0)
+        };
+        let byte = value.get("byte-column");
+        let column = match byte
+            .or_else(|| value.get("display-column"))
+            .or_else(|| value.get("column"))
+        {
+            Some(n) => Some(positive(n)?),
+            None => None,
+        };
+        Some(Self {
+            line: positive(value.get("line")?)?,
+            column,
+            byte: byte.is_some(),
+        })
+    }
+
+    fn basis(self) -> &'static str {
+        if self.byte {
+            "byte-column"
+        } else {
+            "display-column"
+        }
+    }
+
+    fn report(self, fields: &mut Fields, prefix: &str, span: &Range<usize>) {
+        fields.insert(
+            format!("{prefix}line"),
+            selected(json!(self.line), span.clone()),
+        );
+        if let Some(column) = self.column {
+            let key = if self.byte { "byte_column" } else { "column" };
+            fields.insert(
+                format!("{prefix}{key}"),
+                selected(json!(column), span.clone()),
+            );
+        }
+    }
+
+    // GCC finish is inclusive. Convert it to an exclusive byte end while
+    // rejecting columns inside a tab stop or beyond the last source byte.
+    fn offset(
+        self,
+        lines: &Lines<'_>,
+        source: &[u8],
+        finish: bool,
+        work: &std::cell::Cell<usize>,
+        at: usize,
+    ) -> Result<usize> {
+        let boundary = |end| {
+            lines
+                .position(
+                    self.line,
+                    None,
+                    end,
+                    (None, super::lines::Newlines::Default),
+                    work,
+                    (1, Some(at)),
+                )
+                .map_err(|err| err.in_phase(DiagnosticPhase::Input))
+        };
+        let start = boundary(false)?;
+        let end = boundary(true)?;
+        let invalid = || {
+            fault(
+                "mapping_line_column",
+                1,
+                Some(at),
+                "Use a column within the reported line",
+            )
+            .in_phase(DiagnosticPhase::Input)
+        };
+        let Some(column) = self.column else {
+            return Ok(if finish { end } else { start });
+        };
+        let target = column - 1;
+        if self.byte {
+            let offset = target + usize::from(finish);
+            if offset > end - start || source.get(start + offset).is_some_and(|b| b & 0xc0 == 0x80)
+            {
+                return Err(invalid());
+            }
+            return Ok(start + offset);
+        }
+        let mut display = 0;
+        for (i, &b) in source
+            .get(start..end)
+            .ok_or_else(invalid)?
+            .iter()
+            .enumerate()
+        {
+            work.set(work.get().checked_sub(1).ok_or_else(|| {
+                limit(1, Some(at), MapLimit::Work).in_phase(DiagnosticPhase::Input)
+            })?);
+            if display > target || !(b.is_ascii_graphic() || matches!(b, b' ' | b'\t')) {
+                return Err(fault(
+                    "gcc_display_column_ambiguous",
+                    1,
+                    Some(at),
+                    "Supply byte-column for ambiguous display positions",
+                )
+                .in_phase(DiagnosticPhase::Input));
+            }
+            if display == target {
+                return Ok(start + i + usize::from(finish));
+            }
+            display += if b == b'\t' { 8 - display % 8 } else { 1 };
+        }
+        if !finish && display == target {
+            Ok(end)
+        } else {
+            Err(invalid())
+        }
+    }
+}
+
+fn gcc_location(
+    eval: &mut super::Eval<'_>,
+    loc: &Value,
+    file: &str,
+    span: &Range<usize>,
+) -> Result<Fields> {
+    let bad_finish = || {
+        fault(
+            "gcc_invalid_finish",
+            1,
+            Some(span.start),
+            "Use a finish within the same source at or after the caret",
+        )
+        .in_phase(DiagnosticPhase::Input)
+    };
+    let caret = loc.get("caret").and_then(GccPoint::parse).ok_or_else(|| {
+        fault(
+            "gcc_invalid_caret",
+            1,
+            Some(span.start),
+            "Use positive GCC line and column numbers",
+        )
+        .in_phase(DiagnosticPhase::Input)
+    })?;
+    let finish = loc
+        .get("finish")
+        .map(|v| {
+            let point = GccPoint::parse(v).ok_or_else(bad_finish)?;
+            if v.get("file").is_some_and(|name| name != file)
+                || point.line < caret.line
+                || point.line == caret.line
+                    && point.byte == caret.byte
+                    && point.column.is_some()
+                    && point.column < caret.column
+            {
+                return Err(bad_finish());
+            }
+            Ok(point)
+        })
+        .transpose()?;
+    let mut fields = Fields::from([("file".into(), selected(json!(file), span.clone()))]);
+    if !eval.sources.contains_key(file) {
+        fields.insert("basis".into(), selected(json!("reported"), span.clone()));
+        caret.report(&mut fields, "", span);
+        if let Some(point) = finish {
+            point.report(&mut fields, "finish_", span);
+        }
+        return Ok(fields);
+    }
+    let source = eval.bind(file, 1, Some(span.start))?;
+    let work = std::cell::Cell::new(eval.work.get());
+    let lines = eval.index(file, source, 1, Some(span.start))?;
+    let start = caret.offset(lines, source, false, &work, span.start)?;
+    let end = if let Some(point) = finish {
+        let end = point
+            .offset(lines, source, true, &work, span.start)
+            .map_err(|err| {
+                if err.code == "mapping_line_column" || err.code == "gcc_display_column_ambiguous" {
+                    bad_finish()
+                } else {
+                    err
+                }
+            })?;
+        if end <= start {
+            return Err(bad_finish());
+        }
+        fields.insert(
+            "finish_column_basis".into(),
+            selected(json!(point.basis()), span.clone()),
+        );
+        end
+    } else {
+        start
+    };
+    eval.work.set(work.get());
+    for (field, value) in [
+        ("basis", json!("lines")),
+        ("column_basis", json!(caret.basis())),
+        ("byte_start", json!(start)),
+        ("byte_end", json!(end)),
+    ] {
+        fields.insert(field.into(), selected(value, span.clone()));
+    }
+    Ok(fields)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "J-INTERFACE: GCC/Clang JSON diagnostic reader binds locations and maps severity in one pass"
@@ -772,7 +1119,7 @@ fn map_gcc_json(
         .in_phase(DiagnosticPhase::Input));
     };
     let mut rows = Vec::new();
-    let mut used: BTreeMap<String, Source> = BTreeMap::new();
+    let mut eval = super::Eval::new(limits, sources, cancel);
     for entry in entries {
         crate::source::check_cancel(cancel)?;
         if rows.len() >= limits.rows {
@@ -849,70 +1196,7 @@ fn map_gcc_json(
                     non_file += 1;
                     continue;
                 };
-                let line_num = caret
-                    .get("line")
-                    .and_then(Value::as_u64)
-                    .and_then(|v| usize::try_from(v).ok())
-                    .unwrap_or(1);
-                let col_num = caret
-                    .get("column")
-                    .and_then(Value::as_u64)
-                    .and_then(|v| usize::try_from(v).ok());
-                if let Some(src_bytes) = sources.get(file) {
-                    let lines_idx = Lines::new(src_bytes, 1, Some(entry.span.start))?;
-                    let work = std::cell::Cell::new(limits.work);
-                    let start_byte = lines_idx.position(
-                        line_num,
-                        col_num,
-                        false,
-                        (Some("unicodeCodePoints"), super::lines::Newlines::Default),
-                        &work,
-                        (1, Some(entry.span.start)),
-                    )?;
-                    let end_byte = if let Some(fin) = loc.get("finish").and_then(Value::as_object)
-                        && let Some(fl) = fin
-                            .get("line")
-                            .and_then(Value::as_u64)
-                            .and_then(|v| usize::try_from(v).ok())
-                    {
-                        let fc = fin
-                            .get("column")
-                            .and_then(Value::as_u64)
-                            .and_then(|v| usize::try_from(v).ok())
-                            .map(|c| c.saturating_add(1));
-                        lines_idx
-                            .position(
-                                fl,
-                                fc,
-                                true,
-                                (Some("unicodeCodePoints"), super::lines::Newlines::Default),
-                                &work,
-                                (1, Some(entry.span.start)),
-                            )
-                            .unwrap_or(start_byte)
-                    } else {
-                        start_byte
-                    };
-                    used.entry(file.to_owned()).or_insert_with(|| Source {
-                        uri: file.to_owned(),
-                        sha256: sha256(src_bytes),
-                        length: src_bytes.len(),
-                    });
-                    locations.push(Fields::from([
-                        ("file".into(), selected(json!(file), entry.span.clone())),
-                        ("basis".into(), selected(json!("lines"), entry.span.clone())),
-                        (
-                            "byte_start".into(),
-                            selected(json!(start_byte), entry.span.clone()),
-                        ),
-                        (
-                            "byte_end".into(),
-                            selected(json!(end_byte.max(start_byte)), entry.span.clone()),
-                        ),
-                    ]));
-                } else {
-                    non_file += 1;
-                }
+                locations.push(gcc_location(&mut eval, loc, file, &entry.span)?);
             }
         }
         rows.push(Row {
@@ -929,7 +1213,7 @@ fn map_gcc_json(
     Ok(Report {
         format: "regen.mapped-report/1",
         limits: *limits,
-        sources: used.into_values().collect(),
+        sources: eval.used.into_values().collect(),
         column_units: Vec::new(),
         newline_rules: Vec::new(),
         failed_invocations: Vec::new(),
@@ -1202,6 +1486,97 @@ fn map_otr(raw: &[u8], limits: &MapLimits, cancel: &dyn Cancellation) -> Result<
     })
 }
 
+fn valid_hash(hash: &Value) -> bool {
+    let len = match hash.get("alg").and_then(Value::as_str) {
+        Some("MD5") => 32,
+        Some("SHA-1") => 40,
+        Some("SHA-256" | "SHA3-256" | "BLAKE2b-256" | "BLAKE3") => 64,
+        Some("SHA-384" | "SHA3-384" | "BLAKE2b-384") => 96,
+        Some("SHA-512" | "SHA3-512" | "BLAKE2b-512") => 128,
+        _ => return false,
+    };
+    hash.get("content")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
+fn valid_purl(purl: &str) -> bool {
+    let Some((kind, path)) = purl.strip_prefix("pkg:").and_then(|s| s.split_once('/')) else {
+        return false;
+    };
+    let name = path.split(['@', '?', '#']).next().unwrap_or_default();
+    purl.bytes().all(|b| b.is_ascii_graphic())
+        && kind.starts_with(|c: char| c.is_ascii_alphabetic())
+        && kind
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".+-".contains(&b))
+        && name
+            .split('/')
+            .all(|segment| !matches!(segment, "" | "." | ".."))
+        && !path.ends_with(['@', '?', '#'])
+}
+
+fn visit_components(
+    parent: &Value,
+    depth: usize,
+    register: &mut impl FnMut(&Value, bool) -> Result<()>,
+) -> Result<()> {
+    let Some(children) = parent.get("components") else {
+        return Ok(());
+    };
+    let components = children.as_array().ok_or_else(|| {
+        fault(
+            "cyclonedx_components",
+            1,
+            None,
+            "Components must be an array",
+        )
+        .in_phase(DiagnosticPhase::Input)
+    })?;
+    for child in components {
+        if depth > 32 {
+            return Err(fault(
+                "cyclonedx_depth",
+                1,
+                None,
+                "Component nesting exceeds 32 levels",
+            )
+            .in_phase(DiagnosticPhase::Input));
+        }
+        register(child, false)?;
+        visit_components(child, depth + 1, register)?;
+    }
+    Ok(())
+}
+
+fn sbom_finding(
+    rows: &mut Vec<Row>,
+    limits: &MapLimits,
+    size: usize,
+    rule: &str,
+    level: &str,
+    text: &str,
+) -> Result<()> {
+    if rows.len() >= limits.rows {
+        return Err(limit(1, None, MapLimit::Rows).in_phase(DiagnosticPhase::Input));
+    }
+    let fields = [("rule", rule), ("level", level), ("text", text)]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), selected(json!(value), 0..size)))
+        .collect();
+    rows.push(Row {
+        sarif: true,
+        #[cfg(feature = "xml")]
+        implicit: None,
+        run_index: None,
+        non_file_locations: 1,
+        bytes: 0..size,
+        fields,
+        locations: Vec::new(),
+    });
+    Ok(())
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "J-INTERFACE: CycloneDX SBOM validator checks components, bom-refs, dependencies, and compositions in one pass"
@@ -1249,6 +1624,7 @@ fn map_cyclonedx(raw: &[u8], limits: &MapLimits, cancel: &dyn Cancellation) -> R
     let mut declared_refs: BTreeSet<String> = BTreeSet::new();
     let mut rows = Vec::new();
     let mut register_component = |comp: &Value, is_root: bool| -> Result<()> {
+        crate::source::check_cancel(cancel)?;
         if rows.len() >= limits.rows {
             return Err(limit(1, None, MapLimit::Rows).in_phase(DiagnosticPhase::Input));
         }
@@ -1268,11 +1644,26 @@ fn map_cyclonedx(raw: &[u8], limits: &MapLimits, cancel: &dyn Cancellation) -> R
             )
             .in_phase(DiagnosticPhase::Input));
         }
-        let hash_count = comp
-            .get("hashes")
-            .and_then(Value::as_array)
-            .map_or(0, Vec::len);
-        let purl = comp.get("purl").and_then(Value::as_str);
+        let mut hashes = Vec::new();
+        let mut invalid_hash = false;
+        if let Some(values) = comp.get("hashes") {
+            if let Some(items) = values.as_array() {
+                for hash in items {
+                    if valid_hash(hash) {
+                        hashes.push(json!({"alg":hash.get("alg"), "content":hash.get("content")}));
+                    } else {
+                        invalid_hash = true;
+                    }
+                }
+            } else {
+                invalid_hash = true;
+            }
+        }
+        let hash_count = hashes.len();
+        let purl = comp
+            .get("purl")
+            .and_then(Value::as_str)
+            .filter(|s| valid_purl(s));
         let comp_ver = comp.get("version").and_then(Value::as_str).unwrap_or("");
         let level = if !is_root && hash_count == 0 {
             "warning"
@@ -1306,6 +1697,10 @@ fn map_cyclonedx(raw: &[u8], limits: &MapLimits, cancel: &dyn Cancellation) -> R
             "hash_count".into(),
             selected(json!(hash_count), 0..raw.len()),
         );
+        fields.insert(
+            "hashes".into(),
+            selected(Value::Array(hashes), 0..raw.len()),
+        );
         rows.push(Row {
             sarif: true,
             #[cfg(feature = "xml")]
@@ -1316,18 +1711,34 @@ fn map_cyclonedx(raw: &[u8], limits: &MapLimits, cancel: &dyn Cancellation) -> R
             fields,
             locations: Vec::new(),
         });
+        if invalid_hash {
+            sbom_finding(
+                &mut rows,
+                limits,
+                raw.len(),
+                "cyclonedx.hash.invalid",
+                "error",
+                &format!("{name}: invalid hash algorithm or digest"),
+            )?;
+        }
+        if comp.get("purl").is_some() && purl.is_none() {
+            sbom_finding(
+                &mut rows,
+                limits,
+                raw.len(),
+                "cyclonedx.purl.invalid",
+                "error",
+                &format!("{name}: invalid package URL"),
+            )?;
+        }
         Ok(())
     };
 
     if let Some(root_comp) = val.pointer("/metadata/component") {
         register_component(root_comp, true)?;
+        visit_components(root_comp, 2, &mut register_component)?;
     }
-    if let Some(comps) = val.get("components").and_then(Value::as_array) {
-        for comp in comps {
-            crate::source::check_cancel(cancel)?;
-            register_component(comp, false)?;
-        }
-    }
+    visit_components(&val, 1, &mut register_component)?;
 
     // Enforce dependency referential integrity: every ref and dependsOn entry must name a declared bom-ref.
     if let Some(deps) = val.get("dependencies").and_then(Value::as_array) {
@@ -1377,40 +1788,47 @@ fn map_cyclonedx(raw: &[u8], limits: &MapLimits, cancel: &dyn Cancellation) -> R
 
     // Inspect compositions[].aggregate completeness and record non-complete claims explicitly.
     let mut omissions = Vec::new();
-    let mut complete_all = true;
-    if let Some(compositions) = val.get("compositions").and_then(Value::as_array) {
-        for comp in compositions {
-            let agg = comp
-                .get("aggregate")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown");
-            if agg != "complete" {
-                complete_all = false;
-                omissions.push(selected(json!(agg), 0..raw.len()));
-                let mut fields = Fields::new();
-                fields.insert(
-                    "rule".into(),
-                    selected(json!("cyclonedx.composition.incomplete"), 0..raw.len()),
-                );
-                fields.insert("level".into(), selected(json!("warning"), 0..raw.len()));
-                fields.insert(
-                    "text".into(),
-                    selected(
-                        json!(format!("CycloneDX composition aggregate is {agg}")),
-                        0..raw.len(),
-                    ),
-                );
-                rows.push(Row {
-                    sarif: true,
-                    #[cfg(feature = "xml")]
-                    implicit: None,
-                    run_index: None,
-                    non_file_locations: 1,
-                    bytes: 0..raw.len(),
-                    fields,
-                    locations: Vec::new(),
-                });
-            }
+    let compositions = val
+        .get("compositions")
+        .map(|v| {
+            v.as_array().ok_or_else(|| {
+                fault(
+                    "cyclonedx_compositions",
+                    1,
+                    None,
+                    "Compositions must be an array",
+                )
+                .in_phase(DiagnosticPhase::Input)
+            })
+        })
+        .transpose()?
+        .map_or(&[][..], Vec::as_slice);
+    if compositions.is_empty() {
+        omissions.push(selected(json!("compositions_absent"), 0..raw.len()));
+        sbom_finding(
+            &mut rows,
+            limits,
+            raw.len(),
+            "cyclonedx.composition.absent",
+            "warning",
+            "CycloneDX supplies no composition aggregate",
+        )?;
+    }
+    for comp in compositions {
+        let agg = comp
+            .get("aggregate")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
+        if agg != "complete" {
+            omissions.push(selected(json!(agg), 0..raw.len()));
+            sbom_finding(
+                &mut rows,
+                limits,
+                raw.len(),
+                "cyclonedx.composition.incomplete",
+                "warning",
+                &format!("CycloneDX composition aggregate is {agg}"),
+            )?;
         }
     }
 
@@ -1426,7 +1844,7 @@ fn map_cyclonedx(raw: &[u8], limits: &MapLimits, cancel: &dyn Cancellation) -> R
         ignored_case_children: BTreeMap::new(),
         dialect: "sarif@2.1.0".to_owned(),
         rows,
-        completion: Some(selected(json!(complete_all), 0..raw.len())),
+        completion: Some(selected(json!(omissions.is_empty()), 0..raw.len())),
         completed_subjects: None,
         omissions: (!omissions.is_empty()).then_some(omissions),
     })

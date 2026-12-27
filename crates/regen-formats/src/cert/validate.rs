@@ -66,9 +66,9 @@ pub(crate) fn is_pointer(s: &str) -> bool {
         return true;
     }
     s.starts_with('/')
-        && !s
-            .chars()
-            .any(|c| ('\u{0000}'..='\u{001f}').contains(&c) || ('\u{007f}'..='\u{009f}').contains(&c))
+        && !s.chars().any(|c| {
+            ('\u{0000}'..='\u{001f}').contains(&c) || ('\u{007f}'..='\u{009f}').contains(&c)
+        })
         && s.split('~').skip(1).all(|p| p.starts_with(['0', '1']))
 }
 
@@ -79,9 +79,7 @@ fn valid_policy_value(v: &Value, depth: usize) -> bool {
     match v {
         Value::Null | Value::Bool(_) | Value::Number(_) => true,
         Value::String(s) => s.len() <= 16_384,
-        Value::Array(xs) => {
-            xs.len() <= 256 && xs.iter().all(|x| valid_policy_value(x, depth + 1))
-        }
+        Value::Array(xs) => xs.len() <= 256 && xs.iter().all(|x| valid_policy_value(x, depth + 1)),
         Value::Object(m) => {
             m.len() <= 256
                 && m.iter()
@@ -96,11 +94,14 @@ fn valid_metric_source(v: &Value) -> bool {
     };
     match obj.get("source").and_then(Value::as_str) {
         Some("binding") => {
-            closed(obj, &["source", "path", "pointer"], &["source", "path", "pointer"])
-                && obj
-                    .get("path")
-                    .and_then(Value::as_str)
-                    .is_some_and(is_policy_path)
+            closed(
+                obj,
+                &["source", "path", "pointer"],
+                &["source", "path", "pointer"],
+            ) && obj
+                .get("path")
+                .and_then(Value::as_str)
+                .is_some_and(is_policy_path)
                 && obj
                     .get("pointer")
                     .and_then(Value::as_str)
@@ -156,22 +157,16 @@ fn valid_expression(v: &Value, depth: usize, nodes: &mut usize) -> bool {
         return false;
     };
     if closed(obj, &["all"], &["all"]) {
-        return obj
-            .get("all")
-            .and_then(Value::as_array)
-            .is_some_and(|xs| {
-                (1..=256).contains(&xs.len())
-                    && xs.iter().all(|x| valid_expression(x, depth + 1, nodes))
-            });
+        return obj.get("all").and_then(Value::as_array).is_some_and(|xs| {
+            (1..=256).contains(&xs.len())
+                && xs.iter().all(|x| valid_expression(x, depth + 1, nodes))
+        });
     }
     if closed(obj, &["any"], &["any"]) {
-        return obj
-            .get("any")
-            .and_then(Value::as_array)
-            .is_some_and(|xs| {
-                (1..=256).contains(&xs.len())
-                    && xs.iter().all(|x| valid_expression(x, depth + 1, nodes))
-            });
+        return obj.get("any").and_then(Value::as_array).is_some_and(|xs| {
+            (1..=256).contains(&xs.len())
+                && xs.iter().all(|x| valid_expression(x, depth + 1, nodes))
+        });
     }
     if closed(obj, &["not"], &["not"]) {
         return obj
@@ -187,7 +182,9 @@ fn valid_expression(v: &Value, depth: usize, nodes: &mut usize) -> bool {
     match obj.get("op").and_then(Value::as_str) {
         Some("eq" | "ne" | "contains" | "not_contains") => {
             closed(obj, &["metric", "op", "value"], &["metric", "op", "value"])
-                && obj.get("value").is_some_and(|val| valid_operand(val, false))
+                && obj
+                    .get("value")
+                    .is_some_and(|val| valid_operand(val, false))
         }
         Some("gt" | "gte" | "lt" | "lte") => {
             closed(obj, &["metric", "op", "value"], &["metric", "op", "value"])
@@ -209,18 +206,24 @@ fn valid_expression(v: &Value, depth: usize, nodes: &mut usize) -> bool {
 
 fn valid_criterion(v: &Value) -> Option<&str> {
     let obj = v.as_object()?;
-    let id = obj.get("id").and_then(Value::as_str).filter(|s| is_token(s, 128))?;
+    let id = obj
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|s| is_token(s, 128))?;
     let check = obj.get("check").and_then(Value::as_str)?;
     let ok = match check {
         "artifact_valid"
         | "assurance_case_structure"
         | "assurance_case_evidence_binding"
         | "assurance_case_completeness" => {
-            closed(obj, &["id", "check", "artifact_id"], &["id", "check", "artifact_id"])
-                && obj
-                    .get("artifact_id")
-                    .and_then(Value::as_str)
-                    .is_some_and(is_artifact_identity)
+            closed(
+                obj,
+                &["id", "check", "artifact_id"],
+                &["id", "check", "artifact_id"],
+            ) && obj
+                .get("artifact_id")
+                .and_then(Value::as_str)
+                .is_some_and(is_artifact_identity)
         }
         "binding_matches" => {
             closed(obj, &["id", "check", "path"], &["id", "check", "path"])
@@ -265,10 +268,13 @@ fn valid_criterion(v: &Value) -> Option<&str> {
         }
         "metric" => {
             let mut nodes = 0usize;
-            closed(obj, &["id", "check", "expression"], &["id", "check", "expression"])
-                && obj
-                    .get("expression")
-                    .is_some_and(|expr| valid_expression(expr, 1, &mut nodes))
+            closed(
+                obj,
+                &["id", "check", "expression"],
+                &["id", "check", "expression"],
+            ) && obj
+                .get("expression")
+                .is_some_and(|expr| valid_expression(expr, 1, &mut nodes))
         }
         _ => false,
     };
@@ -319,7 +325,10 @@ pub(crate) fn validate_policy(v: &Value, size: usize) -> Result<()> {
             return Err(err());
         }
     }
-    let criteria = obj.get("criteria").and_then(Value::as_array).ok_or_else(err)?;
+    let criteria = obj
+        .get("criteria")
+        .and_then(Value::as_array)
+        .ok_or_else(err)?;
     if !(1..=1024).contains(&criteria.len()) {
         return Err(err());
     }
@@ -352,18 +361,28 @@ pub(crate) fn validate_test_discovery(v: &Value, size: usize) -> Result<()> {
     {
         return Err(err());
     }
-    let producer = obj.get("producer").and_then(Value::as_str).ok_or_else(err)?;
+    let producer = obj
+        .get("producer")
+        .and_then(Value::as_str)
+        .ok_or_else(err)?;
     if producer.trim().is_empty() || producer.chars().count() > 256 {
         return Err(err());
     }
-    let suites = obj.get("suites").and_then(Value::as_array).ok_or_else(err)?;
+    let suites = obj
+        .get("suites")
+        .and_then(Value::as_array)
+        .ok_or_else(err)?;
     if suites.is_empty() || suites.len() > 4096 {
         return Err(err());
     }
     let mut seen_suites = BTreeSet::new();
     for item in suites {
         let sobj = item.as_object().ok_or_else(err)?;
-        if !closed(sobj, &["suite", "status", "cases"], &["suite", "status", "cases"]) {
+        if !closed(
+            sobj,
+            &["suite", "status", "cases"],
+            &["suite", "status", "cases"],
+        ) {
             return Err(err());
         }
         let suite_name = sobj.get("suite").and_then(Value::as_str).ok_or_else(err)?;
@@ -374,7 +393,10 @@ pub(crate) fn validate_test_discovery(v: &Value, size: usize) -> Result<()> {
         if !matches!(status, "listed" | "skipped" | "unavailable") {
             return Err(err());
         }
-        let cases = sobj.get("cases").and_then(Value::as_array).ok_or_else(err)?;
+        let cases = sobj
+            .get("cases")
+            .and_then(Value::as_array)
+            .ok_or_else(err)?;
         let mut seen_cases = BTreeSet::new();
         for case in cases {
             let cobj = case.as_object().ok_or_else(err)?;
@@ -385,12 +407,13 @@ pub(crate) fn validate_test_discovery(v: &Value, size: usize) -> Result<()> {
             ) {
                 return Err(err());
             }
-            let classname = cobj.get("classname").and_then(Value::as_str).ok_or_else(err)?;
+            let classname = cobj
+                .get("classname")
+                .and_then(Value::as_str)
+                .ok_or_else(err)?;
             let name = cobj.get("name").and_then(Value::as_str).ok_or_else(err)?;
             let ignored = cobj.get("ignored").and_then(Value::as_bool);
-            if name.trim().is_empty()
-                || ignored.is_none()
-                || !seen_cases.insert((classname, name))
+            if name.trim().is_empty() || ignored.is_none() || !seen_cases.insert((classname, name))
             {
                 return Err(err());
             }
@@ -533,7 +556,10 @@ pub(crate) fn validate_assurance_case(v: &Value, size: usize) -> Result<()> {
             return Err(err());
         }
     }
-    let header = root.get("case").and_then(Value::as_object).ok_or_else(err)?;
+    let header = root
+        .get("case")
+        .and_then(Value::as_object)
+        .ok_or_else(err)?;
     if !closed(
         header,
         &["id", "title", "subject", "root_goal", "revision", "modules"],
@@ -579,8 +605,14 @@ pub(crate) fn validate_assurance_case(v: &Value, size: usize) -> Result<()> {
             }
         }
     }
-    let nodes = root.get("nodes").and_then(Value::as_array).ok_or_else(err)?;
-    let links = root.get("links").and_then(Value::as_array).ok_or_else(err)?;
+    let nodes = root
+        .get("nodes")
+        .and_then(Value::as_array)
+        .ok_or_else(err)?;
+    let links = root
+        .get("links")
+        .and_then(Value::as_array)
+        .ok_or_else(err)?;
     if nodes.is_empty() || nodes.len() > MAX_GSN_ITEMS || links.len() > MAX_GSN_ITEMS {
         return Err(err());
     }
@@ -868,7 +900,8 @@ pub(crate) fn validate_assurance_case(v: &Value, size: usize) -> Result<()> {
                         return Err(err());
                     }
                 } else {
-                    link_point_owners.insert(pid, if lkind == "supported_by" { lfrom } else { lid });
+                    link_point_owners
+                        .insert(pid, if lkind == "supported_by" { lfrom } else { lid });
                 }
             }
         }
@@ -889,9 +922,9 @@ fn is_exam_key(s: &str) -> bool {
     !s.is_empty()
         && !matches!(s.as_bytes(), [b'A'..=b'Z' | b'a'..=b'z', b':', ..])
         && !s.contains('\\')
-        && !s
-            .chars()
-            .any(|c| ('\u{0000}'..='\u{001f}').contains(&c) || ('\u{007f}'..='\u{009f}').contains(&c))
+        && !s.chars().any(|c| {
+            ('\u{0000}'..='\u{001f}').contains(&c) || ('\u{007f}'..='\u{009f}').contains(&c)
+        })
         && s.split('/')
             .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
 }
@@ -927,10 +960,19 @@ fn valid_bytes_ref(v: &Value) -> bool {
     let Some(obj) = v.as_object() else {
         return false;
     };
-    closed(obj, &["byte_len", "key", "sha256"], &["byte_len", "key", "sha256"])
-        && obj.get("byte_len").is_some_and(Value::is_u64)
-        && obj.get("key").and_then(Value::as_str).is_some_and(is_exam_key)
-        && obj.get("sha256").and_then(Value::as_str).is_some_and(is_hex64)
+    closed(
+        obj,
+        &["byte_len", "key", "sha256"],
+        &["byte_len", "key", "sha256"],
+    ) && obj.get("byte_len").is_some_and(Value::is_u64)
+        && obj
+            .get("key")
+            .and_then(Value::as_str)
+            .is_some_and(is_exam_key)
+        && obj
+            .get("sha256")
+            .and_then(Value::as_str)
+            .is_some_and(is_hex64)
 }
 
 fn valid_record_ref(v: &Value) -> bool {
@@ -942,8 +984,14 @@ fn valid_record_ref(v: &Value) -> bool {
         &["byte_len", "key", "sha256", "format"],
         &["byte_len", "key", "sha256", "format"],
     ) && obj.get("byte_len").is_some_and(Value::is_u64)
-        && obj.get("key").and_then(Value::as_str).is_some_and(is_exam_key)
-        && obj.get("sha256").and_then(Value::as_str).is_some_and(is_hex64)
+        && obj
+            .get("key")
+            .and_then(Value::as_str)
+            .is_some_and(is_exam_key)
+        && obj
+            .get("sha256")
+            .and_then(Value::as_str)
+            .is_some_and(is_hex64)
         && obj
             .get("format")
             .and_then(Value::as_str)
@@ -1035,8 +1083,11 @@ fn valid_exam_check_entry(v: &Value) -> bool {
     let Some(obj) = v.as_object() else {
         return false;
     };
-    if !closed(obj, &["subject", "check", "inputs"], &["subject", "check", "inputs"])
-        || !obj.get("subject").is_some_and(valid_bytes_ref)
+    if !closed(
+        obj,
+        &["subject", "check", "inputs"],
+        &["subject", "check", "inputs"],
+    ) || !obj.get("subject").is_some_and(valid_bytes_ref)
         || !obj.get("inputs").is_some_and(valid_record_ref)
     {
         return false;
@@ -1063,7 +1114,10 @@ fn is_exam_gsn_id(s: &str) -> bool {
     };
     if let Some((module, local)) = s.split_once(':') {
         (1..=64).contains(&module.len())
-            && module.bytes().next().is_some_and(|b| b.is_ascii_alphabetic())
+            && module
+                .bytes()
+                .next()
+                .is_some_and(|b| b.is_ascii_alphabetic())
             && module
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
@@ -1131,27 +1185,24 @@ fn valid_exam_options(v: &Value) -> bool {
                     || !gobj
                         .get("dependencies")
                         .and_then(Value::as_array)
-                        .is_some_and(|xs| {
-                            xs.iter().all(|x| x.as_str().is_some_and(is_exam_gsn_id))
-                        })
+                        .is_some_and(|xs| xs.iter().all(|x| x.as_str().is_some_and(is_exam_gsn_id)))
                     || !gobj
                         .get("affected")
                         .and_then(Value::as_array)
-                        .is_some_and(|xs| {
-                            xs.iter().all(|x| x.as_str().is_some_and(is_exam_gsn_id))
-                        })
+                        .is_some_and(|xs| xs.iter().all(|x| x.as_str().is_some_and(is_exam_gsn_id)))
                     || !gobj
                         .get("items")
                         .and_then(Value::as_object)
                         .is_some_and(|items| {
                             items.iter().all(|(k, item)| {
-                                is_exam_gsn_id(k) && item.as_object().is_some_and(|io| {
-                                    io.get("kind").is_some_and(Value::is_string)
-                                        && (io.contains_key("structural_support")
-                                            != (io.contains_key("challenge_status")
-                                                && io.contains_key("from")
-                                                && io.contains_key("to")))
-                                })
+                                is_exam_gsn_id(k)
+                                    && item.as_object().is_some_and(|io| {
+                                        io.get("kind").is_some_and(Value::is_string)
+                                            && (io.contains_key("structural_support")
+                                                != (io.contains_key("challenge_status")
+                                                    && io.contains_key("from")
+                                                    && io.contains_key("to")))
+                                    })
                             })
                         })
                 {
@@ -1159,8 +1210,7 @@ fn valid_exam_options(v: &Value) -> bool {
                 }
             }
             "unexamined" => {
-                if !gobj.get("reason").is_some_and(Value::is_string) || gobj.contains_key("items")
-                {
+                if !gobj.get("reason").is_some_and(Value::is_string) || gobj.contains_key("items") {
                     return false;
                 }
             }
@@ -1205,9 +1255,7 @@ fn valid_obligation(v: &Value) -> bool {
             .is_some_and(|s| !s.is_empty())
     };
     if !non_empty("criterion")
-        || !obj
-            .get("check")
-            .is_some_and(|c| c.is_null() || c.is_u64())
+        || !obj.get("check").is_some_and(|c| c.is_null() || c.is_u64())
         || !non_empty("target")
         || !obj.get("required").is_some_and(Value::is_boolean)
         || !matches!(

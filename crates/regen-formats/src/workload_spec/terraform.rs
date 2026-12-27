@@ -4,9 +4,9 @@
 
 use super::{
     DependencyCondition, DependencySpec, EnvSource, Healthcheck, MAX_LIST_ITEMS, MAX_SERVICES,
-    MountKind, MountSpec, PortMapping, ResourceLimits, RestartPolicy, ServiceSpec, UpdatePolicy,
-    WorkloadSpec, format_depends_on_label, format_user_spec, healthcheck_test_array, invalid,
-    order_services_topologically, parse_depends_on_label, parse_healthcheck_test,
+    MountKind, MountSpec, PortMapping, PortScope, ResourceLimits, RestartPolicy, ServiceSpec,
+    UpdatePolicy, WorkloadSpec, format_depends_on_label, format_user_spec, healthcheck_test_array,
+    invalid, order_services_topologically, parse_depends_on_label, parse_healthcheck_test,
     parse_json_strict, parse_memory_to_mib, parse_user_str, require, screens,
 };
 use regen_core::Result;
@@ -635,6 +635,8 @@ fn parse_tf_container_block(
                     "Port protocol must be tcp or udp",
                 )?;
                 ports.push(PortMapping {
+                    scope: PortScope::for_ports(published, None),
+                    service_port: None,
                     host_ip,
                     published,
                     target,
@@ -926,8 +928,10 @@ fn parse_tf_k8s_deployment(block: &HclBlock, resource_label: &str) -> Result<Ser
             && port > 0
         {
             ports.push(PortMapping {
+                scope: PortScope::ContainerOnly,
+                service_port: None,
                 host_ip: None,
-                published: Some(port),
+                published: None,
                 target: port,
                 protocol: p
                     .attrs

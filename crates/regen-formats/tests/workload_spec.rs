@@ -736,3 +736,253 @@ fn edge_stack_reconstructs_and_only_the_gateway_publishes() -> Result<(), Box<dy
     );
     Ok(())
 }
+
+fn kubernetes_listeners() -> Value {
+    let mut objects = Vec::new();
+    for name in ["alpha", "beta"] {
+        objects.push(serde_json::json!({"apiVersion":"v1","kind":"Pod","metadata":{"name":name},
+            "spec":{"containers":[{"name":name,"image":PINNED_APP,"ports":[{"containerPort":8080}]}]}}));
+        objects.push(
+            serde_json::json!({"apiVersion":"v1","kind":"Service","metadata":{"name":name},
+            "spec":{"selector":{"app":name},"ports":[{"port":80,"targetPort":8080}]}}),
+        );
+    }
+    objects[1]["spec"]["type"] = Value::from("ClusterIP");
+    Value::Array(objects)
+}
+
+#[test]
+fn cluster_services_share_ports_without_publishing_them() -> Result<(), Box<dyn std::error::Error>>
+{
+    use workload_spec::{PortScope, profile};
+    let raw = serde_json::to_vec(&kubernetes_listeners())?;
+    let spec = workload_spec::parse_spec(SpecFormat::K8s, &raw)?;
+    assert_eq!(spec.services.len(), 2);
+    for service in &spec.services {
+        assert_eq!(service.ports.len(), 1);
+        let port = &service.ports[0];
+        assert_eq!(port.scope, PortScope::ClusterService);
+        assert_eq!(port.service_port, Some(80));
+        assert_eq!(port.published, None);
+        assert_eq!(port.target, 8080);
+    }
+    let mut structured = profile::spec_to_json_value(&spec);
+    assert_eq!(profile::spec_from_json_value(&structured)?, spec);
+    structured["services"]["alpha"]["ports"][0]["published"] = Value::from(80);
+    assert!(profile::spec_from_json_value(&structured).is_err());
+    let review = rollout::review_manifest("k8s", &raw, Observations::NotSupplied)?;
+    assert_eq!(review.status, Status::Proposal);
+    assert_eq!(review.report["port_conflicts"], serde_json::json!([]));
+    let opts = ProjectOptions {
+        projection_only: true,
+        public_data: true,
+        allow_loss: false,
+    };
+    for (target, internal, published) in [
+        (SpecFormat::Compose, "expose:", "ports:"),
+        (
+            SpecFormat::Quadlet,
+            "ExposeHostPort=8080/tcp",
+            "PublishPort=",
+        ),
+    ] {
+        let product = workload_spec::project_spec(SpecFormat::K8s, target, &raw, opts)?;
+        let text = String::from_utf8(product.candidate.ok_or("no candidate")?)?;
+        assert_eq!(text.matches(internal).count(), 2);
+        assert!(!text.contains(published));
+        assert!(!text.contains("80:8080"));
+        let dispositions = &product.receipt["dispositions"];
+        assert!(
+            dispositions["preserved"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|d| d["field"] != "ports")
+        );
+        assert_eq!(
+            dispositions["reconstructed"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|d| d["field"] == "ports")
+                .count(),
+            2
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn explicit_host_and_node_ports_still_collide() -> Result<(), Box<dyn std::error::Error>> {
+    use workload_spec::PortScope;
+    let mut objects = kubernetes_listeners();
+    for idx in [1, 3] {
+        objects[idx]["spec"]["type"] = Value::from("NodePort");
+        objects[idx]["spec"]["ports"][0]["nodePort"] = Value::from(30080);
+    }
+    for pod_host in [false, true] {
+        if pod_host {
+            objects[0]["spec"]["containers"][0]["ports"][0]["hostPort"] = Value::from(30080);
+            objects[1]["spec"]["type"] = Value::from("ClusterIP");
+            objects[1]["spec"]["ports"][0]
+                .as_object_mut()
+                .unwrap()
+                .shift_remove("nodePort");
+        }
+        let raw = serde_json::to_vec(&objects)?;
+        let spec = workload_spec::parse_spec(SpecFormat::K8s, &raw)?;
+        assert_eq!(spec.services[0].ports[0].scope, PortScope::Host);
+        assert_eq!(spec.services[0].ports[0].published, Some(30080));
+        assert_eq!(workload_spec::detect_port_conflicts(&spec).len(), 1);
+        assert_eq!(
+            rollout::review_manifest("k8s", &raw, Observations::NotSupplied)?.status,
+            Status::Unsupported
+        );
+    }
+    Ok(())
+}
+
+fn check_nixos_relations(
+    bytes: &[u8],
+    opts: ProjectOptions,
+    directives: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let nixos = workload_spec::project_spec(SpecFormat::Quadlet, SpecFormat::Nixos, bytes, opts)?;
+    let candidate = nixos.candidate.ok_or("missing NixOS JSON")?;
+    let json: Value = serde_json::from_slice(&candidate)?;
+    let module = String::from_utf8(nixos.supplement.ok_or("missing Nix module")?)?;
+    assert!(!module.contains("dependsOn"));
+    for (consumer, provider) in [("beta", "alpha"), ("gamma", "beta")] {
+        let unit = format!("podman-{consumer}");
+        let target = format!("podman-{provider}.service");
+        let service = &json["systemd"]["services"][&unit];
+        assert!(json["containers"][consumer].get("dependsOn").is_none());
+        for directive in ["After", "Requires", "Wants"] {
+            let key = directive.to_ascii_lowercase();
+            let prefix = format!("\"{unit}\".{key} = ");
+            if directives.contains(directive) {
+                assert_eq!(service[&key], serde_json::json!([target]));
+                assert!(module.contains(&format!("{prefix}[ \"{target}\" ];")));
+            } else {
+                assert!(service.get(&key).is_none());
+                assert!(!module.contains(&prefix));
+            }
+        }
+    }
+    let readback = workload_spec::parse_spec(SpecFormat::Nixos, &candidate)?;
+    let source = workload_spec::parse_spec(SpecFormat::Quadlet, bytes)?;
+    for (got, expected) in readback.services.iter().zip(&source.services) {
+        assert_eq!(got.depends_on, expected.depends_on);
+    }
+    Ok(())
+}
+
+#[test]
+fn quadlet_membership_and_order_round_trip_independently() -> Result<(), Box<dyn std::error::Error>>
+{
+    use regen_formats::{Profile, serialize};
+    let opts = ProjectOptions {
+        projection_only: true,
+        public_data: true,
+        allow_loss: false,
+    };
+    for (directives, strict, members) in [
+        ("Requires", 0, 2),
+        ("Wants", 0, 2),
+        ("After", 2, 0),
+        ("After Requires", 2, 2),
+    ] {
+        let mut units = String::new();
+        for (name, provider) in [("alpha", ""), ("beta", "alpha"), ("gamma", "beta")] {
+            units.push_str(&format!("# --- unit: {name}.container ---\n[Unit]\n"));
+            if !provider.is_empty() {
+                for key in directives.split_whitespace() {
+                    units.push_str(&format!("{key}={provider}.service\n"));
+                }
+            }
+            units.push_str(&format!(
+                "[Container]\nContainerName={name}\nImage={PINNED_APP}\n"
+            ));
+        }
+        let bytes = units.as_bytes();
+        let review = rollout::review_manifest("quadlet", bytes, Observations::NotSupplied)?.report;
+        assert_eq!(
+            review["strict_dependencies"].as_array().unwrap().len(),
+            strict
+        );
+        assert_eq!(review["membership"].as_array().unwrap().len(), members);
+        assert_eq!(review["slots"].as_array().unwrap().len(), 3);
+        for (i, slot) in review["slots"].as_array().unwrap().iter().enumerate() {
+            assert_eq!(slot["wave"], if strict == 0 { 0 } else { i });
+        }
+        let normalized = serialize(
+            Profile::Quadlet,
+            bytes,
+            &Limits::bounded(),
+            &NeverCancel,
+            false,
+        )?;
+        let text = std::str::from_utf8(&normalized)?;
+        for key in ["After", "Requires", "Wants"] {
+            assert_eq!(
+                text.matches(&format!("{key}=")).count(),
+                if directives.contains(key) { 2 } else { 0 }
+            );
+        }
+        check_nixos_relations(bytes, opts, directives)?;
+        let compose =
+            workload_spec::project_spec(SpecFormat::Quadlet, SpecFormat::Compose, bytes, opts)?;
+        let text = String::from_utf8(compose.candidate.ok_or("missing Compose")?)?;
+        assert_eq!(text.matches("service_started").count(), 2);
+        if strict == 0 {
+            let dispositions = &compose.receipt["dispositions"];
+            assert!(
+                dispositions["preserved"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|d| d["field"] != "depends_on")
+            );
+            assert!(
+                dispositions["reconstructed"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|d| d["field"] == "depends_on"
+                        && d["condition"].as_str().unwrap().contains("precedence"))
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn mixed_service_scopes_stay_separate_in_kubernetes() -> Result<(), Box<dyn std::error::Error>> {
+    use regen_formats::{Profile, serialize};
+    let mut objects = kubernetes_listeners();
+    objects[3]["spec"]["selector"]["app"] = Value::from("alpha");
+    objects[3]["spec"]["type"] = Value::from("NodePort");
+    objects[3]["spec"]["ports"][0] =
+        serde_json::json!({"port":81,"targetPort":9090,"nodePort":30081});
+    objects.as_array_mut().unwrap().remove(2);
+    let source = serde_json::to_vec(&objects)?;
+    let canonical = serialize(
+        Profile::K8s,
+        &source,
+        &Limits::bounded(),
+        &NeverCancel,
+        true,
+    )?;
+    let stream = yaml::parse_documents(&canonical, &Limits::bounded(), &NeverCancel)?;
+    let docs: Vec<Value> = stream.to_json_values(&Limits::bounded(), &NeverCancel)?;
+    let services: Vec<_> = docs.iter().filter(|v| v["kind"] == "Service").collect();
+    assert_eq!(services.len(), 2);
+    assert_eq!(services[0]["spec"]["type"], "ClusterIP");
+    assert_eq!(services[0]["spec"]["ports"][0]["port"], 80);
+    assert_eq!(services[1]["spec"]["type"], "NodePort");
+    assert_eq!(services[1]["spec"]["ports"][0]["nodePort"], 30081);
+    for service in services {
+        assert_eq!(service["spec"]["ports"].as_array().unwrap().len(), 1);
+    }
+    Ok(())
+}

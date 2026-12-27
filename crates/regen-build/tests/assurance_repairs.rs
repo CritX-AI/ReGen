@@ -1998,10 +1998,7 @@ fn completed_host_rejection_retains_actual_native_parser_process() {
                     .collect();
                 assert!(attempt.rejection_evidence.iter().any(|a| {
                     a.metadata.role() == "invocation"
-                        && a.read_bytes(16_777_216, &NeverCancel)
-                            .unwrap()
-                            .as_ref()
-                            == wire
+                        && a.read_bytes(16_777_216, &NeverCancel).unwrap().as_ref() == wire
                         && a.metadata.digest() == sha256(&wire)
                 }));
                 Ok(())
@@ -2131,10 +2128,7 @@ fn completed_native_process_budget_rejection_keeps_charged_reports_and_invocatio
                     .iter()
                     .find(|a| {
                         a.metadata.role() == "invocation"
-                            && a.read_bytes(16_777_216, &NeverCancel)
-                                .unwrap()
-                                .as_ref()
-                                == wire
+                            && a.read_bytes(16_777_216, &NeverCancel).unwrap().as_ref() == wire
                     })
                     .expect(
                         "already charged native invocation must survive process-evidence rejection",

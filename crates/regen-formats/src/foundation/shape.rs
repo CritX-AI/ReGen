@@ -274,6 +274,18 @@ fn lex(rule: &str, s: &str) -> bool {
                         .split('-')
                         .all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_uppercase()))
             }),
+        "blank" => s.trim().is_empty(),
+        "executable" => {
+            s.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                && !s.contains("..")
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
+        }
+        "environment" => {
+            s.starts_with(|c: char| c.is_ascii_uppercase() || c == '_')
+                && s.bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        }
         "text" => !s.trim().is_empty(),
         "nonul" => !s.contains('\0'),
         "control" => s.chars().any(char::is_control),

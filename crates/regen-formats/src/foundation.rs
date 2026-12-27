@@ -126,22 +126,9 @@ fn validate(p: P, mut v: V, size: usize) -> Result<V> {
         crate::cert::validate_for_record(f, &v, size)?;
         return Ok(v);
     }
-    // Recipes have extensible step metadata outside the closed Foundation 0.3.0 table.
-    if matches!(f, MEASUREMENT | EQUIVALENCE) {
-        protocol::measurement(&v)?;
-        return Ok(v);
-    }
-    if f == RECIPE {
-        return if protocol::recipe(&v) {
-            Ok(v)
-        } else {
-            Err(Error::invalid(
-                "foundation_record",
-                "check the recipe id, positive revision, ordered step ids, pillar, language, strength and false authority flags",
-            ))
-        };
-    }
-    if (f == ADD || f.starts_with("critx-wire.")) && size > MIB {
+    if (matches!(f, ADD | RECIPE | MEASUREMENT | EQUIVALENCE) || f.starts_with("critx-wire."))
+        && size > MIB
+    {
         return Err(invalid());
     }
     if f == INVENTORY && has(&v, "files") {
@@ -155,6 +142,7 @@ fn validate(p: P, mut v: V, size: usize) -> Result<V> {
     }
     let valid = match string(&v["format"]) {
         INVENTORY => wire::inventory(&v),
+        RECIPE | MEASUREMENT | EQUIVALENCE => protocol::evidence(&v),
         ADD => {
             protocol::bindings(&v)?;
             for k in ["reviews", "transformations"] {
@@ -258,12 +246,7 @@ fn project(from: P, to: P, v: V, ctx: &crate::Context<'_>) -> Result<V> {
                     | "critx-proof-receipt/1"
             ) =>
         {
-            let entries = if matches!(string(&v["format"]), MEASUREMENT | EQUIVALENCE) {
-                protocol::measurement(&v)?
-            } else {
-                protocol::artifacts(&v)?
-            };
-            let manifest = inventory(entries);
+            let manifest = inventory(protocol::artifacts(&v)?);
             if to == P::CritxPacket {
                 wire::packet_from(&manifest)
             } else {
@@ -341,7 +324,7 @@ fn compose_to_inventory(
 // declared output path, falling back to the step ID as the evidence key.
 pub(crate) fn recipe_criteria(v: &V) -> Option<Vec<V>> {
     (v["format"] == RECIPE).then(|| array(&v["steps"]).iter().map(|step| {
-        let subject = step.get("output").unwrap_or(&step["id"]);
+        let subject = array(&step["outputs"]).first().and_then(|o| o.get("output_relpath")).unwrap_or(&step["id"]);
         json!({"id":step["id"], "subject":subject, "basis":"evidence",
             "claim":format!("{} {} {}",string(&step["pillar"]),string(&step["language"]),string(&step["strength"])),
             "checks":[]})

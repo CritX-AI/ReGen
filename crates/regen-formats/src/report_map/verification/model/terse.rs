@@ -89,7 +89,8 @@ impl Run<'_, '_> {
         let header = pattern(r"^\s*(?:Checking harness |Harness: )(.+?)(?:\.\.\.)?\s*$")?;
         let check = pattern(r"^\s*Check [0-9]+: (.+?)\s*$")?;
         let detail = pattern(r#"^\s*-\s*(Status|Description|Location):\s*"?(.+?)"?\s*$"#)?;
-        let result = pattern(r"^\s*(?:(Harness|Check|Property|Cover) )?(.+?[^:]):\s+([A-Z_]+)\s*$")?;
+        let result =
+            pattern(r"^\s*(?:(Harness|Check|Property|Cover) )?(.+?[^:]):\s+([A-Z_]+)\s*$")?;
         let verdict = pattern(r"^\s*VERIFICATION:\s*-?\s*([A-Z_]+)\s*$")?;
         let failed = pattern(r"^\s*(Failed) Checks?:\s*(.+?)\s*$")?;
         let counts = pattern(r"^\s*\*\*\s+([0-9]+) of ([0-9]+) failed(?: \(.*\))?\.?$")?;

@@ -51,11 +51,7 @@ fn extract_plain_runs(nodes: &[TextNode], allow_reduction: bool, out: &mut Strin
     for node in nodes {
         match node {
             TextNode::Run(run) => out.push_str(&run.value),
-            TextNode::Element {
-                tag,
-                children,
-                ..
-            } if allow_reduction && tag.value != "need" => {
+            TextNode::Element { tag, children, .. } if allow_reduction && tag.value != "need" => {
                 extract_plain_runs(children, true, out)?;
             }
             TextNode::Element { .. } => {

@@ -53,7 +53,7 @@ fn format_user(svc: &ServiceSpec) -> String {
 fn format_ports(ports: &[PortMapping]) -> String {
     ports
         .iter()
-        .map(super::super::format_port_short)
+        .map(super::super::format_port_record)
         .collect::<Vec<_>>()
         .join(";")
 }
@@ -65,7 +65,11 @@ fn format_depends_on(deps: &[DependencySpec]) -> String {
         .join(";")
 }
 
-fn service_row_values(spec: &WorkloadSpec, index: usize, svc: &ServiceSpec) -> Result<[String; 10]> {
+fn service_row_values(
+    spec: &WorkloadSpec,
+    index: usize,
+    svc: &ServiceSpec,
+) -> Result<[String; 10]> {
     let full = spec_to_json_value(spec);
     let svc_val = full
         .get("services")
@@ -238,14 +242,28 @@ fn parse_ports_cell(text: &str) -> Result<Vec<PortMapping>> {
     for part in text.split(';') {
         let trimmed = part.trim();
         if trimmed.is_empty() {
-            return Err(invalid("invalid_port", "empty port segment in ports column"));
+            return Err(invalid(
+                "invalid_port",
+                "empty port segment in ports column",
+            ));
         }
         require(
             ports.len() < MAX_LIST_ITEMS,
             "list_limit",
             "Too many ports in row",
         )?;
-        ports.push(super::super::parse_port_short(trimmed)?);
+        let (service_port, short) = if let Some(value) = trimmed.strip_prefix("service=") {
+            let (service, port) = value
+                .split_once(',')
+                .ok_or_else(|| invalid("invalid_port", "Missing Service target"))?;
+            (Some(super::super::parse_port_u16(service)?), port)
+        } else {
+            (None, trimmed)
+        };
+        let mut port = super::super::parse_port_short(short)?;
+        port.service_port = service_port;
+        port.scope = super::PortScope::for_ports(port.published, service_port);
+        ports.push(port);
     }
     Ok(ports)
 }
@@ -270,7 +288,7 @@ fn parse_depends_cell(text: &str) -> Result<Vec<DependencySpec>> {
             "Too many dependencies in row",
         )?;
         let (service, condition) = match trimmed.split_once(':') {
-            Some((svc, cond)) => (svc, DependencyCondition::from_str_strict(cond)?),
+            Some((svc, cond)) => (svc, DependencyCondition::from_record(cond)?),
             None => (trimmed, DependencyCondition::ServiceStarted),
         };
         screen.validate_service_id(service)?;
@@ -477,8 +495,7 @@ fn spec_from_rows(
                     Some(s.to_owned())
                 }
             };
-            let depends_on =
-                parse_depends_cell(row.get("depends_on").map_or("", String::as_str))?;
+            let depends_on = parse_depends_cell(row.get("depends_on").map_or("", String::as_str))?;
             ServiceSpec {
                 id: id.to_owned(),
                 image: image.to_owned(),
@@ -556,8 +573,8 @@ pub(super) fn from_jsonl(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<WorkloadSpec> {
-    let json_array =
-        crate::jsonl::Document::parse_with_cancel(bytes, limits, cancel)?.to_json_checked(limits, cancel)?;
+    let json_array = crate::jsonl::Document::parse_with_cancel(bytes, limits, cancel)?
+        .to_json_checked(limits, cancel)?;
     let doc = crate::json::Document::parse_with_cancel(&json_array, limits, cancel)?;
     let val = crate::json_value(doc.root())?;
     let arr = val
@@ -608,11 +625,7 @@ pub(super) fn from_jsonl(
     Ok(spec)
 }
 
-fn record_import_moves(
-    columns: &[&str],
-    rows: &[BTreeMap<String, String>],
-    context: &Context<'_>,
-) {
+fn record_import_moves(columns: &[&str], rows: &[BTreeMap<String, String>], context: &Context<'_>) {
     // Rule indices in CSV_TO_WORKLOAD_RULES / JSONL_TO_WORKLOAD_RULES:
     // 1: table/stream -> workload/root
     // 2: record/object -> workload/service
@@ -795,7 +808,11 @@ pub(super) const JSONL_TO_WORKLOAD_RULES: &[Rule] = &[
         "",
     ),
     value(&["json", "object"], &["workload", "service"]),
-    mapped_when(&["json", "string"], &["workload", "service-id"], "service id"),
+    mapped_when(
+        &["json", "string"],
+        &["workload", "service-id"],
+        "service id",
+    ),
     mapped_when(&["json", "string"], &["workload", "image"], "image digest"),
     rewritten(&["json", "string"], &["workload", "string"], "scalar field"),
     Rule {

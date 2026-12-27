@@ -35,7 +35,8 @@ def golden_records(root, regen, golden):
     formats = set()
     for folder, stems in [
         ("", "inventory packet attestation derivation disclosure openings trust-pins "
-             "assurance-plan profile native-v2 proof add-bundle"),
+             "assurance-plan profile native-v2 proof add-bundle "
+             "verification-recipe target-measurement instrumentation-equivalence"),
         ("lifecycle", "plan run decision profile critic-verdict release-authorization multi-step-allow"),
         ("review", "review-r1"),
     ]:
@@ -49,7 +50,7 @@ def golden_records(root, regen, golden):
     path.write_bytes(b'{"format":"critx.review-requirements/1","units":[]}')
     compare(root, regen, path.name, "record")
     formats.add("critx.review-requirements/1")
-    if len(formats) != 21:
+    if len(formats) != 24:
         raise ValueError("unexpected record population")
     return len(formats)
 

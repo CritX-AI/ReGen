@@ -5,18 +5,27 @@
 
 use crate::{
     Profile,
-    markdown::{self, Frontmatter},
-    rules::{Adapter, Effect, HeldBy, RoundTrip, Rule, SPELLING, value},
-    source::{Budget, append, check_cancel, unsupported},
+    rules::Adapter,
+    source::{check_cancel, unsupported},
 };
-use regen_core::{Cancellation, Error, Result, contracts::Limits};
+#[cfg(any(feature = "yaml", feature = "toml"))]
+use crate::{
+    markdown::{self, Frontmatter},
+    rules::{Effect, HeldBy, RoundTrip, Rule, SPELLING, value},
+    source::{Budget, append},
+};
+#[cfg(any(feature = "yaml", feature = "toml"))]
+use regen_core::Error;
+use regen_core::{Cancellation, Result, contracts::Limits};
 
+#[cfg(any(feature = "yaml", feature = "toml"))]
 const HELD: &[HeldBy] = &[HeldBy {
     test: "frontmatter_bidirectional_conversions_and_refusals",
     file: "crates/regen-formats/src/frontmatter.rs",
     corpus: "YAML and TOML frontmatter CommonMark documents and JSON projections",
 }];
 
+#[cfg(any(feature = "yaml", feature = "toml"))]
 const fn refuse(code: &'static str, when: &'static str) -> Rule {
     Rule {
         universe: "typed_values",
@@ -174,12 +183,14 @@ pub fn tables() -> Vec<&'static Adapter> {
     ]
 }
 
+#[cfg(any(feature = "yaml", feature = "toml"))]
 fn maximum_output(limits: &Limits, budget: &Budget<'_>) -> u64 {
     limits
         .output_bytes
         .min(limits.memory_bytes.saturating_sub(budget.charged()))
 }
 
+#[cfg(any(feature = "yaml", feature = "toml"))]
 fn assemble_document(
     delimiter: &[u8; 3],
     metadata: &[u8],
@@ -204,6 +215,7 @@ fn assemble_document(
     Ok(out)
 }
 
+#[cfg(any(feature = "yaml", feature = "toml"))]
 fn assemble_json(
     frontmatter_json: &[u8],
     body: &str,
@@ -229,7 +241,14 @@ pub fn convert(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
+    const MESSAGE: &str = "frontmatter conversion requires the matching yaml or toml feature";
     check_cancel(cancel)?;
+    #[cfg(not(any(feature = "yaml", feature = "toml")))]
+    {
+        let _ = (mode, source, target, bytes, limits);
+        Err(unsupported("conversion_profile", MESSAGE, 0))
+    }
+    #[cfg(any(feature = "yaml", feature = "toml"))]
     match (mode, source, target) {
         #[cfg(all(feature = "yaml", feature = "toml"))]
         (
@@ -365,11 +384,7 @@ pub fn convert(
         ("json-to-toml-frontmatter-checked", Profile::Json, Profile::TomlFrontmatter) => {
             json_to_frontmatter(bytes, true, limits, cancel)
         }
-        _ => Err(unsupported(
-            "conversion_profile",
-            "frontmatter conversion requires the matching yaml or toml feature",
-            0,
-        )),
+        _ => Err(unsupported("conversion_profile", MESSAGE, 0)),
     }
 }
 

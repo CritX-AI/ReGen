@@ -9,8 +9,8 @@
 
 use super::{
     DependencyCondition, DependencySpec, EnvSource, Healthcheck, MAX_LIST_ITEMS, MAX_SERVICES,
-    MountKind, MountSpec, PortMapping, ProbeAction, ResourceLimits, RestartPolicy, SPEC_PROFILE,
-    ServiceSpec, SpecFormat, UpdatePolicy, UserSpec, WorkloadSpec, ansible, chef,
+    MountKind, MountSpec, PortMapping, PortScope, ProbeAction, ResourceLimits, RestartPolicy,
+    SPEC_PROFILE, ServiceSpec, SpecFormat, UpdatePolicy, UserSpec, WorkloadSpec, ansible, chef,
     detect_mount_conflicts, detect_port_conflicts, emit_compose, emit_k8s, emit_nixos_extended,
     emit_pod_extended, emit_quadlet_extended, invalid, parse_spec, puppet, require, salt, screens,
     terraform, trace::service_windows,
@@ -524,6 +524,27 @@ fn build_tree(
                             "string",
                             span_of(Some(idx), ip),
                             Some(ip.clone()),
+                            None,
+                        )?;
+                    }
+                    let scope = b.member(item, "scope", "member")?;
+                    b.push(
+                        Some(item),
+                        scope,
+                        "string",
+                        None,
+                        Some(p.scope.as_str().to_owned()),
+                        None,
+                    )?;
+                    if let Some(port) = p.service_port {
+                        let lex = port.to_string();
+                        let at = b.member(item, "service_port", "member")?;
+                        b.push(
+                            Some(item),
+                            at,
+                            "number",
+                            span_of(Some(idx), &lex),
+                            Some(lex),
                             None,
                         )?;
                     }
@@ -1052,6 +1073,10 @@ pub fn spec_to_json_value(spec: &WorkloadSpec) -> Value {
             let mut plist = Vec::with_capacity(svc.ports.len());
             for p in &svc.ports {
                 let mut pmap = Map::new();
+                pmap.insert("scope".to_owned(), json!(p.scope));
+                if let Some(port) = p.service_port {
+                    pmap.insert("service_port".to_owned(), json!(port));
+                }
                 if let Some(ip) = &p.host_ip {
                     pmap.insert("host_ip".to_owned(), json!(ip));
                 }
@@ -1636,7 +1661,14 @@ pub fn spec_from_json_value(val: &Value) -> Result<WorkloadSpec> {
                     .ok_or_else(|| invalid("invalid_port", "port entry must be an object"))?;
                 ensure_closed_keys(
                     pobj,
-                    &["host_ip", "published", "target", "protocol"],
+                    &[
+                        "scope",
+                        "service_port",
+                        "host_ip",
+                        "published",
+                        "target",
+                        "protocol",
+                    ],
                     "workload_spec_field",
                 )?;
                 let host_ip = match pobj.get("host_ip") {
@@ -1668,7 +1700,20 @@ pub fn spec_from_json_value(val: &Value) -> Result<WorkloadSpec> {
                     "invalid_port",
                     "port protocol must be tcp or udp",
                 )?;
+                let service_port = pobj
+                    .get("service_port")
+                    .map(|v| parse_u16_val(v, "invalid_port"))
+                    .transpose()?;
+                let scope = PortScope::for_ports(published, service_port);
+                require(
+                    pobj.get("scope").is_none_or(|v| v == scope.as_str())
+                        && (scope == PortScope::Host || host_ip.is_none()),
+                    "invalid_port",
+                    "Port scope disagrees with host or Service fields",
+                )?;
                 ports.push(PortMapping {
+                    scope,
+                    service_port,
                     host_ip,
                     published,
                     target,
@@ -1871,11 +1916,9 @@ pub fn spec_from_json_value(val: &Value) -> Result<WorkloadSpec> {
                     .ok_or_else(|| invalid("invalid_depends_on", "dependency requires service"))?;
                 screen.validate_service_id(target_svc)?;
                 let condition = match dobj.get("condition") {
-                    Some(v) => {
-                        DependencyCondition::from_str_strict(v.as_str().ok_or_else(|| {
-                            invalid("depends_on_condition", "condition must be a string")
-                        })?)?
-                    }
+                    Some(v) => DependencyCondition::from_record(v.as_str().ok_or_else(|| {
+                        invalid("depends_on_condition", "condition must be a string")
+                    })?)?,
                     None => DependencyCondition::ServiceStarted,
                 };
                 depends_on.push(DependencySpec {

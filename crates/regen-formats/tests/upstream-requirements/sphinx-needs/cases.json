@@ -4,8 +4,8 @@
     "population": "LICENSE; packages/ub-needs-exchange/LICENSE, its design/exchange-contract.md and its needs.json reading conformance corpus (92 cases in one TOML file); the Sphinx-Needs documentation sources (packages/sphinx-needs/docs: .rst, ubproject.toml, conf.py) and the test projects under packages/sphinx-needs/tests/doc_test (.rst, .toml, .json, conf.py). Every conf.py is data: nothing from a materialization is executed.",
     "selected_cases": 381,
     "groups": {
-      "documentation": 69,
-      "doc_test": 220,
+      "documentation": 46,
+      "doc_test": 243,
       "needs-json-conformance": 92
     },
     "expectation": "none recorded: acceptance and refusals are reported by code as counts; only the needs.json corpus states what a reader must answer"
@@ -1418,7 +1418,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_autodoc/docs/index.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_autodoc/docs/index.rst",
         "bytes": 370,
@@ -1431,7 +1431,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/autodoc_page.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/autodoc_page.rst",
         "bytes": 65,
@@ -1444,7 +1444,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/bom.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/bom.rst",
         "bytes": 59,
@@ -1457,7 +1457,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/domains.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/domains.rst",
         "bytes": 1416,
@@ -1470,7 +1470,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/formfeed.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/formfeed.rst",
         "bytes": 102,
@@ -1483,7 +1483,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/a.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/a.rst",
         "bytes": 119,
@@ -1496,7 +1496,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/after.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/after.rst",
         "bytes": 81,
@@ -1509,7 +1509,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/b.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/b.rst",
         "bytes": 177,
@@ -1522,7 +1522,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/from_line.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/from_line.rst",
         "bytes": 77,
@@ -1535,7 +1535,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/hit.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/hit.rst",
         "bytes": 73,
@@ -1548,7 +1548,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/twin.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/frag/twin.rst",
         "bytes": 90,
@@ -1561,7 +1561,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/hidden.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/hidden.rst",
         "bytes": 217,
@@ -1574,7 +1574,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/imp.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/imp.rst",
         "bytes": 61,
@@ -1587,7 +1587,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/inc_host.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/inc_host.rst",
         "bytes": 128,
@@ -1600,7 +1600,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/index.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/index.rst",
         "bytes": 213,
@@ -1613,7 +1613,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/lines.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/lines.rst",
         "bytes": 514,
@@ -1626,7 +1626,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/p1.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/p1.rst",
         "bytes": 157,
@@ -1639,7 +1639,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/p2.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/p2.rst",
         "bytes": 68,
@@ -1652,7 +1652,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/p3.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/p3.rst",
         "bytes": 53,
@@ -1665,7 +1665,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/srcread.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/srcread.rst",
         "bytes": 122,
@@ -1678,7 +1678,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/srcread2.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/srcread2.rst",
         "bytes": 281,
@@ -1691,7 +1691,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/srcread3.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/srcread3.rst",
         "bytes": 171,
@@ -1704,7 +1704,7 @@
     {
       "id": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/tabs.rst",
       "profile": "rst-sphinx-needs92",
-      "group": "documentation",
+      "group": "doc_test",
       "input": {
         "path": "sphinx-needs/packages/sphinx-needs/tests/doc_test/doc_need_source_hops/docs/tabs.rst",
         "bytes": 57,

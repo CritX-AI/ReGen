@@ -76,8 +76,12 @@ In the sample plan, occurrence `3` requires the store inside the transaction whi
 
 ## Check the observations
 
-1. Obtain observations independently of the planner. Each row binds the generation, complete edge, consumer wave, and Boolean outcome. The [example observations](../examples/deployment/observations.json) are synthetic.
-2. Supply the observations beside the unchanged plan (or beside `--rollout`). Expect exit `0` and `status: supported` for the sample:
+Collect observations independently of the planner. Each row identifies the generation, complete edge, consumer wave (`boundary`) and Boolean outcome (`passed`). The input determines how to bind the rows.
+
+- For `--plan`, supply the row array for the unchanged typed plan.
+- For `--rollout`, supply a bound observation envelope. Set `manifest_sha256` to the SHA-256 of the original manifest bytes and copy the proposal's complete `key_dictionary` and `generation` alongside the observation rows. A different manifest can assign the same numeric keys to different services. Require `observation_binding_verified: true` and `status: supported` before using the result. A matching envelope alone says nothing about readiness.
+
+The [synthetic observations](../examples/deployment/observations.json) belong to the sample typed plan. Expect exit `0` and `status: supported` for the unchanged pair.
 
 ```sh
 regen workload --plan examples/deployment/plan.json \
@@ -92,7 +96,7 @@ regen workload --plan examples/deployment/plan.json \
 | Change generation `9` to `8` or the readiness boundary to `0` | `unsupported` | `4` |
 | Supply a negative result or an unrelated edge | `unsupported` | `4` |
 
-3. On exit `4`, inspect `diagnostics` and `outstanding` to pinpoint missing, duplicate, extra, stale, or negative evidence. The report binds plan and observation digests separately; matching rows never establish cryptographic authenticity or live service state. See the [startup plan contract](agents/cli.md#startup-plan-review).
+On exit `4`, inspect `diagnostics` and `outstanding` to pinpoint missing, duplicate, extra, stale, or negative evidence. The report binds plan and observation digests separately; matching rows never establish cryptographic authenticity or live service state. See the [startup plan contract](agents/cli.md#startup-plan-review).
 
 ## Distinguish readiness from rollout safety
 

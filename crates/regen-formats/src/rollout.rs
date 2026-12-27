@@ -215,6 +215,52 @@ struct Observation {
     passed: bool,
 }
 
+type ObservationRows = List<Object<Observation>, MAX_OBSERVATIONS>;
+const MANIFEST_GENERATION: u64 = 1;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ObservationEnvelope {
+    manifest_sha256: String,
+    generation: u64,
+    key_dictionary: BTreeMap<String, String>,
+    observations: ObservationRows,
+}
+
+struct ManifestIdentity<'a> {
+    digest: &'a str,
+    dictionary: &'a BTreeMap<String, String>,
+}
+
+fn read_observations(
+    bytes: &[u8],
+    manifest: Option<ManifestIdentity<'_>>,
+) -> std::result::Result<(ObservationRows, bool), &'static str> {
+    if let Some(expected) = manifest
+        && bytes.trim_ascii_start().starts_with(b"{")
+    {
+        // Map deserialization alone would silently overwrite duplicate job keys.
+        crate::json::Document::parse(bytes, &regen_core::contracts::Limits::bounded())
+            .map_err(|_err| "observation_json")?;
+        let Object(envelope) = serde_json::from_slice::<Object<ObservationEnvelope>>(bytes)
+            .map_err(|_err| "observation_json")?;
+        if envelope.manifest_sha256 != expected.digest {
+            return Err("observation_manifest_sha256_mismatch");
+        }
+        if envelope.generation != MANIFEST_GENERATION {
+            return Err("observation_generation_mismatch");
+        }
+        if &envelope.key_dictionary != expected.dictionary {
+            return Err("observation_key_dictionary_mismatch");
+        }
+        Ok((envelope.observations, true))
+    } else {
+        serde_json::from_slice(bytes)
+            .map(|rows| (rows, false))
+            .map_err(|_err| "observation_json")
+    }
+}
+
 /// A read-only startup proposal computed from a coherent, acyclic plan.
 #[derive(Debug)]
 pub struct Proposal {
@@ -403,7 +449,7 @@ impl Proposal {
             }
         }
         obligations.sort_unstable_by_key(|row| (row.boundary, row.edge.serial));
-        let checked = reconcile(&obligations, observations);
+        let checked = reconcile(&obligations, observations, None);
         let diagram = diagram(&self.slots, &strict);
         let diagram_omitted = diagram.is_none().then_some("graph_limits");
         Review {
@@ -416,6 +462,8 @@ impl Proposal {
                 "scope": "Offline only. Supplied rows are not authenticated; no deployment or activation was performed.",
                 "input": self.input,
                 "evidence": checked.binding,
+                "observation_binding_verified": checked.binding_verified,
+                "observation_binding_scope": checked.binding_scope,
                 "slots": self.slots,
                 "strict_dependencies": strict,
                 "membership": membership,
@@ -512,6 +560,8 @@ fn cycle(selected: &[Key], outgoing: &[Vec<usize>], indegree: &[usize], start: u
 struct EvidenceCheck {
     status: Status,
     binding: Option<Binding>,
+    binding_verified: bool,
+    binding_scope: &'static str,
     outstanding: Vec<u64>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -532,7 +582,11 @@ enum Match {
     Rejected,
 }
 
-fn reconcile(obligations: &[Obligation<'_>], supplied: Observations<'_>) -> EvidenceCheck {
+fn reconcile(
+    obligations: &[Obligation<'_>],
+    supplied: Observations<'_>,
+    manifest: Option<ManifestIdentity<'_>>,
+) -> EvidenceCheck {
     let unchecked = |binding, code: Option<_>| EvidenceCheck {
         status: if code.is_some() {
             Status::Unsupported
@@ -540,6 +594,12 @@ fn reconcile(obligations: &[Obligation<'_>], supplied: Observations<'_>) -> Evid
             Status::Proposal
         },
         binding,
+        binding_verified: false,
+        binding_scope: if code.is_some() {
+            "unverified"
+        } else {
+            "not_supplied"
+        },
         outstanding: obligations.iter().map(|row| row.edge.serial).collect(),
         diagnostics: code
             .map(|code| Diagnostic {
@@ -560,11 +620,19 @@ fn reconcile(obligations: &[Obligation<'_>], supplied: Observations<'_>) -> Evid
         Observations::Bytes(bytes) => bytes,
     };
     let binding = Some(Binding::of(bytes));
-    let Ok(List(observations)) =
-        serde_json::from_slice::<List<Object<Observation>, MAX_OBSERVATIONS>>(bytes)
-    else {
-        return unchecked(binding, Some("observation_json"));
+    let (List(observations), binding_verified) = match read_observations(bytes, manifest) {
+        Ok(rows) => rows,
+        Err(code) => return unchecked(binding, Some(code)),
     };
+    match_observations(obligations, &observations, binding, binding_verified)
+}
+
+fn match_observations(
+    obligations: &[Obligation<'_>],
+    observations: &[Object<Observation>],
+    binding: Option<Binding>,
+    binding_verified: bool,
+) -> EvidenceCheck {
     let mut by_serial: BTreeMap<_, _> = obligations
         .iter()
         .map(|row| (row.edge.serial, (row, Match::Unseen)))
@@ -603,9 +671,9 @@ fn reconcile(obligations: &[Obligation<'_>], supplied: Observations<'_>) -> Evid
     let mut outstanding = Vec::new();
     for obligation in obligations {
         let serial = obligation.edge.serial;
-        match &by_serial[&serial].1 {
-            Match::Exact => (),
-            Match::Unseen => {
+        match by_serial.get(&serial) {
+            Some((_, Match::Exact)) => (),
+            Some((_, Match::Unseen)) | None => {
                 diagnostics.push(Diagnostic {
                     code: "observation_missing",
                     row: None,
@@ -613,7 +681,7 @@ fn reconcile(obligations: &[Obligation<'_>], supplied: Observations<'_>) -> Evid
                 });
                 outstanding.push(serial);
             }
-            Match::Rejected => outstanding.push(serial),
+            Some((_, Match::Rejected)) => outstanding.push(serial),
         }
     }
     let status = if diagnostics.is_empty() {
@@ -624,6 +692,12 @@ fn reconcile(obligations: &[Obligation<'_>], supplied: Observations<'_>) -> Evid
     EvidenceCheck {
         status,
         binding,
+        binding_verified,
+        binding_scope: if binding_verified {
+            "manifest_sha256_generation_key_dictionary"
+        } else {
+            "edge_rows_only_unpinned"
+        },
         outstanding,
         diagnostics,
     }
@@ -748,12 +822,18 @@ pub fn review_manifest(
                 ));
             };
             let (mode, condition) = match dep.condition {
-                DependencyCondition::ServiceStarted => (Mode::Order, 1),
+                DependencyCondition::ServiceStarted | DependencyCondition::UnitAfter => {
+                    (Mode::Order, 1)
+                }
+                DependencyCondition::UnitRequires => (Mode::Required, 4),
+                DependencyCondition::UnitWants => (Mode::Soft, 5),
                 DependencyCondition::ServiceHealthy => (Mode::Ready, 2),
                 DependencyCondition::ServiceCompletedSuccessfully => (Mode::Resource, 3),
             };
-            outgoing[provider_idx].push(consumer_idx);
-            indegree[consumer_idx] += 1;
+            if mode.strict() {
+                outgoing[provider_idx].push(consumer_idx);
+                indegree[consumer_idx] += 1;
+            }
             edges.push(Object(Edge {
                 serial: next_serial,
                 provider: provider_key,
@@ -793,14 +873,17 @@ pub fn review_manifest(
         .map(|(i, k)| (k, i))
         .collect();
     let mut strict = Vec::new();
+    let mut membership = Vec::new();
     let mut obligations = Vec::new();
     for Object(edge) in &edges {
         if edge.mode.strict() {
             strict.push(edge);
+        } else {
+            membership.push(edge);
         }
         if edge.mode.guarded() {
             obligations.push(Obligation {
-                generation: 1,
+                generation: MANIFEST_GENERATION,
                 edge,
                 boundary: slots[selected_map[&edge.consumer]].wave,
             });
@@ -808,7 +891,15 @@ pub fn review_manifest(
     }
     obligations.sort_unstable_by_key(|row| (row.boundary, row.edge.serial));
 
-    let checked = reconcile(&obligations, observations);
+    let input = Binding::of(bytes);
+    let checked = reconcile(
+        &obligations,
+        observations,
+        Some(ManifestIdentity {
+            digest: &input.sha256,
+            dictionary: &key_dictionary,
+        }),
+    );
     let port_conflicts = workload_spec::detect_port_conflicts(&spec);
     let mount_conflicts = workload_spec::detect_mount_conflicts(&spec);
     let availability = workload_spec::rollout_availability(&spec);
@@ -843,25 +934,28 @@ pub fn review_manifest(
         "1": "service_started",
         "2": "service_healthy",
         "3": "service_completed_successfully",
-        "4": "required_key"
+        "4": "required_key",
+        "5": "wanted_key"
     });
 
     Ok(Review {
         status,
         report: json!({
             "format": REPORT_FORMAT,
-            "generation": 1,
+            "generation": MANIFEST_GENERATION,
             "source_format": spec_format.as_str(),
             "status": status,
             "applied": false,
             "scope": "Offline only. Supplied rows are not authenticated; no deployment or activation was performed.",
-            "input": Binding::of(bytes),
+            "input": input,
             "evidence": checked.binding,
+            "observation_binding_verified": checked.binding_verified,
+            "observation_binding_scope": checked.binding_scope,
             "key_dictionary": key_dictionary,
             "condition_dictionary": condition_dictionary,
             "slots": slots,
             "strict_dependencies": strict,
-            "membership": [],
+            "membership": membership,
             "advisories": [],
             "external_providers": [],
             "obligations": obligations,

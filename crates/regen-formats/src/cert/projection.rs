@@ -394,8 +394,12 @@ pub(crate) fn rules(source: P, target: P) -> Option<&'static [Rule]> {
         (P::Csv, P::CertTestDiscovery) => Some(CSV_TO_DISCOVERY),
         (P::CertExamination, P::Csv) => Some(EXAMINATION_TO_CSV),
         #[cfg(feature = "rst")]
-        (P::CertExamination | P::CertAssuranceCase | P::CertPolicy, P::RstNeeds) => Some(EXAMINATION_TO_RST_NEEDS),
-        (P::CertExamination | P::CertAssuranceCase, P::CritxInventory) => Some(EXAMINATION_TO_INVENTORY),
+        (P::CertExamination | P::CertAssuranceCase | P::CertPolicy, P::RstNeeds) => {
+            Some(EXAMINATION_TO_RST_NEEDS)
+        }
+        (P::CertExamination | P::CertAssuranceCase, P::CritxInventory) => {
+            Some(EXAMINATION_TO_INVENTORY)
+        }
         (P::CertAssuranceCase, P::Csv) => Some(EXAMINATION_TO_CSV),
         (P::CritxPlan, P::CertPolicy) => Some(PLAN_TO_POLICY),
         (P::CertAssuranceCase, P::CertPolicy) => Some(ASSURANCE_CASE_TO_POLICY),

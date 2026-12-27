@@ -349,9 +349,7 @@ fn cert_records() -> Test {
             .filter(|p| p.available())
         {
             let forward = convert(*profile, via, b);
-            if via == P::Toml
-                && matches!(*profile, P::CertAssuranceCase | P::CertExamination)
-            {
+            if via == P::Toml && matches!(*profile, P::CertAssuranceCase | P::CertExamination) {
                 assert_eq!(forward.err().map(|e| e.code), Some("json_toml_null"));
             } else {
                 let encoded = forward?;
@@ -377,12 +375,14 @@ fn cert_records() -> Test {
             "source": "artifact"
         }
     });
-    assert!(convert(
-        P::CertPolicy,
-        P::CertPolicy,
-        reserved_metric.to_string().as_bytes()
-    )
-    .is_err());
+    assert!(
+        convert(
+            P::CertPolicy,
+            P::CertPolicy,
+            reserved_metric.to_string().as_bytes()
+        )
+        .is_err()
+    );
 
     let mut dup_case = discovery_witness();
     let c0 = dup_case["suites"][0]["cases"][0].clone();
@@ -390,30 +390,36 @@ fn cert_records() -> Test {
         .as_array_mut()
         .ok_or("cases")?
         .push(c0);
-    assert!(convert(
-        P::CertTestDiscovery,
-        P::CertTestDiscovery,
-        dup_case.to_string().as_bytes()
-    )
-    .is_err());
+    assert!(
+        convert(
+            P::CertTestDiscovery,
+            P::CertTestDiscovery,
+            dup_case.to_string().as_bytes()
+        )
+        .is_err()
+    );
 
     let mut authorized_case = assurance_case_witness();
     authorized_case["authority_boundary"]["domain_acceptance"] = json!(true);
-    assert!(convert(
-        P::CertAssuranceCase,
-        P::CertAssuranceCase,
-        authorized_case.to_string().as_bytes()
-    )
-    .is_err());
+    assert!(
+        convert(
+            P::CertAssuranceCase,
+            P::CertAssuranceCase,
+            authorized_case.to_string().as_bytes()
+        )
+        .is_err()
+    );
 
     let mut bad_purpose = examination_witness();
     bad_purpose["purpose"] = json!("ship");
-    assert!(convert(
-        P::CertExamination,
-        P::CertExamination,
-        bad_purpose.to_string().as_bytes()
-    )
-    .is_err());
+    assert!(
+        convert(
+            P::CertExamination,
+            P::CertExamination,
+            bad_purpose.to_string().as_bytes()
+        )
+        .is_err()
+    );
 
     Ok(())
 }
@@ -476,7 +482,10 @@ fn tabular_bridges_and_examination_projections() -> Test {
     let exam_csv = convert(P::CertExamination, P::Csv, exam_bytes.as_bytes())?;
     let exam_csv_text = std::str::from_utf8(&exam_csv)?;
     assert!(exam_csv_text.starts_with("purpose,criterion,target,required,outcome,reason\n"));
-    assert!(exam_csv_text.contains("assess,svc.gate.read_only,workload.json#/services/0/read_only,true,pass,"));
+    assert!(
+        exam_csv_text
+            .contains("assess,svc.gate.read_only,workload.json#/services/0/read_only,true,pass,")
+    );
 
     let inv_bytes = convert(P::CertExamination, P::CritxInventory, exam_bytes.as_bytes())?;
     let inv: Value = serde_json::from_slice(&inv_bytes)?;
@@ -609,8 +618,12 @@ fn deterministic_policy_generation_and_fail_closed_refusals() -> Test {
         let compose = format!(
             "services:\n  gate:\n    image: ghcr.io/critx-ai/cert-gate@sha256:{SHA_A}\n    read_only: true\n    ports:\n      - \"8443:8443/tcp\"\n"
         );
-        let (wl_pol_bytes, wl_links) =
-            measure_step(P::Compose, P::CertPolicy, compose.as_bytes(), &Context::default())?;
+        let (wl_pol_bytes, wl_links) = measure_step(
+            P::Compose,
+            P::CertPolicy,
+            compose.as_bytes(),
+            &Context::default(),
+        )?;
         let wl_pol: Value = serde_json::from_slice(&wl_pol_bytes)?;
         let crits = wl_pol["criteria"].as_array().ok_or("criteria")?;
         assert_eq!(crits.len(), 4);
@@ -741,16 +754,35 @@ fn flat_nodes_keep_citations_without_inventing_support() -> Test {
     let projected = convert(P::Csv, P::CertAssuranceCase, &table)?;
     let case: Value = serde_json::from_slice(&projected)?;
     assert_eq!(case["links"], json!([]));
-    assert_eq!(case["authority_boundary"]["external_authority"],false);
-    assert_eq!(convert(P::CertAssuranceCase,P::Csv,&projected)?,table);
+    assert_eq!(case["authority_boundary"]["external_authority"], false);
+    assert_eq!(convert(P::CertAssuranceCase, P::Csv, &projected)?, table);
     let resolve = |digest: &str| {
         let map = json!({"format":"critx.inventory/1","entries":[{"key":"evidence/workload.json","byte_len":91,"sha256":digest}]}).to_string();
-        convert_plain("critx-assurance-case-to-critx-inventory-checked", P::CertAssuranceCase, P::CritxInventory, &source, &Context {mapping:Some(map.as_bytes()),..Context::default()}, &Limits::bounded(), &NeverCancel, false)
+        convert_plain(
+            "critx-assurance-case-to-critx-inventory-checked",
+            P::CertAssuranceCase,
+            P::CritxInventory,
+            &source,
+            &Context {
+                mapping: Some(map.as_bytes()),
+                ..Context::default()
+            },
+            &Limits::bounded(),
+            &NeverCancel,
+            false,
+        )
     };
     let inv: Value = serde_json::from_slice(&resolve(SHA_A)?)?;
-    assert_eq!(inv["entries"][0]["byte_len"],91);
+    assert_eq!(inv["entries"][0]["byte_len"], 91);
     assert!(resolve(SHA_B).is_err());
-    assert!(convert(P::CertAssuranceCase,P::CritxInventory,&source).is_err());
-    assert!(convert(P::Csv,P::CertAssuranceCase,b"id,kind,status,statement,evidence,sha256\nG1,goal,supported,Claim,bad,").is_err());
+    assert!(convert(P::CertAssuranceCase, P::CritxInventory, &source).is_err());
+    assert!(
+        convert(
+            P::Csv,
+            P::CertAssuranceCase,
+            b"id,kind,status,statement,evidence,sha256\nG1,goal,supported,Claim,bad,"
+        )
+        .is_err()
+    );
     Ok(())
 }

@@ -37,62 +37,92 @@ fn refuses(v: &Value) {
         "{v}"
     );
 }
-#[test]
-fn verification_recipe_is_ordered_and_declarative() -> Test {
-    let recipe = json!({
-        "format":"critx.verification-recipe/1", "id":"native", "revision":1,
-        "authority":{"executed":false,"authorized":false},
-        "steps":[
-            {"id":"a","pillar":"test","language":"c","strength":"V1","tool":"ctest"},
-            {"id":"b","pillar":"static_analysis","language":"cpp","strength":"V2"},
-            {"id":"c","pillar":"model_check","language":"rust","strength":"V3","bounds":{"unwind":6}},
-            {"id":"d","pillar":"prover","language":"polyglot","strength":"V5"}
-        ]
-    });
-    let raw = serde_json::to_vec(&recipe)?;
-    let checked = convert(P::Json, P::CritxRecord, &raw)?;
-    let back = convert(P::CritxRecord, P::Json, &checked)?;
-    assert_eq!(serde_json::from_slice::<Value>(&back)?, recipe);
-    let plan = convert(P::Json, P::CritxPlan, &raw)?;
-    assert_eq!(plan, checked);
-    let policy = convert(P::CritxPlan, P::CertPolicy, &plan)?;
-    let policy: Value = serde_json::from_slice(&policy)?;
-    assert_eq!(policy["criteria"][1]["path"], "b");
-    for (pointer, value) in [
-        ("/id", json!("  ")),
-        ("/revision", json!(0)),
-        ("/revision", json!(1.5)),
-        ("/steps", json!([])),
-        ("/steps/0/id", json!("")),
-        ("/steps/1/id", json!("a")),
-        ("/steps/1/id", json!("z")),
-        ("/steps/0/pillar", json!("execute")),
-        ("/steps/0/language", json!("python")),
-        ("/steps/0/strength", json!("V6")),
-        ("/authority", json!({})),
-        ("/authority/executed", json!(true)),
-        ("/authority/authorized", json!("false")),
-    ] {
-        let mut bad = recipe.clone();
-        *bad.pointer_mut(pointer).ok_or("recipe field")? = value;
-        refuses(&bad);
+fn rejects_changes(original: &Value, changes: &[(&str, Value)]) -> Test {
+    for (pointer, value) in changes {
+        let mut candidate = original.clone();
+        *candidate.pointer_mut(pointer).ok_or("missing field")? = value.clone();
+        refuses(&candidate);
     }
-    let mut bounded = recipe;
-    bounded
-        .as_object_mut()
-        .ok_or("recipe")?
-        .shift_remove("authority");
-    refuses(&bounded);
-    bounded["authority_boundary"] = json!({"domain_acceptance":false,"release_authorized":false});
-    convert(
-        P::CritxRecord,
-        P::CritxRecord,
-        &serde_json::to_vec(&bounded)?,
-    )?;
-    bounded["steps"][0]["authorized"] = json!(true);
-    refuses(&bounded);
     Ok(())
 }
+
+#[test]
+fn verification_recipe_preserves_declared_order_and_optional_recordings() -> Test {
+    let recipe = read("critx.verification-recipe/1")?;
+    let raw = serde_json::to_vec(&recipe)?;
+    let plan = convert(P::Json, P::CritxPlan, &raw)?;
+    assert_eq!(plan, raw);
+    let policy: Value = serde_json::from_slice(&convert(P::CritxPlan, P::CertPolicy, &plan)?)?;
+    assert_eq!(policy["criteria"][0]["id"], "cppcheck");
+    assert_eq!(policy["criteria"][1]["id"], "cbmc");
+    assert_eq!(policy["criteria"][1]["path"], "out/cbmc.json");
+    assert_eq!(policy["criteria"][6]["path"], "out/proof.json");
+    let inv: Value = serde_json::from_slice(&convert(P::CritxRecord, P::CritxInventory, &plan)?)?;
+    let steps = &recipe["steps"];
+    assert_eq!(
+        inv["entries"],
+        json!([
+            steps[6]["inputs"][0],
+            steps[4]["inputs"][0],
+            steps[0]["inputs"][0],
+            steps[2]["outputs"][0]["recorded"],
+            steps[2]["inputs"][0]
+        ])
+    );
+    let mut bad = recipe.clone();
+    bad["steps"][0]["tool"]["unknown"] = json!(false);
+    refuses(&bad);
+    rejects_changes(
+        &recipe,
+        &[
+            ("/revision", json!(0)),
+            ("/steps", json!([])),
+            ("/steps/0/id", json!("")),
+            ("/steps/1/id", json!("cppcheck")),
+            ("/steps/0/pillar", json!("execute")),
+            ("/steps/0/language", json!("python")),
+            ("/steps/1/strength", json!("V3")),
+            ("/steps/0/tool/env_allowlist", json!(["TZ", "LANG"])),
+            ("/steps/0/tool/env_allowlist", json!(["lower"])),
+            ("/steps/0/tool/executable", json!("../x")),
+            ("/steps/0/tool/timeout_seconds", json!(0)),
+            ("/steps/0/tool/driver", json!("custom-pinned")),
+            ("/steps/1/inputs/0/byte_len", json!(0)),
+            (
+                "/steps/1/inputs/0/sha256",
+                recipe["inventory"]["sha256"].clone(),
+            ),
+            (
+                "/steps/6/inputs",
+                json!([steps[6]["inputs"][1], steps[6]["inputs"][0]]),
+            ),
+            ("/steps/6/outputs/1/role", json!("proof_receipt")),
+            ("/steps/6/outputs/1/output_relpath", json!("out/proof.json")),
+            ("/steps/6/outputs/1/output_relpath", json!("out/NUL.txt")),
+            ("/steps/2/outputs/0/recorded/key", json!("inventory.json")),
+            ("/steps/0/inputs/0/key", json!("inventory.json")),
+            ("/authority/executed", json!(true)),
+            ("/authority/certified", json!(true)),
+        ],
+    )
+}
+
+#[cfg(feature = "csv")]
+#[test]
+fn table_recipe_binds_original_without_reordering() -> Test {
+    let csv = b"id,pillar,language,strength\nz,test,c,V1\na,model_check,rust,V4\n";
+    let plan = convert(P::Csv, P::CritxPlan, csv)?;
+    let recipe: Value = serde_json::from_slice(&plan)?;
+    assert_eq!(recipe["steps"][0]["id"], "z");
+    assert_eq!(
+        recipe["steps"][0]["inputs"][0]["sha256"],
+        regen_core::sha256(csv)
+    );
+    let inv = convert(P::CritxRecord, P::CritxInventory, &plan)?;
+    assert_eq!(recipe["inventory"]["sha256"], regen_core::sha256(&inv));
+    Ok(())
+}
+
 #[test]
 fn foundation_records() -> Test {
     let mut formats = std::collections::BTreeSet::new();
@@ -104,7 +134,7 @@ fn foundation_records() -> Test {
         let specific = match name {
             "critx.inventory/1" => P::CritxInventory,
             "critx-wire.packet/1" => P::CritxPacket,
-            "critx.plan/1" => P::CritxPlan,
+            "critx.plan/1" | "critx.verification-recipe/1" => P::CritxPlan,
             "critx.add-bundle/1" => P::CritxAddBundle,
             "critx-wire.attestation/1"
             | "critx-wire.derivation/1"
@@ -142,7 +172,7 @@ fn foundation_records() -> Test {
         bad["undeclared"] = json!(true);
         refuses(&bad);
     }
-    assert_eq!(formats.len(), 21);
+    assert_eq!(formats.len(), 24);
     Ok(())
 }
 #[test]
@@ -266,18 +296,34 @@ fn invalid_local_contracts() -> Test {
 
 #[test]
 fn target_and_instrumentation_records_bind_artifacts() -> Test {
-    let binding = |key| json!({"key":key,"byte_len":3,"sha256":regen_core::sha256(b"abc")});
-    for mut item in [
-        json!({"format":"critx.target-measurement/1","required":{"cpu":"arm64"},"measured":{"cpu":"arm64"}}),
-        json!({"format":"critx.instrumentation-equivalence/1","baseline":binding("baseline"),"instrumented":binding("probe")}),
+    let measurement = read("critx.target-measurement/1")?;
+    let paired = read("critx.instrumentation-equivalence/1")?;
+    for (item, expected) in [
+        (
+            &measurement,
+            json!([
+                measurement["provenance"]["artifact"],
+                measurement["samples"]["source"],
+                measurement["provenance"]["stimulus"]
+            ]),
+        ),
+        (
+            &paired,
+            json!([
+                paired["instrumented_artifact"],
+                paired["uninstrumented_artifact"],
+                paired["uninstrumented_trace"],
+                paired["instrumented_trace"],
+                paired["stimulus_corpus"]
+            ]),
+        ),
     ] {
-        item["authority_boundary"] = json!({"domain_acceptance":false,"external_authority":false});
-        item["id"] = json!("bench");
-        item["revision"] = json!(1);
-        item["artifacts"] = json!([binding("observations")]);
-        let record = convert(P::Json, P::CritxRecord, &serde_json::to_vec(&item)?)?;
+        let record = serde_json::to_vec(item)?;
         let manifest = convert(P::CritxRecord, P::CritxInventory, &record)?;
-        assert!(std::str::from_utf8(&manifest)?.contains("observations"));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&manifest)?["entries"],
+            expected
+        );
         assert_eq!(
             manifest,
             convert(
@@ -286,13 +332,48 @@ fn target_and_instrumentation_records_bind_artifacts() -> Test {
                 &convert(P::CritxRecord, P::CritxPacket, &record)?
             )?
         );
-        item["artifacts"][0]["sha256"] = json!("bad");
-        refuses(&item);
-        item["artifacts"] = json!([binding("test"), binding("test")]);
-        refuses(&item);
-        item["artifacts"] = json!([binding("test")]);
-        item["authority_boundary"]["external_authority"] = json!(true);
-        refuses(&item);
     }
-    Ok(())
+    let mut no_bound = measurement.clone();
+    let channel = no_bound["channels"][0].as_object_mut().ok_or("channel")?;
+    channel.shift_remove("min_value");
+    channel.shift_remove("max_value");
+    refuses(&no_bound);
+    rejects_changes(
+        &measurement,
+        &[
+            ("/samples/sequence_column", json!("timestamp_us")),
+            ("/samples/stream_format", json!("xml")),
+            ("/channels/0/column", json!("seq")),
+            ("/channels/0/min_value", json!(1251)),
+            ("/channels/0/unit", json!(" ")),
+            ("/channels/0/min_samples", json!(0)),
+            (
+                "/channels",
+                json!([measurement["channels"][0], measurement["channels"][0]]),
+            ),
+            ("/provenance/stimulus/key", json!("images/regulator.bin")),
+            ("/authority/target_qualified", json!(true)),
+        ],
+    )?;
+    rejects_changes(
+        &paired,
+        &[
+            (
+                "/instrumented_artifact/sha256",
+                paired["uninstrumented_artifact"]["sha256"].clone(),
+            ),
+            (
+                "/instrumented_artifact",
+                paired["uninstrumented_artifact"].clone(),
+            ),
+            (
+                "/instrumented_trace",
+                paired["uninstrumented_trace"].clone(),
+            ),
+            ("/isolation/shared_mutable_control_state", json!(true)),
+            ("/timing_budget/deadline_us", json!(0)),
+            ("/stimulus_corpus/key", json!("inventory.json")),
+            ("/authority/target_wcet_established", json!(true)),
+        ],
+    )
 }

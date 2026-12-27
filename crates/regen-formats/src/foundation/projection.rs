@@ -87,9 +87,7 @@ const COMPOSE_INVENTORY: &[Rule] = &[
         source: None,
         universe: "typed_values",
         when: "target or file binding refusal",
-        effect: Effect::Refused {
-            code: "workload_*",
-        },
+        effect: Effect::Refused { code: "workload_*" },
     },
     Rule {
         source: None,
@@ -125,9 +123,7 @@ const PLAN_RST_NEEDS: &[Rule] = &[
         source: None,
         universe: "typed_values",
         when: "empty criteria or bad config",
-        effect: Effect::Refused {
-            code: "plan_rst_*",
-        },
+        effect: Effect::Refused { code: "plan_rst_*" },
     },
 ];
 

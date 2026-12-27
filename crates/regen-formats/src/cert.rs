@@ -536,8 +536,7 @@ fn csv_to_discovery(
                 ctx.moved(&format!("/{r_idx}/producer"), "/producer", 2);
             }
         }
-        let is_empty_sentinel =
-            classname.is_empty() && name.is_empty() && ignored_str.is_empty();
+        let is_empty_sentinel = classname.is_empty() && name.is_empty() && ignored_str.is_empty();
         let s_idx = if let Some((existing_idx, acc)) = suites_map.get_mut(suite) {
             if acc.status != status || acc.empty_sentinel || is_empty_sentinel {
                 return Err(bad());
@@ -659,10 +658,7 @@ fn examination_to_csv(
             .and_then(Value::as_str)
             .unwrap_or_default();
         let target = ob.get("target").and_then(Value::as_str).unwrap_or_default();
-        let required = ob
-            .get("required")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
+        let required = ob.get("required").and_then(Value::as_bool).unwrap_or(false);
         let outcome = ob
             .get("outcome")
             .and_then(Value::as_str)
@@ -728,7 +724,10 @@ fn to_rst_needs(
         P::CertPolicy => ("criteria", "Policy"),
         _ => ("obligations", "CertExamination"),
     };
-    let obligations = v.get(field).and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let obligations = v
+        .get(field)
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
     if obligations.is_empty() {
         return Err(unsupported(
             "cert_examination_empty_obligations",
@@ -759,7 +758,11 @@ fn to_rst_needs(
     for (i, ob) in obligations.iter().enumerate() {
         let text = |key| single_line(ob.get(key).and_then(Value::as_str).unwrap_or_default());
         let (id, title_text, stmt) = match profile {
-            P::CertAssuranceCase => (text("id"), format!("{} ({})",text("kind"),text("status")),text("statement")),
+            P::CertAssuranceCase => (
+                text("id"),
+                format!("{} ({})", text("kind"), text("status")),
+                text("statement"),
+            ),
             P::CertPolicy => (text("id"), text("check"), ob.to_string()),
             _ => {
                 let id = format!("OBL-{}", i + 1);
@@ -768,19 +771,32 @@ fn to_rst_needs(
                 let outcome = text("outcome");
                 let reason = text("reason");
                 let required = ob.get("required").and_then(Value::as_bool).unwrap_or(false);
-                (id, format!("{criterion} ({outcome})"),
-                    format!("Purpose: {purpose}. Target: {target}. Required: {required}. Outcome: {outcome}. Reason: {reason}."))
+                (
+                    id,
+                    format!("{criterion} ({outcome})"),
+                    format!(
+                        "Purpose: {purpose}. Target: {target}. Required: {required}. Outcome: {outcome}. Reason: {reason}."
+                    ),
+                )
             }
         };
         if ctx.excluded.is_some() {
             let esc = ptr_seg(&id);
             let (identifier, title) = match profile {
-                P::CertAssuranceCase => ("id","kind"),
-                P::CertPolicy => ("id","check"),
-                _ => ("criterion","outcome"),
+                P::CertAssuranceCase => ("id", "kind"),
+                P::CertPolicy => ("id", "check"),
+                _ => ("criterion", "outcome"),
             };
-            ctx.moved(&format!("/{field}/{i}/{identifier}"), &format!("/items/{esc}"), 1);
-            ctx.moved(&format!("/{field}/{i}/{title}"), &format!("/items/{esc}/title"), 2);
+            ctx.moved(
+                &format!("/{field}/{i}/{identifier}"),
+                &format!("/items/{esc}"),
+                1,
+            );
+            ctx.moved(
+                &format!("/{field}/{i}/{title}"),
+                &format!("/items/{esc}/title"),
+                2,
+            );
         }
 
         items.push(Item {
@@ -983,7 +999,11 @@ pub(crate) fn convert(
     }
 
     #[cfg(feature = "rst")]
-    if matches!(from, P::CertExamination | P::CertAssuranceCase | P::CertPolicy) && to == P::RstNeeds {
+    if matches!(
+        from,
+        P::CertExamination | P::CertAssuranceCase | P::CertPolicy
+    ) && to == P::RstNeeds
+    {
         let v = read(from, b, limits, cancel)?;
         let out = to_rst_needs(from, &v, ctx, limits, cancel)?;
         return crate::finish_lines(out, lf, b.len(), limits, cancel);
@@ -993,7 +1013,9 @@ pub(crate) fn convert(
         let v = read(from, b, limits, cancel)?;
         let inv = if from == P::CertAssuranceCase {
             exchange::citations(&v, ctx, limits, cancel)?
-        } else { examination_to_inventory(&v, ctx)? };
+        } else {
+            examination_to_inventory(&v, ctx)?
+        };
         let canonical = crate::canonical(inv)?;
         crate::foundation::read(to, &canonical, limits, cancel)?;
         return crate::finish_lines(canonical, false, b.len(), limits, cancel);

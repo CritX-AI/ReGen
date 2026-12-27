@@ -3,9 +3,7 @@
 //! policy generators from Requirements, `critx.plan/1`, Deployments, and
 //! `critx.assurance-case/2` without heuristics or prose guessing.
 
-use super::validate::{
-    FORMAT_POLICY, is_artifact_identity, is_policy_path, is_pointer, is_token,
-};
+use super::validate::{FORMAT_POLICY, is_artifact_identity, is_pointer, is_policy_path, is_token};
 use crate::{Context, Profile, source::unsupported};
 use regen_core::{Cancellation, Result, contracts::Limits};
 use serde_json::{Value, json};
@@ -462,8 +460,8 @@ pub(super) fn requirements_to_policy(
         None => None,
     };
     let allow_prose_exclusion = explicit_loss.is_none_or(|l| l.residue);
-    let view = crate::requirements::to_view(source, bytes, &with_cfg, limits, cancel).map_err(
-        |err| {
+    let view =
+        crate::requirements::to_view(source, bytes, &with_cfg, limits, cancel).map_err(|err| {
             if err.disposition == regen_core::contracts::Disposition::Unsupported
                 && !err.code.starts_with("cert_policy_")
             {
@@ -471,8 +469,7 @@ pub(super) fn requirements_to_policy(
             } else {
                 err
             }
-        },
-    )?;
+        })?;
 
     let excl_rule = excluded_rule_index(source);
     let mut out = Vec::new();
@@ -526,21 +523,22 @@ pub(super) fn requirements_to_policy(
             continue;
         };
 
-        let read_str_attr = |attr: &crate::requirements::view::Attribute| -> Result<(String, usize)> {
-            match &attr.value {
-                AttrVal::String(s) => Ok((s.value.clone(), 2)),
-                AttrVal::Plain(s) => Ok((s.value.clone(), plain_or_enum_rule(source, false))),
-                AttrVal::Enum(s) => Ok((s.value.clone(), plain_or_enum_rule(source, true))),
-                _ => Err(unsupported(
-                    "cert_policy_attribute",
-                    format!(
-                        "policy attribute {} on {} must be a scalar string",
-                        attr.name.value, item.id.value
-                    ),
-                    attr.name.span.as_ref().map_or(0, |s| s.start),
-                )),
-            }
-        };
+        let read_str_attr =
+            |attr: &crate::requirements::view::Attribute| -> Result<(String, usize)> {
+                match &attr.value {
+                    AttrVal::String(s) => Ok((s.value.clone(), 2)),
+                    AttrVal::Plain(s) => Ok((s.value.clone(), plain_or_enum_rule(source, false))),
+                    AttrVal::Enum(s) => Ok((s.value.clone(), plain_or_enum_rule(source, true))),
+                    _ => Err(unsupported(
+                        "cert_policy_attribute",
+                        format!(
+                            "policy attribute {} on {} must be a scalar string",
+                            attr.name.value, item.id.value
+                        ),
+                        attr.name.span.as_ref().map_or(0, |s| s.start),
+                    )),
+                }
+            };
 
         let (check_val, check_rule) = read_str_attr(chk_a)?;
         let cid = item.id.value.as_str();
@@ -557,49 +555,58 @@ pub(super) fn requirements_to_policy(
         let item_ptr = format!("/items/{esc_id}");
         let out_idx = out.len();
 
-        let read_expected = |attr: &crate::requirements::view::Attribute| -> Result<(Value, Option<usize>)> {
-            match &attr.value {
-                AttrVal::Boolean(b) => Ok((Value::Bool(b.value), Some(8))),
-                AttrVal::Integer(n) => {
-                    let parsed: Value = serde_json::from_str(&n.value).map_err(|_err| {
-                        unsupported("cert_policy_attribute", "invalid integer expected literal", 0)
-                    })?;
-                    Ok((parsed, Some(9)))
+        let read_expected =
+            |attr: &crate::requirements::view::Attribute| -> Result<(Value, Option<usize>)> {
+                match &attr.value {
+                    AttrVal::Boolean(b) => Ok((Value::Bool(b.value), Some(8))),
+                    AttrVal::Integer(n) => {
+                        let parsed: Value = serde_json::from_str(&n.value).map_err(|_err| {
+                            unsupported(
+                                "cert_policy_attribute",
+                                "invalid integer expected literal",
+                                0,
+                            )
+                        })?;
+                        Ok((parsed, Some(9)))
+                    }
+                    AttrVal::Real(r) => {
+                        let parsed: Value = serde_json::from_str(&r.value).map_err(|_err| {
+                            unsupported(
+                                "cert_policy_attribute",
+                                "invalid numeric expected literal",
+                                0,
+                            )
+                        })?;
+                        Ok((parsed, Some(10)))
+                    }
+                    AttrVal::List(xs) => {
+                        let arr = Value::Array(
+                            xs.iter().map(|s| Value::String(s.value.clone())).collect(),
+                        );
+                        Ok((arr, list_rule(source)))
+                    }
+                    AttrVal::String(s) => {
+                        let (v, r) = parse_expected_string(&s.value, limits)?;
+                        Ok((v, Some(r)))
+                    }
+                    AttrVal::Plain(s) => Ok((
+                        Value::String(s.value.clone()),
+                        Some(plain_or_enum_rule(source, false)),
+                    )),
+                    AttrVal::Enum(s) => Ok((
+                        Value::String(s.value.clone()),
+                        Some(plain_or_enum_rule(source, true)),
+                    )),
+                    _ => Err(unsupported(
+                        "cert_policy_attribute",
+                        format!(
+                            "unsupported attribute type for {} on {cid}",
+                            attr.name.value
+                        ),
+                        attr.name.span.as_ref().map_or(0, |s| s.start),
+                    )),
                 }
-                AttrVal::Real(r) => {
-                    let parsed: Value = serde_json::from_str(&r.value).map_err(|_err| {
-                        unsupported("cert_policy_attribute", "invalid numeric expected literal", 0)
-                    })?;
-                    Ok((parsed, Some(10)))
-                }
-                AttrVal::List(xs) => {
-                    let arr = Value::Array(
-                        xs.iter()
-                            .map(|s| Value::String(s.value.clone()))
-                            .collect(),
-                    );
-                    Ok((arr, list_rule(source)))
-                }
-                AttrVal::String(s) => {
-                    let (v, r) = parse_expected_string(&s.value, limits)?;
-                    Ok((v, Some(r)))
-                }
-                AttrVal::Plain(s) => {
-                    Ok((Value::String(s.value.clone()), Some(plain_or_enum_rule(source, false))))
-                }
-                AttrVal::Enum(s) => {
-                    Ok((Value::String(s.value.clone()), Some(plain_or_enum_rule(source, true))))
-                }
-                _ => Err(unsupported(
-                    "cert_policy_attribute",
-                    format!(
-                        "unsupported attribute type for {} on {cid}",
-                        attr.name.value
-                    ),
-                    attr.name.span.as_ref().map_or(0, |s| s.start),
-                )),
-            }
-        };
+            };
 
         let criterion = match check_val.as_str() {
             "artifact_valid"
@@ -779,7 +786,9 @@ pub(super) fn requirements_to_policy(
                 let art_a = artifact_attr.ok_or_else(|| {
                     unsupported(
                         "cert_policy_attribute",
-                        format!("declared_field_equals on {cid} requires cert_artifact / artifact_id"),
+                        format!(
+                            "declared_field_equals on {cid} requires cert_artifact / artifact_id"
+                        ),
                         chk_a.name.span.as_ref().map_or(0, |s| s.start),
                     )
                 })?;

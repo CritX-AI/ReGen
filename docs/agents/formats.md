@@ -289,13 +289,15 @@ The matrix lists eight profiles under one `foundation` feature. The readers reje
 
 `critx.add-bundle/1` accepts at most 1 MiB. The reader checks gate order, trace counts, policy version, authority boundaries and single-original bindings before inventory or packet projection. `add-bundle` and `critx-add-bundle` select just this contract. For lifecycle and review inputs, equal references collapse by key. Conflicting lengths or digests stop projection.
 
-The local `critx.target-measurement/1` and `critx.instrumentation-equivalence/1` profiles require an `id`, a positive `revision`, a nonempty `artifacts` array of inventory bindings, and an `authority_boundary` with `domain_acceptance` and `external_authority` both false. A measurement supplies nonempty `required` and `measured` objects. An equivalence record supplies separate `baseline` and `instrumented` byte bindings. ReGen checks the record and exports the references. Examining the target observations and comparing the traces remain separate operations.
+Foundation 0.3.0 defines three additional records with an `id`, a positive `revision`, a bound `inventory` and an `authority` object. Keep the authority flags false. The inventory identifies the original bytes by key, byte length and SHA-256. ReGen checks the record and projects its references. CERT examines the originals separately.
 
-For `critx.verification-recipe/1`, supply a nonblank `id`, a positive integer `revision` and a nonempty `steps` array with strictly increasing, nonblank IDs. Each step specifies a `pillar` (`test`, `static_analysis`, `model_check` or `prover`), a `language` (`c`, `cpp`, `rust` or `polyglot`) and a `strength` (`V1` through `V5`). ReGen preserves optional step metadata without running any step. Set both `authority.executed` and `authority.authorized` to false. The equivalent Foundation boundary sets `domain_acceptance` and either `release_authorized` or `external_authority` to false in `authority_boundary`. All declared authority flags must be false.
+- `critx.verification-recipe/1` declares a nonempty `steps` array. Use unique, nonblank step IDs. ReGen preserves the declared order, including IDs out of lexical order. Each step identifies its `pillar` (`test`, `static_analysis`, `model_check` or `prover`), `language` (`c`, `cpp`, `rust` or `polyglot`), `strength` (`V1` through `V5`), tool, inputs, outputs and requirements. Conversion preserves the declarations without executing the tools.
+- `critx.target-measurement/1` (FND-08) identifies the observation `environment`. Its `provenance` binds the artifact and stimulus and names the target and clock domain. `samples` binds the stream and names the sequence and timestamp columns. Each entry in `channels` identifies the observed column, unit, scale, minimum sample count and applicable scaled bounds.
+- `critx.instrumentation-equivalence/1` (FND-09) binds `uninstrumented_artifact`, `instrumented_artifact`, a shared `stimulus_corpus`, `uninstrumented_trace` and `instrumented_trace`. It records the environment, instrumentation kind and probe isolation. Compare the traces under the declared timing budget when present.
 
 Widen to `record` and narrow only to a matching profile. Normalization uses Foundation's recursively sorted compact JSON without a final newline. Use `foundation-values` for normalized equality, or `bytes` for exact reconstruction. A binding identifies declared bytes. Audit the originals separately with CERT before relying on them.
 
-For the local interoperability check, run `python3 scripts/check_foundation.py` with the release CLI and sibling Foundation and CERT checkouts. It compares all 21 canonical records, audits two inventories and verifies the ADD bundle. The packet analysis selects both binder carriers and verifies disclosure commitments with the private openings. The script identifies any unsupported standalone report readers.
+For the local interoperability check, run `python3 scripts/check_foundation.py` with the release CLI and sibling Foundation and CERT checkouts. It compares the canonical Foundation records, audits two inventories and verifies the ADD bundle. The packet analysis selects both binder carriers and verifies disclosure commitments with the private openings. The script identifies any unsupported standalone report readers.
 
 ### CritX CERT
 
@@ -442,7 +444,7 @@ JSON output is compact through one writer for `normalize`, `convert` and `roundt
 
 The `html-convert` feature selects `html5ever` through the HTML reader of `regen-render`. The embedding supplies this reader to the format provider. It always reads an HTML `body` fragment with scripting off and no form ancestor. It never guesses between document and fragment, runs scripts, processes styles, fetches resources or compares browsers.
 
-The reader's input, storage, depth, unit and cancellation limits apply. `normalize --format html` writes the explicit body elements and decoded text, escapes character data and checks the parsed tree on read-back. It preserves terminal whitespace and refuses implied tags or a changed tree.
+The reader's input, storage, depth, unit and cancellation limits apply. `normalize --format html` supports canonical serialization of a body fragment. It writes the explicit elements and decoded text, escapes character data and checks the parsed tree on readback. It preserves terminal whitespace and refuses implied tags or a changed tree.
 
 The reader differs from the pinned html5lib suite in 14 runs. With scripting off, `selectedcontent` cloning differs in webkit02 cases 45 to 48. See the [divergence list](../../crates/regen-render/tests/upstream/html5lib/divergences.json).
 
@@ -1093,7 +1095,7 @@ Reading back a file ReGen wrote checks agreement between its reader and writer o
 | Reference engine | Agreement observed |
 | --- | --- |
 | Docutils 0.23 | Single-file block structure agrees on 69 of the 72 readable Docutils sources; 3 are not comparable because Docutils reports an error or disables file insertion |
-| Sphinx 9.2.0 with Sphinx-Needs 9.2.0 | Across all 289 pinned Sphinx-Needs sources organized into 157 configured projects (`sphinx_needs_outcomes.json`, `sphinx_projects.json`), 90 files agree on needs and fields (63 non-empty matches and 27 zero-need files) and 4 agree on a joint refusal; 178 hit a stricter static ReGen refusal (122 computed config, 25 missing ID, 16 computed directive, 5 dynamic value, 3 unsupported RST syntax, 2 ambiguous directive, 2 duplicate ID, 2 value typing, 1 template), 14 are incomparable (6 non-TOML config, 5 config differences, 3 Sphinx refusals), and 3 differ only where Sphinx retains a nested need inside the holding need's content. Single-file Docutils runs check standalone RST block trees, whereas Sphinx-Needs comparisons run configured multi-file project builds. |
+| Sphinx 9.2.0 with Sphinx-Needs 9.2.0 | The 289 pinned sources comprise 46 standalone documentation pages and 243 project sources across 157 project groups. The runner statically configures 151 projects and explicitly skips 6 non-TOML projects (`sphinx_needs_outcomes.json`, `sphinx_projects.json`). Of the 289 files, 90 agree on needs and fields (63 non-empty matches and 27 zero-need files) and 4 agree on a joint refusal; 178 hit a stricter static ReGen refusal (122 computed config, 25 missing ID, 16 computed directive, 5 dynamic value, 3 unsupported RST syntax, 2 ambiguous directive, 2 duplicate ID, 2 value typing, 1 template), 14 are incomparable (6 non-TOML config, 5 config differences, 3 Sphinx refusals), and 3 differ only where Sphinx retains a nested need inside the holding need's content. Single-file Docutils runs check standalone RST block trees, whereas Sphinx-Needs comparisons run configured multi-file project builds. |
 | `xmllint` with `reqif.xsd` | Schema validity of every pinned input and of each file written from one, as above |
 | strictdoc `reqif` 0.1.0 | Items, links, documents and values equal on the files both read (64 XHTML values compared as trees, 153 other values; none differs); the parser fails on four fragment files ReGen reads |
 | SysML v2 Pilot Implementation 2026-09.1 | Accepts textual fixtures and their canonical notation; supplies whole-file and named-root element exports for the requirements comparisons. |
@@ -1188,7 +1190,8 @@ Two pinned oracles conflict with the physical-break contract and the normative p
 - Required result: **400 matched / 2 held / 402 selected**, never "402 passed".
 - Fails, needs explicit review: any other mismatch; a parser or conversion error in a held case; changed bindings; unexpected conflict ids; a held oracle that now matches.
 - The classification is recorded in `cases.json` and reproduced by the importer; it alters no disposition, expected value or input.
-- The ignored `yaml_held_upstream_oracles_strict` compares both original oracles without the held classification; expected to fail until the maintainer resolves specification versus fixture semantics.
+- `conformance` runs `yaml_held_upstream_oracles_known_differences`. Both physical EOF results must match their pinned replacements and differ from the upstream values.
+- The runner passes `--skip yaml_held_upstream_oracles_strict_upstream_equality` and records the exclusion with `yaml-test-suite/JEF9/02` and `yaml-test-suite/L24T/01` in `CHECKS.json`. The separate equality test compares the original upstream values and fails while the conflicts remain.
 - A clean default result is not resolution of the conflicts or full YAML conformance.
 
 ### TOML suite
@@ -1304,7 +1307,9 @@ For `source = "sarif@2.1.0"`, supply JSON with `version: "2.1.0"` and inline `ru
 
 The SARIF result slots `rule`, `kind`, `level`, `baselineState` and `text` take strings; `arguments` takes `:strings`, and `suppressions` takes `:suppressions`. The mapping compiler refuses a slot of the wrong type. `rule` fills `ruleId`; `text` and `arguments` fill `message.text` and `message.arguments`. Other field names, including `driver`, stay in `fields`; `result` carries no `rule` object. The shipped mapping keeps run order, zero-based `run_index`, and state and message arguments as written (SARIF 2.1.0 §§3.11, 3.27, 3.35). It does not substitute arguments, infer a level, resolve message IDs or validate the SARIF schema.
 
-The SARIF mapping reads primary physical locations, not `relatedLocations`, `codeFlows`, `fixes`, `properties`, rule metadata and default levels, `invocations` or notifications. Results in external property files, results with only a message ID and index-only artifact references are refused. Supply inline results, literal message text and direct artifact URIs.
+Each `invocations[].executionSuccessful == false` emits a `sarif.invocation.failed` error row, even with zero analyzer findings. Count this row as an execution failure when interpreting an empty `results` array.
+
+The SARIF mapping reads primary physical locations. It omits `relatedLocations`, `codeFlows`, `fixes`, `properties`, rule metadata, default levels, other invocation details and notifications. Results in external property files, results with only a message ID and index-only artifact references are refused. Supply inline results, literal message text and direct artifact URIs.
 
 ### Bind SARIF regions to source files
 
@@ -1440,7 +1445,7 @@ Materialize once with network access. Ordinary tests report unmaterialized suite
 
 ```sh
 python3 scripts/materialize_upstream.py
-cargo test --locked --offline -p regen-formats --all-features --test upstream -- --ignored --skip yaml_held_upstream_oracles_strict --nocapture
+cargo test --locked --offline -p regen-formats --all-features --test upstream -- --ignored --skip yaml_held_upstream_oracles_strict_upstream_equality --nocapture
 cargo test --locked --offline -p regen-formats --no-default-features --features json --test upstream -- --ignored
 cargo test --locked --offline -p regen-render --no-default-features --features html --test upstream_commonmark --test upstream_html -- --ignored --nocapture
 ```
@@ -1456,7 +1461,7 @@ python3 scripts/materialize_upstream.py --offline
 Check upstream formats and the CLI examples:
 
 ```sh
-cargo +1.100.1 test --locked --offline -p regen-formats --all-features --test upstream -- --ignored --skip yaml_held_upstream_oracles_strict --nocapture
+cargo +1.100.1 test --locked --offline -p regen-formats --all-features --test upstream -- --ignored --skip yaml_held_upstream_oracles_strict_upstream_equality --nocapture
 python3 examples/transformations/run.py --binary "$(pwd)/target/debug/regen" --group core --group formats
 ```
 
@@ -1465,7 +1470,7 @@ python3 examples/transformations/run.py --binary "$(pwd)/target/debug/regen" --g
 The strict comparison requires the materialized `yaml` suite. Expect failure while the [oracle conflicts](#held-yaml-oracle-conflicts) remain unresolved:
 
 ```sh
-cargo +1.100.1 test --locked --offline -p regen-formats --all-features --test upstream yaml_held_upstream_oracles_strict -- --ignored --exact --nocapture
+cargo +1.100.1 test --locked --offline -p regen-formats --all-features --test upstream yaml_held_upstream_oracles_strict_upstream_equality -- --ignored --exact --nocapture
 ```
 
 Re-author the pins after a deliberate review; path relative to `crates/regen-formats/`, rules under [Importer](#importer):

@@ -296,7 +296,8 @@ class Structure(unittest.TestCase):
                                          'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'])
 
     def test_only_the_verified_same_run_transfer_is_uploaded(self):
-        self.assertNotIn('actions/upload-artifact@', CI_TEXT)
+        for match in re.findall(r'actions/upload-artifact@([^\s]+)', CI_TEXT):
+            self.assertEqual(match, 'cf430e030ddbb5b0abf93d22962f4752f3646cd9')
         uploads = [(name, step['with']) for name, job in JOBS.items() for step in job['steps']
                    if step.get('uses', '').startswith('actions/upload-artifact@')]
         self.assertEqual(uploads, [('bundle', {'name': 'sealed', 'path': 'sealed/', 'retention-days': 1,

@@ -12,7 +12,7 @@ DEST = ROOT / "crates/regen-formats/contracts/foundation-shapes.json"
 
 # The reader implements the finite lexical languages directly. Refuse changes
 # to their population until the native recognizers have been reviewed.
-LEXICAL = "key hex format gate note deferred id policy reason text digest printable nonul utc id ref utc pointer badref badhex badid version badver path control term".split()
+LEXICAL = "key hex format gate note deferred id policy reason text digest printable nonul utc id ref utc pointer badref badhex badid version badver path control term id hex key printable blank ref printable executable environment".split()
 patterns = {}
 shapes = []
 ids = {}
@@ -36,6 +36,13 @@ def index(d, defs):
             name = v.split('/')[-1]
             if name == 'value':
                 return intern({'type': 'extension'})
+            # Draft 2020-12 applies sibling constraints alongside the reference.
+            # The older format-specific properties are checked in protocol.rs.
+            if name == 'u64' and 'minimum' in d:
+                return index({**defs[name], 'minimum': d['minimum']}, defs)
+            if 'pattern' in d:
+                rest = {k: v for k, v in d.items() if k != '$ref'}
+                return intern({'allOf': [index(defs[name], defs), index(rest, defs)]})
             return index(defs[name], defs)
         if k == 'properties':
             shape['fields'] = {name: index(rule, defs) for name, rule in v.items()}
@@ -125,17 +132,27 @@ def review(defs):
         {'type':'array','items':unit,'maxItems':65536})}))
 
 
-schemas = [json.loads(p.read_bytes()) for p in sorted(SOURCE.glob('critx-*/schemas/*.schema.json'))]
-for schema in schemas:
+# CERT records have their own reader. Append evidence after the existing
+# shapes to keep the indices for lifecycle, wire and review records stable.
+cert = {'assurance-case', 'assurance-set', 'examination', 'policy', 'test-discovery'}
+evidence = {'instrumentation-equivalence', 'target-measurement', 'verification-recipe'}
+schemas, declarations = [], []
+for path in sorted(SOURCE.glob('critx-*/schemas/*.schema.json')):
+    name = path.name.removesuffix('.schema.json')
+    if name not in cert:
+        (declarations if name in evidence else schemas).append(json.loads(path.read_bytes()))
+for schema in schemas + declarations:
     discover(schema)
 assert len(patterns) == len(LEXICAL)
 import hashlib
-assert hashlib.sha256(json.dumps(list(patterns)).encode()).hexdigest() == "ef827322283106f3db37cb0ce7b57e9a1b0edcaec52279362cb6d8839fa0473f"
+assert hashlib.sha256(json.dumps(list(patterns)).encode()).hexdigest() == "210280297e2c619f15cd61a08929ed20976d5407aa876a2db702df1cfae5726a"
 for schema in schemas:
     if '$id' in schema:
         name = schema['properties']['format']['const']
         records[name] = index(schema, schema.get('$defs', {}))
 review(next(s['$defs'] for s in schemas if s.get('$id') == 'critx.plan/1'))
-assert len(records) == 21
+for schema in declarations:
+    records[schema['$id']] = index(schema, schema['$defs'])
+assert len(records) == 24
 DEST.write_text('{"records":' + json.dumps(records, sort_keys=True) + ',\n"shapes":[\n' +
                 ',\n'.join(json.dumps(s, sort_keys=True) for s in shapes) + '\n]}\n')

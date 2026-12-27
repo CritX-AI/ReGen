@@ -164,24 +164,59 @@ fn examination(rows: &[Vec<&str>], needs: bool) -> Result<Value> {
 }
 
 #[cfg(feature = "csv")]
-fn recipe(rows: &[Vec<&str>], needs: bool) -> Result<Value> {
+fn recipe(rows: &[Vec<&str>], needs: bool, bytes: &[u8]) -> Result<Value> {
+    if rows.len() > 256 {
+        return Err(invalid());
+    }
+    // Bind the imported table. The template supplies no executable pin,
+    // successful execution, or recorded output.
+    let input =
+        json!({"key":"review.csv","byte_len":bytes.len(),"sha256":regen_core::sha256(bytes)});
+    let inventory = crate::canonical(json!({"format":"critx.inventory/1","entries":[input]}))?;
     let mut steps = Vec::new();
     for row in rows {
-        let step = match row.as_slice() {
+        let (id, title, pillar, language, strength) = match row.as_slice() {
             &[id, _, title, _, _, statement] if needs => {
-                json!({"id":id,"pillar":"test","language":"polyglot","strength":"V1","title":title,"statement":statement})
+                let text = if title.is_empty() { statement } else { title };
+                (
+                    id,
+                    if text.is_empty() { id } else { text },
+                    "test",
+                    "polyglot",
+                    "V1",
+                )
             }
-            &[id, pillar, language, strength] => {
-                json!({"id":id,"pillar":pillar,"language":language,"strength":strength})
-            }
+            &[id, pillar, language, strength] => (id, id, pillar, language, strength),
             _ => return Err(invalid()),
         };
+        let driver = match pillar {
+            "test" => "ctest",
+            "static_analysis" => "cppcheck",
+            "model_check" => "cbmc",
+            "prover" => "lean",
+            _ => return Err(invalid()),
+        };
+        let mut step = json!({
+            "id":id,"title":title,"pillar":pillar,"language":language,"strength":strength,
+            "requirements":[id],"inputs":[input],
+            "tool":{"driver":driver,"executable":"unconfigured","args":[],"env_allowlist":[],"timeout_seconds":1},
+            "outputs":[{"role":"report","reader":"bytes","output_relpath":format!("out/{id}.report")}]
+        });
+        if matches!(pillar, "model_check" | "prover") {
+            let formal = json!({"require_unwinding_assertions":true,"require_reachability_cover":true,
+                "forbid_sorry_axioms":true,"require_mechanical_tie":true});
+            step.as_object_mut()
+                .ok_or_else(invalid)?
+                .insert("formal".to_owned(), formal);
+        }
         steps.push(step);
     }
-    steps.sort_by(|a, b| field(a, "id").cmp(field(b, "id")));
     Ok(
         json!({"format":"critx.verification-recipe/1","id":"projection","revision":1,
-        "steps":steps,"authority":{"executed":false,"authorized":false}}),
+        "onboarding_mode":"external_overlay",
+        "inventory":{"key":"inventory.json","format":"critx.inventory/1",
+            "byte_len":inventory.len(),"sha256":regen_core::sha256(&inventory)},
+        "steps":steps,"authority":{"executed":false,"certified":false,"authorized":false}}),
     )
 }
 
@@ -204,7 +239,7 @@ pub(super) fn from_table(
             examination(&rows, needs)
         }
         P::CritxPlan if needs || header == ["id", "pillar", "language", "strength"] => {
-            recipe(&rows, needs)
+            recipe(&rows, needs, bytes)
         }
         _ => Err(invalid()),
     }

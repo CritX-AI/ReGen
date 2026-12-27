@@ -19,6 +19,16 @@ For a forward conversion, inspect the target bytes against the chosen profile. F
 
 For an independent inverse, semantic comparator or domain oracle, call [`regen_build::assurance::evaluate_bound`](../../crates/regen-build/src/assurance.rs). Supply the precommitted plan, bound resources, registered providers, extractors and the expected relation. Compare mapped spans in their original artifacts, where their enclosing grammar is available. See [Choosing the comparison](evidence.md#choosing-the-comparison).
 
+### Numeric decision evidence
+
+A passing round trip establishes the selected relation. A threshold decision also depends on the receiver's number parser and arithmetic.
+
+1. Record the expression, units, comparison operator, threshold, numeric spellings and rounding rules with the bound input bytes.
+2. Recompute the operands from the originating data independently. Use an exact integer or `Decimal` parser with enough precision for the expression. Python's default `tomllib` float reader can round a nonzero decimal to zero, and a binary64 reader can turn `9007199254740993` into `9007199254740992`.
+3. Compare the receiver's parsed operands and decision with the independent result. Retain the receiver version, parser settings, input bindings and both results. Block the decision on any disagreement. If `receiver_hazards.binary64_inexact > 0` or `receiver_hazards.unchecked_numbers > 0`, require verified exact parsing in the deployed receiver even when the verdicts agree.
+
+See [TOML projection into JSON](cli.md#check-a-toml-projection-into-json) for the readback commands and offsets.
+
 ## Entry points
 
 `regen_build::assurance::evaluate_bound(plan, exact_manifest_bytes, request_id, reader, registry, cancellation)` uses the exact frozen `BuildPlan` as its experiment manifest. It reads the common `Platform` artifact (role `platform`) from F's resource set, so files and CLI use one selection.

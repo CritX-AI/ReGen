@@ -113,7 +113,7 @@ A public-data declaration is the caller's classification. A projection does not 
 
 - Supply `generation`, `catalog`, `selected`, and `edges`. Keys are `[backend, realm, kind, name]` where `backend` is `kubernetes`, `nixos`, or `quadlet`; use unsigned 64-bit integers for identifiers, serials, generations, waves, and conditions.
 - Select 1–256 distinct jobs in a catalog of at most 1,024 distinct keys. Each of at most 1,024 edges has unique `serial`, `provider`, `consumer`, `mode`, and `condition` ([five dependency modes](../orchestration.md#read-the-dependencies)); every consumer must be selected, and a strict cycle or invalid plan returns 2.
-- An observation file is an array of at most 1,024 rows (up to 262,144 bytes) with `generation`, `edge`, `boundary`, and Boolean `passed`; unknown or repeated fields are invalid.
+- For `--plan`, supply an array of at most 1,024 rows with `generation`, `edge`, `boundary` and Boolean `passed`. For `--rollout`, bind the observations to `manifest_sha256`, `key_dictionary` and `generation` in the [observation envelope](../orchestration.md#check-the-observations). Require `observation_binding_verified` to be true before relying on the manifest binding. The file limit is 262,144 bytes. Unknown or repeated fields are invalid.
 - Read `critx.rollout-review/1` on stdout: without observations, status is `proposal` (exit 0); an exact positive observation bag gives `supported` in any order (exit 0); unavailable, malformed, missing, repeated, stale, negative, or extra observations give `unsupported` (exit 4).
 - `slots` lists jobs in selection order, `strict_dependencies` lists precedence between selected jobs, `membership`, `advisories`, and `external_providers` preserve remaining relationships, and `obligations` records expected generation, edge, and boundary. The native `diagram` renders up to nine selected jobs and twelve strict edges (`diagram_omitted` reports `graph_limits` beyond that bound).
 
@@ -551,7 +551,13 @@ Use `--from toml --via json --relation toml-values` in a build with the TOML rea
 
 The relation compares ordered members and array items, decoded strings, booleans, integer versus float kinds, and exact numeric lexemes. For example, `1e+2`, `-0.0` and `9007199254740993` can survive; `+1e+2`, `-0` and `9_007_199_254_740_993` fail when their spellings change. Dates, times and nonfinite floats have no encoding in the checked projection. Comments, layout and source bytes are outside this relation.
 
-Read `receiver_hazards` in both `--json` and the installed comparison. `binary64_inexact` counts forward numbers that would change in a binary64 receiver. `first_inexact_byte` is the first such offset in `forward.json` (zero-based, otherwise null). `negative_zeros` counts signed negative zeros. `unchecked_numbers` counts tokens beyond the 1,200-byte check. A passing relation can have receiver hazards. Use an exact decimal reader if those values matter.
+Read `receiver_hazards` in both `--json` and the installed comparison. `binary64_inexact` counts forward numbers that would change in a binary64 receiver. `first_inexact_byte` is the first such offset in `forward.json` (zero-based, otherwise null). `negative_zeros` counts signed negative zeros. `unchecked_numbers` counts tokens beyond the 1,200-byte check. A passing relation can have receiver hazards.
+
+Before using a projected value in a threshold decision, check the receiver.
+
+1. Fix the expression, comparison operator, units, threshold and exact numeric spellings before conversion.
+2. Parse the source and `forward.json` independently with exact integers and decimal arithmetic. In Python, use `tomllib.loads(text, parse_float=Decimal)` and `json.loads(text, parse_float=Decimal)`. The default float readers can round before comparison.
+3. Recompute the originating values and the decision independently. Check the receiver's parsed operands and verdict against those results. If `receiver_hazards.binary64_inexact > 0` or `receiver_hazards.unchecked_numbers > 0`, block the decision until you verify exact parsing in the actual receiver. See [numeric decision evidence](assurance.md#numeric-decision-evidence).
 
 | Outcome | Exit and diagnostic | Comparison |
 | --- | --- | --- |

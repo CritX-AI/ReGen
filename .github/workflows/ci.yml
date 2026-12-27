@@ -43,6 +43,63 @@ env:
   GIT_CONFIG_VALUE_0: 'false'
 
 jobs:
+  siblings:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      foundation: ${{ steps.resolve.outputs.foundation }}
+      cert: ${{ steps.resolve.outputs.cert }}
+      workflow: ${{ steps.resolve.outputs.workflow }}
+      guidelines: ${{ steps.resolve.outputs.guidelines }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          path: ReGen
+          sparse-checkout: critx-guidelines.lock
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Resolve release tags or pre-publication commits
+        id: resolve
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TOKEN: ${{ secrets.CRITX_SIBLING_READ_TOKEN || github.token }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export AUTH_HEADER="Authorization: Basic $auth"
+          resolve() {
+            local key=$1 tag="refs/tags/$2" ref sha rows status direct='' peeled=''
+            local url="$GITHUB_SERVER_URL/$OWNER/critx-$key.git"
+            local git_remote=(git --config-env=http.extraHeader=AUTH_HEADER ls-remote --exit-code "$url")
+            if rows=$("${git_remote[@]}" "$tag" "$tag^{}"); then
+              while read -r sha ref; do
+                [[ $sha =~ ^[0-9a-f]{40}$ ]]
+                case "$ref" in
+                  "$tag") direct=$sha ;;
+                  "$tag^{}") peeled=$sha ;;
+                  *) exit 1 ;;
+                esac
+              done <<< "$rows"
+              test -n "$direct"
+              sha=${peeled:-$direct}
+            else
+              # Only exit 2 means the remote answered with no matching tag.
+              status=$?
+              if [[ $status != 2 ]]; then exit "$status"; fi
+              ref=refs/heads/review/white-rabbit
+              rows=$("${git_remote[@]}" "$ref")
+              sha=${rows%%$'\t'*}
+              [[ $rows == "$sha"$'\t'"$ref" && $sha =~ ^[0-9a-f]{40}$ ]]
+            fi
+            printf '%s=%s\n' "$key" "$sha" >> "$GITHUB_OUTPUT"
+          }
+          resolve foundation v0.3.0
+          resolve cert v0.3.0
+          resolve workflow v0.2.0
+          guidelines=$(jq -er '.commit | select(type == "string" and test("^[0-9a-f]{40}\\z"))' ReGen/critx-guidelines.lock)
+          [[ $guidelines =~ ^[0-9a-f]{40}$ ]]
+          printf 'guidelines=%s\n' "$guidelines" >> "$GITHUB_OUTPUT"
+
   library-msrv:
     timeout-minutes: 90
     runs-on: ubuntu-26.04
@@ -93,12 +150,13 @@ jobs:
             printf '"%s" = { path = "%s" }\n' "$name" "$pkg" >> "$overlay"
           done
   linux:
-    # One setup and a warm target across the suites; charged only for time used.
-    timeout-minutes: &suite-timeout 240
     if: >-
       github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'linux')) ||
       (github.event_name == 'push' && (startsWith(github.ref_name, 'ci/all/') || startsWith(github.ref_name, 'ci/linux/')))
+    needs: siblings
+    # One setup and a warm target across the suites; charged only for time used.
+    timeout-minutes: &suite-timeout 240
     name: &suite-name ${{ matrix.target }}
     strategy: &linux-strategy
       fail-fast: false
@@ -348,7 +406,16 @@ jobs:
             echo "Cannot determine the branch point with origin/$DEFAULT_BRANCH." >&2
             exit 1
           }
+          review=refs/remotes/origin/review/white-rabbit
+          if git show-ref --verify --quiet "$review" &&
+             review_base=$(git merge-base HEAD "$review") &&
+             git merge-base --is-ancestor "$base" "$review_base"; then
+            base=$review_base
+          fi
           CARGO_TARGET_DIR="$RUNNER_TEMP/target" python -B ci/lint-sites.py --base "$base"
+      - name: Prepare native examination receipts
+        if: ${{ !cancelled() }}
+        run: mkdir -p "$RUNNER_TEMP/receipts"
       - name: regen-default
         if: &rust-suite-ready ${{ !cancelled() && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
@@ -374,8 +441,13 @@ jobs:
           common=("${base[@]}" "${packages[@]}" "${features[@]}")
           selection=("${common[@]}" --all-targets --config-file ci/nextest.toml --profile ci)
           cargo test --no-run --all-targets "${common[@]}"
-          cargo nextest list "${selection[@]}" --message-format json > "$RUNNER_TEMP/nextest-list-$PROFILE.json"
-          cargo nextest run "${selection[@]}" --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
+          receipt="$RUNNER_TEMP/receipts/regen-$PROFILE"
+          cargo nextest list "${selection[@]}" --message-format json > "$receipt-nextest-list.json"
+          rm -f .test-chain-nextest/ci/junit.xml
+          rc=0
+          cargo nextest run "${selection[@]}" --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast || rc=$?
+          mv .test-chain-nextest/ci/junit.xml "$receipt-junit.xml"
+          if (( rc != 0 )); then exit "$rc"; fi
           cargo test --doc "${common[@]}" -- --test-threads=2
           cargo build --release --bin regen -p regen-cli "${base[@]}" "${features[@]}"
 
@@ -461,8 +533,9 @@ jobs:
           selection=(--locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target/requirements"
                      -p regen-formats -p regen-render -p regen-cli --features "$(python scripts/native_ci.py optional-features)"
                      --all-targets --config-file ci/nextest.toml --profile ci)
-          cargo nextest list "${selection[@]}" --message-format json > "$RUNNER_TEMP/requirements-tests.json"
-          python - "$RUNNER_TEMP/requirements-tests.json" <<'PY'
+          receipt="$RUNNER_TEMP/receipts/regen-optional-formats"
+          cargo nextest list "${selection[@]}" --message-format json > "$receipt-nextest-list.json"
+          python - "$receipt-nextest-list.json" <<'PY'
           import json, sys
           with open(sys.argv[1], encoding="utf-8") as f:
               suites = json.load(f)["rust-suites"]
@@ -487,7 +560,11 @@ jobs:
                   if not any(name.startswith(prefix) for name in tests):
                       sys.exit(f"No runnable {suite} test for {prefix}")
           PY
-          cargo nextest run "${selection[@]}" --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
+          rm -f .test-chain-nextest/ci/junit.xml
+          rc=0
+          cargo nextest run "${selection[@]}" --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast || rc=$?
+          mv .test-chain-nextest/ci/junit.xml "$receipt-junit.xml"
+          if (( rc != 0 )); then exit "$rc"; fi
           binary="$RUNNER_TEMP/target/requirements/$TARGET/debug/regen"
           if [[ $RUNNER_OS == Windows ]]; then binary+=.exe; fi
           "$binary" capabilities | python -c 'import json,sys; assert next(op["mappings"] for op in json.load(sys.stdin)["operations"] if op["id"] == "regen.map") == {"clippy-jsonl": True, "sarif": True, "junit": True}'
@@ -500,9 +577,13 @@ jobs:
         run: |
           selection=(--locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/target"
             -p regen-cli -p regen-formats --all-features --all-targets --config-file ci/nextest.toml --profile ci)
-          cargo nextest list "${selection[@]}" --message-format json > "$RUNNER_TEMP/regen-full-nextest-list.json"
-          cargo nextest run "${selection[@]}" --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast
-          cp .test-chain-nextest/ci/junit.xml "$RUNNER_TEMP/regen-full-junit.xml"
+          receipt="$RUNNER_TEMP/receipts/regen-full"
+          cargo nextest list "${selection[@]}" --message-format json > "$receipt-nextest-list.json"
+          rm -f .test-chain-nextest/ci/junit.xml
+          rc=0
+          cargo nextest run "${selection[@]}" --test-threads 2 --no-tests=fail --retries 0 --no-fail-fast || rc=$?
+          mv .test-chain-nextest/ci/junit.xml "$receipt-junit.xml"
+          if (( rc != 0 )); then exit "$rc"; fi
       - name: Run the transformation examples
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.overlay.outcome == 'success' && steps.python.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
@@ -522,20 +603,123 @@ jobs:
         run: |
           if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
           python -B ci/first-use.py
-      - name: Examine test populations and assurance case offline with CERT
+      - name: Check out CritX Foundation
         if: *rust-suite-ready
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: ${{ github.repository_owner }}/critx-foundation
+          ref: ${{ needs.siblings.outputs.foundation }}
+          token: ${{ secrets.CRITX_SIBLING_READ_TOKEN || github.token }}
+          path: critx-foundation
+          persist-credentials: false
+      - name: Check out CritX CERT
+        if: *rust-suite-ready
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: ${{ github.repository_owner }}/critx-cert
+          ref: ${{ needs.siblings.outputs.cert }}
+          token: ${{ secrets.CRITX_SIBLING_READ_TOKEN || github.token }}
+          path: critx-cert
+          persist-credentials: false
+      - name: Check out CritX Workflow
+        if: *rust-suite-ready
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: ${{ github.repository_owner }}/critx-workflow
+          ref: ${{ needs.siblings.outputs.workflow }}
+          token: ${{ secrets.CRITX_SIBLING_READ_TOKEN || github.token }}
+          path: critx-workflow
+          persist-credentials: false
+      - name: Check out the locked guidelines
+        if: *rust-suite-ready
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: ${{ github.repository_owner }}/critx-guidelines
+          ref: ${{ needs.siblings.outputs.guidelines }}
+          token: ${{ secrets.CRITX_SIBLING_READ_TOKEN || github.token }}
+          path: critx-guidelines
+          persist-credentials: false
+      - name: Build the locked examination tools
+        if: *rust-suite-ready
+        id: examiners
+        working-directory: ${{ env.PRODUCT }}
+        env:
+          FOUNDATION_SHA: ${{ needs.siblings.outputs.foundation }}
+          CERT_SHA: ${{ needs.siblings.outputs.cert }}
+          WORKFLOW_SHA: ${{ needs.siblings.outputs.workflow }}
+          GUIDELINES_SHA: ${{ needs.siblings.outputs.guidelines }}
+        run: |
+          verify_revision() {
+            local repo=$1 expected=$2 rev
+            rev=$(git -C "$repo" rev-parse HEAD)
+            [[ $expected =~ ^[0-9a-f]{40}$ && $rev == "$expected" ]] || {
+              echo "Unexpected revision for $repo: $rev (expected $expected)" >&2
+              exit 1
+            }
+            printf '%s %s\n' "$rev" "$repo"
+          }
+          {
+            verify_revision . "$GITHUB_SHA"
+            verify_revision ../critx-foundation "$FOUNDATION_SHA"
+            verify_revision ../critx-cert "$CERT_SHA"
+            verify_revision ../critx-workflow "$WORKFLOW_SHA"
+            verify_revision ../critx-guidelines "$GUIDELINES_SHA"
+          } > "$RUNNER_TEMP/receipts/revisions.txt"
+          # The sibling overlays locate ReGen by name. Drop the suites' parent patch first.
+          rm -f "$GITHUB_WORKSPACE/.cargo/config.toml"
+          if [[ $RUNNER_OS == Windows ]]; then
+            if [[ ! -e ../ReGen ]]; then
+              MSYS2_ARG_CONV_EXCL='*' cmd.exe /d /c mklink /J '..\ReGen' "$(cygpath -w "$PWD")"
+            fi
+            test -f ../ReGen/Cargo.toml
+          else
+            [[ -e ../ReGen ]] || ln -s "$PWD" ../ReGen
+            test ../ReGen -ef .
+          fi
+          for tool in critx-cert critx-workflow; do
+            cargo --config "../$tool/ci/cargo-siblings.toml" fetch --locked --manifest-path "../$tool/Cargo.toml" --target "$TARGET"
+          done
+          build=(--locked --offline --target "$TARGET" --target-dir "$RUNNER_TEMP/examiners")
+          cargo --config ../critx-cert/ci/cargo-siblings.toml build "${build[@]}" --manifest-path ../critx-cert/Cargo.toml -p critx-cert --features cli --bin critx-cert
+          cargo --config ../critx-workflow/ci/cargo-siblings.toml build "${build[@]}" --manifest-path ../critx-workflow/Cargo.toml --bin critx-workflow
+      - name: Check the workspace and inspector against the locked guidelines
+        if: &examiners-ready ${{ !cancelled() && steps.examiners.outcome == 'success' }}
+        working-directory: ${{ env.PRODUCT }}
+        run: |
+          bin="$RUNNER_TEMP/examiners/$TARGET/debug"
+          if [[ $RUNNER_OS == Windows ]]; then bin=$(cygpath -u "$bin"); fi
+          export PATH="$bin:$PATH"
+          critx-workflow guidelines update --from ../critx-guidelines --check 2>&1 | tee "$RUNNER_TEMP/receipts/guidelines.txt"
+          # The inspector is a separate Cargo workspace sharing the repository lock.
+          test -f extensions/regen-inspector/Cargo.toml
+          trap 'rm -f extensions/regen-inspector/critx-guidelines.lock' EXIT
+          cp critx-guidelines.lock extensions/regen-inspector/critx-guidelines.lock
+          critx-workflow guidelines update --root extensions/regen-inspector --from "$GITHUB_WORKSPACE/critx-guidelines" --check 2>&1 | tee "$RUNNER_TEMP/receipts/inspector-guidelines.txt"
+      - name: Examine test populations and assurance case offline with CERT
+        if: *examiners-ready
         working-directory: ${{ env.PRODUCT }}
         run: |
           exe=''
           if [[ $RUNNER_OS == Windows ]]; then exe=.exe; fi
-          python -B ci/cert_gate.py case --bindings-only --repo .
-          if cargo install --locked critx-cert --version 0.3.0 --features cli --root "$RUNNER_TEMP/cert-tools"; then
-            cert_bin="$RUNNER_TEMP/cert-tools/bin/critx-cert$exe"
+          cert_bin="$RUNNER_TEMP/examiners/$TARGET/debug/critx-cert$exe"
+          test -x "$cert_bin"
+          failed=0
+          for suite in regen-default regen-minimal regen-optional-formats regen-full; do
+            receipt="$RUNNER_TEMP/receipts/$suite"
             python -B ci/cert_gate.py junit --cert "$cert_bin" \
-              --discovery "$RUNNER_TEMP/regen-full-nextest-list.json" \
-              --report "$RUNNER_TEMP/regen-full-junit.xml"
-            python -B ci/cert_gate.py case --cert "$cert_bin" --repo .
-          fi
+              --discovery "$receipt-nextest-list.json" --report "$receipt-junit.xml" \
+              2>&1 | tee "$receipt-examination.txt" || failed=1
+          done
+          python -B ci/cert_gate.py case --cert "$cert_bin" --repo . \
+            2>&1 | tee "$RUNNER_TEMP/receipts/assurance-case-examination.txt" || failed=1
+          exit "$failed"
+      - name: Retain discovery, JUnit and examination receipts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-examinations-${{ matrix.target }}
+          path: ${{ runner.temp }}/receipts/
+          if-no-files-found: error
       - name: Record remaining disk
         if: ${{ !cancelled() }}
         run: df -h . / 2>/dev/null || echo 'Disk reading unavailable.'
@@ -664,11 +848,12 @@ jobs:
           fi
 
   macos:
-    timeout-minutes: *suite-timeout
     if: >-
       github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'macos')) ||
       (github.event_name == 'push' && (startsWith(github.ref_name, 'ci/all/') || startsWith(github.ref_name, 'ci/macos/')))
+    needs: siblings
+    timeout-minutes: *suite-timeout
     name: *suite-name
     strategy:
       fail-fast: false
@@ -687,11 +872,12 @@ jobs:
     steps: *suite-steps
 
   windows:
-    timeout-minutes: *suite-timeout
     if: >-
       github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'windows')) ||
       (github.event_name == 'push' && (startsWith(github.ref_name, 'ci/all/') || startsWith(github.ref_name, 'ci/windows/')))
+    needs: siblings
+    timeout-minutes: *suite-timeout
     name: *suite-name
     strategy:
       fail-fast: false

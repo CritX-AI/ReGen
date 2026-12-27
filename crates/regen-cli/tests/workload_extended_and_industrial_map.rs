@@ -336,7 +336,9 @@ fn industrial_map_lcov_coverage_report_gcc_otr_and_cyclonedx() {
     assert_eq!(cdx_out.status.code(), Some(0));
     let cdx_rep: Value = serde_json::from_slice(&cdx_out.stdout).expect("parse cdx");
     assert_eq!(cdx_rep["format"], "regen.mapped-report/1");
-    assert_eq!(cdx_rep["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(cdx_rep["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(cdx_rep["completion"]["value"], false);
+    assert_eq!(cdx_rep["omissions"][0]["value"], "compositions_absent");
 }
 
 #[test]

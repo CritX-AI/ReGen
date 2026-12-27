@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2 conversion across 36 matrix profiles and four additional readers, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 38,
-      "predecessor_sha256": "sha256:fa378ab19a2ebb26f5d3e16e92ba46afac1acd352c280658ab4f7ba689e63983"
+      "number": 39,
+      "predecessor_sha256": "sha256:c1b031503e5572fac24f171eb9bbd9ffc5eb60d49e2ee63767f2b707ae54a02e"
     },
     "modules": []
   },
@@ -174,7 +174,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/measure.rs",
-        "sha256": "sha256:717cac5e44cdcb0242171226f17378ca935df0ee78b33921b80666438a373b26",
+        "sha256": "sha256:23e6c7f478a9cb18dac9f103c5a5763293c444f543c8911fefcf14ea68f7a0c9",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -480,7 +480,7 @@
         },
         {
           "path": "crates/regen-formats/tests/workload_spec.rs",
-          "sha256": "sha256:f920c38e6b89a04597ebe73e5a63f8e73ace304b23f026ae488c77eb0f9b9862"
+          "sha256": "sha256:81811e4bd6babca7ab4394d3c134967ec35a2c8e97817de503eb36a1da98beeb"
         },
         {
           "path": "proofs/lean/stack.json",
@@ -557,7 +557,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/rollout.rs",
-        "sha256": "sha256:760f83b1baf1143b0d3fd80e10647c6ae4f956f1c36807809dc73e2c32ee9ce9",
+        "sha256": "sha256:52cba22b04c108e4438fd8a22e3796ccc2329eb584acc500119bc4df7a14047a",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -602,7 +602,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/workload_extended_and_industrial_map.rs",
-        "sha256": "sha256:7255d431329ae2f976413a24e0745deab22f247d99afcd960bcec1b9c5842dda",
+        "sha256": "sha256:8451530a5d046a8acb9a4f9c462764e7e498e2569bcee76900e4b40b01340920",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -647,7 +647,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/workload_spec.rs",
-        "sha256": "sha256:f920c38e6b89a04597ebe73e5a63f8e73ace304b23f026ae488c77eb0f9b9862",
+        "sha256": "sha256:81811e4bd6babca7ab4394d3c134967ec35a2c8e97817de503eb36a1da98beeb",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -686,7 +686,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/foundation.rs",
-        "sha256": "sha256:ebda6c2d917f4b53180921efc5921967add2f140c555c6d4b81824be0ba78248",
+        "sha256": "sha256:a4347d922830afb5952c305293ed3ed3f8399fff224302c50f31ea37b904b8c8",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -695,13 +695,13 @@
     {
       "id": "Sn57",
       "kind": "solution",
-      "statement": "The panel supplies 21 Foundation records, including both release authorization revisions and a null-bearing proof receipt. The TOML route refuses that receipt.",
+      "statement": "The panel supplies 24 Foundation records, including both release authorization revisions and a null-bearing proof receipt. The TOML route refuses that receipt.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/fixtures/foundation.jsonl",
-        "sha256": "sha256:60cbea7e3e29cee4701b6d2b0638a1e5ca4fe11205e9752841f4eb3ac66a97d3",
+        "sha256": "sha256:ab8b7f5ea2db36aaae70b25bb45140cdac620f3c222d551085161d1a5100c07e",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -731,7 +731,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/cert.rs",
-        "sha256": "sha256:1ffea81844670347265f4f39416b8a2ac07bb2eefa89843d04a1daa62964c521",
+        "sha256": "sha256:bb73502254e307d5acbe19371d7fca4a5603e641ca7b5b759cb94590c145c0bf",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -746,7 +746,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/cert.rs",
-        "sha256": "sha256:95fec21e08748c87bbaf28920a9699c18d938e26072ad5409f3b0129649fbbf5",
+        "sha256": "sha256:a38836c3be8108e524f7ace974614ba96847f5ae83c15e1b3417f8b9f47b09fb",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"

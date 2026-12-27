@@ -262,7 +262,7 @@ def main():
                 continue
             group = {"reqif": lambda p: p.split("/")[2], "reqif-tools": lambda p: p.split("/")[3], "docutils": lambda p: "specification" if p.startswith("docs/") else "functional",
                      "sysml": lambda p: "grammar" if p.startswith("bnf/") else "library" if p.startswith("sysml.library/") else "kerml-examples" if p.startswith("kerml/") else p.split("/")[2],
-                     "sphinx-needs": lambda p: "exchange" if "ub-needs-exchange" in p else "documentation" if "/docs/" in p else "doc_test"}[name](path)
+                     "sphinx-needs": lambda p: "doc_test" if "/doc_test/" in p else "documentation" if "/docs/" in p else "exchange"}[name](path)
             kind = path.rsplit(".", 1)[-1]
             profile = {"rst": "rst-sphinx-needs92" if name == "sphinx-needs" else "rst-docutils023-blocks", "reqif": "reqif12-xsd20110401-utf8", "sysml": "sysml20-textual-requirements"}.get(kind)
             if profile is None:

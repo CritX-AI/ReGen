@@ -4,7 +4,7 @@
 
 use super::{
     EnvSource, MountKind, ProbeAction, RestartPolicy, ServiceSpec, SpecFormat, WorkloadSpec,
-    format_port_short, format_user_spec, healthcheck_cmd_words, parse_memory_to_mib, parse_spec,
+    format_port_record, format_user_spec, healthcheck_cmd_words, parse_memory_to_mib, parse_spec,
 };
 use crate::measure::trace::{
     Element, Group, Layer, LayerArtifact, Link, Rule, Scope, Span, Step, StepTotals, Terminal,
@@ -265,13 +265,19 @@ fn extract_service_fields(
 
     // 7. ports/<i>
     for (i, p) in svc.ports.iter().enumerate() {
-        let short = format_port_short(p);
-        let port_num = p.published.unwrap_or(p.target).to_string();
+        let short = format_port_record(p);
+        let port_num = p
+            .service_port
+            .or(p.published)
+            .unwrap_or(p.target)
+            .to_string();
         let span = find_in_window(text, window, &short)
             .or_else(|| {
                 find_best(
                     &[
                         "PublishPort=",
+                        "ExposeHostPort=",
+                        "expose",
                         "ports",
                         "port_bindings",
                         "port",
@@ -490,6 +496,8 @@ fn extract_service_fields(
                 "depends_on",
                 "dependsOn",
                 "After=",
+                "Requires=",
+                "Wants=",
                 "require",
                 "subscribes",
                 "io.critx.depends-on",

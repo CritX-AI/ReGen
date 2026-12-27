@@ -47,8 +47,8 @@ fn regen_in(root: &Path, args: &[&str]) -> Output {
 }
 
 fn cert_binary() -> Option<PathBuf> {
-    let candidate = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../critx-cert/target/release/critx-cert");
+    let candidate =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../critx-cert/target/release/critx-cert");
     candidate.is_file().then_some(candidate)
 }
 
@@ -108,7 +108,11 @@ fn cli_cert_profiles_policy_generation_and_critx_cert_assess_interoperability() 
             "none",
         ],
     );
-    assert!(d_csv.status.success(), "{:?}", String::from_utf8_lossy(&d_csv.stderr));
+    assert!(
+        d_csv.status.success(),
+        "{:?}",
+        String::from_utf8_lossy(&d_csv.stderr)
+    );
     let d_jsonl = regen_in(
         root,
         &[
@@ -161,7 +165,13 @@ fn cli_cert_profiles_policy_generation_and_critx_cert_assess_interoperability() 
     );
     let restored_disc: Value =
         serde_json::from_slice(&std::fs::read(root.join("out-disc-back/result.json"))?)?;
-    assert_eq!(restored_disc["suites"][0]["cases"].as_array().ok_or("cases")?.len(), 2);
+    assert_eq!(
+        restored_disc["suites"][0]["cases"]
+            .as_array()
+            .ok_or("cases")?
+            .len(),
+        2
+    );
 
     // 3. Requirements -> cert-policy (prose exclusion + empty refusal).
     let rst = "\
@@ -208,7 +218,10 @@ Release Policy Requirements
     );
     let req_pol_val: Value =
         serde_json::from_slice(&std::fs::read(root.join("out-req-pol/result.json"))?)?;
-    assert_eq!(req_pol_val["criteria"].as_array().ok_or("criteria")?.len(), 1);
+    assert_eq!(
+        req_pol_val["criteria"].as_array().ok_or("criteria")?.len(),
+        1
+    );
     assert_eq!(req_pol_val["criteria"][0]["id"], "REQ-GATE-RO");
 
     // Measure rst-needs -> cert-policy and verify metrics record.
@@ -467,7 +480,10 @@ Release Policy Requirements
             ],
         );
         assert!(norm_inv.status.success());
-        std::fs::copy(root.join("out-inv/result.json"), root.join("inventory.json"))?;
+        std::fs::copy(
+            root.join("out-inv/result.json"),
+            root.join("inventory.json"),
+        )?;
 
         // 5. Real critx-cert assess interoperability when critx-cert binary is present!
         if let Some(cert_exe) = cert_binary() {

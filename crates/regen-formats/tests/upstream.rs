@@ -475,14 +475,14 @@ fn yaml_test_suite_selected_core_profile() -> regen_core::Result<()> {
 
 #[cfg(feature = "yaml")]
 #[test]
-#[ignore = "Strict comparison of both physical EOF values and upstream differences; needs python3 scripts/materialize_upstream.py --suite yaml"]
-fn yaml_held_upstream_oracles_strict() {
+#[ignore = "Check pinned physical EOF replacements; needs python3 scripts/materialize_upstream.py --suite yaml"]
+fn yaml_held_upstream_oracles_known_differences() -> Result<(), String> {
     let manifest = manifest("yaml");
     let limits = Limits::bounded();
     let mut failures = Vec::new();
     for id in ["yaml-test-suite/JEF9/02", "yaml-test-suite/L24T/01"] {
-        let case = manifest.cases.iter().find(|case| case.id == id).unwrap();
-        assert!(yaml_oracle_conflict(case).unwrap().is_some());
+        let case = manifest.cases.iter().find(|case| case.id == id).ok_or(id)?;
+        assert!(yaml_oracle_conflict(case)?.is_some());
         match yaml_case_mismatch(case, &read(&case.input), &limits) {
             Ok(Some(actual)) => assert_eq!(Some(actual.as_slice()), held_replacement(id), "{id}"),
             Ok(None) => failures.push(format!("{id}: expected a difference from upstream")),
@@ -490,6 +490,29 @@ fn yaml_held_upstream_oracles_strict() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
+#[cfg(feature = "yaml")]
+#[test]
+#[ignore = "Compare against the upstream values directly. Requires the materialized YAML suite and fails while either difference remains"]
+fn yaml_held_upstream_oracles_strict_upstream_equality() -> Result<(), String> {
+    let manifest = manifest("yaml");
+    let limits = Limits::bounded();
+    let mut differences = Vec::new();
+    for id in ["yaml-test-suite/JEF9/02", "yaml-test-suite/L24T/01"] {
+        let case = manifest.cases.iter().find(|case| case.id == id).ok_or(id)?;
+        match yaml_case_mismatch(case, &read(&case.input), &limits) {
+            Ok(None) => (),
+            Ok(Some(actual)) => differences.push(format!(
+                "{id}: upstream differs from {}",
+                String::from_utf8_lossy(&actual)
+            )),
+            Err(error) => differences.push(format!("{id}: {error}")),
+        }
+    }
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
+    Ok(())
 }
 
 #[cfg(feature = "toml")]

@@ -1839,11 +1839,53 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
             );
         }
     }
-    let reconstruction = model["relations"]
-        .as_array()
-        .ok_or("relations")?
+    let relations = model
+        .get("relations")
+        .and_then(Value::as_array)
+        .ok_or("relations")?;
+    for (view, satisfied, outcome) in [
+        ("k8s-manifest", 4, "failed"),
+        ("podman-quadlet", 6, "held"),
+        ("reconstruct", 6, "held"),
+    ] {
+        let check = relations
+            .iter()
+            .filter_map(|row| row.get("check"))
+            .find(|check| check.get("view").and_then(Value::as_str) == Some(view))
+            .ok_or("target readback")?;
+        assert_eq!(
+            check.get("measure").ok_or("measure")?,
+            &json!({"covered":satisfied,"total":6,"unit":"requirements"})
+        );
+        assert_eq!(check.get("outcome").ok_or("outcome")?, outcome);
+        let rules = views
+            .iter()
+            .find(|row| row.get("id").and_then(Value::as_str) == Some(view))
+            .ok_or("readback view")?
+            .get("rules")
+            .and_then(Value::as_array)
+            .ok_or("rules")?;
+        assert_eq!(rules.len(), 6);
+        for (i, rule) in rules.iter().enumerate() {
+            let status = if view == "k8s-manifest" && matches!(i, 1 | 5) {
+                "conditional"
+            } else {
+                "satisfied"
+            };
+            assert!(
+                rule.get("detail")
+                    .and_then(Value::as_str)
+                    .ok_or("detail")?
+                    .starts_with(&format!("REQ-REL-{} / {status}", i + 1))
+            );
+        }
+    }
+    let report = std::str::from_utf8(content(artifacts, "report")?)?;
+    assert!(report.contains("conditional — ClusterIP"));
+    assert!(report.contains("conditional — io.critx.depends-on"));
+    let reconstruction = relations
         .iter()
-        .find(|row| row["check"]["view"] == "reconstruct")
+        .find(|row| row.pointer("/check/view").and_then(Value::as_str) == Some("reconstruct"))
         .ok_or("missing reconstruction")?;
     assert_eq!(reconstruction["from"], "podman-quadlet");
     assert_eq!(reconstruction["to"], "rebuilt-compose");

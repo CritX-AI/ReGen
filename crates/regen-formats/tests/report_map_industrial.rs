@@ -326,3 +326,318 @@ text = "message.text:string"
     );
     Ok(())
 }
+
+#[test]
+fn lcov_checks_branch_lines_and_each_declared_total() -> regen_core::Result<()> {
+    let limits = MapLimits::default();
+    let sources = BTreeMap::from([("f".to_owned(), b"one\n".to_vec())]);
+    let read = |rows: &str| {
+        report_map::coverage_report(
+            BuiltinFormat::Lcov,
+            format!("SF:f\n{rows}\nend_of_record\n").as_bytes(),
+            &sources,
+            &limits,
+            &NeverCancel,
+        )
+    };
+    assert_eq!(
+        read("BRDA:1,5,7,-\nBRF:1\nBRH:0")?["files"][0]["uncovered_branches"],
+        json!([{"line":1,"block":"5","branch":"7"}])
+    );
+    assert_eq!(
+        read("BRDA:2,5,7,1").unwrap_err().code,
+        "coverage_line_out_of_bounds"
+    );
+    assert_eq!(
+        read("LF:3\nLH:2\nBRF:5\nBRH:4")?["summary"]["branches_hit"],
+        4
+    );
+    for rows in [
+        "DA:1,1\nLF:2",
+        "DA:1,1\nLH:0",
+        "BRDA:1,0,1,1\nBRF:2",
+        "BRDA:1,0,1,-\nBRH:1",
+        "LF:1\nLH:2",
+        "BRF:1\nBRH:2",
+        "LF:1\nLF:2",
+        "BRH:2\nBRH:1",
+    ] {
+        assert_eq!(
+            read(rows).unwrap_err().code,
+            "lcov_summary_conflict",
+            "{rows}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "xml")]
+#[test]
+fn cobertura_preserves_aggregate_shortfall_without_branch_ids() -> regen_core::Result<()> {
+    let raw = br#"<coverage><class filename="f"><lines>
+        <line number="1" hits="1" branch="true" condition-coverage="50% (1/2)"/>
+        <line number="2" hits="1" branch="true" condition-coverage="100% (2/2)"/>
+        </lines></class></coverage>"#;
+    let limits = MapLimits::default();
+    let empty = BTreeMap::new();
+    let coverage =
+        report_map::coverage_report(BuiltinFormat::Cobertura, raw, &empty, &limits, &NeverCancel)?;
+    let file = &coverage["files"][0];
+    assert_eq!(file["branch_detail"], "aggregate_only");
+    assert_eq!(file["branches_found"], 4);
+    assert_eq!(file["branches_hit"], 3);
+    assert_eq!(
+        file["uncovered_branches"],
+        json!([{"line":1,"branch_detail":"aggregate_only",
+        "branches_found":2,"branches_hit":1,"branches_missed":1}])
+    );
+    let mapped =
+        report_map::map_builtin(BuiltinFormat::Cobertura, raw, &empty, &limits, &NeverCancel)?;
+    assert_eq!(mapped.rows[0].fields["level"].value, "warning");
+    let invalid = br#"<coverage><class filename="f"><lines><line number="1" hits="1" branch="true" condition-coverage="150% (3/2)"/></lines></class></coverage>"#;
+    assert_eq!(
+        report_map::coverage_report(
+            BuiltinFormat::Cobertura,
+            invalid,
+            &empty,
+            &limits,
+            &NeverCancel
+        )
+        .unwrap_err()
+        .code,
+        "cobertura_condition"
+    );
+    Ok(())
+}
+
+#[test]
+fn llvm_branch_misses_and_missing_detail_warn_at_full_line_coverage() -> regen_core::Result<()> {
+    let limits = MapLimits::default();
+    let sources = BTreeMap::new();
+    let mut llvm = json!({"type":"llvm.coverage.json.export","data":[{"files":[{
+        "filename":"f","summary":{"lines":{"count":2,"covered":2},"branches":{"count":4,"covered":2}}
+    }]}]});
+    let read = |value: &Value, level: &str| -> regen_core::Result<Value> {
+        let bytes = value.to_string();
+        let report = report_map::map_builtin(
+            BuiltinFormat::LlvmCov,
+            bytes.as_bytes(),
+            &sources,
+            &limits,
+            &NeverCancel,
+        )?;
+        assert_eq!(report.rows[0].fields["level"].value, level);
+        report_map::coverage_report(
+            BuiltinFormat::LlvmCov,
+            bytes.as_bytes(),
+            &sources,
+            &limits,
+            &NeverCancel,
+        )
+    };
+    let summary = read(&llvm, "warning")?;
+    assert_eq!(summary["files"][0]["branch_detail"], "unavailable");
+    assert_eq!(summary["files"][0]["uncovered_branches"], json!([]));
+    llvm["data"][0]["files"][0]["branches"] =
+        json!([[1, 4, 1, 8, 2, 0, 0, 0, 4], [2, 5, 2, 7, 0, 3, 0, 0, 4]]);
+    let detailed = read(&llvm, "warning")?;
+    let missed = &detailed["files"][0]["uncovered_branches"];
+    assert_eq!(missed[0]["outcome"], "false");
+    assert_eq!(missed[0]["line"], 1);
+    assert_eq!(missed[1]["outcome"], "true");
+    assert_eq!(missed[1]["column"], 5);
+    llvm["data"][0]["files"][0]["branches"] = json!([[1, 4, 1, 8, 2, 1], [2, 5, 2, 7, 2, 3]]);
+    llvm["data"][0]["files"][0]["summary"]["branches"]["covered"] = json!(4);
+    assert_eq!(
+        read(&llvm, "note")?["files"][0]["uncovered_branches"],
+        json!([])
+    );
+    llvm["data"][0]["files"][0]["branches"] = json!([[1, 4, 1, 8, 2]]);
+    assert_eq!(read(&llvm, "note").unwrap_err().code, "llvm_cov_branch");
+    Ok(())
+}
+
+#[test]
+fn gcc_prefers_byte_columns_expands_tabs_and_retains_unbound_coordinates() -> regen_core::Result<()>
+{
+    let sources = BTreeMap::from([("f.c".to_owned(), b"first\n\tint flag;\n".to_vec())]);
+    let read = |caret: Value, finish: Value| {
+        let diagnostic = json!([{"kind":"warning","message":"unused","locations":[{"caret":caret,"finish":finish}]}]);
+        report_map::map_builtin(
+            BuiltinFormat::GccJson,
+            diagnostic.to_string().as_bytes(),
+            &sources,
+            &MapLimits::default(),
+            &NeverCancel,
+        )
+    };
+    for (basis, caret, finish) in [
+        (
+            "byte-column",
+            json!({"file":"f.c","line":2,"byte-column":6,"column":1}),
+            json!({"line":2,"byte-column":9,"column":2}),
+        ),
+        (
+            "display-column",
+            json!({"file":"f.c","line":2,"column":13}),
+            json!({"line":2,"column":16}),
+        ),
+    ] {
+        let report = read(caret, finish)?;
+        let loc = &report.rows[0].locations[0];
+        assert_eq!(loc["column_basis"].value, basis);
+        assert_eq!(loc["finish_column_basis"].value, basis);
+        assert_eq!(loc["byte_start"].value, 11);
+        assert_eq!(loc["byte_end"].value, 15);
+    }
+    for finish in [
+        json!({"line":2,"byte-column":5}),
+        json!({"line":2,"byte-column":99}),
+        json!({"line":3,"column":1}),
+        json!({"line":2,"column":9}),
+        json!({"line":0,"column":1}),
+    ] {
+        assert_eq!(
+            read(json!({"file":"f.c","line":2,"byte-column":6}), finish)
+                .unwrap_err()
+                .code,
+            "gcc_invalid_finish"
+        );
+    }
+    assert_eq!(
+        read(
+            json!({"file":"f.c","line":2,"column":3}),
+            json!({"line":2,"column":16})
+        )
+        .unwrap_err()
+        .code,
+        "gcc_display_column_ambiguous"
+    );
+    let unbound = read(
+        json!({"file":"external.c","line":41,"byte-column":3}),
+        json!({"line":42,"column":7}),
+    )?;
+    assert_eq!(unbound.rows[0].non_file_locations, 0);
+    let loc = &unbound.rows[0].locations[0];
+    assert_eq!(loc["file"].value, "external.c");
+    assert_eq!(loc["basis"].value, "reported");
+    assert_eq!(loc["line"].value, 41);
+    assert_eq!(loc["byte_column"].value, 3);
+    assert_eq!(loc["finish_line"].value, 42);
+    assert_eq!(loc["finish_column"].value, 7);
+    assert!(!loc.contains_key("byte_start"));
+    Ok(())
+}
+
+#[test]
+fn cyclonedx_maps_both_trees_validates_hashes_and_requires_composition() -> regen_core::Result<()> {
+    let read = |value: &Value| {
+        report_map::map_builtin(
+            BuiltinFormat::CycloneDx,
+            value.to_string().as_bytes(),
+            &BTreeMap::new(),
+            &MapLimits::default(),
+            &NeverCancel,
+        )
+    };
+    let mut bom = json!({"bomFormat":"CycloneDX","specVersion":"1.6",
+        "metadata":{"component":{"name":"app","components":[{"name":"sensor","bom-ref":"sensor",
+            "purl":"pkg:cargo/sensor@1","hashes":[{"alg":"SHA-256","content":"a".repeat(64)}]}]}},
+        "components":[{"name":"controller","components":[{"name":"chip","bom-ref":"chip","purl":"unparsed",
+            "hashes":[{"alg":"SHA-256","content":"not-a-digest"},{"alg":"bad","content":"b".repeat(64)}]}]}],
+        "dependencies":[{"ref":"sensor","dependsOn":["chip"]}]});
+    let report = read(&bom)?;
+    assert_eq!(report.completion.unwrap().value, false);
+    assert_eq!(report.omissions.unwrap()[0].value, "compositions_absent");
+    assert_eq!(report.rows[1].fields["component"].value, "sensor");
+    assert_eq!(
+        report.rows[1].fields["hashes"].value[0]["content"],
+        "a".repeat(64)
+    );
+    assert_eq!(report.rows[3].fields["component"].value, "chip");
+    assert_eq!(report.rows[3].fields["hash_count"].value, 0);
+    for (rule, level) in [
+        ("cyclonedx.hash.invalid", "error"),
+        ("cyclonedx.purl.invalid", "error"),
+        ("cyclonedx.composition.absent", "warning"),
+    ] {
+        assert!(
+            report
+                .rows
+                .iter()
+                .any(|r| r.fields["rule"].value == rule && r.fields["level"].value == level)
+        );
+    }
+    bom["compositions"] = json!([]);
+    assert_eq!(read(&bom)?.completion.unwrap().value, false);
+    bom["compositions"] = json!([{"aggregate":"complete"}]);
+    let chip = &mut bom["components"][0]["components"][0];
+    chip["purl"] = json!("pkg:generic/board/chip");
+    chip["hashes"] = json!([{"alg":"SHA-256","content":"b".repeat(64)}]);
+    let complete = read(&bom)?;
+    assert_eq!(complete.completion.unwrap().value, true);
+    assert_eq!(complete.rows.len(), 4);
+    assert_ne!(
+        complete.rows[1].fields["hashes"].value,
+        complete.rows[3].fields["hashes"].value
+    );
+    Ok(())
+}
+
+#[test]
+fn cyclonedx_digest_widths_purls_and_depth_are_bounded() -> regen_core::Result<()> {
+    let read = |component: Value| {
+        let bom = json!({"bomFormat":"CycloneDX","specVersion":"1.6","components":[component],
+            "compositions":[{"aggregate":"complete"}]});
+        report_map::map_builtin(
+            BuiltinFormat::CycloneDx,
+            bom.to_string().as_bytes(),
+            &BTreeMap::new(),
+            &MapLimits::default(),
+            &NeverCancel,
+        )
+    };
+    for (alg, len) in [
+        ("MD5", 32),
+        ("SHA-1", 40),
+        ("SHA-256", 64),
+        ("SHA-384", 96),
+        ("SHA-512", 128),
+        ("SHA3-256", 64),
+        ("SHA3-384", 96),
+        ("SHA3-512", 128),
+        ("BLAKE2b-256", 64),
+        ("BLAKE2b-384", 96),
+        ("BLAKE2b-512", 128),
+        ("BLAKE3", 64),
+    ] {
+        let result = read(
+            json!({"name":"lib","hashes":[{"alg":alg,"content":"F".repeat(len)},
+            {"alg":alg,"content":"F".repeat(len-1)},{"alg":alg,"content":"z".repeat(len)}]}),
+        )?;
+        assert_eq!(result.rows[0].fields["hash_count"].value, 1);
+        assert_eq!(
+            result.rows[1].fields["rule"].value,
+            "cyclonedx.hash.invalid"
+        );
+    }
+    for purl in [
+        "pkg:/lib",
+        "pkg:cargo/",
+        "pkg:cargo/a b",
+        "pkg:cargo/é",
+        "unparsed",
+    ] {
+        let result = read(json!({"name":"lib","purl":purl}))?;
+        assert_eq!(
+            result.rows[1].fields["rule"].value,
+            "cyclonedx.purl.invalid"
+        );
+    }
+    let mut component = json!({"name":"leaf"});
+    for _ in 0..32 {
+        component = json!({"name":"parent","components":[component]});
+    }
+    assert!(read(component).is_err());
+    Ok(())
+}

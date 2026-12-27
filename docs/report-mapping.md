@@ -163,14 +163,18 @@ In [MCP](agents/mcp.md), pass `format` and a `source` artifact to `regen_map`. U
 | `--format` | Input and result |
 | --- | --- |
 | `lcov`, `cobertura`, `llvm-cov` | Read LCOV `.info`, Cobertura XML or `llvm-cov export` JSON. Add `--output-format critx.coverage-report/1` for a digest-bound summary that CritX CERT can examine offline. |
-| `gcc-json` | Map compiler diagnostics with their messages, options and bound source ranges. |
+| `gcc-json` | Read compiler messages, options and reported coordinates. Bind the source file to resolve byte ranges. |
 | `otr` | Check Open Test Reporting event IDs, parent relationships and event closure. Aborted and skipped tests retain separate outcomes. |
-| `cyclonedx@1.6` | Check CycloneDX 1.5 or 1.6 JSON component identifiers, hashes, PURLs, dependencies and composition completeness. |
+| `cyclonedx@1.6` | Read CycloneDX 1.5 or 1.6 JSON, including nested components, dependency references and composition claims. |
 
 ```sh
 regen map --root . --format lcov --input coverage.info \
   --source src/lib.rs=src/lib.rs --output-format critx.coverage-report/1
 ```
+
+For GCC diagnostics, bind the original file with `--source URI=FILE`. ReGen uses `byte-column` when present. Display columns can differ after a tab or a multibyte character. An invalid `finish` refuses the import. Without the file, the coordinates remain unbound and cannot establish a source byte range.
+
+For CycloneDX, ReGen validates component hashes against the declared algorithm's digest length and hexadecimal syntax, checks package URL (PURL) syntax and follows nested `components`. A valid hash field alone cannot establish that the component bytes match. If `compositions` is absent, completeness is unknown. Require an explicit aggregate claim before treating an inventory as complete.
 
 For SARIF 2.1.0 (`--mapping sarif.toml`), ReGen also checks `invocations[].executionSuccessful == false` and emits an explicit `sarif.invocation.failed` error row so an aborted analyzer run cannot appear clean.
 

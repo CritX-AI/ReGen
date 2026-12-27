@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #![expect(
     clippy::indexing_slicing,
-    reason = "J-FALSE-POSITIVE: JSON reads yield null for absent keys and writes target constructed or shape-checked objects"
+    reason = "J-FALSE-POSITIVE: immutable serde_json::Value field reads return null for absent keys after closed-shape validation"
 )]
 use super::{
     BTreeMap, BTreeSet, INVENTORY, PLAN, Result, V, array, distinct, has, invalid, json, num,
@@ -72,65 +72,12 @@ pub(super) fn bindings(v: &V) -> Result<Vec<V>> {
         .map(|(key, ((n, h), _))| json!({"key":key,"byte_len":n,"sha256":h}))
         .collect())
 }
-/// Frozen target observations and paired instrumentation traces. ReGen
-/// checks the declarations and binding closure without running a probe.
-pub(super) fn measurement(v: &V) -> Result<Vec<V>> {
-    let equivalent = v["format"] == super::EQUIVALENCE;
-    let fields = if equivalent {
-        ["baseline", "instrumented"]
-    } else {
-        ["required", "measured"]
-    };
-    let allowed = [
-        "format",
-        "id",
-        "revision",
-        "authority_boundary",
-        "artifacts",
-        fields[0],
-        fields[1],
-    ];
-    let auth = &v["authority_boundary"];
-    if !shape::id(string(&v["id"]))
-        || num(&v["revision"]) == 0
-        || v.as_object()
-            .is_none_or(|o| o.keys().any(|k| !allowed.contains(&k.as_str())))
-        || auth
-            .as_object()
-            .is_none_or(|o| o.len() != 2 || o.values().any(|flag| flag != false))
-        || !has(auth, "domain_acceptance")
-        || !has(auth, "external_authority")
-        || fields
-            .iter()
-            .any(|k| v[*k].as_object().is_none_or(|o| o.is_empty()))
-        || !super::wire_budget(v, 0)
-    {
-        return Err(invalid());
-    }
-    let artifacts = array(&v["artifacts"]);
-    if artifacts.is_empty() || artifacts.len() > 4096 - 2 * usize::from(equivalent) {
-        return Err(invalid());
-    }
-    let mut entries = artifacts.to_vec();
-    if equivalent {
-        entries.push(v["baseline"].clone());
-        entries.push(v["instrumented"].clone());
-    }
-    entries.sort_by(|a, b| string(&a["key"]).cmp(string(&b["key"])));
-    let mut manifest = super::inventory(entries);
-    if !shape::valid(&manifest) || !super::wire::inventory(&manifest) {
-        return Err(invalid());
-    }
-    let V::Array(entries) = manifest["entries"].take() else {
-        return Err(invalid());
-    };
-    Ok(entries)
-}
+// Closed shapes and the parser's depth bound precede this walk. Borrow
+// the bindings during admission and materialize entries only for projection.
+type Originals<'a> = BTreeMap<&'a str, (u64, &'a str)>;
 
-// Lifecycle/review schema checks and the parser's depth bound precede
-// this walk. Only complete byte references contribute to the inventory.
-pub(super) fn artifacts(record: &V) -> Result<Vec<V>> {
-    fn visit<'a>(v: &'a V, keys: &mut BTreeMap<&'a str, (u64, &'a str)>) -> Result<()> {
+fn originals(record: &V) -> Result<Originals<'_>> {
+    fn visit<'a>(v: &'a V, keys: &mut Originals<'a>) -> Result<()> {
         match v {
             V::Object(fields) if has(v, "key") && has(v, "sha256") && has(v, "byte_len") => {
                 if fields
@@ -169,11 +116,31 @@ pub(super) fn artifacts(record: &V) -> Result<Vec<V>> {
         Ok(())
     }
     let mut keys = BTreeMap::new();
-    visit(record, &mut keys)?;
-    if keys.is_empty() {
-        return Err(invalid());
+    // The inventory describes the originals. It cannot itself be an entry.
+    // These closed shapes contain byte bindings only at the declared sites.
+    if matches!(
+        string(&record["format"]),
+        super::RECIPE | super::MEASUREMENT | super::EQUIVALENCE
+    ) {
+        for (field, child) in record.as_object().ok_or_else(invalid)? {
+            if field != "inventory" {
+                visit(child, &mut keys)?;
+            }
+        }
+        if keys.contains_key(string(&record["inventory"]["key"])) {
+            return Err(invalid());
+        }
+    } else {
+        visit(record, &mut keys)?;
+        if keys.is_empty() {
+            return Err(invalid());
+        }
     }
-    Ok(keys
+    Ok(keys)
+}
+
+pub(super) fn artifacts(record: &V) -> Result<Vec<V>> {
+    Ok(originals(record)?
         .into_iter()
         .map(|(key, (byte_len, sha256))| json!({"key":key,"byte_len":byte_len,"sha256":sha256}))
         .collect())
@@ -182,46 +149,83 @@ pub(super) fn artifacts(record: &V) -> Result<Vec<V>> {
 fn text(v: &V) -> bool {
     !string(v).trim().is_empty()
 }
-pub(super) fn recipe(v: &V) -> bool {
-    fn bounded(authority: &V) -> bool {
-        authority.as_object().is_some_and(|flags| {
-            flags.values().all(|value| value == false)
-                && ((flags.contains_key("executed") && flags.contains_key("authorized"))
-                    || (flags.contains_key("domain_acceptance")
-                        && (flags.contains_key("release_authorized")
-                            || flags.contains_key("external_authority"))))
-        })
+// Foundation Key::check_destination also rejects device names, short-name
+// aliases and components that lose their suffix on a Windows destination.
+fn destination(path: &str) -> bool {
+    path.split('/').all(|part| {
+        let stem = part
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .trim_end_matches(' ')
+            .to_ascii_uppercase();
+        let device = matches!(
+            stem.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        ) || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|n| {
+                matches!(n, "¹" | "²" | "³")
+                    || n.len() == 1 && n.bytes().all(|b| b.is_ascii_digit())
+            });
+        !device
+            && !part.ends_with(['.', ' '])
+            && !part.contains([':', '*', '?', '"', '<', '>', '|'])
+            && !stem
+                .rsplit_once('~')
+                .is_some_and(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+pub(super) fn evidence(v: &V) -> bool {
+    if originals(v).is_err() {
+        return false;
     }
-    let declarative = |record: &V| {
-        [
-            "executed",
-            "authorized",
-            "domain_acceptance",
-            "release_authorized",
-            "external_authority",
-        ]
-        .iter()
-        .all(|key| record.get(key).is_none_or(|value| value == false))
-            && record.get("authority").is_none_or(bounded)
-            && record.get("authority_boundary").is_none_or(bounded)
-    };
-    let steps = &v["steps"];
-    text(&v["id"])
-        && num(&v["revision"]) >= 1
-        && (has(v, "authority") || has(v, "authority_boundary"))
-        && declarative(v)
-        && !array(steps).is_empty()
-        && ordered(steps, "id")
-        && array(steps).iter().all(|step| {
-            text(&step["id"])
-                && matches!(
-                    string(&step["pillar"]),
-                    "test" | "static_analysis" | "model_check" | "prover"
-                )
-                && matches!(string(&step["language"]), "c" | "cpp" | "rust" | "polyglot")
-                && matches!(string(&step["strength"]), "V1" | "V2" | "V3" | "V4" | "V5")
-                && declarative(step)
-        })
+    match string(&v["format"]) {
+        super::RECIPE => {
+            let steps = &v["steps"];
+            unique(steps, "id")
+                && array(steps).iter().all(|step| {
+                    let outputs = &step["outputs"];
+                    let recorded = array(outputs).iter().filter(|o| has(o, "recorded")).count();
+                    ordered(&step["inputs"], "key")
+                        && array(&step["inputs"]).len() + recorded <= 1024
+                        && array(&step["tool"]["env_allowlist"])
+                            .iter()
+                            .map(string)
+                            .is_sorted_by(|a, b| a < b)
+                        && unique(outputs, "role")
+                        && unique(outputs, "output_relpath")
+                        && array(outputs)
+                            .iter()
+                            .all(|o| destination(string(&o["output_relpath"])))
+                })
+        }
+        super::MEASUREMENT => {
+            let samples = &v["samples"];
+            let seq = &samples["sequence_column"];
+            let time = &samples["timestamp_column"];
+            seq != time
+                && unique(&v["channels"], "id")
+                && array(&v["channels"]).iter().all(|ch| {
+                    &ch["column"] != seq
+                        && &ch["column"] != time
+                        && ch["min_value"]
+                            .as_i64()
+                            .zip(ch["max_value"].as_i64())
+                            .is_none_or(|(lo, hi)| lo <= hi)
+                })
+        }
+        super::EQUIVALENCE => {
+            let a = &v["uninstrumented_artifact"];
+            let b = &v["instrumented_artifact"];
+            a["key"] != b["key"]
+                && a["sha256"] != b["sha256"]
+                && v["uninstrumented_trace"]["key"] != v["instrumented_trace"]["key"]
+        }
+        _ => false,
+    }
 }
 fn criterion(s: &str) -> bool {
     let numbered =

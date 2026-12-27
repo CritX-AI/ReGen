@@ -118,6 +118,25 @@ pub(super) fn schedule(report: &Value) -> Result<Vec<Value>> {
     Ok(schedule)
 }
 
+#[derive(Debug)]
+pub(super) enum Readback {
+    Satisfied(String),
+    Conditional(String),
+}
+
+impl Readback {
+    pub(super) fn satisfied(&self) -> bool {
+        matches!(self, Self::Satisfied(_))
+    }
+
+    pub(super) fn cell(&self) -> String {
+        match self {
+            Self::Satisfied(value) => format!("satisfied — {value}"),
+            Self::Conditional(value) => format!("conditional — {value}"),
+        }
+    }
+}
+
 impl Requirements {
     pub(super) fn rows(&self) -> &[Requirement; 6] {
         &self.rows
@@ -237,19 +256,27 @@ impl Requirements {
     }
 
     /// Compare all service values against independent readback of each target.
-    /// Kubernetes Deployments normalize container restart policy to `Always`;
+    /// The Kubernetes projection sets the restart policy to `Always` and exposes
+    /// container-only ports through `ClusterIP` Services.
     /// Podman Quadlet and reconstructed Compose restore the full specification.
     pub(super) fn readback(
         &self,
         spec: &WorkloadSpec,
         format: SpecFormat,
         bytes: &[u8],
-    ) -> Result<[String; 6]> {
+    ) -> Result<[Readback; 6]> {
+        use Readback::{Conditional, Satisfied};
         let got = workload_spec::parse_spec(format, bytes)?;
         let mut expected = spec.clone();
         if format == SpecFormat::K8s {
             for svc in &mut expected.services {
                 svc.restart = workload_spec::RestartPolicy::Always;
+                for port in &mut svc.ports {
+                    if port.scope == workload_spec::PortScope::ContainerOnly {
+                        port.scope = workload_spec::PortScope::ClusterService;
+                        port.service_port = Some(port.target);
+                    }
+                }
             }
         }
         if got.services != expected.services
@@ -264,37 +291,37 @@ impl Requirements {
         let (images, ports, volumes, hardening, quota, order) = match format {
             SpecFormat::K8s => (
                 "Deployment images",
-                "ClusterIP Service port (external ingress required)",
+                Conditional(format!("ClusterIP is internal. Publishing {port} requires an external Ingress, Gateway or LoadBalancer.")),
                 "PVCs and volumeMounts",
                 "securityContext",
                 "resources.limits",
-                "Readiness probes and dependency annotations; Deployment restart is Always.",
+                Conditional("io.critx.depends-on annotations do not enforce three startup waves. readinessProbe gates traffic only. Deployments use Always instead of on-failure.".to_owned()),
             ),
             SpecFormat::Quadlet => (
                 "Image",
-                "PublishPort",
+                Satisfied(format!("PublishPort = {port}")),
                 "Volume",
                 "ReadOnly and DropCapability",
                 "PodmanArgs",
-                "After and Requires with Notify=healthy; restart on failure.",
+                Satisfied("After and Requires with Notify=healthy and restart on failure.".to_owned()),
             ),
             SpecFormat::Compose => (
                 "services.*.image",
-                "services.cert-gate.ports[0]",
+                Satisfied(format!("services.cert-gate.ports[0] = {port}")),
                 "volumes",
                 "user and security_opt",
                 "deploy.resources.limits",
-                start.as_str(),
+                Satisfied(start.clone()),
             ),
             _ => return Err(invalid("unexpected deployment target")),
         };
         Ok([
-            format!("{images} ({pin})"),
-            format!("{ports} = {port}"),
-            format!("{volumes} = {mount}"),
-            format!("{hardening} ({user})"),
-            format!("{quota} = {budget}"),
-            order.to_owned(),
+            Satisfied(format!("{images} ({pin})")),
+            ports,
+            Satisfied(format!("{volumes} = {mount}")),
+            Satisfied(format!("{hardening} ({user})")),
+            Satisfied(format!("{quota} = {budget}")),
+            order,
         ])
     }
 }
@@ -320,7 +347,21 @@ mod tests {
                 workload_spec::project_spec(SpecFormat::Compose, format, &source, opts)?;
             let candidate = projected.candidate.ok_or("missing candidate")?;
             let cells = req.readback(&spec, format, &candidate)?;
-            assert!(cells.get(1).is_some_and(|v| v.contains("8443:8443/tcp")));
+            assert!(
+                cells
+                    .get(1)
+                    .is_some_and(|v| v.cell().contains("8443:8443/tcp"))
+            );
+            let conditional = IDS
+                .into_iter()
+                .zip(&cells)
+                .filter_map(|(id, cell)| (!cell.satisfied()).then_some(id))
+                .collect::<Vec<_>>();
+            if format == SpecFormat::K8s {
+                assert_eq!(conditional, ["REQ-REL-2", "REQ-REL-6"]);
+            } else {
+                assert!(conditional.is_empty());
+            }
             let changed = std::str::from_utf8(&candidate)?.replace("pg_isready", "wrong_probe");
             assert!(req.readback(&spec, format, changed.as_bytes()).is_err());
             if format == SpecFormat::Quadlet {
@@ -332,7 +373,11 @@ mod tests {
                 )?
                 .candidate
                 .ok_or("missing rebuilt Compose")?;
-                req.readback(&spec, SpecFormat::Compose, &rebuilt)?;
+                assert!(
+                    req.readback(&spec, SpecFormat::Compose, &rebuilt)?
+                        .iter()
+                        .all(Readback::satisfied)
+                );
             }
         }
         Ok(())

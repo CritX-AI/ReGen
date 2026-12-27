@@ -783,3 +783,58 @@ fn configured_commands_preserve_inputs_and_prior_recovery_authority() {
         b"foreign recovery state"
     );
 }
+
+#[cfg(feature = "toml")]
+#[test]
+fn receiver_hazards_distinguish_zero_and_the_binary64_integer_boundary()
+-> Result<(), Box<dyn std::error::Error>> {
+    for (token, inexact) in [
+        ("0.0", 0),
+        ("1e-325", 1),
+        ("5e-324", 1),
+        ("9007199254740992", 0),
+        ("9007199254740993", 1),
+    ] {
+        let dir = Directory::new();
+        fs::write(dir.0.join("policy.toml"), format!("v = {token}\n"))?;
+        let run = success(&dir.run(&[
+            "roundtrip",
+            "--from",
+            "toml",
+            "--via",
+            "json",
+            "--input",
+            "policy.toml",
+            "--output",
+            "checked",
+            "--relation",
+            "toml-values",
+            "--evidence",
+            "none",
+            "--json",
+        ]));
+        let forward = fs::read_to_string(dir.0.join("checked/forward.json"))?;
+        let offset = forward.find(token).ok_or("numeric spelling changed")?;
+        let record: Value =
+            serde_json::from_slice(&fs::read(dir.0.join("checked/regen-roundtrip.json"))?)?;
+        assert_eq!(
+            record.pointer("/relation/verdict").ok_or("verdict")?,
+            "pass",
+            "{token}"
+        );
+        let hazards = run.get("receiver_hazards").ok_or("run hazards")?;
+        assert_eq!(
+            hazards,
+            record.get("receiver_hazards").ok_or("record hazards")?
+        );
+        assert_eq!(
+            hazards,
+            &json!({
+                "binary64_inexact":inexact, "first_inexact_byte":(inexact==1).then_some(offset),
+                "unchecked_numbers":0,"negative_zeros":0
+            }),
+            "{token}"
+        );
+    }
+    Ok(())
+}

@@ -263,14 +263,8 @@ fn the_record_is_what_the_build_does() {
             "csv-to-rst-needs-checked",
             reads("csv") && reads("rst-needs"),
         ),
-        (
-            "compose-to-csv-checked",
-            reads("compose") && reads("csv"),
-        ),
-        (
-            "csv-to-compose-checked",
-            reads("csv") && reads("compose"),
-        ),
+        ("compose-to-csv-checked", reads("compose") && reads("csv")),
+        ("csv-to-compose-checked", reads("csv") && reads("compose")),
         (
             "compose-to-jsonl-checked",
             reads("compose") && reads("jsonl"),

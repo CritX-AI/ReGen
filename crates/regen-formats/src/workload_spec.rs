@@ -176,9 +176,42 @@ pub enum EnvSource {
     SecretHandle { name: String, key: String },
 }
 
+/// The network on which a listener is reachable.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PortScope {
+    Host,
+    ClusterService,
+    ContainerOnly,
+}
+
+impl PortScope {
+    fn for_ports(published: Option<u16>, service_port: Option<u16>) -> Self {
+        if published.is_some() {
+            Self::Host
+        } else if service_port.is_some() {
+            Self::ClusterService
+        } else {
+            Self::ContainerOnly
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Host => "host",
+            Self::ClusterService => "cluster_service",
+            Self::ContainerOnly => "container_only",
+        }
+    }
+}
+
 /// Port mapping declaration.
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
 pub struct PortMapping {
+    pub scope: PortScope,
+    /// Kubernetes Service port, independent of any host or node port.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub service_port: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host_ip: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -338,16 +371,39 @@ pub struct UpdatePolicy {
     pub failure_action: Option<String>,
 }
 
-/// Startup dependency condition between services.
+/// Service startup condition or a single systemd unit relation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DependencyCondition {
     ServiceStarted,
     ServiceHealthy,
     ServiceCompletedSuccessfully,
+    UnitAfter,
+    UnitRequires,
+    UnitWants,
 }
 
 impl DependencyCondition {
+    fn from_record(value: &str) -> Result<Self> {
+        match value {
+            "unit_after" => Ok(Self::UnitAfter),
+            "unit_requires" => Ok(Self::UnitRequires),
+            "unit_wants" => Ok(Self::UnitWants),
+            _ => Self::from_str_strict(value),
+        }
+    }
+
+    fn membership_only(self) -> bool {
+        matches!(self, Self::UnitRequires | Self::UnitWants)
+    }
+
+    fn compose_condition(self) -> &'static str {
+        match self {
+            Self::UnitAfter | Self::UnitRequires | Self::UnitWants => Self::ServiceStarted.as_str(),
+            _ => self.as_str(),
+        }
+    }
+
     fn from_str_strict(value: &str) -> Result<Self> {
         match value {
             "service_started" => Ok(Self::ServiceStarted),
@@ -366,6 +422,9 @@ impl DependencyCondition {
             Self::ServiceStarted => "service_started",
             Self::ServiceHealthy => "service_healthy",
             Self::ServiceCompletedSuccessfully => "service_completed_successfully",
+            Self::UnitAfter => "unit_after",
+            Self::UnitRequires => "unit_requires",
+            Self::UnitWants => "unit_wants",
         }
     }
 }
@@ -1003,12 +1062,16 @@ fn parse_port_short(spec: &str) -> Result<PortMapping> {
     let parts: Vec<&str> = addr_part.split(':').collect();
     match parts.as_slice() {
         [target] => Ok(PortMapping {
+            scope: PortScope::ContainerOnly,
+            service_port: None,
             host_ip: None,
             published: None,
             target: parse_port_u16(target)?,
             protocol,
         }),
         [published, target] => Ok(PortMapping {
+            scope: PortScope::Host,
+            service_port: None,
             host_ip: None,
             published: Some(parse_port_u16(published)?),
             target: parse_port_u16(target)?,
@@ -1021,6 +1084,8 @@ fn parse_port_short(spec: &str) -> Result<PortMapping> {
                 "Host IP in port mapping is invalid",
             )?;
             Ok(PortMapping {
+                scope: PortScope::Host,
+                service_port: None,
                 host_ip: Some((*host_ip).to_owned()),
                 published: Some(parse_port_u16(published)?),
                 target: parse_port_u16(target)?,
@@ -1072,7 +1137,7 @@ fn write_yaml_ports(out: &mut String, ports: &[PortMapping], pad: &str) {
     for (published, key) in [(true, "ports"), (false, "expose")] {
         let mut selected = ports
             .iter()
-            .filter(|p| p.published.is_some() == published)
+            .filter(|p| (p.scope == PortScope::Host) == published)
             .peekable();
         if selected.peek().is_some() {
             let _ = writeln!(out, "{pad}{key}:");
@@ -1085,15 +1150,25 @@ fn write_yaml_ports(out: &mut String, ports: &[PortMapping], pad: &str) {
 
 fn format_port_short(port: &PortMapping) -> String {
     let mut s = String::new();
-    if let Some(ip) = &port.host_ip {
-        s.push_str(ip);
-        s.push(':');
-    }
-    if let Some(pub_port) = port.published {
+    if port.scope == PortScope::Host
+        && let Some(pub_port) = port.published
+    {
+        if let Some(ip) = &port.host_ip {
+            s.push_str(ip);
+            s.push(':');
+        }
         let _ = write!(s, "{pub_port}:");
     }
     let _ = write!(s, "{}/{}", port.target, port.protocol);
     s
+}
+
+fn format_port_record(port: &PortMapping) -> String {
+    let short = format_port_short(port);
+    match port.service_port {
+        Some(service) => format!("service={service},{short}"),
+        None => short,
+    }
 }
 
 fn parse_volume_short(spec: &str, named_volumes: &BTreeSet<String>) -> Result<MountSpec> {
@@ -1415,6 +1490,8 @@ fn parse_compose(input: &[u8]) -> Result<WorkloadSpec> {
                             .filter(|&v| v > 0)
                             .ok_or_else(|| invalid("invalid_port", "Invalid numeric port"))?;
                         PortMapping {
+                            scope: PortScope::ContainerOnly,
+                            service_port: None,
                             host_ip: None,
                             published: None,
                             target: p,
@@ -1458,6 +1535,8 @@ fn parse_compose(input: &[u8]) -> Result<WorkloadSpec> {
                             "Port protocol must be tcp or udp",
                         )?;
                         PortMapping {
+                            scope: PortScope::for_ports(published, None),
+                            service_port: None,
                             host_ip,
                             published,
                             target,
@@ -2039,6 +2118,11 @@ fn parse_k8s_pod_spec(
 
     let mut ports = Vec::new();
     if let Some(port_arr) = container.get("ports").and_then(Value::as_array) {
+        require(
+            port_arr.len() <= MAX_LIST_ITEMS,
+            "invalid_port",
+            "Too many container ports",
+        )?;
         for p in port_arr {
             let target = p
                 .get("containerPort")
@@ -2046,17 +2130,15 @@ fn parse_k8s_pod_spec(
                 .and_then(|v| u16::try_from(v).ok())
                 .filter(|&v| v > 0)
                 .ok_or_else(|| invalid("invalid_port", "containerPort must be 1–65535"))?;
-            let published = p
-                .get("hostPort")
-                .and_then(Value::as_u64)
-                .and_then(|v| u16::try_from(v).ok())
-                .filter(|&v| v > 0);
+            let published = p.get("hostPort").map(k8s_port).transpose()?;
             let protocol = p
                 .get("protocol")
                 .and_then(Value::as_str)
                 .unwrap_or("TCP")
                 .to_ascii_lowercase();
             ports.push(PortMapping {
+                scope: PortScope::for_ports(published, None),
+                service_port: None,
                 host_ip: p.get("hostIP").and_then(Value::as_str).map(str::to_owned),
                 published,
                 target,
@@ -2237,7 +2319,7 @@ fn parse_k8s_pod_spec(
     {
         for raw in dep_str.split(',').map(str::trim).filter(|s| !s.is_empty()) {
             let (svc, cond) = match raw.split_once(':') {
-                Some((s, c)) => (s.trim(), DependencyCondition::from_str_strict(c.trim())?),
+                Some((s, c)) => (s.trim(), DependencyCondition::from_record(c.trim())?),
                 None => (raw, DependencyCondition::ServiceHealthy),
             };
             screen.validate_service_id(svc)?;
@@ -2286,6 +2368,19 @@ fn parse_k8s_pod_spec(
         depends_on,
         secret_handles: svc_secrets,
     })
+}
+
+fn k8s_port(value: &Value) -> Result<u16> {
+    value
+        .as_u64()
+        .and_then(|n| u16::try_from(n).ok())
+        .filter(|&n| n > 0)
+        .ok_or_else(|| {
+            invalid(
+                "invalid_port",
+                "Expected a numeric Kubernetes port in 1..=65535",
+            )
+        })
 }
 
 #[expect(
@@ -2503,44 +2598,57 @@ fn parse_k8s(input: &[u8]) -> Result<WorkloadSpec> {
                     .and_then(Value::as_str)
                     .unwrap_or(name)
                     .to_owned();
+                let node = match spec.get("type").map_or(Some("ClusterIP"), Value::as_str) {
+                    Some("ClusterIP") => false,
+                    Some("NodePort") => true,
+                    _ => {
+                        return Err(invalid(
+                            "k8s_service",
+                            "Use a ClusterIP or NodePort Service",
+                        ));
+                    }
+                };
                 let mut mapped = Vec::new();
-                if let Some(port_arr) = spec.get("ports").and_then(Value::as_array) {
+                if let Some(ports) = spec.get("ports") {
+                    let port_arr = ports
+                        .as_array()
+                        .ok_or_else(|| invalid("invalid_port", "Service ports must be an array"))?;
+                    require(
+                        port_arr.len() <= MAX_LIST_ITEMS,
+                        "invalid_port",
+                        "Too many Service ports",
+                    )?;
                     for p in port_arr {
-                        let published = p
-                            .get("port")
-                            .and_then(Value::as_u64)
-                            .and_then(|v| u16::try_from(v).ok())
-                            .filter(|&v| v > 0);
+                        let service_port =
+                            k8s_port(p.get("port").ok_or_else(|| {
+                                invalid("invalid_port", "Service requires port")
+                            })?)?;
                         let target = p
                             .get("targetPort")
-                            .and_then(Value::as_u64)
-                            .and_then(|v| u16::try_from(v).ok())
-                            .filter(|&v| v > 0)
-                            .or(published)
-                            .ok_or_else(|| {
-                                invalid(
-                                    "invalid_port",
-                                    "Service port requires numeric port/targetPort",
-                                )
-                            })?;
+                            .map(k8s_port)
+                            .transpose()?
+                            .unwrap_or(service_port);
+                        let published = p.get("nodePort").map(k8s_port).transpose()?;
+                        require(
+                            node == published.is_some(),
+                            "invalid_port",
+                            "Only NodePort Services require an explicit nodePort",
+                        )?;
                         let protocol = p
                             .get("protocol")
                             .and_then(Value::as_str)
                             .unwrap_or("TCP")
                             .to_ascii_lowercase();
-                        // A ClusterIP port has no host binding. The offline
-                        // projection distinguishes it from a mapped host port.
-                        let internal = metadata
-                            .get("annotations")
-                            .and_then(|a| a.get("io.critx.internal-ports"))
-                            .and_then(Value::as_str)
-                            .is_some_and(|s| {
-                                s.split(',')
-                                    .any(|entry| entry == format!("{target}/{protocol}"))
-                            });
+                        require(
+                            matches!(protocol.as_str(), "tcp" | "udp"),
+                            "invalid_port",
+                            "Use TCP or UDP",
+                        )?;
                         mapped.push(PortMapping {
+                            scope: PortScope::for_ports(published, Some(service_port)),
+                            service_port: Some(service_port),
                             host_ip: None,
-                            published: published.filter(|_| !internal),
+                            published,
                             target,
                             protocol,
                         });
@@ -2557,19 +2665,31 @@ fn parse_k8s(input: &[u8]) -> Result<WorkloadSpec> {
         }
     }
 
-    // Merge Service published ports onto their matching workload if not already set.
+    // A Service can refine a plain container listener. A Pod hostPort is
+    // independent and must survive even when a Service targets that port.
     for (target_app, ports) in service_ports {
         if let Some(svc) = services.get_mut(&target_app) {
             for sp in ports {
+                let matches_target =
+                    |p: &PortMapping| p.target == sp.target && p.protocol == sp.protocol;
                 if let Some(existing) = svc
                     .ports
                     .iter_mut()
-                    .find(|p| p.target == sp.target && p.protocol == sp.protocol)
+                    .find(|p| matches_target(p) && p.scope == PortScope::ContainerOnly)
                 {
-                    if existing.published.is_none() {
-                        existing.published = sp.published;
-                    }
-                } else {
+                    *existing = sp;
+                } else if !svc.ports.iter().any(|p| {
+                    matches_target(p)
+                        && p.scope == PortScope::Host
+                        && p.service_port.is_none()
+                        && sp.scope == PortScope::ClusterService
+                        && p.published == sp.service_port
+                }) {
+                    require(
+                        svc.ports.len() < MAX_LIST_ITEMS,
+                        "invalid_port",
+                        "Too many workload ports",
+                    )?;
                     svc.ports.push(sp);
                 }
             }
@@ -2605,6 +2725,61 @@ fn parse_pod_extended(input: &[u8]) -> Result<WorkloadSpec> {
     parse_k8s(input)
 }
 
+const NIXOS_RELATIONS: [(&str, DependencyCondition); 3] = [
+    ("after", DependencyCondition::UnitAfter),
+    ("requires", DependencyCondition::UnitRequires),
+    ("wants", DependencyCondition::UnitWants),
+];
+
+fn parse_nixos_dependencies(
+    containers: Option<&Value>,
+    unit: Option<&Value>,
+    screen: &Screens,
+) -> Result<Vec<DependencySpec>> {
+    let mut dependencies = BTreeSet::new();
+    let started = DependencyCondition::ServiceStarted;
+    let relations =
+        NIXOS_RELATIONS.map(|(key, condition)| (unit.and_then(|u| u.get(key)), condition));
+    for (value, condition) in std::iter::once((containers, started)).chain(relations) {
+        let Some(value) = value else { continue };
+        let names = value
+            .as_array()
+            .ok_or_else(|| invalid("invalid_depends_on", "Supply a list of dependencies"))?;
+        require(
+            names.len() <= MAX_LIST_ITEMS,
+            "list_limit",
+            "Too many unit dependencies",
+        )?;
+        for name in names {
+            let name = name
+                .as_str()
+                .ok_or_else(|| invalid("invalid_depends_on", "Dependency names must be strings"))?;
+            let target = if condition == started {
+                name
+            } else {
+                name.strip_prefix("podman-")
+                    .and_then(|s| s.strip_suffix(".service"))
+                    .ok_or_else(|| invalid("invalid_depends_on", "Expected podman-<id>.service"))?
+            };
+            screen.validate_service_id(target)?;
+            // dependsOn already supplies both ordering and required membership.
+            if condition != DependencyCondition::UnitWants
+                && dependencies.contains(&(target, started))
+            {
+                continue;
+            }
+            dependencies.insert((target, condition));
+        }
+    }
+    Ok(dependencies
+        .into_iter()
+        .map(|(service, condition)| DependencySpec {
+            service: service.to_owned(),
+            condition,
+        })
+        .collect())
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "J-INTERFACE: NixOS oci-containers reader parses all container options and Podman extraOptions in one pass"
@@ -2635,25 +2810,10 @@ fn parse_nixos_extended(input: &[u8]) -> Result<WorkloadSpec> {
         "Supply between 1 and 64 containers",
     )?;
 
-    let systemd_restarts: BTreeMap<String, RestartPolicy> = obj
+    let systemd_services = obj
         .get("systemd")
         .and_then(|s| s.get("services"))
-        .and_then(Value::as_object)
-        .map_or_else(BTreeMap::new, |svcs| {
-            let mut out = BTreeMap::new();
-            for (unit, cfg) in svcs {
-                if let Some(svc_id) = unit.strip_prefix("podman-")
-                    && let Some(r) = cfg
-                        .get("serviceConfig")
-                        .and_then(|sc| sc.get("Restart"))
-                        .and_then(Value::as_str)
-                    && let Ok(policy) = RestartPolicy::from_systemd(r)
-                {
-                    out.insert(svc_id.to_owned(), policy);
-                }
-            }
-            out
-        });
+        .and_then(Value::as_object);
 
     let mut named_volumes = BTreeSet::new();
     let mut services = BTreeMap::new();
@@ -2774,23 +2934,8 @@ fn parse_nixos_extended(input: &[u8]) -> Result<WorkloadSpec> {
                 mounts.push(m);
             }
         }
-        let mut depends_on = Vec::new();
-        if let Some(deps) = c.get("dependsOn").and_then(Value::as_array) {
-            for d in deps {
-                let target = d.as_str().ok_or_else(|| {
-                    invalid(
-                        "invalid_depends_on",
-                        "dependsOn entries must be service names",
-                    )
-                })?;
-                screen.validate_service_id(target)?;
-                depends_on.push(DependencySpec {
-                    service: target.to_owned(),
-                    condition: DependencyCondition::ServiceStarted,
-                });
-            }
-            depends_on.sort();
-        }
+        let unit = systemd_services.and_then(|services| services.get(&format!("podman-{svc_id}")));
+        let depends_on = parse_nixos_dependencies(c.get("dependsOn"), unit, screen)?;
 
         let mut read_only_rootfs = false;
         let mut no_new_privileges = false;
@@ -2852,9 +2997,11 @@ fn parse_nixos_extended(input: &[u8]) -> Result<WorkloadSpec> {
             start_period: hc_start,
         });
         let auto_start = c.get("autoStart").and_then(Value::as_bool).unwrap_or(false);
-        let restart = systemd_restarts
-            .get(svc_id)
-            .copied()
+        let restart = unit
+            .and_then(|u| u.get("serviceConfig"))
+            .and_then(|cfg| cfg.get("Restart"))
+            .and_then(Value::as_str)
+            .and_then(|r| RestartPolicy::from_systemd(r).ok())
             .unwrap_or(if auto_start {
                 RestartPolicy::Always
             } else {
@@ -2945,6 +3092,7 @@ fn parse_quadlet_extended(input: &[u8]) -> Result<WorkloadSpec> {
     )?;
 
     let mut services: BTreeMap<String, ServiceSpec> = BTreeMap::new();
+    let mut healthy_providers = BTreeSet::new();
     let mut named_volumes = BTreeSet::new();
     let mut secret_handles = BTreeSet::new();
 
@@ -2970,12 +3118,11 @@ fn parse_quadlet_extended(input: &[u8]) -> Result<WorkloadSpec> {
         let mut hc_timeout = None;
         let mut hc_retries = None;
         let mut hc_start = None;
-        let mut notify_healthy = false;
         let mut limits = ResourceLimits::default();
         let mut restart = RestartPolicy::No;
         let mut has_install_wanted = false;
-        let mut after_units: Vec<String> = Vec::new();
-        let mut requires_units: BTreeSet<String> = BTreeSet::new();
+        let mut notify_healthy = false;
+        let mut relations = BTreeSet::new();
 
         for raw in lines {
             let line = raw.trim();
@@ -2993,20 +3140,24 @@ fn parse_quadlet_extended(input: &[u8]) -> Result<WorkloadSpec> {
                 ("[Unit]", "Description") => {
                     screen.screen_literal_value(val)?;
                 }
-                ("[Unit]", "After") => {
-                    for u in val.split_whitespace() {
-                        if let Some(base) = u.strip_suffix(".service") {
-                            after_units.push(base.to_owned());
-                        }
-                    }
-                }
-                ("[Unit]", "Requires" | "Wants") => {
-                    for u in val.split_whitespace() {
-                        if let Some(base) = u.strip_suffix(".service") {
-                            requires_units.insert(base.to_owned());
-                            if !after_units.iter().any(|a| a == base) {
-                                after_units.push(base.to_owned());
-                            }
+                ("[Unit]", "After" | "Requires" | "Wants") => {
+                    let condition = match key {
+                        "After" => DependencyCondition::UnitAfter,
+                        "Requires" => DependencyCondition::UnitRequires,
+                        _ => DependencyCondition::UnitWants,
+                    };
+                    for unit in val.split_whitespace() {
+                        if let Some(base) = unit.strip_suffix(".service") {
+                            screen.validate_service_id(base)?;
+                            relations.insert(DependencySpec {
+                                service: base.to_owned(),
+                                condition,
+                            });
+                            require(
+                                relations.len() <= MAX_LIST_ITEMS,
+                                "list_limit",
+                                "Too many unit dependencies",
+                            )?;
                         }
                     }
                 }
@@ -3137,7 +3288,10 @@ fn parse_quadlet_extended(input: &[u8]) -> Result<WorkloadSpec> {
                 ("[Container]", "HealthTimeout") => hc_timeout = Some(val.to_owned()),
                 ("[Container]", "HealthRetries") => hc_retries = val.parse::<u32>().ok(),
                 ("[Container]", "HealthStartPeriod") => hc_start = Some(val.to_owned()),
-                ("[Container]", "Notify") => notify_healthy = val == "healthy",
+                ("[Container]", "Notify") => {
+                    screen.screen_literal_value(val)?;
+                    notify_healthy |= val.trim() == "healthy";
+                }
                 ("[Container]", "PodmanArgs") => {
                     for token in split_shell_words(val)? {
                         screen.screen_literal_value(&token)?;
@@ -3195,25 +3349,15 @@ fn parse_quadlet_extended(input: &[u8]) -> Result<WorkloadSpec> {
             retries: hc_retries,
             start_period: hc_start,
         });
-        let mut depends_on: Vec<DependencySpec> = after_units
-            .into_iter()
-            .filter(|u| screen.validate_service_id(u).is_ok())
-            .map(|service| {
-                let condition = if requires_units.contains(&service) && notify_healthy {
-                    DependencyCondition::ServiceHealthy
-                } else {
-                    DependencyCondition::ServiceStarted
-                };
-                DependencySpec { service, condition }
-            })
-            .collect();
-        depends_on.sort();
-        depends_on.dedup();
+        let depends_on = relations.into_iter().collect();
         require(
             !services.contains_key(&svc_id),
             "duplicate_service",
             "Duplicate Quadlet service name",
         )?;
+        if notify_healthy {
+            healthy_providers.insert(svc_id.clone());
+        }
         services.insert(
             svc_id.clone(),
             ServiceSpec {
@@ -3240,6 +3384,22 @@ fn parse_quadlet_extended(input: &[u8]) -> Result<WorkloadSpec> {
                 secret_handles: svc_secrets,
             },
         );
+    }
+
+    // Providers can follow consumers. The relation set sorts each provider's
+    // After and Requires entries next to each other, before any Wants entry.
+    for service in services.values_mut() {
+        service.depends_on.dedup_by(|next, previous| {
+            if previous.condition == DependencyCondition::UnitAfter
+                && next.condition == DependencyCondition::UnitRequires
+                && previous.service == next.service
+                && healthy_providers.contains(&previous.service)
+            {
+                previous.condition = DependencyCondition::ServiceHealthy;
+                return true;
+            }
+            false
+        });
     }
 
     Ok(WorkloadSpec {
@@ -3303,7 +3463,7 @@ fn parse_depends_on_label(text: &str, screen: &Screens) -> Result<Vec<Dependency
     let mut deps = Vec::new();
     for entry in text.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         let (service, cond) = match entry.split_once(':') {
-            Some((s, c)) => (s.trim(), DependencyCondition::from_str_strict(c.trim())?),
+            Some((s, c)) => (s.trim(), DependencyCondition::from_record(c.trim())?),
             None => (entry, DependencyCondition::ServiceStarted),
         };
         screen.validate_service_id(service)?;
@@ -3402,7 +3562,8 @@ fn order_services_topologically(services: &[ServiceSpec]) -> Vec<&ServiceSpec> {
     let mut dependents: Vec<Vec<usize>> = vec![Vec::new(); services.len()];
     for (ci, svc) in services.iter().enumerate() {
         for dep in &svc.depends_on {
-            if let Some(&pi) = idx_by_id.get(dep.service.as_str())
+            if !dep.condition.membership_only()
+                && let Some(&pi) = idx_by_id.get(dep.service.as_str())
                 && pi != ci
                 && let Some(slot) = dependents.get_mut(pi)
             {
@@ -3615,12 +3776,17 @@ fn emit_compose(spec: &WorkloadSpec) -> Vec<u8> {
         }
         if !svc.depends_on.is_empty() {
             out.push_str("    depends_on:\n");
+            // After and Requires can name the same provider.
+            let mut emitted = BTreeSet::new();
             for dep in &svc.depends_on {
+                if !emitted.insert(&dep.service) {
+                    continue;
+                }
                 let _ = writeln!(out, "      {}:", dep.service);
                 let _ = writeln!(
                     out,
                     "        condition: {}",
-                    yaml_scalar(dep.condition.as_str())
+                    yaml_scalar(dep.condition.compose_condition())
                 );
             }
         }
@@ -3721,7 +3887,13 @@ fn build_k8s_pod_spec(svc: &ServiceSpec, for_deployment: bool) -> Value {
                     "protocol".to_owned(),
                     json!(p.protocol.to_ascii_uppercase()),
                 );
-                if !for_deployment && let Some(pub_port) = p.published {
+                if p.scope == PortScope::Host
+                    && (!for_deployment || p.service_port.is_none())
+                    && let Some(pub_port) = p.published
+                {
+                    if let Some(ip) = &p.host_ip {
+                        m.insert("hostIP".to_owned(), json!(ip));
+                    }
                     m.insert("hostPort".to_owned(), json!(pub_port));
                 }
                 Value::Object(m)
@@ -3911,6 +4083,49 @@ fn write_yaml_field_value(out: &mut String, val: &Value, indent: usize) {
     }
 }
 
+// A NodePort Service allocates a host port for every entry, including
+// entries without an explicit nodePort. Keep internal listeners separate.
+fn k8s_services(
+    svc: &ServiceSpec,
+    extra_names: &mut impl Iterator<Item = String>,
+    docs: &mut Vec<Value>,
+) {
+    let mut cluster = Vec::new();
+    let mut nodes = Vec::new();
+    for p in &svc.ports {
+        let mut mapping = json!({
+            "port": p.service_port.or(p.published).unwrap_or(p.target),
+            "targetPort": p.target,
+            "protocol": p.protocol.to_ascii_uppercase()
+        });
+        if p.service_port.is_some()
+            && let Some(port) = p.published
+        {
+            if let Some(fields) = mapping.as_object_mut() {
+                fields.insert("nodePort".to_owned(), json!(port));
+            }
+            nodes.push(mapping);
+        } else {
+            cluster.push(mapping);
+        }
+    }
+    let split = !cluster.is_empty() && !nodes.is_empty();
+    for (kind, ports) in [("ClusterIP", cluster), ("NodePort", nodes)] {
+        if ports.is_empty() {
+            continue;
+        }
+        let name = if split && kind == "NodePort" {
+            extra_names.next().unwrap_or_else(|| svc.id.clone())
+        } else {
+            svc.id.clone()
+        };
+        docs.push(json!({
+            "apiVersion":"v1","kind":"Service","metadata":{"name":name},
+            "spec":{"type":kind,"selector":{"app":svc.id},"ports":ports}
+        }));
+    }
+}
+
 fn emit_k8s(spec: &WorkloadSpec) -> Vec<u8> {
     let mut docs: Vec<Value> = Vec::new();
     for (name, entries) in &spec.config_handles {
@@ -3932,6 +4147,9 @@ fn emit_k8s(spec: &WorkloadSpec) -> Vec<u8> {
             }
         }));
     }
+    let mut extra_names = (1..=MAX_SERVICES * 2)
+        .map(|id| format!("node-ports-{id}"))
+        .filter(|name| !spec.services.iter().any(|svc| svc.id == *name));
     for svc in &spec.services {
         let mut meta = Map::new();
         meta.insert("name".to_owned(), json!(svc.id));
@@ -3978,38 +4196,7 @@ fn emit_k8s(spec: &WorkloadSpec) -> Vec<u8> {
             "metadata": Value::Object(meta),
             "spec": Value::Object(deploy_spec)
         }));
-        if !svc.ports.is_empty() {
-            let k8s_ports: Vec<Value> = svc
-                .ports
-                .iter()
-                .map(|p| {
-                    json!({
-                        "port": p.published.unwrap_or(p.target),
-                        "targetPort": p.target,
-                        "protocol": p.protocol.to_ascii_uppercase()
-                    })
-                })
-                .collect();
-            let mut metadata = json!({"name":svc.id});
-            let internal = svc
-                .ports
-                .iter()
-                .filter(|p| p.published.is_none())
-                .map(format_port_short)
-                .collect::<Vec<_>>();
-            if !internal.is_empty() {
-                metadata["annotations"] = json!({"io.critx.internal-ports":internal.join(",")});
-            }
-            docs.push(json!({
-                "apiVersion": "v1",
-                "kind": "Service",
-                "metadata": metadata,
-                "spec": {
-                    "selector": {"app": svc.id},
-                    "ports": k8s_ports
-                }
-            }));
-        }
+        k8s_services(svc, &mut extra_names, &mut docs);
     }
     let mut out = String::new();
     for (idx, doc) in docs.iter().enumerate() {
@@ -4098,6 +4285,35 @@ fn nixos_extra_options(svc: &ServiceSpec) -> Vec<String> {
     opts
 }
 
+// None selects the container dependsOn shorthand, which implies both
+// after and requires. Native unit relations must stay out of that shorthand.
+fn nixos_providers(svc: &ServiceSpec, relation: Option<DependencyCondition>) -> BTreeSet<&str> {
+    svc.depends_on
+        .iter()
+        .filter(|d| match d.condition {
+            DependencyCondition::ServiceStarted
+            | DependencyCondition::ServiceHealthy
+            | DependencyCondition::ServiceCompletedSuccessfully => {
+                relation != Some(DependencyCondition::UnitWants)
+            }
+            native => Some(native) == relation,
+        })
+        .map(|d| d.service.as_str())
+        .collect()
+}
+
+fn nixos_unit_relations(svc: &ServiceSpec) -> impl Iterator<Item = (&'static str, Vec<String>)> {
+    NIXOS_RELATIONS
+        .into_iter()
+        .filter_map(move |(key, condition)| {
+            let units: Vec<_> = nixos_providers(svc, Some(condition))
+                .into_iter()
+                .map(|id| format!("podman-{id}.service"))
+                .collect();
+            (!units.is_empty()).then_some((key, units))
+        })
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "J-INTERFACE: emits both candidate.nixos.json and unevaluated candidate.nix consistently"
@@ -4161,8 +4377,8 @@ fn emit_nixos_extended(spec: &WorkloadSpec) -> Result<(Vec<u8>, Vec<u8>)> {
         if !vlist.is_empty() {
             obj.insert("volumes".to_owned(), json!(vlist));
         }
-        if !svc.depends_on.is_empty() {
-            let deps: Vec<&str> = svc.depends_on.iter().map(|d| d.service.as_str()).collect();
+        let deps = nixos_providers(svc, None);
+        if !deps.is_empty() {
             obj.insert("dependsOn".to_owned(), json!(deps));
         }
         let extra = nixos_extra_options(svc);
@@ -4171,20 +4387,17 @@ fn emit_nixos_extended(spec: &WorkloadSpec) -> Result<(Vec<u8>, Vec<u8>)> {
         }
         containers.insert(svc.id.clone(), Value::Object(obj));
         if svc.restart != RestartPolicy::No || !svc.depends_on.is_empty() {
-            let mut service = json!({});
+            let mut service = Map::new();
             if svc.restart != RestartPolicy::No {
-                service["serviceConfig"] = json!({"Restart":svc.restart.as_systemd()});
+                service.insert(
+                    "serviceConfig".to_owned(),
+                    json!({"Restart":svc.restart.as_systemd()}),
+                );
             }
-            if !svc.depends_on.is_empty() {
-                let deps = svc
-                    .depends_on
-                    .iter()
-                    .map(|d| format!("podman-{}.service", d.service))
-                    .collect::<Vec<_>>();
-                service["after"] = json!(deps);
-                service["requires"] = json!(deps);
+            for (key, units) in nixos_unit_relations(svc) {
+                service.insert(key.to_owned(), json!(units));
             }
-            systemd_services.insert(format!("podman-{}", svc.id), service);
+            systemd_services.insert(format!("podman-{}", svc.id), Value::Object(service));
         }
     }
     let mut root = Map::new();
@@ -4268,11 +4481,11 @@ fn emit_nixos_extended(spec: &WorkloadSpec) -> Result<(Vec<u8>, Vec<u8>)> {
         if !vlist.is_empty() {
             let _ = writeln!(nix, "        volumes = [ {} ];", vlist.join(" "));
         }
-        if !svc.depends_on.is_empty() {
-            let deps = svc
-                .depends_on
-                .iter()
-                .map(|d| yaml_scalar(&d.service))
+        let deps = nixos_providers(svc, None);
+        if !deps.is_empty() {
+            let deps = deps
+                .into_iter()
+                .map(yaml_scalar)
                 .collect::<Vec<_>>()
                 .join(" ");
             let _ = writeln!(nix, "        dependsOn = [ {deps} ];");
@@ -4296,16 +4509,13 @@ fn emit_nixos_extended(spec: &WorkloadSpec) -> Result<(Vec<u8>, Vec<u8>)> {
     {
         nix.push_str("  systemd.services = {\n");
         for svc in &spec.services {
-            if !svc.depends_on.is_empty() {
-                let units = svc
-                    .depends_on
+            for (key, units) in nixos_unit_relations(svc) {
+                let units = units
                     .iter()
-                    .map(|d| yaml_scalar(&format!("podman-{}.service", d.service)))
+                    .map(|unit| yaml_scalar(unit))
                     .collect::<Vec<_>>()
                     .join(" ");
-                for key in ["after", "requires"] {
-                    let _ = writeln!(nix, "    \"podman-{}\".{key} = [ {units} ];", svc.id);
-                }
+                let _ = writeln!(nix, "    \"podman-{}\".{key} = [ {units} ];", svc.id);
             }
             if svc.restart != RestartPolicy::No {
                 let _ = writeln!(
@@ -4338,15 +4548,23 @@ fn emit_quadlet_extended(spec: &WorkloadSpec) -> Vec<u8> {
         }
         out.push_str("[Unit]\n");
         let _ = writeln!(out, "Description=Offline review unit for {}", svc.id);
-        if !svc.depends_on.is_empty() {
+        // A Compose dependency selects and orders its provider. Native
+        // systemd directives contribute only their own relation.
+        for directive in ["After", "Requires", "Wants"] {
             let units = svc
                 .depends_on
                 .iter()
+                .filter(|d| match d.condition {
+                    DependencyCondition::UnitAfter => directive == "After",
+                    DependencyCondition::UnitRequires => directive == "Requires",
+                    DependencyCondition::UnitWants => directive == "Wants",
+                    _ => directive != "Wants",
+                })
                 .map(|d| format!("{}.service", d.service))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let _ = writeln!(out, "After={units}");
-            let _ = writeln!(out, "Requires={units}");
+                .collect::<Vec<_>>();
+            if !units.is_empty() {
+                let _ = writeln!(out, "{directive}={}", units.join(" "));
+            }
         }
         out.push_str("\n[Container]\n");
         let _ = writeln!(out, "ContainerName={}", svc.id);
@@ -4392,7 +4610,7 @@ fn emit_quadlet_extended(spec: &WorkloadSpec) -> Vec<u8> {
             let _ = writeln!(out, "Secret={sec}");
         }
         for p in &svc.ports {
-            let key = if p.published.is_some() {
+            let key = if p.scope == PortScope::Host {
                 "PublishPort"
             } else {
                 "ExposeHostPort"
@@ -4473,7 +4691,7 @@ pub fn detect_port_conflicts(spec: &WorkloadSpec) -> Vec<Value> {
     let mut conflicts = Vec::new();
     for svc in &spec.services {
         for p in &svc.ports {
-            let Some(pub_port) = p.published else {
+            let Some(pub_port) = p.published.filter(|_| p.scope == PortScope::Host) else {
                 continue;
             };
             let norm_ip = p.host_ip.as_deref().filter(|ip| *ip != "0.0.0.0");
@@ -4691,6 +4909,16 @@ fn build_dispositions(
                     "field": "ports",
                     "condition": "split into Deployment containerPort and Service port/targetPort"
                 }));
+            } else if svc
+                .ports
+                .iter()
+                .any(|p| p.scope == PortScope::ClusterService)
+            {
+                reconstructed.push(json!({
+                    "service": svc.id,
+                    "field": "ports",
+                    "condition": "ClusterIP routing is lost. Only the internal container listener is exposed. No host port is published for the Service."
+                }));
             } else {
                 preserved.push(json!({
                     "service": svc.id,
@@ -4792,6 +5020,25 @@ fn build_dispositions(
                     "service": svc.id,
                     "field": "depends_on",
                     "reason": "standalone Pod cannot express inter-service startup dependencies"
+                }));
+            } else if to == SpecFormat::Compose
+                && svc.depends_on.iter().any(|d| {
+                    d.condition.membership_only() || d.condition == DependencyCondition::UnitAfter
+                })
+            {
+                let adds_order = svc.depends_on.iter().any(|dep| {
+                    dep.condition.membership_only()
+                        && !svc.depends_on.iter().any(|other| {
+                            other.service == dep.service && !other.condition.membership_only()
+                        })
+                });
+                reconstructed.push(json!({
+                    "service": svc.id, "field": "depends_on",
+                    "condition": if adds_order {
+                        "Compose service_started adds startup precedence to membership-only unit dependencies"
+                    } else {
+                        "Compose service_started selects and orders the provider, combining systemd unit relations"
+                    }
                 }));
             } else if to == SpecFormat::Quadlet {
                 reconstructed.push(json!({
@@ -5105,8 +5352,18 @@ mod tests {
         let Ok(screens) = Screens::compile() else {
             panic!("workload_spec regexes must compile");
         };
-        for secret_key in ["DB_PWD", "MYSQL_PWD", "PUBLIC_PWD", "APP_PWD_HASH", "pwd_secret", "db.pwd"] {
-            assert!(screens.sensitive_key.is_match(secret_key), "{secret_key} must be screened");
+        for secret_key in [
+            "DB_PWD",
+            "MYSQL_PWD",
+            "PUBLIC_PWD",
+            "APP_PWD_HASH",
+            "pwd_secret",
+            "db.pwd",
+        ] {
+            assert!(
+                screens.sensitive_key.is_match(secret_key),
+                "{secret_key} must be screened"
+            );
         }
         assert!(!screens.sensitive_key.is_match("PWD"));
         assert!(!screens.sensitive_key.is_match("WORKDIR"));

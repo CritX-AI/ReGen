@@ -3320,8 +3320,10 @@ fn cross_group_bridges_measure_pretty_html_root_documents_and_refusals()
         "    ports: [\"8443:8443/tcp\"]\n",
         "    read_only: true\n"
     );
-    let rst_needs_doc = ".. req:: Timer\n   :id: TIME17\n   :status: approved\n\n   Read the clock.\n";
-    let req_csv = "id,kind,title,status,links,statement\nTIME17,req,Timer,approved,,Read the clock.\n";
+    let rst_needs_doc =
+        ".. req:: Timer\n   :id: TIME17\n   :status: approved\n\n   Read the clock.\n";
+    let req_csv =
+        "id,kind,title,status,links,statement\nTIME17,req,Timer,approved,,Read the clock.\n";
     let foundation_records = include_str!("../../regen-formats/tests/fixtures/foundation.jsonl");
     let plan_line = foundation_records
         .lines()

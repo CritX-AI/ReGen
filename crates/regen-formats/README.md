@@ -110,7 +110,7 @@ Materialize once, then run offline, from the repository root:
 ```sh
 python3 scripts/materialize_upstream.py
 cargo test --locked --offline -p regen-formats --all-features --test upstream -- \
-  --ignored --skip yaml_held_upstream_oracles_strict
+  --ignored --skip yaml_held_upstream_oracles_strict_upstream_equality
 ```
 
 The first command downloads and verifies the archives, then writes the files

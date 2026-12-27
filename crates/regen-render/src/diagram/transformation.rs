@@ -22,6 +22,9 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+#[cfg(test)]
+mod tests;
+
 const MAX_VIEWS: usize = 32;
 const MAX_GROUPS_PER_VIEW: usize = 6;
 
@@ -81,6 +84,29 @@ impl TransformationDepth {
 pub struct GeneratedDiagram {
     pub book: Book,
     pub detected_profile: &'static str,
+}
+
+fn finish_book(
+    mut book: Book,
+    detected_profile: &'static str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<GeneratedDiagram> {
+    // Optional and truncated content can leave a generated group without nodes.
+    for view in &mut book.views {
+        if let Layout::Architecture { groups, .. } = &mut view.layout {
+            groups.retain(|group| {
+                view.nodes
+                    .iter()
+                    .any(|node| node.group.as_deref() == Some(group.id.as_str()))
+            });
+        }
+    }
+    validate(&book, limits, cancel)?;
+    Ok(GeneratedDiagram {
+        book,
+        detected_profile,
+    })
 }
 
 fn invalid(code: &'static str, message: impl Into<String>) -> Error {
@@ -466,6 +492,7 @@ struct TraceStepRef<'a> {
     scope_outside: u64,
     rules: &'a [Value],
     links: &'a [Value],
+    total_links: u64,
     ends: &'a [Value],
     starts: &'a [Value],
     carried: u64,
@@ -473,7 +500,10 @@ struct TraceStepRef<'a> {
     started: u64,
 }
 
-fn parse_trace_layers(root: &Value) -> Result<Vec<TraceLayerRef<'_>>> {
+fn parse_trace_layers<'a>(
+    root: &'a Value,
+    steps: &[TraceStepRef<'_>],
+) -> Result<Vec<TraceLayerRef<'a>>> {
     let arr = root
         .get("layers")
         .and_then(Value::as_array)
@@ -491,7 +521,14 @@ fn parse_trace_layers(root: &Value) -> Result<Vec<TraceLayerRef<'_>>> {
             .and_then(Value::as_str)
             .ok_or_else(|| invalid("diagram_trace_layers", "layer missing id"))?;
         let label = item.get("label").and_then(Value::as_str).unwrap_or(id);
-        let role = item.get("role").and_then(Value::as_str).unwrap_or("source");
+        let role = match item.get("role") {
+            Some(role) => role
+                .as_str()
+                .ok_or_else(|| invalid("diagram_trace_layers", "layer role must be a string"))?,
+            None if !steps.iter().any(|step| step.target == Some(id)) => "source",
+            None if steps.iter().any(|step| step.sources.contains(&id)) => "intermediate",
+            None => "target",
+        };
         let artifact = item
             .get("artifact")
             .and_then(Value::as_object)
@@ -636,6 +673,11 @@ fn parse_trace_steps(root: &Value) -> Result<Vec<TraceStepRef<'_>>> {
             scope_outside,
             rules,
             links,
+            total_links: item
+                .pointer("/totals/links")
+                .and_then(Value::as_u64)
+                .unwrap_or(0)
+                .max(links.len() as u64),
             ends,
             starts,
             carried,
@@ -679,65 +721,104 @@ fn bucket_top_address(address: &str, kind: &str) -> String {
         .unwrap_or_else(|| kind.to_owned())
 }
 
-fn derive_buckets(layer: &TraceLayerRef<'_>) -> Vec<StructuralBucket> {
+// Assign descendants to roots iteratively. Group indices need not be parent-first.
+fn group_members(layer: &TraceLayerRef<'_>) -> Result<BTreeMap<usize, Vec<usize>>> {
+    let bad = || {
+        invalid(
+            "diagram_trace_groups",
+            "invalid trace group reference or parent cycle",
+        )
+    };
+    let index = |value: &Value| {
+        value
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or_else(bad)
+    };
+    let mut children = vec![Vec::new(); layer.groups.len()];
+    let mut pending = Vec::new();
+    let mut members = BTreeMap::new();
+    for (i, group) in layer.groups.iter().enumerate() {
+        if let Some(parent) = group.get("parent").filter(|p| !p.is_null()) {
+            children.get_mut(index(parent)?).ok_or_else(bad)?.push(i);
+        } else {
+            pending.push((i, i));
+            members.insert(i, Vec::new());
+        }
+    }
+    let mut roots = vec![None; layer.groups.len()];
+    while let Some((group, root)) = pending.pop() {
+        *roots.get_mut(group).ok_or_else(bad)? = Some(root);
+        pending.extend(
+            children
+                .get(group)
+                .ok_or_else(bad)?
+                .iter()
+                .map(|&child| (child, root)),
+        );
+    }
+    if roots.iter().any(Option::is_none) {
+        return Err(bad());
+    }
+    for (i, el) in layer.elements.iter().enumerate() {
+        if let Some(group) = el.get("group").filter(|g| !g.is_null()) {
+            let root = roots
+                .get(index(group)?)
+                .copied()
+                .flatten()
+                .ok_or_else(bad)?;
+            members.get_mut(&root).ok_or_else(bad)?.push(i);
+        }
+    }
+    // A document element owns the outermost group and has no enclosing group.
+    for (&root, indices) in &mut members {
+        if let Some(owner) = layer
+            .groups
+            .get(root)
+            .and_then(|g| g.get("element"))
+            .filter(|e| !e.is_null())
+        {
+            let i = index(owner)?;
+            if layer
+                .elements
+                .get(i)
+                .ok_or_else(bad)?
+                .get("group")
+                .is_none_or(Value::is_null)
+            {
+                indices.push(i);
+            }
+        }
+    }
+    Ok(members)
+}
+
+fn derive_buckets(layer: &TraceLayerRef<'_>) -> Result<Vec<StructuralBucket>> {
     let (_, default_construct) = format_construct_label(layer.profile, layer.media_type);
-    // Prefer explicit top-level groups from the trace layer when present.
-    let top_groups: Vec<(usize, &Value)> = layer
-        .groups
-        .iter()
-        .enumerate()
-        .filter(|(_, g)| g.get("parent").is_none_or(Value::is_null))
-        .collect();
-    if !top_groups.is_empty() {
-        let mut buckets = Vec::with_capacity(top_groups.len());
-        for (g_idx, grp) in top_groups {
-            let label = grp
-                .get("label")
-                .and_then(Value::as_str)
-                .unwrap_or("group")
-                .to_owned();
+    if !layer.groups.is_empty() {
+        let mut buckets = Vec::new();
+        for (root, indices) in group_members(layer)? {
+            let Some(grp) = layer.groups.get(root) else {
+                continue;
+            };
+            let label = grp.get("label").and_then(Value::as_str).unwrap_or("group");
             let kind = grp
                 .get("kind")
                 .and_then(Value::as_str)
-                .unwrap_or(default_construct)
-                .to_owned();
-            let total_count = grp.get("elements").and_then(Value::as_u64).unwrap_or(0);
-            let mut indices = Vec::new();
-            let mut span_min: Option<u64> = None;
-            let mut span_max: Option<u64> = None;
-            let mut samples = Vec::new();
-            for (ei, el) in layer.elements.iter().enumerate() {
-                if el.get("group").and_then(Value::as_u64) == Some(g_idx as u64) {
-                    indices.push(ei);
-                    if let Some((s, e)) = element_span(el) {
-                        span_min = Some(span_min.map_or(s, |cur| cur.min(s)));
-                        span_max = Some(span_max.map_or(e, |cur| cur.max(e)));
-                    }
-                    if samples.len() < 8 {
-                        let lbl = el
-                            .get("label")
-                            .and_then(Value::as_str)
-                            .or_else(|| el.get("address").and_then(Value::as_str))
-                            .unwrap_or("field");
-                        if let Some((s, e)) = element_span(el) {
-                            samples.push(format!("{lbl} [{s}..{e}]"));
-                        } else {
-                            samples.push(lbl.to_owned());
-                        }
-                    }
-                }
-            }
-            buckets.push(StructuralBucket {
-                id_slug: label.clone(),
-                label,
-                kind_label: format!("{default_construct} ({kind})"),
-                element_indices: indices,
-                total_count: total_count.max(1),
-                span_range: span_min.zip(span_max),
-                sample_fields: samples,
-            });
+                .unwrap_or(default_construct);
+            let mut bucket = structural_bucket(
+                layer,
+                label.to_owned(),
+                indices,
+                format!("{default_construct} ({kind})"),
+            );
+            bucket.total_count = grp
+                .get("elements")
+                .and_then(Value::as_u64)
+                .unwrap_or(bucket.total_count);
+            buckets.push(bucket);
         }
-        return buckets;
+        return Ok(buckets);
     }
 
     // Derive deterministic structural buckets from flat element addresses / kinds.
@@ -753,7 +834,7 @@ fn derive_buckets(layer: &TraceLayerRef<'_>) -> Vec<StructuralBucket> {
         grouped.entry(key).or_default().push(ei);
     }
     if grouped.is_empty() {
-        return vec![StructuralBucket {
+        return Ok(vec![StructuralBucket {
             id_slug: "root".to_owned(),
             label: layer.label.to_owned(),
             kind_label: default_construct.to_owned(),
@@ -761,46 +842,55 @@ fn derive_buckets(layer: &TraceLayerRef<'_>) -> Vec<StructuralBucket> {
             total_count: layer.total_elements.max(layer.elements.len() as u64),
             span_range: None,
             sample_fields: Vec::new(),
-        }];
+        }]);
     }
-    grouped
+    Ok(grouped
         .into_iter()
         .map(|(name, indices)| {
-            let mut span_min: Option<u64> = None;
-            let mut span_max: Option<u64> = None;
-            let mut samples = Vec::new();
-            for &ei in &indices {
-                if let Some(el) = layer.elements.get(ei) {
-                    if let Some((s, e)) = element_span(el) {
-                        span_min = Some(span_min.map_or(s, |cur| cur.min(s)));
-                        span_max = Some(span_max.map_or(e, |cur| cur.max(e)));
-                    }
-                    if samples.len() < 8 {
-                        let lbl = el
-                            .get("label")
-                            .and_then(Value::as_str)
-                            .or_else(|| el.get("address").and_then(Value::as_str))
-                            .unwrap_or("item");
-                        if let Some((s, e)) = element_span(el) {
-                            samples.push(format!("{lbl} [{s}..{e}]"));
-                        } else {
-                            samples.push(lbl.to_owned());
-                        }
-                    }
+            structural_bucket(layer, name, indices, default_construct.to_owned())
+        })
+        .collect())
+}
+
+fn structural_bucket(
+    layer: &TraceLayerRef<'_>,
+    name: String,
+    indices: Vec<usize>,
+    kind_label: String,
+) -> StructuralBucket {
+    let mut span_min: Option<u64> = None;
+    let mut span_max: Option<u64> = None;
+    let mut samples = Vec::new();
+    for &ei in &indices {
+        if let Some(el) = layer.elements.get(ei) {
+            if let Some((s, e)) = element_span(el) {
+                span_min = Some(span_min.map_or(s, |cur| cur.min(s)));
+                span_max = Some(span_max.map_or(e, |cur| cur.max(e)));
+            }
+            if samples.len() < 8 {
+                let lbl = el
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .or_else(|| el.get("address").and_then(Value::as_str))
+                    .unwrap_or("item");
+                if let Some((s, e)) = element_span(el) {
+                    samples.push(format!("{lbl} [{s},{e})"));
+                } else {
+                    samples.push(lbl.to_owned());
                 }
             }
-            let total_count = indices.len() as u64;
-            StructuralBucket {
-                id_slug: name.clone(),
-                label: name,
-                kind_label: default_construct.to_owned(),
-                element_indices: indices,
-                total_count,
-                span_range: span_min.zip(span_max),
-                sample_fields: samples,
-            }
-        })
-        .collect()
+        }
+    }
+    let total_count = indices.len() as u64;
+    StructuralBucket {
+        id_slug: name.clone(),
+        label: name,
+        kind_label,
+        element_indices: indices,
+        total_count,
+        span_range: span_min.zip(span_max),
+        sample_fields: samples,
+    }
 }
 
 #[expect(
@@ -1081,7 +1171,7 @@ fn build_step_view(
             "Detailed rule and check decomposition for step {} ({}) transforming {src_name} to {tgt_name}.",
             step.id, step.adapter
         )),
-        size: Size::DocWide,
+        size: Size::Fit,
         layout: Layout::Architecture {
             groups,
             direction: Direction::Right,
@@ -1110,14 +1200,15 @@ fn build_field_mapping_view(
     }
 
     // Collect links and ends originating from elements in this structural bucket.
-    struct MappedField {
-        src_label: String,
+    struct MappedField<'a> {
+        scalar: bool,
+        src_label: &'a str,
         src_span: Option<(u64, u64)>,
-        src_val: String,
-        tgt_label: String,
+        src_val: &'a str,
+        tgt_label: &'a str,
         tgt_span: Option<(u64, u64)>,
-        tgt_val: String,
-        rule_label: String,
+        tgt_val: &'a str,
+        rule_label: &'a str,
         reconstructed: bool,
     }
     struct EndedField {
@@ -1162,8 +1253,7 @@ fn build_field_mapping_view(
         let rule_label = rule
             .and_then(|r| r.get("label"))
             .and_then(Value::as_str)
-            .unwrap_or("Map field")
-            .to_owned();
+            .unwrap_or("Map field");
         let when = rule
             .and_then(|r| r.get("when"))
             .and_then(Value::as_str)
@@ -1171,28 +1261,20 @@ fn build_field_mapping_view(
         let reconstructed =
             when.contains("reconstruct") || rule_label.to_ascii_lowercase().contains("reconstruct");
         mapped.push(MappedField {
+            scalar: src_el.get("role").and_then(Value::as_str) == Some("value")
+                && src_el.get("text").is_some_and(Value::is_string),
             src_label: src_el
                 .get("label")
                 .and_then(Value::as_str)
-                .unwrap_or("source field")
-                .to_owned(),
+                .unwrap_or("source field"),
             src_span: element_span(src_el),
-            src_val: src_el
-                .get("text")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned(),
+            src_val: src_el.get("text").and_then(Value::as_str).unwrap_or(""),
             tgt_label: tgt_el
                 .get("label")
                 .and_then(Value::as_str)
-                .unwrap_or("target field")
-                .to_owned(),
+                .unwrap_or("target field"),
             tgt_span: element_span(tgt_el),
-            tgt_val: tgt_el
-                .get("text")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned(),
+            tgt_val: tgt_el.get("text").and_then(Value::as_str).unwrap_or(""),
             rule_label,
             reconstructed,
         });
@@ -1246,9 +1328,11 @@ fn build_field_mapping_view(
         None => "no byte span".to_owned(),
     };
 
-    // Allocate up to 3 source/target field pairs (or 2 pairs + 1 aggregated remainder + optional 1 loss pair <= 9 nodes).
+    // Retain trace order within each class. Three pairs, two rules and a
+    // single remainder fit nine nodes. Reserve one pair for omissions.
+    mapped.sort_by_key(|field| !field.scalar);
     let max_pairs = if ended.is_empty() { 3 } else { 2 };
-    let (shown_mapped, rest_mapped) = with_overflow(&mapped, max_pairs);
+    let (shown_mapped, rest_mapped) = mapped.split_at_checked(max_pairs).unwrap_or((&mapped, &[]));
 
     let has_preserved = mapped.iter().any(|m| !m.reconstructed);
     let has_reconstructed = mapped.iter().any(|m| m.reconstructed);
@@ -1298,8 +1382,12 @@ fn build_field_mapping_view(
         };
         nodes.push(make_node(
             sid.clone(),
-            item.src_label.clone(),
-            span_tag(item.src_span),
+            item.src_label.to_owned(),
+            if item.scalar {
+                format!("{}  {}", span_tag(item.src_span), item.src_val)
+            } else {
+                span_tag(item.src_span)
+            },
             format!(
                 "Source field {} ({}) value: {}.",
                 item.src_label,
@@ -1313,8 +1401,12 @@ fn build_field_mapping_view(
         ));
         nodes.push(make_node(
             tid.clone(),
-            item.tgt_label.clone(),
-            span_tag(item.tgt_span),
+            item.tgt_label.to_owned(),
+            if item.scalar {
+                format!("{}  {}", span_tag(item.tgt_span), item.tgt_val)
+            } else {
+                span_tag(item.tgt_span)
+            },
             format!(
                 "Target field {} ({}) value: {}. Rule: {}.",
                 item.tgt_label,
@@ -1350,58 +1442,32 @@ fn build_field_mapping_view(
     }
 
     if !rest_mapped.is_empty() {
-        let sid = "src-rest".to_owned();
-        let tid = "tgt-rest".to_owned();
-        let rid = if has_preserved {
-            &pres_rule_id
-        } else {
-            &rec_rule_id
-        };
-        let src_list: Vec<String> = rest_mapped
+        let details = rest_mapped
             .iter()
             .take(14)
-            .map(|m| format!("{} ({})", m.src_label, span_tag(m.src_span)))
-            .collect();
-        let tgt_list: Vec<String> = rest_mapped
-            .iter()
-            .take(14)
-            .map(|m| format!("{} ({})", m.tgt_label, span_tag(m.tgt_span)))
-            .collect();
+            .map(|m| {
+                format!(
+                    "{} ({}) to {} ({})",
+                    m.src_label,
+                    span_tag(m.src_span),
+                    m.tgt_label,
+                    span_tag(m.tgt_span)
+                )
+            })
+            .collect::<Vec<_>>();
         nodes.push(make_node(
-            sid.clone(),
-            format!("Other source fields (+{})", rest_mapped.len()),
-            format!("{} additional fields", rest_mapped.len()),
-            format!("Remaining mapped source fields: {}.", src_list.join("; ")),
-            Role::Input,
+            "src-rest".to_owned(),
+            format!("{} more links", rest_mapped.len()),
+            format!("{} of {} displayed", shown_mapped.len(), mapped.len()),
+            format!(
+                "Additional links (first {}): {}.",
+                details.len(),
+                details.join("; ")
+            ),
+            Role::Optional,
             Some("source".to_owned()),
             false,
             None,
-        ));
-        nodes.push(make_node(
-            tid.clone(),
-            format!("Other target fields (+{})", rest_mapped.len()),
-            format!("{} additional fields", rest_mapped.len()),
-            format!("Remaining mapped target fields: {}.", tgt_list.join("; ")),
-            Role::Store,
-            Some("target".to_owned()),
-            false,
-            None,
-        ));
-        edges.push(make_edge(
-            "es-rest".to_owned(),
-            sid,
-            rid.clone(),
-            &format!("{} fields", rest_mapped.len()),
-            "Reads remaining grouped source fields.".to_owned(),
-            Relation::Flow,
-        ));
-        edges.push(make_edge(
-            "et-rest".to_owned(),
-            rid.clone(),
-            tid,
-            &format!("{} fields", rest_mapped.len()),
-            "Writes remaining grouped target fields.".to_owned(),
-            Relation::Flow,
         ));
     }
 
@@ -1455,23 +1521,51 @@ fn build_field_mapping_view(
         ));
     }
 
-    let groups = vec![
-        make_group("source", "Source fields", src_layer.label),
-        make_group("rules", "Transformation rules", step.adapter),
-        make_group("target", "Target fields", tgt_layer.label),
-    ];
-    let notes = vec![sanitize_text(
-        &format!(
-            "Cross-format field mapping for {} ({} mapped, {} ended) from {} to {}.",
-            bucket.label,
-            mapped.len(),
-            ended.len(),
-            src_layer.label,
-            tgt_layer.label
+    let mut groups = vec![make_group("source", "Source fields", src_layer.label)];
+    if !mapped.is_empty() {
+        groups.push(make_group("rules", "Transformation rules", step.adapter));
+    }
+    groups.push(make_group("target", "Target fields", tgt_layer.label));
+    let mut mapping_notes = vec![
+        format!(
+            "Source trace links in this section: {} displayed, {} undisplayed ({} total).",
+            shown_mapped.len(),
+            rest_mapped.len(),
+            mapped.len()
         ),
-        1024,
-        "Field mapping.",
-    )];
+        sanitize_text(
+            &format!(
+                "Cross-format field mapping for {} ({} mapped, {} ended) from {} to {}.",
+                bucket.label,
+                mapped.len(),
+                ended.len(),
+                src_layer.label,
+                tgt_layer.label
+            ),
+            1024,
+            "Field mapping.",
+        ),
+    ];
+    if step.total_links > mapped.len() as u64 {
+        mapping_notes.push(format!(
+            "Source trace links across the step: {} displayed here, {} undisplayed ({} total).",
+            shown_mapped.len(),
+            step.total_links - shown_mapped.len() as u64,
+            step.total_links
+        ));
+    }
+    for field in shown_mapped {
+        if let (Some((a, b)), Some((c, d))) = (field.src_span, field.tgt_span) {
+            mapping_notes.push(sanitize_text(
+                &format!(
+                    "UTF-8 [{a},{b}) -> [{c},{d}): {} to {}.",
+                    field.src_label, field.tgt_label
+                ),
+                1024,
+                "Field byte ranges",
+            ));
+        }
+    }
 
     Some(View {
         id: view_id,
@@ -1483,14 +1577,14 @@ fn build_field_mapping_view(
             "UTF-8 byte-span field mappings for {} from {} to {} under {}.",
             bucket.label, src_layer.label, tgt_layer.label, step.adapter
         )),
-        size: Size::DocWide,
+        size: Size::Fit,
         layout: Layout::Architecture {
             groups,
             direction: Direction::Right,
         },
         nodes,
         edges,
-        notes,
+        notes: mapping_notes,
     })
 }
 
@@ -1504,10 +1598,10 @@ fn build_artifact_view(
     depth: TransformationDepth,
     outgoing_step: Option<(&TraceStepRef<'_>, &TraceLayerRef<'_>)>,
     remaining_view_budget: &mut usize,
-) -> (View, Vec<View>) {
+) -> Result<(View, Vec<View>)> {
     let view_id = safe_id("artifact", layer.id, layer_idx);
     let (format_name, construct_name) = format_construct_label(layer.profile, layer.media_type);
-    let buckets = derive_buckets(layer);
+    let buckets = derive_buckets(layer)?;
 
     let (shown_buckets, overflow_buckets) = with_overflow(&buckets, MAX_GROUPS_PER_VIEW);
 
@@ -1598,7 +1692,9 @@ fn build_artifact_view(
     }
 
     if !overflow_buckets.is_empty() {
-        let total_more: u64 = overflow_buckets.iter().map(|b| b.total_count).sum();
+        let total_more = overflow_buckets
+            .iter()
+            .fold(0u64, |sum, b| sum.saturating_add(b.total_count));
         let names: Vec<String> = overflow_buckets
             .iter()
             .take(16)
@@ -1655,7 +1751,7 @@ fn build_artifact_view(
             "Internal structural anatomy of {} ({format_name}, {} bytes, {} elements).",
             layer.label, layer.bytes, layer.total_elements
         )),
-        size: Size::DocWide,
+        size: Size::Fit,
         layout: Layout::Architecture {
             groups,
             direction: Direction::Right,
@@ -1664,7 +1760,7 @@ fn build_artifact_view(
         edges,
         notes,
     };
-    (view, child_views)
+    Ok((view, child_views))
 }
 
 #[expect(
@@ -1692,8 +1788,8 @@ fn build_book_from_trace_value(
             ));
         }
     };
-    let layers = parse_trace_layers(root)?;
     let steps = parse_trace_steps(root)?;
+    let layers = parse_trace_layers(root, &steps)?;
     let enrichment = workload_receipt.and_then(WorkloadEnrichment::from_receipt);
 
     let layers_by_id: BTreeMap<&str, &TraceLayerRef<'_>> =
@@ -1775,7 +1871,7 @@ fn build_book_from_trace_value(
                 }
             });
             let (aview, mut children) =
-                build_artifact_view(li, layer, depth, outgoing, &mut map_budget);
+                build_artifact_view(li, layer, depth, outgoing, &mut map_budget)?;
             remaining = remaining.saturating_sub(1 + children.len());
             artifact_view_ids.insert(lid, aview.id.clone());
             artifact_views.push(aview);
@@ -1989,7 +2085,7 @@ fn build_book_from_trace_value(
         id: "overview".to_owned(),
         title: clip_title(title_raw),
         description: clip_desc(summary_raw),
-        size: Size::DocWide,
+        size: Size::Fit,
         layout: Layout::Architecture {
             groups: ov_groups,
             direction: Direction::Right,
@@ -2013,15 +2109,12 @@ fn build_book_from_trace_value(
         views: all_views,
         palette: None,
     };
-    validate(&book, limits, cancel)?;
-    Ok(GeneratedDiagram {
-        book,
-        detected_profile: if workload_receipt.is_some() {
-            "critx.workload-review/2"
-        } else {
-            detected_profile
-        },
-    })
+    let detected_profile = if workload_receipt.is_some() {
+        "critx.workload-review/2"
+    } else {
+        detected_profile
+    };
+    finish_book(book, detected_profile, limits, cancel)
 }
 
 /// Generate a multi-depth `regen.diagram/1` book from `regen.element-trace/1` or `/2` bytes.
@@ -2321,11 +2414,7 @@ pub fn from_workload(
         views,
         palette: None,
     };
-    validate(&book, limits, cancel)?;
-    Ok(GeneratedDiagram {
-        book,
-        detected_profile: "critx.workload-review/2",
-    })
+    finish_book(book, "critx.workload-review/2", limits, cancel)
 }
 
 fn build_workload_receipt_step_view(
@@ -3016,11 +3105,54 @@ fn build_legacy_workload_book(
         views,
         palette: None,
     };
-    validate(&book, limits, cancel)?;
-    Ok(GeneratedDiagram {
-        book,
-        detected_profile: "critx.public-workload/1",
-    })
+    finish_book(book, "critx.public-workload/1", limits, cancel)
+}
+
+fn stack_obligations(route: &Value) -> Result<Vec<String>> {
+    let bad = || {
+        invalid(
+            "diagram_stack_needs",
+            "expected named unresolved stack obligations",
+        )
+    };
+    let entries = route
+        .get("unresolved")
+        .and_then(Value::as_array)
+        .ok_or_else(bad)?;
+    entries
+        .iter()
+        .map(|entry| {
+            let need = entry
+                .as_str()
+                .or_else(|| entry.get("need")?.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .ok_or_else(bad)?;
+            match entry.get("basis") {
+                Some(basis) => Ok(format!("{need} ({})", basis.as_str().ok_or_else(bad)?)),
+                None => Ok(need.to_owned()),
+            }
+        })
+        .collect()
+}
+
+fn route_summary(route: &Value, index: usize, status: &str, needs: &[String]) -> String {
+    let target = route.get("target").and_then(Value::as_str).map_or_else(
+        || format!("Route {}", index + 1),
+        |s| sanitize_text(s, 36, "Route"),
+    );
+    let status = sanitize_text(
+        route
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or(status),
+        20,
+        "BLOCKED",
+    );
+    if needs.is_empty() {
+        format!("{target} {status} No needs listed")
+    } else {
+        format!("{target} {status} {} unresolved", needs.len())
+    }
 }
 
 fn build_stack_verdict_book(
@@ -3029,118 +3161,171 @@ fn build_stack_verdict_book(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<GeneratedDiagram> {
-    let mut views = Vec::new();
-    let mut extras = Vec::new();
-    let obligations: Vec<&str> = receipt
-        .pointer("/routes/0/unresolved")
+    let routes = receipt
+        .get("routes")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
-
-    let step_child = if depth.include_steps() {
-        extras.push(View {
-            id: "step-obligations".to_owned(),
-            title: clip_title("Step: unresolved stack obligations"),
-            description: clip_desc("All eight operational obligations remain blocked when comparing a detached stack snapshot."),
-            size: Size::DocWide,
-            layout: Layout::Architecture {
-                groups: vec![
-                    make_group("input", "Detached snapshot", "Static inventory"),
-                    make_group("blocked", "Unresolved obligations", "Cannot transfer without live evidence"),
-                ],
-                direction: Direction::Right,
-            },
-            nodes: vec![
-                make_node("snap".to_owned(), "Stack snapshot".to_owned(), "unobserved".to_owned(), "Static snapshot establishes binding names only, not live readiness or credentials.".to_owned(), Role::Input, Some("input".to_owned()), false, None),
-                make_node("cfg".to_owned(), "Config and credentials".to_owned(), "configBinding, credentials".to_owned(), "Required ConfigMap and Secret handles carry no live availability or secret values.".to_owned(), Role::Boundary, Some("blocked".to_owned()), true, None),
-                make_node("sched".to_owned(), "Placement, replicas, rollout".to_owned(), "replicas, rollout, placement".to_owned(), "Multi-replica spread and zero-downtime surge cannot be satisfied by single-host launch profiles.".to_owned(), Role::Boundary, Some("blocked".to_owned()), true, None),
-                make_node("traf".to_owned(), "Readiness, service, policy".to_owned(), "readiness, service, launchPolicy".to_owned(), "Service traffic eligibility depends on unobserved readiness probes and launch policy.".to_owned(), Role::Boundary, Some("blocked".to_owned()), false, None),
-            ],
-            edges: vec![
-                make_edge("e1".to_owned(), "snap".to_owned(), "cfg".to_owned(), "blocked", "Unobserved config/secret bindings.".to_owned(), Relation::Dependency),
-                make_edge("e2".to_owned(), "snap".to_owned(), "sched".to_owned(), "blocked", "Unmet replica/rollout obligations.".to_owned(), Relation::Dependency),
-                make_edge("e3".to_owned(), "snap".to_owned(), "traf".to_owned(), "blocked", "Unobserved readiness/service routing.".to_owned(), Relation::Dependency),
-            ],
-            notes: vec![format!("Unresolved obligations: {}.", obligations.join(", "))],
-        });
-        Some("step-obligations".to_owned())
-    } else {
-        None
-    };
-
-    let obj_nodes: Vec<Node> = vec![
-        make_node(
-            "inv".to_owned(),
-            "Stack inventory".to_owned(),
-            "critx.stack-review/1".to_owned(),
-            "Detached snapshot naming ConfigMap, Secret handle, Deployment, and Service."
+        .filter(|routes| (1..=MAX_GROUPS_PER_VIEW).contains(&routes.len()))
+        .ok_or_else(|| invalid("diagram_stack_routes", "expected one to six stack routes"))?;
+    let mut nodes = vec![make_node(
+        "inv".to_owned(),
+        "Detached stack and launch Pod".to_owned(),
+        "critx.stack-verdict/1".to_owned(),
+        "The inventory names the ConfigMap, Secret handle, Deployment and Service compared with the launch Pod. Live availability remains unobserved."
+            .to_owned(),
+        Role::Input,
+        Some("inputs".to_owned()),
+        false,
+        None,
+    )];
+    let mut edges = Vec::new();
+    let mut route_notes = Vec::new();
+    let mut details = Vec::new();
+    let status = receipt
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or("BLOCKED");
+    for (i, route) in routes.iter().enumerate() {
+        let needs = stack_obligations(route)?;
+        let summary = route_summary(route, i, status, &needs);
+        let description = format!("{summary}. {}", needs.join(", "));
+        route_notes.push(sanitize_text(&description, 1024, "Stack obligations"));
+        let id = format!("route-{i}");
+        let child = if depth.include_steps() && !needs.is_empty() {
+            let view_id = format!("step-obligations-{i}");
+            details.push(stack_detail_view(&view_id, &summary, &needs));
+            Some(view_id)
+        } else {
+            None
+        };
+        nodes.push(make_node(
+            id.clone(),
+            summary,
+            route
+                .get("reason")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
                 .to_owned(),
-            Role::Input,
-            Some("inputs".to_owned()),
-            false,
-            None,
-        ),
-        make_node(
-            "pod".to_owned(),
-            "Launch Pod".to_owned(),
-            "critx.public-workload/1".to_owned(),
-            "Single-container launch specification compared against the stack Deployment."
-                .to_owned(),
-            Role::Input,
-            Some("inputs".to_owned()),
-            false,
-            None,
-        ),
-        make_node(
-            "gate".to_owned(),
-            "Stack verdict: BLOCKED".to_owned(),
-            format!("{} unresolved", obligations.len()),
-            format!(
-                "Both NixOS and Quadlet transfer routes remain BLOCKED with {} unresolved obligations: {}.",
-                obligations.len(),
-                obligations.join(", ")
-            ),
+            description,
             Role::Boundary,
             Some("verdict".to_owned()),
-            true,
-            step_child,
-        ),
-    ];
-    views.push(View {
+            i < 2,
+            child,
+        ));
+        edges.push(make_edge(
+            format!("review-{i}"),
+            "inv".to_owned(),
+            id,
+            "review",
+            "Compare the snapshot with the target launch route.".to_owned(),
+            Relation::Dependency,
+        ));
+    }
+    let mut views = vec![View {
         id: "overview".to_owned(),
-        title: clip_title("Detached stack review (BLOCKED)"),
-        description: clip_desc("Offline stack transfer verdict: all eight operational obligations remain unresolved without live evidence."),
-        size: Size::DocWide,
+        title: "Detached stack review".to_owned(),
+        description: clip_desc(&format!(
+            "Offline stack transfer verdict by route at {} depth.",
+            depth.as_str()
+        )),
+        size: Size::Fit,
         layout: Layout::Architecture {
             groups: vec![
                 make_group("inputs", "Inputs", "Inventory and Pod"),
-                make_group("verdict", "Verdict", "Blocked routes"),
+                make_group(
+                    "verdict",
+                    "Transfer routes",
+                    "Unresolved obligations by target",
+                ),
             ],
             direction: Direction::Right,
         },
-        nodes: obj_nodes,
-        edges: vec![
-            make_edge("ei".to_owned(), "inv".to_owned(), "gate".to_owned(), "snapshot", "Detached stack bindings.".to_owned(), Relation::Flow),
-            make_edge("ep".to_owned(), "pod".to_owned(), "gate".to_owned(), "launch", "Launch Pod comparison.".to_owned(), Relation::Flow),
-        ],
-        notes: vec![format!("Depth: {}; no candidate emitted.", depth.as_str())],
-    });
-    views.extend(extras);
-
+        nodes,
+        edges,
+        notes: route_notes,
+    }];
+    views.extend(details);
     let book = Book {
         format: "regen.diagram/1".to_owned(),
         id: "stack-verdict-diagram".to_owned(),
         title: "Detached stack verdict".to_owned(),
-        description: clip_desc("Blocked stack transfer review showing unresolved obligations."),
+        description: "Stack transfer review showing unresolved obligations by route.".to_owned(),
         root: "overview".to_owned(),
         views,
         palette: None,
     };
-    validate(&book, limits, cancel)?;
-    Ok(GeneratedDiagram {
-        book,
-        detected_profile: "critx.stack-verdict/1",
-    })
+    finish_book(book, "critx.stack-verdict/1", limits, cancel)
+}
+
+fn stack_detail_view(id: &str, summary: &str, needs: &[String]) -> View {
+    let (shown, rest) = with_overflow(needs, 8);
+    let mut nodes = vec![make_node(
+        "route".to_owned(),
+        summary.to_owned(),
+        String::new(),
+        needs.join(", "),
+        Role::Input,
+        Some("route".to_owned()),
+        true,
+        None,
+    )];
+    let mut edges = Vec::new();
+    for (i, need) in shown.iter().enumerate() {
+        let nid = format!("need-{i}");
+        nodes.push(make_node(
+            nid.clone(),
+            need.clone(),
+            String::new(),
+            need.clone(),
+            Role::Boundary,
+            Some("needs".to_owned()),
+            false,
+            None,
+        ));
+        edges.push(make_edge(
+            format!("check-{i}"),
+            "route".to_owned(),
+            nid,
+            "needs",
+            need.clone(),
+            Relation::Dependency,
+        ));
+    }
+    if !rest.is_empty() {
+        nodes.push(make_node(
+            "more".to_owned(),
+            format!("{} more obligations", rest.len()),
+            String::new(),
+            rest.join(", "),
+            Role::Boundary,
+            Some("needs".to_owned()),
+            false,
+            None,
+        ));
+        edges.push(make_edge(
+            "remaining".to_owned(),
+            "route".to_owned(),
+            "more".to_owned(),
+            "needs",
+            rest.join(", "),
+            Relation::Dependency,
+        ));
+    }
+    View {
+        id: id.to_owned(),
+        title: clip_title(summary),
+        description: clip_desc(&needs.join(", ")),
+        size: Size::Fit,
+        layout: Layout::Architecture {
+            groups: vec![
+                make_group("route", "Transfer route", summary),
+                make_group("needs", "Unresolved obligations", "Needs and their basis"),
+            ],
+            direction: Direction::Right,
+        },
+        nodes,
+        edges,
+        notes: vec![sanitize_text(summary, 1024, "Stack obligations")],
+    }
 }
 
 fn format_rollout_key(val: &Value) -> String {
@@ -3156,6 +3341,120 @@ fn format_rollout_key(val: &Value) -> String {
         return format!("{b}/{r}/{k}/{n}");
     }
     "unknown".to_owned()
+}
+
+fn wave_precedence(nodes: &[Node]) -> Vec<Edge> {
+    nodes
+        .windows(2)
+        .enumerate()
+        .filter_map(|(i, pair)| {
+            let [before, after] = pair else { return None };
+            Some(make_edge(
+                format!("precedes-{i}"),
+                before.id.clone(),
+                after.id.clone(),
+                "precedes",
+                format!("{} precedes {}.", before.label, after.label),
+                Relation::Dependency,
+            ))
+        })
+        .collect()
+}
+
+fn wave_summary(wave: u64, jobs: &[String], child: Option<String>) -> Node {
+    let names = jobs
+        .iter()
+        .take(8)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    make_node(
+        format!("w-{wave}"),
+        if jobs.len() == 1 {
+            format!("Wave {wave}, 1 job")
+        } else {
+            format!("Wave {wave}, {} jobs", jobs.len())
+        },
+        names,
+        format!("Wave {wave} jobs: {}.", jobs.join(", ")),
+        if wave == 0 {
+            Role::Input
+        } else {
+            Role::Backend
+        },
+        Some("waves".to_owned()),
+        wave == 0,
+        child,
+    )
+}
+
+fn grouped_waves(
+    by_wave: &BTreeMap<u64, Vec<String>>,
+    wave_views: &BTreeMap<u64, String>,
+    extra_views: &mut Vec<View>,
+) -> Vec<Node> {
+    let waves = by_wave.iter().collect::<Vec<_>>();
+    let mut nodes = Vec::new();
+    // Keep the last slot for the full tail if even six groups would overflow.
+    let (prefix, tail) = waves
+        .split_at_checked((MAX_GROUPS_PER_VIEW - 1) * MAX_GROUPS_PER_VIEW)
+        .unwrap_or((&waves, &[]));
+    for group in prefix
+        .chunks(MAX_GROUPS_PER_VIEW)
+        .chain(std::iter::once(tail))
+    {
+        let (Some(&(&first, _)), Some(&(&last, _))) = (group.first(), group.last()) else {
+            continue;
+        };
+        if let [(_, jobs)] = group {
+            nodes.push(wave_summary(first, jobs, wave_views.get(&first).cloned()));
+            continue;
+        }
+        let jobs: usize = group.iter().map(|(_, jobs)| jobs.len()).sum();
+        let label = format!("Waves {first} to {last}, {jobs} jobs");
+        let id = format!("waves-{first}-{last}");
+        let child = if wave_views.is_empty() || group.len() > MAX_GROUPS_PER_VIEW {
+            None
+        } else {
+            let members = group
+                .iter()
+                .map(|&(&wave, jobs)| wave_summary(wave, jobs, wave_views.get(&wave).cloned()))
+                .collect::<Vec<_>>();
+            extra_views.push(View {
+                id: id.clone(),
+                title: clip_title(&label),
+                description: label.clone(),
+                size: Size::Fit,
+                layout: Layout::Architecture {
+                    groups: vec![make_group(
+                        "waves",
+                        "Startup waves",
+                        "Earliest legal precedence slots",
+                    )],
+                    direction: Direction::Right,
+                },
+                edges: wave_precedence(&members),
+                nodes: members,
+                notes: Vec::new(),
+            });
+            Some(id.clone())
+        };
+        nodes.push(make_node(
+            id,
+            label.clone(),
+            format!("{} startup waves", group.len()),
+            label,
+            if first == 0 {
+                Role::Input
+            } else {
+                Role::Backend
+            },
+            Some("waves".to_owned()),
+            first == 0,
+            child,
+        ));
+    }
+    nodes
 }
 
 /// Generate a multi-depth `regen.diagram/1` book from `critx.rollout-review/1` bytes.
@@ -3194,7 +3493,7 @@ pub fn from_rollout(
     if let Some(dict) = root.get("key_dictionary").and_then(Value::as_object) {
         for (k, v) in dict {
             if let Some(name) = v.as_str() {
-                key_names.insert(k.clone(), name.to_owned());
+                key_names.insert(k.clone(), sanitize_text(name, 160, "job"));
             }
         }
     }
@@ -3235,16 +3534,25 @@ pub fn from_rollout(
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
 
+    if slots_arr.is_empty() || slots_arr.len() > 256 {
+        return Err(invalid(
+            "diagram_rollout_slots",
+            "expected 1 to 256 scheduled jobs",
+        ));
+    }
     // Group services by wave.
-    let mut by_wave: BTreeMap<u64, Vec<(String, String)>> = BTreeMap::new();
+    let mut by_wave: BTreeMap<u64, Vec<String>> = BTreeMap::new();
     for slot in slots_arr {
-        let wave = slot.get("wave").and_then(Value::as_u64).unwrap_or(0);
+        let wave = slot
+            .get("wave")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| invalid("diagram_rollout_wave", "slot missing wave number"))?;
         let raw_k = slot
             .get("key")
             .map(format_rollout_key)
             .unwrap_or_else(|| "job".to_owned());
         let name = display_key(&raw_k);
-        by_wave.entry(wave).or_default().push((raw_k, name));
+        by_wave.entry(wave).or_default().push(name);
     }
 
     let mut extra_views = Vec::new();
@@ -3265,7 +3573,7 @@ pub fn from_rollout(
             id: "step-rollout-gates".to_owned(),
             title: clip_title("Step: rollout verification gates"),
             description: clip_desc("Four offline rollout verification gates: admission, strict DAG acyclicity, conflict checks, and OrchestratorRollout availability plus observations."),
-            size: Size::DocWide,
+            size: Size::Fit,
             layout: Layout::Architecture {
                 groups: vec![
                     make_group("in", "Input", source_format),
@@ -3295,14 +3603,20 @@ pub fn from_rollout(
         None
     };
 
-    // Tier 2B: Per-wave structural views (Structure or Full)
-    let mut wave_view_ids: BTreeMap<u64, String> = BTreeMap::new();
+    // Reserve all group links before allocating wave details. Larger schedules still
+    // show every job in a named range even when the 32-view book cannot expand it.
+    let grouped = by_wave.len() > MAX_GROUPS_PER_VIEW;
+    let group_count = if grouped {
+        by_wave
+            .len()
+            .div_ceil(MAX_GROUPS_PER_VIEW)
+            .min(MAX_GROUPS_PER_VIEW)
+    } else {
+        0
+    };
+    let mut wave_view_ids = BTreeMap::new();
     if depth.include_structure() {
-        for (&wave, jobs) in &by_wave {
-            if remaining == 0 {
-                break;
-            }
-            remaining = remaining.saturating_sub(1);
+        for (&wave, jobs) in by_wave.iter().take(remaining.saturating_sub(group_count)) {
             let vid = format!("wave-{wave}");
             let mut wnodes = vec![make_node(
                 "wave-root".to_owned(),
@@ -3318,8 +3632,8 @@ pub fn from_rollout(
                 None,
             )];
             let mut wedges = Vec::new();
-            let (shown_jobs, rest_jobs) = with_overflow(&jobs, MAX_GROUPS_PER_VIEW);
-            for (ji, (_, jname)) in shown_jobs.iter().enumerate() {
+            let (shown_jobs, rest_jobs) = with_overflow(jobs, MAX_GROUPS_PER_VIEW);
+            for (ji, jname) in shown_jobs.iter().enumerate() {
                 let av = avail_arr
                     .iter()
                     .find(|a| a.get("service").and_then(Value::as_str) == Some(jname.as_str()));
@@ -3338,7 +3652,7 @@ pub fn from_rollout(
                     let hosts = a
                         .get("full_overlap_hosts")
                         .and_then(Value::as_u64)
-                        .unwrap_or(desired + surge);
+                        .unwrap_or_else(|| desired.saturating_add(surge));
                     (
                         format!("d={desired}; s={surge}; floor={floor}"),
                         format!(
@@ -3372,12 +3686,11 @@ pub fn from_rollout(
                 ));
             }
             if !rest_jobs.is_empty() {
-                let names: Vec<&str> = rest_jobs.iter().map(|(_, n)| n.as_str()).collect();
                 wnodes.push(make_node(
                     "job-more".to_owned(),
                     format!("More jobs (+{})", rest_jobs.len()),
                     format!("{} jobs", rest_jobs.len()),
-                    format!("Additional wave {wave} jobs: {}.", names.join(", ")),
+                    format!("Additional wave {wave} jobs: {}.", rest_jobs.join(", ")),
                     Role::Optional,
                     Some("jobs".to_owned()),
                     false,
@@ -3399,7 +3712,7 @@ pub fn from_rollout(
                 description: clip_desc(&format!(
                     "Services, formal rollout availability bounds, and obligations at startup wave {wave}."
                 )),
-                size: Size::DocWide,
+                size: Size::Fit,
                 layout: Layout::Architecture {
                     groups: vec![
                         make_group("wave", "Startup wave", &format!("Wave {wave}")),
@@ -3414,11 +3727,10 @@ pub fn from_rollout(
         }
     }
 
-    // Overview: show individual services when <= 8 jobs & <= 11 edges (plus optional gate node),
-    // otherwise show Wave summary nodes so overview ALWAYS fits <= 9 nodes and <= 12 edges!
     let mut ov_nodes = Vec::new();
     let mut ov_edges = Vec::new();
-    let use_service_nodes = slots_arr.len() <= 7 && strict_arr.len() <= 11 && !slots_arr.is_empty();
+    let use_service_nodes =
+        !grouped && slots_arr.len() <= 7 && strict_arr.len() <= 11 && !slots_arr.is_empty();
 
     if use_service_nodes {
         let mut nid_by_key: BTreeMap<String, String> = BTreeMap::new();
@@ -3473,36 +3785,29 @@ pub fn from_rollout(
             }
         }
     } else {
-        let mut prev_id: Option<String> = None;
-        for (wi, (wave, jobs)) in by_wave.iter().take(7).enumerate() {
-            let names: Vec<&str> = jobs.iter().take(8).map(|(_, n)| n.as_str()).collect();
-            let nid = format!("w-{wave}");
-            ov_nodes.push(make_node(
-                nid.clone(),
-                format!("Wave {wave} ({} jobs)", jobs.len()),
-                names.join(", "),
-                format!("Wave {wave} jobs: {}.", names.join(", ")),
-                if *wave == 0 {
-                    Role::Input
-                } else {
-                    Role::Backend
-                },
-                Some("waves".to_owned()),
-                wi == 0,
-                wave_view_ids.get(wave).cloned(),
-            ));
-            if let Some(prev) = prev_id {
-                ov_edges.push(make_edge(
-                    format!("e-w-{wi}"),
-                    prev,
-                    nid.clone(),
-                    "precedes",
-                    format!("Wave precedes wave {wave}."),
-                    Relation::Dependency,
-                ));
-            }
-            prev_id = Some(nid);
-        }
+        ov_nodes = if grouped {
+            grouped_waves(&by_wave, &wave_view_ids, &mut extra_views)
+        } else {
+            by_wave
+                .iter()
+                .map(|(&wave, jobs)| wave_summary(wave, jobs, wave_view_ids.get(&wave).cloned()))
+                .collect()
+        };
+        ov_edges = wave_precedence(&ov_nodes);
+    }
+
+    // A single wave also needs a directed link for topology exchange.
+    if ov_edges.is_empty()
+        && let Some(node) = ov_nodes.first()
+    {
+        ov_edges.push(make_edge(
+            "e-review".to_owned(),
+            node.id.clone(),
+            "rollout-gate".to_owned(),
+            "review",
+            "Review the startup schedule.".to_owned(),
+            Relation::Reference,
+        ));
     }
 
     // Add rollout gate summary node when room permits (links to step-rollout-gates in steps/full).
@@ -3525,6 +3830,17 @@ pub fn from_rollout(
         ));
     }
 
+    let mut notes = vec![format!(
+        "Depth: {}; generation {generation}; applied: false.",
+        depth.as_str()
+    )];
+    if depth.include_structure() && wave_view_ids.len() < by_wave.len() {
+        notes.push(format!(
+            "{} of {} waves have individual detail views within the {MAX_VIEWS}-view limit.",
+            wave_view_ids.len(),
+            by_wave.len()
+        ));
+    }
     let title = format!("Rollout waves ({source_format}; {status})");
     let desc = format!(
         "Offline critx.rollout-review/1 startup waves ({} jobs across {} waves, status {status}); depth: {}.",
@@ -3537,7 +3853,7 @@ pub fn from_rollout(
         id: "overview".to_owned(),
         title: clip_title(&title),
         description: clip_desc(&desc),
-        size: Size::DocWide,
+        size: Size::Fit,
         layout: Layout::Architecture {
             groups: vec![
                 make_group("waves", "Startup waves", "Earliest legal precedence slots"),
@@ -3551,10 +3867,7 @@ pub fn from_rollout(
         },
         nodes: ov_nodes,
         edges: ov_edges,
-        notes: vec![format!(
-            "Depth: {}; generation {generation}; applied: false.",
-            depth.as_str()
-        )],
+        notes,
     }];
     views.extend(extra_views);
 
@@ -3567,11 +3880,7 @@ pub fn from_rollout(
         views,
         palette: None,
     };
-    validate(&book, limits, cancel)?;
-    Ok(GeneratedDiagram {
-        book,
-        detected_profile: "critx.rollout-review/1",
-    })
+    finish_book(book, "critx.rollout-review/1", limits, cancel)
 }
 
 #[derive(Clone, Debug)]
@@ -5167,9 +5476,5 @@ pub fn from_repo_graph(
         views,
         palette: None,
     };
-    validate(&book, limits, cancel)?;
-    Ok(GeneratedDiagram {
-        book,
-        detected_profile,
-    })
+    finish_book(book, detected_profile, limits, cancel)
 }

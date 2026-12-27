@@ -1,7 +1,7 @@
 {
   "format": "regen.documentation-project-cases/1",
   "regen_version": "2.2.0",
-  "executable_sha256": "98c1aa930b4bc7a36459b56e5aa5995dc81a25a8ef02d8ab9ada31d51af4c874",
+  "executable_sha256": "65292a405f240a7f43e5f4a1bcfa6f182ef66330fc9d17f9afdf8ab7bae8ea3d",
   "cases": {
     "transformations/inputs/requirements/projects/satellite": {
       "model_sha256": "43a1c77ce0e16ee59fe3cde85cb8158bdc5a8a3084375062467583aadffe8af0",
@@ -39,7 +39,7 @@
       }
     },
     "transformations/showcases/html": {
-      "model_sha256": "cf144a21c4376e7a6ab72acaa78d13c6a9bb801f8193a4d1542ccf06c0e6f874",
+      "model_sha256": "f008d00fbee67393cf22a74a81034498489aeb9382dc38c5e5cdd5ddb2aa31cf",
       "inputs": {
         "examples/transformations/inputs/article.md": "92632339c7d941b0958c1836ad1b7c2f17c9199f266cd643af907b037512ba36",
         "examples/transformations/expected/article.html": "8bb3cd3ba6f283c9849a1a9e9c22adca9ecc4b34f3d1e914e3c8eb5092c1b22e"

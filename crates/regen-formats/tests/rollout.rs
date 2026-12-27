@@ -315,3 +315,105 @@ fn exact_bounds_refuse_before_unbounded_allocation_without_narrowing_graph_analy
     );
     Ok(())
 }
+
+fn first_diagnostic(report: &Value) -> Option<&str> {
+    report
+        .pointer("/diagnostics/0/code")
+        .and_then(Value::as_str)
+}
+
+#[test]
+fn manifest_observations_pin_bytes_generation_and_service_names() -> Test {
+    use regen_formats::rollout::review_manifest;
+    let image = format!("example.org/app@sha256:{}", "a".repeat(64));
+    let manifest = format!(
+        "services:\n  api:\n    image: \"{image}\"\n    depends_on:\n      db:\n        condition: service_healthy\n  db:\n    image: \"{image}\"\n"
+    );
+    let proposal =
+        review_manifest("compose", manifest.as_bytes(), Observations::NotSupplied)?.report;
+    let mut rows = proposal.get("obligations").ok_or("obligations")?.clone();
+    assert_eq!(rows.as_array().ok_or("obligations")?.len(), 1);
+    rows.get_mut(0)
+        .and_then(Value::as_object_mut)
+        .ok_or("obligation")?
+        .insert("passed".to_owned(), json!(true));
+    let check = |source: &str, value: &Value| {
+        review_manifest(
+            "compose",
+            source.as_bytes(),
+            Observations::Bytes(value.to_string().as_bytes()),
+        )
+    };
+    let legacy = check(&manifest, &rows)?;
+    assert_eq!(legacy.status, Status::Supported);
+    let verified = |report: &Value| {
+        report
+            .get("observation_binding_verified")
+            .and_then(Value::as_bool)
+    };
+    assert_eq!(verified(&legacy.report), Some(false));
+    assert_eq!(
+        legacy
+            .report
+            .get("observation_binding_scope")
+            .ok_or("binding scope")?,
+        "edge_rows_only_unpinned"
+    );
+    let dictionary = proposal.get("key_dictionary").ok_or("key dictionary")?;
+    let envelope = json!({"manifest_sha256":sha256(manifest.as_bytes()),"generation":1,
+        "key_dictionary":dictionary,"observations":rows});
+    let bound = check(&manifest, &envelope)?;
+    assert_eq!(bound.status, Status::Supported);
+    assert_eq!(verified(&bound.report), Some(true));
+    assert_eq!(
+        bound
+            .report
+            .pointer("/evidence/sha256")
+            .and_then(Value::as_str)
+            .ok_or("evidence digest")?,
+        sha256(envelope.to_string().as_bytes())
+    );
+    for changed in [
+        manifest.replace("api:", "app:"),
+        manifest.replace(&"a".repeat(64), &"b".repeat(64)),
+    ] {
+        let stale = check(&changed, &envelope)?;
+        assert_eq!(stale.status, Status::Unsupported);
+        assert_eq!(verified(&stale.report), Some(false));
+        assert_eq!(
+            first_diagnostic(&stale.report),
+            Some("observation_manifest_sha256_mismatch")
+        );
+        assert_eq!(stale.report.get("outstanding"), Some(&json!([1])));
+    }
+    for (key, value, code) in [
+        ("generation", json!(2), "observation_generation_mismatch"),
+        (
+            "key_dictionary",
+            json!({}),
+            "observation_key_dictionary_mismatch",
+        ),
+        ("extra", json!(true), "observation_json"),
+    ] {
+        let mut changed = envelope.clone();
+        changed
+            .as_object_mut()
+            .ok_or("envelope")?
+            .insert(key.to_owned(), value);
+        let result = check(&manifest, &changed)?;
+        assert_eq!(result.status, Status::Unsupported);
+        assert_eq!(first_diagnostic(&result.report), Some(code));
+    }
+    let mut failure = envelope;
+    *failure
+        .pointer_mut("/observations/0/passed")
+        .ok_or("passed")? = json!(false);
+    let result = check(&manifest, &failure)?;
+    assert_eq!(verified(&result.report), Some(true));
+    assert_eq!(result.status, Status::Unsupported);
+    assert_eq!(
+        first_diagnostic(&result.report),
+        Some("observation_negative")
+    );
+    Ok(())
+}
