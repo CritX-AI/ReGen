@@ -1085,8 +1085,7 @@ fn label(
     used: &[Label],
 ) -> Result<Label> {
     let (nodes, width, height) = (scene.placements, scene.width, scene.height);
-    let value = value.to_uppercase();
-    let single = ((text::width(&value, 8.0) + 16.0).ceil(), 20.0);
+    let single = ((text::width(value, 8.0) + 16.0).ceil(), 20.0);
     // Beside an upright leg a label of several words stands on two lines: it
     // then takes little more room than its longest word.
     let stacked: Option<(String, f64)> = if scene.style.guided {
@@ -1105,7 +1104,7 @@ fn label(
     let form = |s: Segment| -> (String, f64, f64) {
         match &stacked {
             Some((text, wide)) if !s.horizontal() => (text.clone(), *wide, 36.0),
-            _ => (value.clone(), single.0, single.1),
+            _ => (value.to_owned(), single.0, single.1),
         }
     };
     let mut ranked = segments.to_vec();
@@ -1866,7 +1865,7 @@ pub(super) fn solve(
                         .copied()
                         .max_by(|a, b| a.length().total_cmp(&b.length()))
                         .unwrap_or(segments[0]);
-                    let text = value.to_uppercase();
+                    let text = value.to_owned();
                     let width = (text::width(&text, 8.0) + 16.0).ceil();
                     let middle = along(longest.a, longest.b, longest.length() / 2.0);
                     let x =

@@ -34,6 +34,7 @@ impl Text {
             label: title,
             data,
             description,
+            notes,
             technical,
             focal,
             child,
@@ -42,6 +43,7 @@ impl Text {
             metadata,
         } = node;
         if !description.is_empty()
+            || !notes.is_empty()
             || !technical.is_empty()
             || *focal
             || child.is_some()
@@ -122,6 +124,7 @@ impl Text {
             multiplicity,
             relation,
             description,
+            notes,
             optional,
             defeated,
             claim_point,
@@ -137,6 +140,7 @@ impl Text {
             metadata,
         } = edge;
         if !description.is_empty()
+            || !notes.is_empty()
             || *optional
             || *defeated
             || claim_point.is_some()

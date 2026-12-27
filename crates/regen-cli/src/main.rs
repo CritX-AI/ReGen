@@ -117,10 +117,13 @@ START A PROJECT
       compares source values (FORMAT-values); bytes requires identical bytes.
       --preformat native compares against the source writer's formatted input.
 
-  regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml|trace|workload|rollout|repo-graph]
+  regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml|trace|workload|rollout|repo-graph|requirements|metrics|measurement]
       [--depth summary|steps|structure|full] [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml]
       [--config CONFIG.json] [--view ID] [--projection topology] [--capacity NAME] [--root DIR] [--json]
-      --from trace|workload|rollout|repo-graph generates multi-depth transformation, repository and artifact-structure diagrams.
+      Draw 24 native layouts. Exchange sequence and database_schema (erDiagram) with
+      Mermaid or PlantUML, and sankey (sankey-beta) with Mermaid.
+      --from requirements|metrics|measurement|rollout draws trace rows, outcome flows,
+      timing tracks or startup waves. Use trace, workload or repo-graph for other records.
       --view opens an HTML view or exports one view. PNG needs the diagram-png feature.
       SVG and PNG are transparent by default. Set "background":"paper" in --config for opaque paper.
       Omit --config for source output. --to regen writes the entire diagram.
@@ -247,7 +250,7 @@ USAGE:
   regen graph --input FILE --output DIR [--root DIR] [--config FILE]
       [--select ID]... [--from ID --to ID --max-hops N] [--capacity bounded|large]
       [--request ID] [--json]
-  regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml|trace|workload|rollout|repo-graph]
+  regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml|trace|workload|rollout|repo-graph|requirements|metrics|measurement]
       [--depth summary|steps|structure|full] [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml]
       [--root DIR] [--config CONFIG.json] [--view ID] [--projection topology]
       [--capacity bounded|large] [--request ID] [--json]
@@ -411,8 +414,20 @@ existing bounds and cannot mix with --select or path flags. A path requires all
 three flags and an explicit bounded decimal hop cap. Rendered findings remain
 supplied observations, not verification of referenced external artifact bytes.
 Diagram requires the diagram feature. The default input is a regen.diagram/1
-diagram. Use --from mermaid or --from plantuml for directed graphs, flowcharts,
-flat state machines and UML class diagrams in the supported subsets.
+book with 24 native layouts.
+  architecture, flowchart, state_machine, tree, high_level, data_flow,
+  kanban, deployment, dependency_graph, uml_class, database_schema,
+  architecture_delta, loop, exploded_axonometric, assurance_case,
+  sequence, steps, layer_stack, packet_structure, requirement_traceability,
+  schedule_network, sankey, timing_diagram, fault_tree.
+Use --from mermaid or --from plantuml for directed
+graphs, flowcharts, flat state machines, UML classes, sequence diagrams and
+database_schema views (Mermaid erDiagram or PlantUML entities). Mermaid also
+reads sankey-beta and sankey and writes sankey-beta.
+--from requirements|metrics|measurement|rollout generates requirement links,
+outcome quantities, timing tracks or startup dependencies. --from trace,
+workload or repo-graph generates transformation, service or repository views.
+--depth applies only to these seven generators and defaults to full.
 Write one view with --to mermaid or --to plantuml. Add --projection topology
 to export just the connections of a supported native view, losing its typed
 semantics. Use --to regen for the whole diagram. Source outputs omit --config.
@@ -428,7 +443,7 @@ opening view for HTML. The default HTML output installs index.html,
 diagram-data.json and regen-diagram.json. Without --config, the appearance
 follows the system and the palette defaults to a triadic harmony unless the
 diagram supplies its own. --config and --view cannot mix. Native limits are
-1 MiB, 32 views (128 for GSN) and each layout's node and edge budget. Split
+1 MiB, 32 views (256 for GSN) and each layout's node and edge budget. Split
 oversized views into child views.
 Its read-only presentation declares no execution, evidence or authorization.
 gsn requires diagram. Supply one original per critx.assurance-set/1 key. The

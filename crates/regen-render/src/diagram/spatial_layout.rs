@@ -507,14 +507,17 @@ fn draw_delta(
             unreachable!()
         };
         for s in [before, after].into_iter().flatten() {
-            node_w = node_w.max(grid((s.label.chars().count().min(28) as f64) * 12.0 + 40.0));
-            node_w = node_w.max(grid(s.version.chars().count() as f64 * 10.0 + 32.0));
+            // The ledger can break long tokens. A snapshot title and its
+            // version must keep every identifier on an intact line.
+            let (name, _) = super::text::fit(&s.label, 224., 12.);
+            node_w = node_w.max(grid(name + 40.));
+            node_w = node_w.max(grid(super::text::width(&s.version, 9.) + 32.));
             node_h = node_h.max(
                 80.0 + lines(&s.label, 24).len() as f64 * 24.0
                     + lines(&s.version, 24).len() as f64 * 20.0,
             );
         }
-        node_w = node_w.max(grid(node.id.chars().count() as f64 * 10.0 + 32.0));
+        node_w = node_w.max(grid(super::text::width(&node.id, 9.) + 32.));
     }
     node_h = grid(node_h);
     let slots = d.before_slots.values().chain(d.after_slots.values());

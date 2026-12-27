@@ -59,6 +59,15 @@
 .rgd-book [hidden] {display:none!important}
 /* The figure's width chooses between the arrangements of a view (scoped rules beside each figure). */
 .rgd-book figure {margin:20px 0 28px;max-width:100%;min-width:0;container:rgd-figure / inline-size}
+.rgd-static {max-width:100%;min-width:0;margin:1.5rem 0;color:var(--rgd-ink);scroll-margin-block:6rem;overflow-wrap:anywhere}
+.rgd-static figcaption {font:600 1rem/1.4 var(--rgd-name-font)}
+.rgd-static p {margin:.375rem 0;color:var(--rgd-muted);font:400 .9375rem/1.5 var(--rgd-prose-font)}
+.rgd-static-view {position:relative;container:rgd-figure / inline-size;scroll-margin-block:6rem}
+.rgd-static-view+.rgd-static-view {margin-block-start:1rem}
+.rgd-static .rgd-svg {margin-block:.75rem;background:var(--rgd-paper)}
+.rgd-static .rgd-svg .rgd-node {cursor:default}
+.rgd-transcript {position:absolute;inset:0 auto auto 0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media print {.rgd-static-view {break-inside:avoid}}
 .rgd-scroll {overflow:auto;max-width:100%;width:100%;min-width:0;scrollbar-color:var(--rgd-rule-solid) var(--rgd-paper);scrollbar-gutter:stable;overscroll-behavior-inline:contain;border-block:1px solid var(--rgd-rule);background:var(--rgd-paper)}
 .rgd-scroll:focus-visible {outline-offset:-3px}
 /* A mounted canvas shows its drawing whole; it keeps no gutter for a scrollbar it does not need. */
@@ -214,12 +223,12 @@
 .rgd-book .rgd-more {margin:12px 0 0;padding:0;border-block:1px solid var(--rgd-rule)}
 .rgd-book .rgd-more>summary {min-height:44px;margin:0;padding:0;align-content:center;font-size:.9rem;font-weight:500}
 .rgd-book .rgd-more-body a:focus-visible {outline-offset:-2px}
-.rgd-book .rgd-line-key {margin:0 0 12px;padding:0;list-style:none;font-size:.875rem;color:var(--rgd-muted)}
-.rgd-book .rgd-line-key li {max-width:72ch}
+:is(.rgd-book,.rgd-static) .rgd-line-key {margin:0 0 12px;padding:0;list-style:none;font-size:.875rem;color:var(--rgd-muted)}
+:is(.rgd-book,.rgd-static) .rgd-line-key li {max-width:72ch}
 /* All captions share a grid cell. Even a view without a key keeps the
  * tallest caption's space, without changing the size of the camera frame. */
 .rgd-key-shelf {display:none}
-.rgd-slot .rgd-role-key,.rgd-book .rgd-role-key {display:flex;flex-wrap:wrap;align-items:center;gap:0 1rem;margin:0;padding:.25rem 0;list-style:none;color:var(--rgd-muted);font:400 .8125rem/1.25rem var(--rgd-prose-font)}
+.rgd-slot .rgd-role-key,.rgd-book .rgd-role-key,.rgd-static .rgd-role-key {display:flex;flex-wrap:wrap;align-items:center;gap:0 1rem;margin:0;padding:.25rem 0;list-style:none;color:var(--rgd-muted);font:400 .8125rem/1.25rem var(--rgd-prose-font)}
 .rgd-role-key>li {display:inline-flex;align-items:center;gap:.35rem;margin:0;padding:0;white-space:nowrap}
 .rgd-role-key svg {box-sizing:border-box;width:1.125rem;height:1.125rem;background:var(--rgd-paint-fill);border:1px solid var(--rgd-paint-stroke);border-radius:2px;fill:none;stroke:var(--rgd-paint-stroke);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .rgd-role-key svg[data-outline="round"] {border-radius:5px}

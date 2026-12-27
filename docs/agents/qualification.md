@@ -321,12 +321,12 @@ Build a diagram-enabled CLI and exercise it with the maintained examples. This c
 python3 scripts/diagram_smoke.py --binary /absolute/path/to/regen
 ```
 
-1. Run the smoke check above (bounded to 150 seconds). It covers sixteen authored examples in fifteen layouts, shared-child navigation, exact-source retention, installed receipt and payload identities, computed snapshot changes and refusal without partial products.
+1. Run the smoke check above (bounded to 150 seconds). It covers the 26 gallery examples across 24 layouts and the palette example. It checks shared child views, exact source retention, installed receipts and payloads, computed snapshot changes and refusal without partial products.
 2. Run focused `regen-render` diagram and CLI/documentation adapter regressions: malformed/unknown data, missing or cyclic child views, limits, cancellation, unsafe supplied text, wrong native profiles.
 3. Inspect native output in browser: keyboard selection and child links, the title's path and views menu, **Up to** the parent view and browser Back, focus/reset, light/dark appearance, reduced motion, narrow local scroller, complete no-script/print output. Wide canvases at full width and at phone width: viewport screenshot cannot show content beyond local scrollbar. Fit and arrangements: [Diagram contract](diagrams.md).
 4. Generate owning product manuals; check actual routes, exact source downloads and single shared CSS/controller capture. Hosted mounts stay at their declared origin routes; different local mount uses explicit offline producer, never rewritten generated HTML.
 
-- The diagram smoke job checks the sixteen examples, shared-child navigation and eight refusals. `regen-minimal` checks the YAML refusal instead.
+- The diagram smoke job also checks eight refusals. `regen-minimal` checks the YAML refusal instead.
 - Generated HTML is qualification output, not a source or release-bundle member.
 - Native consumer admits only exact product-owned exploration controller and approved local font masters; rejects unbound active containers/event attributes and external resource URLs; checks complete DOM/fragment geometry. Browser qualification separately covers actual interactions, local fonts and network-free reading.
 - Result: intended-use qualification of reader's path; not universal accessibility, clinical usability, deployed-system correctness or independent evidence acceptance.
@@ -403,13 +403,13 @@ The Linux x86_64 executable must use `/lib64/ld-linux-x86-64.so.2` as its ELF in
   "format": "regen.diagram/1",
   "id": "release-path",
   "title": "Check a local build",
-  "description": "Select a step for what it produces.",
+  "description": "The release build produces the binary used by both checks.",
   "root": "path",
   "views": [
     {
       "id": "path",
       "title": "From source to a checked binary",
-      "description": "Select a step for what it produces and the command behind it.",
+      "description": "The release build produces the binary used by both checks.",
       "layout": {"kind":"architecture","direction":"right","groups":[{"id":"prepare","label":"Build"},{"id":"check","label":"Check"}]},
       "size": "fit",
       "nodes": [

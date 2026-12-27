@@ -21,17 +21,10 @@ pub(super) fn validate(view: &View) -> Result<()> {
 
 enum Plan<'a> {
     Messages(Sequence<'a>),
-    Steps {
-        direction: Direction,
-        width: f64,
-        copy: Vec<Vec<String>>,
-    },
-    Layers {
-        index_width: f64,
-        axis_width: f64,
-    },
+    Steps(Steps),
+    Layers { index_width: f64, axis_width: f64 },
     Packet(Packet<'a>),
-    Trace([f64; 4]),
+    Trace { widths: [f64; 4], row_height: f64 },
 }
 
 fn plan(view: &View) -> Result<(GridSize, Plan<'_>)> {
@@ -67,17 +60,13 @@ pub(super) fn draw(
     let mut c = sheet.canvas(view, prefix, limits, cancel, mode)?;
     match plan {
         Plan::Messages(seq) => seq.draw(&mut c, view, sheet)?,
-        Plan::Steps {
-            direction,
-            width,
-            copy,
-        } => draw_steps(&mut c, view, sheet, direction, width, &copy)?,
+        Plan::Steps(steps) => steps.draw(&mut c, view, sheet)?,
         Plan::Layers {
             index_width,
             axis_width,
         } => draw_layers(&mut c, view, sheet, index_width, axis_width)?,
         Plan::Packet(packet) => packet.draw(&mut c, sheet)?,
-        Plan::Trace(widths) => draw_trace(&mut c, view, sheet, widths)?,
+        Plan::Trace { widths, row_height } => draw_trace(&mut c, view, sheet, widths, row_height)?,
     }
     c.finish()
 }
@@ -222,7 +211,7 @@ fn sequence<'a>(view: &'a View, fragments: &'a [SequenceFragment]) -> Result<(Gr
         }
         let receive_offset = offset(stacks[to].len());
         depth = depth.max(receive_offset);
-        let space = text::width(&e.label, 9.) + if self_call { 56. } else { 24. };
+        let space = text::width(&e.label, 9.) + if self_call { 56. } else { 32. };
         gap = gap.max(space);
         if self_call && from == n - 1 {
             extra = extra.max(space);
@@ -414,6 +403,11 @@ impl Sequence<'_> {
             };
             c.polyline(Some(e), &corners, kind != MessageKind::Sync, end)?;
             c.edge_label_open(&e.id)?;
+            c.rect(
+                box_at(lx - 4., ly - 12., text::width(&e.label, 9.) + 8., 16.),
+                "rgd-label-mask",
+                0.,
+            )?;
             c.text(lx, ly, &e.label, "label", "start")?;
             c.raw("</g>")?;
         }
@@ -421,8 +415,20 @@ impl Sequence<'_> {
     }
 }
 
-fn step_copy(node: &Node, right: bool) -> &str {
-    if node.technical.is_empty() || (right && !node.description.is_empty()) {
+const NUMBER_WIDTH: f64 = 56.;
+const STEP_GUTTER: f64 = 16.;
+
+struct Steps {
+    right: bool,
+    width: f64,
+    height: f64,
+    gap: f64,
+    extent: (f64, f64),
+    copy: Vec<Vec<String>>,
+}
+
+fn step_copy(node: &Node) -> &str {
+    if node.technical.is_empty() {
         &node.description
     } else {
         &node.technical
@@ -451,7 +457,13 @@ fn steps(view: &View, direction: Direction) -> Result<(GridSize, Plan<'_>)> {
         }
     }
     let right = direction == Direction::Right;
-    let mut width = if right { 120_f64 } else { 400. };
+    let mut measure = if !right {
+        368_f64
+    } else if view.size == Size::Fit {
+        144.
+    } else {
+        80.
+    };
     for (i, node) in view.nodes.iter().enumerate() {
         let expected = format!("{:02}", i + 1);
         if !matches!(&node.data, NodeData::StageStep { number } if number == &expected) {
@@ -459,155 +471,150 @@ fn steps(view: &View, direction: Direction) -> Result<(GridSize, Plan<'_>)> {
                 "stage_step numbers must run from 01 in declaration order",
             ));
         }
-        let copy = step_copy(node, right);
+        let copy = step_copy(node);
         label(copy, 512, false)?;
-        let mut measure = text::width(&node.label, 12.);
-        if right {
-            let mut wrap = measure.max(96.);
-            if view.size == Size::Fit {
-                wrap = wrap.max(168.);
-            }
-            while text::lines(copy, wrap, 9., 2).is_err() && wrap < 1200. {
-                wrap += 8.;
-            }
-            measure = measure.max(wrap);
-        } else {
-            measure = measure.max(text::width(copy, 9.));
+        measure = measure.max(text::width(&node.label, 12.));
+        // Widen for indivisible identifiers. Ordinary prose may wrap below the title.
+        for word in copy.split_whitespace() {
+            measure = measure.max(text::width(word, 9.));
         }
-        width = width.max(measure + 32.);
+        while measure < 1200. && text::lines(copy, measure, 9., 3).is_err() {
+            measure += 16.;
+        }
     }
-    width = 2. * snap(width / 2.);
-    let height = if right { 224. } else { 80. * n as f64 - 16. };
-    let sheet = GridSize::new(
-        view,
-        if right {
-            n as f64 * width + 48.
-        } else {
-            width + 152.
-        },
-        height + 48.,
-    )?;
-    if right {
-        width = width.max(((sheet.width - 48.) / n as f64 / 8.).floor().min(28.) * 8.);
-    }
+    let measure = snap(measure);
     let copy = view
         .nodes
         .iter()
-        .map(|node| {
-            text::lines(
-                step_copy(node, right),
-                width - 24.,
-                9.,
-                if right { 2 } else { 1 },
-            )
-        })
-        .collect::<Result<_>>()?;
+        .map(|node| text::lines(step_copy(node), measure, 9., 3))
+        .collect::<Result<Vec<_>>>()?;
+    let lines = copy.iter().map(Vec::len).max().unwrap_or(0);
+    let height = 64. + 20. * lines.saturating_sub(1) as f64;
+    let width = NUMBER_WIDTH + STEP_GUTTER + measure + 32.;
+    let label_width = view
+        .edges
+        .iter()
+        .map(|e| text::width(&e.label, 9.))
+        .fold(0., f64::max);
+    let gap = if right {
+        snap(label_width + 32.)
+    } else if label_width > 0. {
+        32.
+    } else {
+        16.
+    };
+    let extent = if right {
+        (width * n as f64 + gap * (n - 1) as f64, height)
+    } else {
+        let turn = if view.edges.len() == n {
+            32. + snap(label_width)
+        } else {
+            0.
+        };
+        (width + turn, height * n as f64 + gap * (n - 1) as f64)
+    };
     Ok((
-        sheet,
-        Plan::Steps {
-            direction,
+        GridSize::new(view, extent.0 + 48., extent.1 + 48.)?,
+        Plan::Steps(Steps {
+            right,
             width,
+            height,
+            gap,
+            extent,
             copy,
-        },
+        }),
     ))
 }
 
-fn draw_steps(
-    c: &mut Canvas<'_>,
-    view: &View,
-    sheet: GridSize,
-    direction: Direction,
-    width: f64,
-    copy: &[Vec<String>],
-) -> Result<()> {
-    let n = view.nodes.len();
-    let right = direction == Direction::Right;
-    let top = sheet.top(if right { 224. } else { 80. * n as f64 - 16. });
-    let left = sheet.left(if right { width * n as f64 } else { width + 72. });
-    for (i, node) in view.nodes.iter().enumerate() {
-        let NodeData::StageStep { number } = &node.data else {
-            return Err(invalid("missing step number"));
-        };
-        let edge = view.edges.iter().find(|e| e.from == node.id);
-        c.node_open(node, "")?;
-        if right {
-            let b = box_at(left + width * i as f64, top, width, 224.);
-            let cx = b.cx();
-            c.bounds(box_at(b.x, top + 64., width, 48.), panel(node), 0.)?;
-            c.rect(box_at(cx, top + 24., 0., 32.), "rgd-rule", 0.)?;
-            c.text(cx, top + 16., number, "technical", "middle")?;
-            c.oval(cx, top + 88., 32., 32., panel(node))?;
-            c.shape_path(
-                &format!(
-                    "M{} {} L{} {} L{} {}",
-                    cx - 8.,
-                    top + 76.,
-                    cx + 4.,
-                    top + 88.,
-                    cx - 8.,
-                    top + 100.
-                ),
-                "rgd-connector rgd-accent",
-                false,
-                Marker::None,
+impl Steps {
+    fn draw(&self, c: &mut Canvas<'_>, view: &View, sheet: GridSize) -> Result<()> {
+        let left = sheet.left(self.extent.0);
+        let top = sheet.top(self.extent.1);
+        for (i, (node, copy)) in view.nodes.iter().zip(&self.copy).enumerate() {
+            let NodeData::StageStep { number } = &node.data else {
+                return Err(invalid("missing step number"));
+            };
+            let (x, y) = if self.right {
+                (left + (self.width + self.gap) * i as f64, top)
+            } else {
+                (left, top + (self.height + self.gap) * i as f64)
+            };
+            let b = box_at(x, y, self.width, self.height);
+            let number_box = box_at(x, y, NUMBER_WIDTH, b.height);
+            let start = number_box.right() + STEP_GUTTER;
+            let body = box_at(start, y, b.right() - start, b.height);
+            c.node_open(node, "")?;
+            c.bounds(number_box, panel(node), 4.)?;
+            c.text(
+                number_box.cx(),
+                number_box.cy() + 4.,
+                number,
+                "group",
+                "middle",
             )?;
-            c.name(cx, top + 152., &node.label, width - 24., "middle")?;
-            for (j, line) in copy[i].iter().enumerate() {
-                c.text(cx, top + 180. + 20. * j as f64, line, "technical", "middle")?;
-            }
-            c.finish_node(node, b)?;
-        } else {
-            let y = top + 80. * i as f64;
-            let b = box_at(left, y, width + 72., 64.);
-            c.bounds(box_at(left, y, 56., 64.), panel(node), 4.)?;
-            c.text(left + 28., y + 36., number, "group", "middle")?;
-            c.bounds(box_at(left + 72., y, width, 64.), panel(node), 4.)?;
+            c.bounds(body, panel(node), 4.)?;
+            let baseline = body.cy() + 4. - 10. * copy.len() as f64;
             c.name(
-                left + 88.,
-                y + if copy[i].is_empty() { 36. } else { 28. },
+                start + 16.,
+                baseline,
                 &node.label,
-                width - 32.,
+                body.width - 32.,
                 "start",
             )?;
-            if let Some(line) = copy[i].first() {
-                c.text(left + 88., y + 48., line, "technical", "start")?;
+            for (j, line) in copy.iter().enumerate() {
+                c.text(
+                    start + 16.,
+                    baseline + 20. * (j + 1) as f64,
+                    line,
+                    "technical",
+                    "start",
+                )?;
             }
             c.finish_node(node, b)?;
-            if i + 1 < n {
-                c.polyline(
-                    edge,
-                    &[(left + 28., y + 64.), (left + 28., y + 80.)],
-                    false,
-                    Marker::Arrow,
-                )?;
-            } else if let Some(e) = edge {
-                let x = b.right();
+
+            let edge = view.edges.iter().find(|e| e.from == node.id);
+            let (lx, ly, anchor) = if i + 1 == view.nodes.len() {
+                let Some(e) = edge else { continue };
+                let turn = b.right() + 24.;
+                let first = top + self.height / 2.;
                 c.polyline(
                     Some(e),
                     &[
-                        (x, y + 32.),
-                        (x + 28., y + 32.),
-                        (x + 28., top + 32.),
-                        (x, top + 32.),
+                        (b.right(), b.cy()),
+                        (turn, b.cy()),
+                        (turn, first),
+                        (b.right(), first),
                     ],
                     true,
                     Marker::Arrow,
                 )?;
+                (turn + 8., first.midpoint(b.cy()) + 4., "start")
+            } else if self.right {
+                c.polyline(
+                    edge,
+                    &[(b.right(), b.cy()), (b.right() + self.gap, b.cy())],
+                    false,
+                    Marker::Arrow,
+                )?;
+                (b.right() + self.gap / 2., b.cy() - 12., "middle")
+            } else {
+                let cx = number_box.cx();
+                c.polyline(
+                    edge,
+                    &[(cx, b.bottom()), (cx, b.bottom() + self.gap)],
+                    false,
+                    Marker::Arrow,
+                )?;
+                (start, b.bottom() + self.gap / 2. + 4., "start")
+            };
+            if let Some(e) = edge.filter(|e| !e.label.is_empty()) {
+                c.edge_label_open(&e.id)?;
+                c.text(lx, ly, &e.label, "label", anchor)?;
+                c.raw("</g>")?;
             }
         }
+        Ok(())
     }
-    if right {
-        for e in &view.edges {
-            let x = left + (index(view, &e.from)? as f64 + 0.5) * width;
-            c.polyline(
-                Some(e),
-                &[(x + 32., top + 88.), (x + width - 32., top + 88.)],
-                false,
-                Marker::None,
-            )?;
-        }
-    }
-    Ok(())
 }
 
 fn layers<'a>(view: &'a View, axis: &str) -> Result<(GridSize, Plan<'a>)> {
@@ -799,10 +806,13 @@ fn packet<'a>(view: &'a View, bits: u32, source: &'a str) -> Result<(GridSize, P
         }
     }
     let mut height = 48. + 64. * f64::from(rows);
-    let mut w = (f64::from(bits) * scale + 104.).max(text::width(source, 9.) + 48.);
+    let mut w = (f64::from(bits) * scale + 104.).max(text::width(source, 9.) + 64.);
     let mut keys = 0u8;
     for f in &mut fields {
-        if text::width(&f.node.label, 12.) + 8. > f64::from(f.bits) * scale {
+        // A short flag name can fit while its bit range does not. Move both
+        // to the key in that case, so every field still has a visible range.
+        let needed = text::width(&f.node.label, 12.).max(text::width(&f.range, 9.)) + 12.;
+        if needed > f64::from(f.bits) * scale {
             f.key = Some(char::from(b'A' + keys + u8::from(keys >= 12)).to_string());
             keys += 1;
             w = w.max(text::width(&f.node.label, 12.) + text::width(&f.range, 9.) + 128.);
@@ -857,19 +867,19 @@ impl Packet<'_> {
                 self.scale * f64::from(f.bits),
                 64.,
             );
-            let range = text::width(&f.range, 9.) + 8. <= b.width;
+            let range = f.key.is_none();
             c.node_open_titled(f.node, &format!("{}, {}", f.node.label, f.range))?;
             c.bounds(b, panel(f.node), 0.)?;
             let title = f.key.as_ref().unwrap_or(&f.node.label);
             c.name(
-                snap(b.cx()),
+                b.cx(),
                 b.y + if range { 28. } else { 36. },
                 title,
                 (b.width - 8.).max(12.),
                 "middle",
             )?;
             if range {
-                c.text(snap(b.cx()), b.y + 48., &f.range, "technical", "middle")?;
+                c.text(b.cx(), b.y + 48., &f.range, "technical", "middle")?;
             }
             c.finish_node(f.node, b)?;
             if let Some(key) = &f.key {
@@ -914,6 +924,7 @@ fn trace(view: &View) -> Result<(GridSize, Plan<'_>)> {
         return Err(invalid("requirement_traceability requires 1..8 rows"));
     }
     let mut widths = [144_f64, 208., 160., 144.];
+    let mut row_height = 60_f64;
     for node in &view.nodes {
         for (i, (id, name)) in cells(node)?.into_iter().enumerate() {
             if let Some(id) = id {
@@ -923,28 +934,47 @@ fn trace(view: &View) -> Result<(GridSize, Plan<'_>)> {
             }
             label(name, 160, false)?;
             let id_width = text::width(id.unwrap_or(MISSING[i]), 9.);
-            let text_width = text::width(name, if i == 1 { 12. } else { 9. });
-            widths[i] = widths[i].max(snap(id_width.max(text_width) + 32.));
+            // Keep each ID on one line. Wrap the explanation below it at
+            // word boundaries before widening the entire trace matrix.
+            let size = if i == 1 { 12. } else { 9. };
+            let mut measure = id_width.max(widths[i] - 32.);
+            while measure < 1200. && text::lines(name, measure, size, 3).is_err() {
+                measure += 16.;
+            }
+            let lines = text::lines(name, measure, size, 3)?;
+            widths[i] = snap(measure + 32.);
+            row_height = row_height.max(44. + 16. * lines.len() as f64);
         }
     }
     let sheet = GridSize::new(
         view,
         widths.iter().sum::<f64>() + 48.,
-        view.nodes.len() as f64 * 60. + 88.,
+        view.nodes.len() as f64 * row_height + 88.,
     )?;
     widths[1] += sheet.width - 48. - widths.iter().sum::<f64>();
-    Ok((sheet, Plan::Trace(widths)))
+    Ok((sheet, Plan::Trace { widths, row_height }))
 }
 
-fn draw_trace(c: &mut Canvas<'_>, view: &View, sheet: GridSize, widths: [f64; 4]) -> Result<()> {
-    let top = sheet.top(view.nodes.len() as f64 * 60. + 40.);
+fn draw_trace(
+    c: &mut Canvas<'_>,
+    view: &View,
+    sheet: GridSize,
+    widths: [f64; 4],
+    row_height: f64,
+) -> Result<()> {
+    let top = sheet.top(view.nodes.len() as f64 * row_height + 40.);
     let mut x = 24.;
     for (i, title) in HEADINGS.iter().enumerate() {
         c.text(x + 16., top + 24., title, "group", "start")?;
         x += widths[i];
     }
     for (row, node) in view.nodes.iter().enumerate() {
-        let b = box_at(24., top + 40. + 60. * row as f64, sheet.width - 48., 60.);
+        let b = box_at(
+            24.,
+            top + 40. + row_height * row as f64,
+            sheet.width - 48.,
+            row_height,
+        );
         c.node_open(node, "")?;
         c.bounds(b, panel(node), 0.)?;
         let mut x = b.x;
@@ -954,18 +984,25 @@ fn draw_trace(c: &mut Canvas<'_>, view: &View, sheet: GridSize, widths: [f64; 4]
             }
             if let Some(id) = id {
                 c.text(x + 16., b.y + 20., id, "technical", "start")?;
-                if i == 1 {
-                    c.name(x + 16., b.y + 44., name, widths[i] - 32., "start")?;
-                } else {
-                    c.text(x + 16., b.y + 44., name, "technical", "start")?;
+                let size = if i == 1 { 12. } else { 9. };
+                for (line, text) in text::lines(name, widths[i] - 32., size, 3)?
+                    .iter()
+                    .enumerate()
+                {
+                    let y = b.y + 44. + 16. * line as f64;
+                    if i == 1 {
+                        c.name(x + 16., y, text, widths[i] - 32., "start")?;
+                    } else {
+                        c.text(x + 16., y, text, "technical", "start")?;
+                    }
                 }
             } else {
                 c.rect(
-                    box_at(x + 8., b.y + 12., widths[i] - 16., 36.),
+                    box_at(x + 8., b.cy() - 18., widths[i] - 16., 36.),
                     "rgd-zone rgd-boundary",
                     4.,
                 )?;
-                c.text(x + 16., b.y + 36., MISSING[i], "label", "start")?;
+                c.text(x + 16., b.cy() + 4., MISSING[i], "label", "start")?;
             }
             x += widths[i];
         }

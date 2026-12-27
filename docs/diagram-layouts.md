@@ -168,7 +168,7 @@ assurance-case
 
 Read messages from top to bottom. Node order places the lifelines. A `participant` can set `actor` to true. Each edge carries a `message_kind` of `sync`, `return` or `async`. The `activate` and `deactivate` flags refer to the receiver and sender respectively. A fragment groups one or two guarded regions by inclusive, one-based message numbers.
 
-```regen-mermaid
+```mermaid
 sequenceDiagram
 actor Operator
 participant Relay
@@ -181,31 +181,47 @@ end
 
 See [message order and activation](diagrams.md#keep-message-order-and-activation) for the corresponding PlantUML arrows.
 
+[Source JSON for reading a cached calibration](../examples/diagrams/graph/sequence.json)
+
 ## Steps
 
-Use `steps` for a procedure with explicit sequence numbers. Give each `stage_step` a string `number` such as `"1"`. Use the label for the operation. Set `direction` to `right` or `down`. A `flow` edge shows progression and a `blocked` edge identifies a blocked transition. Keep decisions with alternative exits in a flowchart.
+Use `steps` for three to seven operations. Number the `stage_step` nodes `"01"`, `"02"`, `"03"` and so on in declaration order. Each number sits to the left of its operation. The default `down` direction aligns the numbers in one column. Use `right` for a short horizontal sequence. If you supply edges, link consecutive nodes with `flow`. A downward sequence can also link the last node back to the first.
+
+[Source JSON for a calibration procedure](../examples/diagrams/structured/steps.json)
+
+```regen-include
+steps
+```
 
 ## Layer stack
 
 Use one `layer_band` per level. Its `index` identifies the level and its optional `note` describes the responsibility. Set `axis_label` to the property that changes across bands and `axis_direction` to `down` or `up`. For a network stack the axis might read “Closer to the wire.” The bands express order without connectors.
 
+[Source JSON for the pressure monitoring layers](../examples/diagrams/structured/layer-stack.json)
+
 ## Packet structure
 
 Set `bits_per_row` to the row width and `source` to the specification reference. Give each `bit_field` an absolute `bit_offset` and a positive `bit_width`. A four-bit version at offset zero occupies bits 0 through 3. The next field starts at offset 4. Include reserved fields explicitly so a reader can account for the full header.
+
+[Source JSON for a pressure telemetry header](../examples/diagrams/structured/packet-structure.json)
 
 ## Requirement traceability
 
 Read each `trace_row` across the source, requirement, design and verification columns. The node ID and label carry the requirement ID and statement. Use `source_id` and `source_label` for its origin. Supply `satisfied_by_id` and `verified_by_id` only for declared links, with their corresponding labels. An absent ID makes the gap visible. [Generate trace pages](diagrams.md#inspect-requirements-and-verification-links) from requirements or an ADD bundle.
 
+[Source JSON for pressure monitor coverage](../examples/diagrams/structured/requirement-traceability.json)
+
 ## Schedule network
 
 Set one `unit` for the whole view. Give each `schedule_task` a positive decimal `duration` as a string. A directed edge means the predecessor must finish before the successor starts. The forward pass sets earliest starts and finishes. The backward pass starts at project completion and sets latest finishes and starts. Total float equals latest start minus earliest start. Zero float marks a critical task. The [rollout generator](diagrams.md#find-critical-startup-services) uses waves as its unit.
+
+[Source JSON for calibration bench turnaround](../examples/diagrams/spatial/schedule-network.json)
 
 ## Sankey
 
 A Sankey uses ribbon width to compare quantities. Define ordered `stages`, optionally name a `unit`, and assign every `sankey_node` a `stage`. Each edge carries a positive `quantity` as text. Use `value_text` for throughput. Read all branches against the same source total.
 
-```regen-mermaid
+```mermaid
 sankey-beta
 Source,Conversion,12
 Conversion,Carried,10
@@ -214,10 +230,16 @@ Conversion,Excluded,2
 
 [Import CSV flows](diagrams.md#exchange-quantitative-flows) or [generate a view from metrics](diagrams.md#compare-transformation-outcomes).
 
+[Source JSON for telemetry records after filtering](../examples/diagrams/spatial/sankey.json)
+
 ## Timing diagram
 
 Set the shared `duration` and `unit`. Each `timing_track` lists successive `segments` whose `until` values increase up to the duration. Use `low` and `high` for signals, `value` with a label for data, or `idle`, `executing` and `blocked` for execution states. A marker names a position with `at` and can set `deadline` to true. [Measurement declarations](diagrams.md#read-a-declared-measurement-budget) distinguish time budgets from sample counts.
 
+[Source JSON for a sensor acquisition window](../examples/diagrams/spatial/timing-diagram.json)
+
 ## Fault tree
 
-Set `top_event` to the ID of the failure under analysis. Give each `fault_event` an `event_kind` such as `intermediate` or `basic`. Other event kinds are `undeveloped`, `conditioning` and `external`. An intermediate event can use an `and`, `or` or `voting` gate. The gate `{"kind":"voting","at_least":2,"of":3}` requires two of three inputs. Keep the native view when the gate logic matters. A topology export preserves the connections alone.
+Set `top_event` to the ID of the failure under analysis. Give each `fault_event` an `event_kind` such as `intermediate` or `basic`. Other event kinds are `undeveloped`, `conditioning` and `external`. Each intermediate event needs an `and`, `or` or `voting` gate. The gate `{"kind":"voting","at_least":2,"of":3}` requires two of three inputs. Keep the native view when the gate logic matters. A topology export preserves the connections alone.
+
+[Source JSON for a pressure alarm failure](../examples/diagrams/graph/fault-tree.json)

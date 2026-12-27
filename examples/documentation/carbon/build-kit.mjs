@@ -17,6 +17,7 @@ const root = new URL('./', import.meta.url);
 const stylesheet = '../../../libraries/regen-docs/docs.css';
 const templates = [
   '../../../libraries/regen-docs/templates/page.html',
+  '../../../libraries/regen-docs/templates/guide-map.html',
   '../../../libraries/regen-docs/templates/landing.html',
   '../../../libraries/regen-docs/templates/skill.html',
   '../api.html',

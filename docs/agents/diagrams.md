@@ -7,7 +7,7 @@ Keep a diagram in `regen.diagram/1` JSON when readers need its types, descriptio
 
 ## Scope
 
-The native format covers all 15 [layout kinds](#layout-kinds). Portable input covers directed graphs, flowcharts, state machines and class diagrams. Check the [exchange matrix](../diagrams.md#exchange-diagrams) separately for each notation and direction. Exporting a reduced topology does not make the original layout readable from the resulting text.
+The native format covers all 24 [layout kinds](#layout-kinds). Portable input covers directed graphs, flowcharts, state machines, class diagrams, sequences, database schemas and Sankey flows. Check the [exchange matrix](../diagrams.md#exchange-diagrams) separately for each notation and direction. Exporting a reduced topology does not make the original layout readable from the resulting text.
 
 Rendering produces an offline HTML document, an HTML documentation component, editable TikZ or CeTZ figures, SVG or PNG. Source output produces native JSON, Mermaid or PlantUML text. For the same source and settings, the drawing is deterministic. ReGen checks the closed data model and layout bounds before installing native output, so invalid input never installs a partial diagram.
 
@@ -15,15 +15,15 @@ Rendering produces an offline HTML document, an HTML documentation component, ed
 
 Closed schema: [`diagram.schema.json`](../../crates/regen-render/contracts/diagram.schema.json). Members of the live example on [Draw and exchange diagrams](../diagrams.md) follow; each layout kind adds typed data, so start from its example file.
 
-- Diagram: `format` (`regen.diagram/1`), `id`, `title`, `description`, `root` (opening view id), optional `palette`, `views`.
+- Diagram: `format` (`regen.diagram/1`), `id`, `title`, `description`, `root` (opening view id), `views` and optional `palette` and `interactive`.
 - View: `id`, `title`, `description`, `layout` (`{"kind": …, "direction": …}`, for example `"direction":"right"`), `size` (`doc_inline`, `doc_wide` or `fit`), `nodes`, `edges`.
 - Node: `id`; `label` (concise); `description` (longer text, shown in inspector and full record); `focal` (`true` gives emphasis); `child` (id of the view its **Open** action opens); `data` (typed: `{"kind":"component","role":"input"}`, `{"kind":"start"}`, `{"kind":"step"}`, `{"kind":"end"}`).
-- Edge: `id`, `from`, `to`, optional `label`.
+- Each edge has `id`, `from`, `to` and an optional `label`. Nodes and edges accept a description and up to eight `notes` of 1–1,024 characters each. Text exchange requires you to keep notes in the native source.
 - States, changes and blocked work also carry text labels: color is never the only signal.
 
 ### Layout kinds
 
-Each `layout.kind` has its own data contract. The [layout selector](../diagram-layouts.md#choose-a-layout) pairs each source below with a rendered example.
+Each `layout.kind` has its own data contract. The [layout selector](../diagram-layouts.md#choose-a-layout) describes when to use each layout.
 
 - [`architecture`](../../examples/diagrams/graph/architecture.json): connections inside a boundary
 - [`flowchart`](../../examples/diagrams/graph/flowchart.json): branches after a decision
@@ -40,6 +40,15 @@ Each `layout.kind` has its own data contract. The [layout selector](../diagram-l
 - [`loop`](../../examples/diagrams/spatial/loop.json): recurring stages feeding an accumulated state
 - [`exploded_axonometric`](../../examples/diagrams/spatial/exploded-axonometric.json): physical parts of a layered assembly
 - [`assurance_case`](../../examples/diagrams/graph/assurance-case.json): a GSN argument, its Goals, Strategies and the Solutions citing evidence ([Assurance case](#assurance-case))
+- [`sequence`](../../examples/diagrams/graph/sequence.json) orders messages, activations and guarded regions across lifelines.
+- [`steps`](../../examples/diagrams/structured/steps.json) numbers stages in declaration order from `01`.
+- [`layer_stack`](../../examples/diagrams/structured/layer-stack.json) orders responsibilities along a shared axis.
+- [`packet_structure`](../../examples/diagrams/structured/packet-structure.json) places fields by absolute bit offset and width.
+- [`requirement_traceability`](../../examples/diagrams/structured/requirement-traceability.json) links each requirement to its source, design and verification.
+- [`schedule_network`](../../examples/diagrams/spatial/schedule-network.json) computes early and late times, total float and critical paths.
+- [`sankey`](../../examples/diagrams/spatial/sankey.json) compares positive flow quantities across two to four stages.
+- [`timing_diagram`](../../examples/diagrams/spatial/timing-diagram.json) aligns signal, value and execution intervals with markers.
+- [`fault_tree`](../../examples/diagrams/graph/fault-tree.json) decomposes a top event through AND, OR and voting gates.
 
 ## Assurance case
 
@@ -193,11 +202,19 @@ Each PNG uses one pixel per CSS pixel, at most 8,192 per axis and 16,777,216 per
 
 ## Generated transformation and deployment diagrams
 
-`regen diagram` constructs bounded `regen.diagram/1` books from structured JSON records without manual diagram authoring:
+Choose the generator with `--from`. Each reads one JSON record and produces a native book. Generated inputs accept up to 4 MiB by default or 16 MiB with `--capacity large`.
 
-- `--from trace|workload|rollout|repo-graph`: admits `regen.element-trace/1` and `/2` (up to 4 MiB), `critx.workload-review/2`, `critx.public-workload/1`, `critx.stack-verdict/1`, `critx.rollout-review/1`, `critx.repo-graph/1` (including forged overlays), and `regen.graph/1`.
-- `--depth summary|steps|structure|full` (default `full`): selects overview-only (`summary`), per-step gates and workflow stages (`steps`), per-artifact or per-package anatomy (`structure`), or the complete three-tier book with byte-span field and symbol mappings (`full`). Supplying `--depth` on `regen`, `mermaid`, or `plantuml` inputs refuses with `usage` (exit 2).
-- Every generated view obeys native `regen.diagram/1` limits (at most 32 views, 1–9 nodes, 12 edges, 2 focal nodes, 3 architecture groups, acyclic child depth 6, node labels 1–80 chars, and edge labels 1–14 chars), aggregating trailing items into explicit summary nodes rather than overflowing limits.
+| Source | Accepted records | View |
+| --- | --- | --- |
+| `trace` | `regen.element-trace/1` or `/2` | Steps, artifacts and mapped byte ranges |
+| `workload` | `critx.workload-review/2`, `critx.public-workload/1`, `critx.stack-verdict/1` | Services, decisions and obligations |
+| `repo-graph` | `critx.repo-graph/1` or `regen.graph/1` | Packages, definitions and bindings |
+| `requirements` | `regen.requirement-set/1` or `critx.add-bundle/1` | Trace rows or aggregate counts without inferred links |
+| `metrics` | `regen.metrics/1`, `regen.measure-set/1`, `regen.transformation-metrics` or `regen.transformation-metrics-set` at version 1 or 2 | Sankey flows by disposition |
+| `measurement` | `critx.target-measurement/1` or `critx.instrumentation-equivalence/1` | Sample minima or declared timing budget |
+| `rollout` | `critx.rollout-review/1` | Startup waves and, at `steps` or `full` depth, critical dependencies and float |
+
+- `--depth summary|steps|structure|full` selects the overview, operations, artifact details or the combined book (default `full`). Rows and channels can span views at any depth. Native and text inputs refuse `--depth` with `usage` (exit 2).
 - Generated books export to all targets (HTML, SVG, PNG, TikZ, CeTZ, native JSON, and topology Mermaid or PlantUML) and install `diagram-exchange.json` (`regen.diagram-exchange/1`) binding source SHA-256 and contract profile. `regen workload --diagram NEW_DIR` and `regen trace --diagram NEW_DIR` install the standalone HTML book in one step.
 
 ## Portable source notation
@@ -215,7 +232,7 @@ The upstream references cover [Mermaid flowcharts](https://mermaid.js.org/syntax
 - Write one statement per UTF-8 line, LF or CRLF. The last newline is optional. Only Mermaid graph lines allow a final semicolon. Plain whole-line comments start with `%%` in Mermaid or `'` in PlantUML. Avoid braces, `@`, backslashes, block comment markers and `!` commands even inside comments.
 - For graphs, flows and states, use `-->` for each edge. Parallel edges keep their order. Self-loops, chains, branching shorthand, styles, links, directives, includes and nested structures are outside the subset. Declare each node at most once. In Mermaid graphs, separate a bare source `x` or `o` from its arrow. Both `foo-->B` and `x[Box]-->B` are valid. An explicit rectangle may supply the label for an earlier implicit reference.
 - To set direction before the first declaration or arrow, use `direction LR` or `direction TB` for Mermaid states, or `left to right direction` or `top to bottom direction` in PlantUML. The default is down. PlantUML requires single spaces inside `left to right` and `top to bottom`. In PlantUML begin a state diagram with a state declaration or a `[*]` transition. A bare pair of names could describe a sequence.
-- In either state notation use `state "Label" as ID` before the first reference, or use an ID as its own label. Start with one arrow from `[*]` to a regular state. Every state must be reachable and have a path to the shared final `[*]`. A transition without an event gets the native label `ε` and exports to Mermaid or PlantUML without a label. The drawing uppercases it to Greek `Ε`. ReGen does not interpret guards or execute the machine.
+- In either state notation use `state "Label" as ID` before the first reference, or use an ID as its own label. Start with one arrow from `[*]` to a regular state. Every state must be reachable and have a path to the shared final `[*]`. A transition without an event gets the native label `ε` and exports to Mermaid or PlantUML without a label. The drawing preserves the case of event labels and identifiers. ReGen does not interpret guards or execute the machine.
 
 ### Portable identifiers and labels
 
@@ -255,6 +272,14 @@ Write one member per line. Prefix it with `+`, `-`, `#` or `~`. Use `name: Type`
 For association, aggregation and composition, put a quoted multiplicity at both ends. For other relations omit both. Use `*`, a nonnegative integer, `n..m` or `n..*`. A count is at most 12 bytes. Integers must fit in 32 bits unsigned, without leading zeros. Put spaces around arrows and counts. Use ` : label` for optional text. The writer places the marker at the target and keeps each count with its class.
 
 Class IDs also reserve lowercase `o` and, ignoring case, `classDiagram cssClass callback link interface abstract show url`. Class and relationship labels cannot begin with a list marker. Underscores must lie between letters or digits. Allow at most seven classes, eight relationships, 16 fields and 16 operations per class. Each member is at most 160 bytes before and after normalization.
+
+### Sequences, database schemas and Sankey flows
+
+| Native layout | Mermaid | PlantUML | Round-trip constraints |
+| --- | --- | --- | --- |
+| `sequence` | `sequenceDiagram` | Participants, actors or labeled messages inside `@startuml` | Preserve message order. Calls, returns and asynchronous messages use [different arrows](../diagrams.md#keep-message-order-and-activation). Activations open on the receiver and close on the sender. |
+| `database_schema` | `erDiagram` | Entity blocks and crow’s feet | Declare [key columns](../diagrams.md#exchange-tables-and-foreign-keys) explicitly. Each FK must resolve to one PK or UK. Keep the imported cardinalities, `public` schema and `NO ACTION` deletion rule. |
+| `sankey` | Read `sankey-beta` or `sankey`, write `sankey-beta` | No quantitative projection | Each [CSV record](../diagrams.md#exchange-quantitative-flows) gives a source label, target label and positive quantity. Labels identify nodes. Native IDs, stage names, units and child links stay in JSON. |
 
 ### Reduced topology
 
@@ -320,6 +345,14 @@ regen diagram --root /path/to/work \
 - Input: 1 MiB and the caller's native limits; stricter limits win.
 - Diagram: 32 views and child depth 6, or 256 views and child depth 32 if every view uses `assurance_case`. No child cycles; shared child views allowed.
 - Overview: 9 nodes, 12 edges.
+- `sequence` accepts 2–6 participants, 1–12 messages and up to two nonoverlapping fragments.
+- `steps` and `layer_stack` accept 3–7 nodes. A step sequence uses consecutive two-digit numbers from `01`.
+- `packet_structure` accepts 1–16 fields in up to six complete rows of 8, 16, 32 or 64 bits.
+- `requirement_traceability` accepts 1–8 rows. Omit the design or verification ID to show a missing link.
+- `schedule_network` accepts up to nine tasks and six precedence ranks.
+- `sankey` accepts 2–9 bars and 1–12 flows across 2–4 stages.
+- `timing_diagram` accepts 1–6 tracks of 1–128 segments each, up to six markers and a duration of 1–1,000,000,000 units.
+- `fault_tree` accepts 2–12 events and up to 12 relations. The voting gate’s `of` count must match its number of children.
 - `assurance_case`: 12 elements, 16 relations, 6 levels of support, 6 elements per level (counting the contextual elements beside them).
 - Emphasis: at most 2 focal elements.
 - `deployment`: 6 hosts, 8 paths, 9 artifacts.
@@ -333,6 +366,8 @@ regen diagram --root /path/to/work \
 - The view ceiling does not promise that every maximum-sized diagram fits the parser budget. ReGen refuses oversized standalone pages before installation. Select `--capacity large`, split into smaller documents, or put components on separate documentation pages, where the shell shares fonts and runtime assets. Parser limits are never bypassed.
 
 ## Reading controls
+
+Embedded diagrams use a static figure when one view shows the complete content. Child views, node or edge descriptions and additional inspector records enable exploration. Set `interactive` to `true` or `false` on the book to override this choice. Standalone HTML retains its viewer and source records.
 
 The viewport shares pan, zoom, keyboard, wheel, touch and minimap controls with [exploration](exploration.md). Focus a component to follow relationships with the arrow keys. Focus the canvas instead to pan.
 

@@ -106,6 +106,11 @@ fn omissions(book: &Book, view: &View) -> Vec<&'static str> {
     {
         omitted.push("element descriptions, technical details, focus and metadata");
     }
+    if view.nodes.iter().any(|n| !n.notes.is_empty())
+        || view.edges.iter().any(|e| !e.notes.is_empty())
+    {
+        omitted.push("element notes");
+    }
     if view
         .edges
         .iter()

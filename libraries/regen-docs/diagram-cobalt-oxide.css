@@ -4,7 +4,7 @@
 :is([data-diagram-style="cobalt-oxide"], :root[data-identity="regen"]) {
   /* A custom shell can load this component without the ReGen page theme.
      Keep its colors local to the instrument, including the detached key. */
-  &:not(:root.cx-brand[data-identity="regen"]) :is(.rgd-slot, .rgd-book, .rgv-workspace,
+  &:not(:root.cx-brand[data-identity="regen"]) :is(.rgd-slot, .rgd-book, .rgd-static, .rgv-workspace,
     .regen-showcase, .regen-matrix, .rge-exploration) {
     --cx-code: "Terminess Nerd Font Mono", ui-monospace, monospace;
     --cx-content: "IBM Plex Sans", system-ui, sans-serif;
@@ -25,7 +25,7 @@
     }
   }
 
-  :is(.rgd-slot, .rgd-book, .rgv-workspace, .regen-showcase) {
+  :is(.rgd-slot, .rgd-book, .rgd-static, .rgv-workspace, .regen-showcase) {
     --rgd-name-font: var(--cx-content);
     --rgd-prose-font: var(--cx-content);
     --rgd-mono-font: var(--cx-code);
@@ -262,7 +262,7 @@
     .rgd-role-key svg { stroke: var(--rgd-signal-stroke); }
     .rgd-role-key svg { border-color: var(--rgd-signal-stroke); }
     .rgd-color-sample { background: var(--rgd-signal-stroke); }
-    .rgd-svg [data-edge-label][data-rgd-paint] text { fill: var(--rgd-signal-stroke); }
+    .rgd-svg [data-edge-label][data-rgd-paint] text { fill: var(--rgd-paint-label); }
     /* The reader increases stroke width on hover and selection. Case nodes
        keep the stroke assigned to their GSN kind. */
     .rgd-svg:not(.rgd-case-frame *) {
@@ -287,7 +287,7 @@
       --cobalt: #1d4b9e; --oxide: #8f3d27; --on-bright: #fff;
       background: var(--void);
     }
-    :is(.rgd-slot, .rgd-book, .rgv-workspace) {
+    :is(.rgd-slot, .rgd-book, .rgd-static, .rgv-workspace) {
       color-scheme: light;
       --rgd-paper: #fff;
       --rgd-paper-2: #f5f7fa;
@@ -317,7 +317,7 @@
     .rgm-scroll td:is(:hover, [data-detail], :focus-visible),
     .regen-showcase :focus-visible { outline-color: Highlight; }
     .regen-showcase .rgx-dialog button[aria-pressed="true"] { border-color: Highlight; }
-    :is(.rgd-slot, .rgd-book, .rgv-workspace) {
+    :is(.rgd-slot, .rgd-book, .rgd-static, .rgv-workspace) {
       --rgd-paper: Canvas;
       --rgd-paper-2: Canvas;
       --rgd-surface: Canvas;

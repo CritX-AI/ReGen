@@ -311,7 +311,10 @@ fn the_record_is_what_the_build_does() {
                     "trace",
                     "workload",
                     "rollout",
-                    "repo-graph"
+                    "repo-graph",
+                    "requirements",
+                    "metrics",
+                    "measurement"
                 ]))
             );
             assert_eq!(

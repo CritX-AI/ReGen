@@ -11,8 +11,73 @@ pub struct Book {
     pub description: String,
     pub root: String,
     pub views: Vec<View>,
+    /// Override automatic viewer selection for embedded figures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "interactive_flag")]
+    pub interactive: Option<bool>,
     #[serde(default)]
     pub palette: Option<super::palette::Palette>,
+}
+
+// A missing flag selects automatic mode. A supplied value must be a boolean.
+fn interactive_flag<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(input).map(Some)
+}
+
+impl Book {
+    /// Show controls only when navigation or inspection adds to the drawing.
+    pub fn is_interactive(&self) -> bool {
+        self.interactive.unwrap_or_else(|| {
+            self.views.len() > 1
+                || self.views.iter().any(|view| {
+                    view.nodes.iter().any(Node::has_details)
+                        || view.edges.iter().any(|edge| {
+                            !edge.description.trim().is_empty()
+                                || !edge.notes.is_empty()
+                                || edge.before.is_some()
+                                || edge.after.is_some()
+                                || edge.metadata != super::palette::Metadata::default()
+                        })
+                })
+        })
+    }
+}
+
+impl Node {
+    fn has_details(&self) -> bool {
+        if self.child.is_some()
+            || !self.description.trim().is_empty()
+            || !self.notes.is_empty()
+            || self.metadata != super::palette::Metadata::default()
+            || self.data.case().is_some()
+        {
+            return true;
+        }
+        // Roles, step numbers, bit ranges and trace cells already appear in the
+        // drawing. Class compartments and table projections can hide rows.
+        match &self.data {
+            NodeData::Class {
+                attributes,
+                operations,
+                ..
+            } => attributes.len() > 5 || operations.len() > 5,
+            NodeData::Table {
+                columns,
+                visible,
+                indexes,
+                ..
+            } => !indexes.is_empty() || (!visible.is_empty() && visible.len() < columns.len()),
+            NodeData::Host { artifacts, .. } => !artifacts.is_empty(),
+            NodeData::Delta { before, after } => before.is_some() || after.is_some(),
+            NodeData::LayerBand { note, .. } => !note.trim().is_empty() && note != &self.technical,
+            // Physical dimensions, exact time intervals and calculated schedules
+            // have readings beyond the visible labels.
+            NodeData::Part { .. }
+            | NodeData::TimingTrack { .. }
+            | NodeData::ScheduleTask { .. } => true,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -121,7 +186,7 @@ pub enum Layout {
         #[serde(default)]
         fragments: Vec<SequenceFragment>,
     },
-    /// Ordered numbered stages (`01`..`07`), horizontal segmented rail (`Right`) or vertical left-number-box sequence (`Down`).
+    /// Ordered numbered stages (`01`..`07`), with a separate number and content box in either direction.
     Steps {
         #[serde(default)]
         direction: Direction,
@@ -317,6 +382,8 @@ pub struct Node {
     pub label: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     #[serde(default)]
     pub technical: String,
     #[serde(default)]
@@ -547,95 +614,6 @@ pub enum NodeData {
         #[serde(default)]
         gate: Option<FaultGate>,
     },
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LayerAxisDirection {
-    #[default]
-    Down,
-    Up,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FragmentOperator {
-    Opt,
-    Alt,
-    Loop,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FragmentRegion {
-    pub guard: String,
-    pub start_message: u32,
-    pub end_message: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SequenceFragment {
-    pub id: String,
-    pub operator: FragmentOperator,
-    pub regions: Vec<FragmentRegion>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum MessageKind {
-    #[default]
-    Sync,
-    Return,
-    Async,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TimingSegment {
-    pub until: u64,
-    pub state: WaveformState,
-    #[serde(default)]
-    pub label: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WaveformState {
-    Low,
-    High,
-    Value,
-    Idle,
-    Executing,
-    Blocked,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TimingMarker {
-    pub id: String,
-    pub at: u64,
-    pub label: String,
-    #[serde(default)]
-    pub deadline: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FaultEventKind {
-    Intermediate,
-    Basic,
-    Undeveloped,
-    Conditioning,
-    External,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum FaultGate {
-    And {},
-    Or {},
-    Voting { at_least: u32, of: u32 },
 }
 
 /// The eight GSN element kinds of an assurance case.
@@ -1008,6 +986,8 @@ pub struct Edge {
     pub label: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     #[serde(default)]
     pub relation: Relation,
     #[serde(default)]

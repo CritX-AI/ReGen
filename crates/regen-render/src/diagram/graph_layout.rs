@@ -1197,7 +1197,7 @@ fn label_clearance(
             .into_iter()
             .flatten()
             .filter(|value| !value.is_empty())
-            .map(|value| (super::text::uppercase_width(value, 8.0) + 16.0).ceil())
+            .map(|value| (super::text::width(value, 8.0) + 16.0).ceil())
             .fold(0.0_f64, f64::max);
     }
     let capacity = placements.len() + routes.len();
@@ -1910,10 +1910,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(sizes(&labelled), sizes(&bare));
-        assert_eq!(
-            labelled["paths"][0]["data"]["labels"][0]["text"],
-            label.to_uppercase()
-        );
+        assert_eq!(labelled["paths"][0]["data"]["labels"][0]["text"], label);
     }
 
     /// Every graph view the repository ships: the authored examples and the
@@ -2684,7 +2681,7 @@ mod tests {
         assert_eq!(paths.len(), 6);
         for edge in &view.edges {
             let path = paths.iter().find(|path| path["id"] == edge.id).unwrap();
-            let text = edge.label.to_uppercase();
+            let text = edge.label.as_str();
             assert!(
                 path["data"]["labels"]
                     .as_array()
@@ -2750,7 +2747,7 @@ mod tests {
         assert_eq!(paths.len(), 8);
         for edge in &view.edges {
             let path = paths.iter().find(|path| path["id"] == edge.id).unwrap();
-            let text = edge.label.to_uppercase();
+            let text = edge.label.as_str();
             assert!(
                 path["data"]["labels"]
                     .as_array()
@@ -2856,7 +2853,7 @@ mod tests {
             assert_eq!(paths.len(), relations.len(), "{name}");
             for edge in &view.edges {
                 let path = paths.iter().find(|path| path["id"] == edge.id).unwrap();
-                let expected = edge.label.to_uppercase();
+                let expected = edge.label.as_str();
                 assert!(
                     path["data"]["labels"]
                         .as_array()

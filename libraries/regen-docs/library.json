@@ -39,6 +39,7 @@
       "requires": ["terminess"],
       "templates": {
         "page.html": "templates/page.html",
+        "guide-map.html": "templates/guide-map.html",
         "skill.html": "templates/skill.html",
         "landing.html": "templates/landing.html"
       },

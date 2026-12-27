@@ -78,13 +78,13 @@ fn advance(c: char) -> f64 {
         'm' | 'w' => 0.86,
         'M' | 'W' | '\u{2014}' => 0.90,
         '@' => 1.02,
-        '%' => 0.77,
+        '%' | '…' => 0.77,
         'a'..='z' => 0.64,
         '0'..='9' => 0.65,
         _ => 0.68,
     }
 }
-/// Technical and edge labels render at 11px monospace: every glyph takes .6em.
+/// Reserve .6em for 11px monospace labels, including the host fallback.
 /// Their 8px and 9px layout sizes name those roles.
 fn cell(c: char) -> f64 {
     match c {
@@ -100,15 +100,6 @@ pub(super) fn width(value: &str, size: f64) -> f64 {
         value.chars().map(advance).sum::<f64>() * size
     }
 }
-pub(super) fn uppercase_width(value: &str, size: f64) -> f64 {
-    let upper = value.chars().flat_map(char::to_uppercase);
-    if size < 11.0 {
-        upper.map(cell).sum()
-    } else {
-        upper.map(advance).sum::<f64>() * size
-    }
-}
-
 /// The narrowest measure that keeps `value` on the lines it takes at `measure`.
 /// A card then hugs its text instead of the wrapping limit. Returns (width, lines).
 /// Authored line breaks start a new line, as they do when the text is drawn.

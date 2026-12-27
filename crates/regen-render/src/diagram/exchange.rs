@@ -482,6 +482,7 @@ impl Profile {
             return Err(invalid("close the PlantUML diagram with @enduml").at(eof));
         }
         let book = Book {
+            interactive: None,
             format: "regen.diagram/1".into(),
             id: "exchange".into(),
             title: input.view.title.clone(),
@@ -541,6 +542,7 @@ impl Input<'_> {
             stage: None,
             focal: false,
             child: None,
+            notes: Vec::new(),
             metadata: Metadata::default(),
         });
         Ok(())
@@ -576,6 +578,7 @@ fn plain_edge(id: String, from: &str, to: &str, label: &str) -> Edge {
         on_delete: None,
         before: None,
         after: None,
+        notes: Vec::new(),
         metadata: Metadata::default(),
         message_kind: None,
         activate: false,
@@ -606,6 +609,7 @@ fn write_typed(
                 || n.group.is_some()
                 || (!flow && (n.stage.is_some() || n.child.is_some()))
                 || !n.description.is_empty()
+                || !n.notes.is_empty()
                 || !n.technical.is_empty()
                 || n.metadata != Metadata::default()
         })
@@ -620,6 +624,7 @@ fn write_typed(
             || edge.defeated
             || edge.optional
             || edge.claim_point.is_some()
+            || !edge.notes.is_empty()
             || edge.metadata != Metadata::default()
             || edge.multiplicity.is_some()
             || (!sequence && (edge.message_kind.is_some() || edge.activate || edge.deactivate))

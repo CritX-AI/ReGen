@@ -254,7 +254,7 @@ fn schedule(view: &View, unit: &str) -> Result<(GridSize, Plan)> {
     let gap = view
         .edges
         .iter()
-        .map(|e| text::uppercase_width(&e.label, 9.) + 48.)
+        .map(|e| text::width(&e.label, 9.) + 48.)
         .fold(48., f64::max);
     let gap = 2. * snap(gap.max(if view.size == Size::Fit { 64. } else { 48. }) / 2.);
     let cols = graph.levels.len() as f64;
@@ -381,8 +381,8 @@ impl Schedule {
                 4.,
             )?;
             c.text(
-                b.right() - 44.,
-                b.y + 140.,
+                b.right() - 46.,
+                b.y + 138.,
                 t.badge(),
                 "technical",
                 "middle",
@@ -621,7 +621,9 @@ fn flows(view: &View, stages: &[Group], unit: &str) -> Result<(GridSize, Plan)> 
     let mut captions = Vec::new();
     let mut measures = Vec::new();
     let mut margin = [40_f64; 2];
-    let mut pitch = 240_f64;
+    // Reserve a common span for the ribbons, then grow every interval
+    // equally for its widest stage heading, caption or crossing.
+    let mut pitch = (432. / last as f64).max(160.);
     let suffix = if unit.is_empty() {
         String::new()
     } else {
@@ -651,7 +653,7 @@ fn flows(view: &View, stages: &[Group], unit: &str) -> Result<(GridSize, Plan)> 
             format!("{amount} ({value_text})")
         };
         let w =
-            2. * snap((text::width(&node.label, 12.).max(text::width(&caption, 9.)) + 12.) / 2.);
+            2. * snap((text::width(&node.label, 12.).max(text::width(&caption, 9.)) + 16.) / 2.);
         let header = text::width(&stages[stage[i]].label, 14.);
         pitch = pitch.max(header + 32.);
         if stage[i] == 0 || stage[i] == last {
@@ -801,10 +803,12 @@ fn flows(view: &View, stages: &[Group], unit: &str) -> Result<(GridSize, Plan)> 
         margin[0] + 2. * snap(pitch / 2.) * last as f64 + margin[1],
         h + 96.,
     )?;
-    let pitch = ((sheet.width - margin[0] - margin[1]) / last as f64 / 8.).floor() * 8.;
+    let room = sheet.width - margin[0] - margin[1];
+    let pitch = (room / last as f64 / 8.).floor() * 8.;
+    let left = margin[0] + snap((room - pitch * last as f64) / 2.);
     let top = sheet.top(h) + 20.;
     for i in 0..n {
-        bars[i].x = margin[0] + stage[i] as f64 * pitch - 8.;
+        bars[i].x = left + stage[i] as f64 * pitch - 8.;
         bars[i].y += top;
     }
     for pair in &mut ends {
@@ -868,7 +872,16 @@ impl Flows {
                 c.node_open_titled(node, &format!("{}, {}", node.label, self.totals[i]))?;
                 c.bounds(b, panel(node), 0.)?;
                 c.name(x, y, &node.label, self.measures[i], anchor)?;
-                c.text(x, y + 20., &self.captions[i], "technical", anchor)?;
+                let caption = &self.captions[i];
+                let width = 2. * snap((text::width(caption, 9.) + 16.) / 2.);
+                let left = match anchor {
+                    "end" => x - width,
+                    "start" => x,
+                    _ => x - width / 2.,
+                };
+                let badge = box_at(left, y + 6., width, 20.);
+                c.rect(badge, "rgd-surface", 4.)?;
+                c.text(badge.cx(), badge.cy() + 4., caption, "technical", "middle")?;
                 c.finish_node(node, b)?;
             }
         }
@@ -1107,7 +1120,7 @@ impl Timing {
                         left = right;
                     }
                     c.text(
-                        snap(free.0.midpoint(free.1)),
+                        free.0.midpoint(free.1),
                         y + 40.,
                         &s.label,
                         "technical",
@@ -1156,7 +1169,7 @@ pub(super) fn gate_label(gate: FaultGate) -> String {
     match gate {
         FaultGate::And {} => "AND".into(),
         FaultGate::Or {} => "OR".into(),
-        FaultGate::Voting { at_least, of } => format!("{at_least}/{of}"),
+        FaultGate::Voting { at_least, of } => format!("{at_least} of {of}"),
     }
 }
 
@@ -1298,7 +1311,9 @@ impl Tree {
             let bottom = b.bottom();
             c.rect(box_at(x, b.y + 56., 0., 16.), "rgd-connector rgd-muted", 0.)?;
             if let Some(gate) = gate {
-                let (l, r) = (x - 24., x + 24.);
+                let label = gate_label(gate);
+                let half = snap(text::width(&label, 9.) / 2. + 12.).max(24.);
+                let (l, r) = (x - half, x + half);
                 let path = if matches!(gate, FaultGate::Or {}) {
                     let middle = top + 12.;
                     format!(
@@ -1314,7 +1329,7 @@ impl Tree {
                     )
                 };
                 c.shape_path(&path, "rgd-box", false, Marker::None)?;
-                c.text(x, top + 24., &gate_label(gate), "technical", "middle")?;
+                c.text(x, top + 24., &label, "technical", "middle")?;
                 if matches!(gate, FaultGate::Or {}) {
                     c.rect(
                         box_at(x, bottom - 8., 0., 8.),

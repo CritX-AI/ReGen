@@ -11,6 +11,9 @@
 {% set icons = reader | map(attribute="icon") %}
 {% set agent_groups = shared.groups | filter(attribute="track", value="agent") %}
 {% set agent_labels = agent_groups | map(attribute="label") %}
+{% set agent_icons = agent_groups | map(attribute="icon") %}
+{% set package_icons = shared.groups | filter(attribute="track", value="package") | map(attribute="icon") %}
+{% set note_icons = shared.groups | filter(attribute="track", value="note") | map(attribute="icon") %}
 {% set agent_clusters = agent_groups | map(attribute="pages") %}
 {% set package_ids = shared.groups | filter(attribute="track", value="package") | map(attribute="pages") | first %}
 {% set note_ids = shared.groups | filter(attribute="track", value="note") | map(attribute="pages") | first %}
@@ -193,7 +196,7 @@
         {% for label in agent_labels %}
         {% set i = loop.index0 %}{% set cluster = agent_clusters[i] %}
         {% set_global agent_ids = agent_ids | concat(with=cluster) %}
-        <p class="nav-group" id="agent-group-{{ loop.index }}">{{ label }}</p>
+        <p class="nav-group" id="agent-group-{{ loop.index }}" data-icon="{{ agent_icons[i] }}">{{ label }}</p>
         <ul aria-labelledby="agent-group-{{ loop.index }}">
         {% for id in cluster %}{% for item in navigation | filter(attribute="id", value=id) %}
           <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title | replace(from="Agents: ", to="") }}</a></li>
@@ -208,8 +211,9 @@
         {% endif %}
         {% if packages %}
         <details class="guide-packages"{% if on_package %} open{% endif %}>
-          <summary data-icon="cube">Packages and source notes</summary>
-          <ul>
+          <summary>Packages and source notes</summary>
+          <p class="nav-group" id="agent-packages" data-icon="{{ package_icons | first }}">Packages</p>
+          <ul aria-labelledby="agent-packages">
           {% for id in package_ids %}{% for item in navigation | filter(attribute="id", value=id) %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
           {% endfor %}{% endfor %}
@@ -217,7 +221,8 @@
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
           {% endif %}{% endfor %}
           </ul>
-          <ul class="guide-notes">
+          <p class="nav-group" id="agent-notes" data-icon="{{ note_icons | first }}">Source notes</p>
+          <ul class="guide-notes" aria-labelledby="agent-notes">
           {% for id in note_ids %}{% for item in navigation | filter(attribute="id", value=id) %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
           {% endfor %}{% endfor %}

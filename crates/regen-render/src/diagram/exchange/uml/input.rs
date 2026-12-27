@@ -194,6 +194,7 @@ impl Classes<'_> {
             child: None,
             group: None,
             stage: None,
+            notes: Vec::new(),
             metadata: Metadata::default(),
             data: NodeData::Class {
                 interface,
@@ -379,6 +380,7 @@ pub(in super::super) fn read(
         return Err(invalid("empty class diagram; declare a class with class ID").at(end));
     }
     let book = Book {
+        interactive: None,
         format: "regen.diagram/1".into(),
         id: "exchange".into(),
         title: title.into(),

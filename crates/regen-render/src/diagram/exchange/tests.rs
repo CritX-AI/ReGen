@@ -1236,9 +1236,8 @@ fn native_consumers_keep_the_absence_marker_as_text() -> Test {
         for format in [publication::Format::Tikz, publication::Format::Cetz] {
             let figures = publication::render(&bytes, &config, format, &LIMITS, &NeverCancel)?;
             let figure = figures.first().ok_or("missing figure")?;
-            // Native drawings uppercase all edge labels; U+0395 is Greek capital epsilon.
             let source = std::str::from_utf8(&figure.source)?;
-            assert!(source.contains('\u{0395}') && source.contains("RESET"));
+            assert!(source.contains('ε') && source.contains("reset"));
         }
     }
     Ok(())

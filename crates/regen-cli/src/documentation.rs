@@ -1822,6 +1822,7 @@ impl Adapter<'_> {
             }
         };
         let mut unavailable = Vec::new();
+        let mut nobr_links = Vec::new();
         let last_line = std::cell::Cell::new((0, 1));
         let mut component_source: Option<(&str, String)> = None;
         let mut include_count = 0u8;
@@ -2154,6 +2155,18 @@ impl Adapter<'_> {
                         title,
                         id,
                     }));
+                    nobr_links.push(false);
+                }
+                Event::Start(Tag::Link { dest_url, .. })
+                    if matches!(dest_url.as_ref(), "nobr" | "nobr:") =>
+                {
+                    // Explicit non-breakable sequence: `[C++](nobr)` -> `<span class="cx-nobr">C++</span>`.
+                    unavailable.push(None);
+                    nobr_links.push(true);
+                    mark(output.len(), range);
+                    output.push(Event::InlineHtml(CowStr::Borrowed(
+                        "<span class=\"cx-nobr\">",
+                    )));
                 }
                 Event::Start(Tag::Link {
                     link_type,
@@ -2184,6 +2197,7 @@ impl Adapter<'_> {
                         title,
                         id,
                     }));
+                    nobr_links.push(false);
                 }
                 event @ Event::Start(Tag::Link {
                     link_type: LinkType::Email,
@@ -2191,6 +2205,7 @@ impl Adapter<'_> {
                 }) => {
                     // The HTML writer supplies the scheme for CommonMark email autolinks.
                     unavailable.push(None);
+                    nobr_links.push(false);
                     mark(output.len(), range);
                     output.push(event);
                 }
@@ -2229,6 +2244,9 @@ impl Adapter<'_> {
                         }
                         *url = CowStr::from(target);
                         unavailable.push(None);
+                        if link_type.is_some() {
+                            nobr_links.push(false);
+                        }
                         mark(output.len(), range);
                         output.push(Event::Start(tag));
                     } else {
@@ -2256,11 +2274,18 @@ impl Adapter<'_> {
                             ))
                         };
                         unavailable.push(Some(note));
+                        if link_type.is_some() {
+                            nobr_links.push(false);
+                        }
                         output.push(Event::Start(Tag::Emphasis));
                     }
                 }
                 Event::End(end @ (TagEnd::Link | TagEnd::Image)) => {
-                    if let Some(Some(note)) = unavailable.pop() {
+                    let is_nobr = matches!(end, TagEnd::Link) && nobr_links.pop() == Some(true);
+                    if is_nobr {
+                        let _ = unavailable.pop();
+                        output.push(Event::InlineHtml(CowStr::Borrowed("</span>")));
+                    } else if let Some(Some(note)) = unavailable.pop() {
                         output.push(Event::End(TagEnd::Emphasis));
                         raw.insert(output.len());
                         output.push(note);
@@ -2739,7 +2764,13 @@ fn reference_shell(
         assets.insert(name.clone(), format!("assets/{name}"));
     }
     let skill = (has_skills && reader.templates.contains_key("skill.html")).then_some("skill.html");
+    // Keep the same include name as the exported library in flat reader builds.
+    let map = reader
+        .templates
+        .contains_key("guide-map.html")
+        .then_some(("guide-map.html", "regen-docs/guide-map.html"));
     for (key, logical) in std::iter::once((page, "page.html"))
+        .chain(map)
         .chain(regen_brand.then_some(("landing.html", "landing.html")))
         .chain(skill.map(|name| (name, name)))
     {
@@ -3940,6 +3971,18 @@ fn run_memoised(
             .get_mut("data")
             .and_then(Value::as_object_mut)
             .ok_or_else(|| Error::missing("normalized page data"))?;
+        if page.id == "map" && !regen_brand && !groups.is_empty() {
+            let descriptions: BTreeMap<_, _> = pages
+                .iter()
+                .filter_map(|item| {
+                    item.description
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                        .map(|text| (item.id.as_str(), text))
+                })
+                .collect();
+            data.insert("map_descriptions".into(), json!(descriptions));
+        }
         let template = if let Some(skill) = skill {
             data.insert("skill".into(), json!(skill));
             skill_template.as_deref().unwrap_or(page_template)
@@ -7021,5 +7064,11 @@ mod tests {
                     r#"<a class="site-title" href=".&#x2F;index.html">Source documentation</a>"#
                 )
         );
+        let (directory, args) =
+            generic_consumer("# Routes\n\nVerify [C++](nobr) and [C++20 ABI](nobr:) spans.\n", &[]);
+        run(&args).unwrap();
+        let html = fs::read_to_string(directory.0.join("stage/guide/index.html")).unwrap();
+        assert!(html.contains(r#"<span class="cx-nobr">C++</span>"#));
+        assert!(html.contains(r#"<span class="cx-nobr">C++20 ABI</span>"#));
     }
 }

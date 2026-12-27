@@ -14,6 +14,7 @@ fn node_fields(node: &Node, layout: &Layout, family: Family) -> Result<()> {
         id,
         label,
         description,
+        notes,
         technical,
         focal,
         child,
@@ -23,6 +24,7 @@ fn node_fields(node: &Node, layout: &Layout, family: Family) -> Result<()> {
         metadata,
     } = node;
     if !description.is_empty()
+        || !notes.is_empty()
         || !technical.is_empty()
         || *focal
         || child.is_some()
@@ -74,6 +76,7 @@ fn edge_fields(edge: &Edge, family: Family, nodes: &[Node]) -> Result<()> {
         to,
         label,
         description,
+        notes,
         relation,
         optional,
         defeated,
@@ -94,6 +97,7 @@ fn edge_fields(edge: &Edge, family: Family, nodes: &[Node]) -> Result<()> {
         || *optional
         || *defeated
         || !description.is_empty()
+        || !notes.is_empty()
         || claim_point.is_some()
         || from_field.is_some()
         || to_field.is_some()
@@ -140,6 +144,7 @@ pub(super) fn selected<'a>(book: &'a Book, requested: Option<&str>) -> Result<(u
         title: _,
         description: _,
         root: _,
+        interactive: _,
         views,
         palette,
     } = book;

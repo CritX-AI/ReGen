@@ -184,6 +184,7 @@ impl Vertex<'_> {
             child: None,
             group: None,
             stage: None,
+            notes: Vec::new(),
             metadata: Metadata::default(),
         }
     }
@@ -583,6 +584,7 @@ impl<'a> Parser<'a> {
             .collect();
         let description = "Nodes and directed edges from the supplied diagram.";
         let book = Book {
+            interactive: None,
             format: "regen.diagram/1".into(),
             id: "exchange".into(),
             title: title.into(),

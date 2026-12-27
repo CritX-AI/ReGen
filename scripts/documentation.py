@@ -1232,13 +1232,17 @@ def published_shell(work, sources):
             variables.append(key)
         lines.append("{% set " + variable + " = [" + ", ".join(variables) + "] %}")
         strings("labels" if track == "guide" else "agent_labels", [group["label"] for group in selected])
+        strings("icons" if track == "guide" else "agent_icons", [group["icon"] for group in selected])
         if track == "guide":
-            strings("icons", [group["icon"] for group in selected])
             strings("keys", [group["id"] for group in selected])
     for track in ("package", "note"):
         strings(track + "_ids", [page for group in groups if group["track"] == track for page in group["pages"]])
+        strings(track + "_icons", [group["icon"] for group in groups if group["track"] == track])
     template = (library / "templates/page.html").read_text(encoding="utf-8")
     page = template.split("{# Navigation data #}")[0] + "\n".join(lines) + template.split("{# End navigation data #}")[1]
+    # The published flat reader loads only page.html.
+    partial = (library / "templates/guide-map.html").read_text(encoding="utf-8")
+    page = page.replace('{% include "regen-docs/guide-map.html" %}', partial)
     (legacy / "page.html").write_text(page.replace("map_opening", "studio_opening"), encoding="utf-8")
     return root
 

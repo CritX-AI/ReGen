@@ -1,5 +1,6 @@
 {
   "format": "regen.diagram/1",
+  "interactive": true,
   "id": "regen-author-review",
   "title": "Review an authored diagram",
   "description": "When a diagram is hard to read, use the decision points to choose the next edit before sharing it.",

@@ -377,6 +377,7 @@ fn make_node(
         group,
         stage: None,
         data: NodeData::Component { role },
+        notes: Vec::new(),
         metadata: palette::Metadata::default(),
     }
 }
@@ -418,6 +419,7 @@ fn empty_flow(id: String, from: String, to: String) -> Edge {
         quantity: None,
         before: None,
         after: None,
+        notes: Vec::new(),
         metadata: palette::Metadata::default(),
     }
 }
@@ -2116,6 +2118,7 @@ fn build_book_from_trace_value(
     all_views.extend(map_views);
 
     let book = Book {
+        interactive: None,
         format: "regen.diagram/1".to_owned(),
         id: "transformation-diagram".to_owned(),
         title: sanitize_text(title_raw, 120, "Transformation diagram"),
@@ -2421,6 +2424,7 @@ pub fn from_workload(
     views.extend(extra_views);
 
     let book = Book {
+        interactive: None,
         format: "regen.diagram/1".to_owned(),
         id: "workload-review-diagram".to_owned(),
         title: sanitize_text(&title, 120, "Workload review"),
@@ -3108,6 +3112,7 @@ fn build_legacy_workload_book(
     views.extend(extras);
 
     let book = Book {
+        interactive: None,
         format: "regen.diagram/1".to_owned(),
         id: "launch-review-diagram".to_owned(),
         title: sanitize_text(
@@ -3260,6 +3265,7 @@ fn build_stack_verdict_book(
     }];
     views.extend(details);
     let book = Book {
+        interactive: None,
         format: "regen.diagram/1".to_owned(),
         id: "stack-verdict-diagram".to_owned(),
         title: "Detached stack verdict".to_owned(),
@@ -3903,6 +3909,7 @@ pub fn from_rollout(
     views.extend(extra_views);
 
     let book = Book {
+        interactive: None,
         format: "regen.diagram/1".to_owned(),
         id: "rollout-review-diagram".to_owned(),
         title: sanitize_text(&title, 120, "Rollout review"),
@@ -5499,6 +5506,7 @@ pub fn from_repo_graph(
     views.extend(extra_views);
 
     let book = Book {
+        interactive: None,
         format: "regen.diagram/1".to_owned(),
         id: "repo-graph-diagram".to_owned(),
         title: sanitize_text(repo_title, 120, "Repository overview"),
@@ -5534,6 +5542,7 @@ fn artifact_book(
         .first()
         .ok_or_else(|| invalid("diagram_source_empty", "no records to draw"))?;
     let book = Book {
+        interactive: None,
         format: "regen.diagram/1".into(),
         id: format!("{}-diagram", root.layout.kind()),
         title: root.title.clone(),
@@ -5556,6 +5565,7 @@ fn typed_node(id: &str, label: &str, data: NodeData) -> Node {
         child: None,
         group: None,
         stage: None,
+        notes: Vec::new(),
         metadata: palette::Metadata::default(),
     }
 }
@@ -6076,9 +6086,13 @@ fn metric_flow(record: &Value, cancel: &dyn Cancellation) -> Result<MetricFlow> 
             }
         }
         match measured {
+            "source_bytes" => "bytes".to_owned(),
+            "lexical_trivia" => "trivia".to_owned(),
             "typed_values" => "typed values".to_owned(),
             "scalar_values" => "scalars".to_owned(),
-            _ => sanitize_text(measured, 60, "elements"),
+            "domain_obligations" => "obligations".to_owned(),
+            "program_branches" => "branches".to_owned(),
+            _ => sanitize_text(measured, 12, "elements"),
         }
     } else {
         let (unit, share) = coverage(record)?;
@@ -6817,6 +6831,9 @@ fn startup_schedule(
         .sum();
     if jobs.len() + usize::from(gate) > 8 || links > 12 || waves + usize::from(gate) > 5 {
         wave_schedule(&mut view, &jobs, waves);
+        if view.nodes.len() == 1 {
+            view.edges.push(flow_edge(1, "wave-0", "ready"));
+        }
     } else {
         for job in &jobs {
             let mut node = task_node(&job.id, &job.name, 1);
@@ -6838,9 +6855,6 @@ fn startup_schedule(
             }
             view.nodes.push(node);
         }
-    }
-    if view.nodes.len() == 1 {
-        view.edges.push(flow_edge(1, "wave-0", "ready"));
     }
     if view.edges.iter().any(|e| e.to == "ready") {
         view.nodes.push(task_node("ready", "Readiness gate", 1));

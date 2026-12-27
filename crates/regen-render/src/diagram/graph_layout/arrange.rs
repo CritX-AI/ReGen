@@ -509,7 +509,7 @@ fn label_width(value: &str) -> f64 {
     if value.is_empty() {
         0.0
     } else {
-        (text::uppercase_width(value, 8.0) + 16.0).ceil()
+        (text::width(value, 8.0) + 16.0).ceil()
     }
 }
 

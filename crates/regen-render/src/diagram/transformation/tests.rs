@@ -434,6 +434,38 @@ fn metrics_preserve_one_population_and_open_members_by_id() -> Result<(), Box<dy
             .and_then(|e| e.quantity.as_deref()),
         Some("8")
     );
+    for (universe, expected_unit) in [
+        ("source_bytes", "bytes"),
+        ("lexical_trivia", "trivia"),
+        ("domain_obligations", "obligations"),
+        ("program_branches", "branches"),
+    ] {
+        let record = json!({
+            "format": "regen.metrics/1",
+            "measured": { "universe": universe },
+            "kinds": [{
+                "universe": universe,
+                "kind": "item",
+                "total": 5,
+                "mapped": 4,
+                "passthrough": 0,
+                "consumed": 0,
+                "excluded": 0,
+                "failed": 0,
+                "unknown": 0
+            }]
+        });
+        let generated = transformation::from_metrics(
+            &serde_json::to_vec(&record)?,
+            Summary,
+            &limits,
+            &NeverCancel,
+        )?;
+        assert!(matches!(
+            &generated.book.views[0].layout,
+            diagram::Layout::Sankey { unit, .. } if unit == expected_unit
+        ));
+    }
     for invalid in [
         json!({"format":"regen.metrics/1","metrics":[{"id":"coverage.scalars","value":2,"of":1}]}),
         json!({"format":"regen.metrics/1","dispositions":{"carried":u64::MAX,"omitted":1}}),
@@ -583,5 +615,26 @@ fn rollout_uses_the_whole_dag_to_distinguish_slack_and_critical_services()
             )?;
         }
     }
+    let single_slot = serde_json::to_vec(&json!({
+        "format": "critx.rollout-review/1",
+        "slots": [{ "key": key(0), "wave": 0 }],
+        "strict_dependencies": []
+    }))?;
+    let single_book = transformation::from_rollout(
+        &single_slot,
+        transformation::TransformationDepth::Full,
+        &limits,
+        &NeverCancel,
+    )?
+    .book;
+    let single_schedule = single_book
+        .views
+        .iter()
+        .find(|v| matches!(v.layout, diagram::Layout::ScheduleNetwork { .. }))
+        .ok_or("single-service startup-schedule")?;
+    assert_eq!(single_schedule.nodes.len(), 2);
+    assert_eq!(single_schedule.edges.len(), 1);
+    assert_eq!(single_schedule.edges[0].from, "task-1");
+    assert_eq!(single_schedule.edges[0].to, "ready");
     Ok(())
 }

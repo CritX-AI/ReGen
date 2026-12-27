@@ -785,6 +785,52 @@ fn tagged_empty_variants_refuse_unrepresented_fields() {
 }
 
 #[test]
+fn shallow_embeds_keep_bookmarks_and_only_mount_on_request_or_detail() {
+    let limits = Limits::bounded();
+    let mut data = book(vec![view("root", &[("src", None), ("dest", None)])]);
+    data["views"][0]["nodes"][0]["technical"] = json!("critx.inventory/1");
+    data["views"][0]["edges"] = json!([{"id":"send","from":"src","to":"dest"}]);
+    let render = |data: &Value| {
+        let bytes = serde_json::to_vec(data).unwrap();
+        String::from_utf8(
+            render_fragment(&bytes, "doc-diagram-1", None, &limits, &NeverCancel).unwrap(),
+        )
+        .unwrap()
+    };
+    let html = render(&data);
+    for marker in [
+        r#"<figure class="rgd-static" id="doc-diagram-1">"#,
+        r#"id="doc-diagram-1-view-root""#,
+        r#"id="doc-diagram-1-view-root-node-src""#,
+        r#"id="doc-diagram-1-view-root-edge-send""#,
+        "critx.inventory/1",
+        "<figcaption>",
+        "<svg ",
+    ] {
+        assert!(html.contains(marker), "missing {marker}");
+    }
+    for control in ["rgd-book", "data-rgv-context", "<a ", "<button", "<details"] {
+        assert!(!html.contains(control), "unexpected {control}");
+    }
+    for elements in ["nodes", "edges"] {
+        let mut annotated = data.clone();
+        annotated["views"][0][elements][0]["notes"] = json!(["Check `--from` before importing."]);
+        let html = render(&annotated);
+        assert!(html.contains(r#"class="rgd-book""#));
+        assert!(html.contains("Check <code>--from</code> before importing."));
+    }
+    data["interactive"] = json!(true);
+    assert!(render(&data).contains(r#"class="rgd-book""#));
+    data.as_object_mut().unwrap().remove("interactive");
+    data["views"][0]["edges"][0]["description"] = json!("A verified handoff.");
+    assert!(render(&data).contains(r#"class="rgd-book""#));
+    data["interactive"] = json!(false);
+    assert!(render(&data).contains(r#"class="rgd-static""#));
+    data["interactive"] = Value::Null;
+    assert!(decode(&serde_json::to_vec(&data).unwrap(), &limits, &NeverCancel).is_err());
+}
+
+#[test]
 fn a_page_figure_repeats_nothing_and_explains_line_styles_once_in_words() {
     let limits = Limits::bounded();
     let render = |book: &Value| {
@@ -801,6 +847,7 @@ fn a_page_figure_repeats_nothing_and_explains_line_styles_once_in_words() {
         .unwrap()
     };
     let mut plain = book(vec![view("root", &[("first", None), ("second", None)])]);
+    plain["interactive"] = json!(true);
     plain["views"][0]["edges"] =
         json!([{"id":"hand","from":"first","to":"second","label":"HANDS OVER"}]);
     for (parent, title, details) in [(1, "h2", "h3"), (3, "h4", "h5"), (6, "h6", "h6")] {
@@ -872,7 +919,9 @@ fn a_page_figure_repeats_nothing_and_explains_line_styles_once_in_words() {
 
 #[test]
 fn physical_embedding_preserves_native_geometry_and_explicit_context() {
-    let bytes = source();
+    let mut data: Value = serde_json::from_slice(&source()).unwrap();
+    data["interactive"] = json!(true);
+    let bytes = serde_json::to_vec(&data).unwrap();
     let original = bytes.clone();
     let context: crate::viewport::Context = serde_json::from_str(r#"{"defaults":{"labels":"compact","minimap":false},"views":{"root":{"minimap":true,"expanded":true}}}"#).unwrap();
     let fragment = render_fragment_with_context(
@@ -2977,6 +3026,50 @@ fn engineering_admission_refuses_gaps_wrong_graphs_and_irrelevant_fields() {
         )
         .unwrap_err();
         assert_eq!(err.disposition, Disposition::InvalidInput, "{kind} {at}");
+    }
+}
+
+#[test]
+fn step_numbers_have_their_own_box_and_a_sixteen_pixel_gutter() {
+    for direction in ["right", "down"] {
+        let mut data = example("steps");
+        data["views"][0]["layout"]["direction"] = json!(direction);
+        let html = render_fragment(
+            &serde_json::to_vec(&data).unwrap(),
+            "procedure",
+            None,
+            &Limits::bounded(),
+            &NeverCancel,
+        )
+        .unwrap();
+        let dom = crate::html::parse(
+            &html,
+            "steps",
+            &ParsePolicy::document_recovery(),
+            &Limits::bounded(),
+            &NeverCancel,
+        )
+        .unwrap();
+        let mut boxes = Vec::new();
+        visit(dom.tree(), &mut |node| {
+            if attribute(node, "data-role") == Some("bounds") {
+                boxes.push(
+                    ["x", "y", "width", "height"]
+                        .map(|key| attribute(node, key).unwrap().parse::<u32>().unwrap()),
+                );
+            }
+        });
+        assert_eq!(boxes.len(), 8);
+        for pair in boxes.chunks_exact(2) {
+            let [x, y, w, h] = pair[0];
+            assert_eq!(w, 56);
+            assert_eq!((pair[1][0], pair[1][1], pair[1][3]), (x + w + 16, y, h));
+            if direction == "down" {
+                assert_eq!(x, boxes[0][0]);
+            } else {
+                assert_eq!(y, boxes[0][1]);
+            }
+        }
     }
 }
 

@@ -19,7 +19,8 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { max-width: 64rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 3rem); overflow-wrap: anywhere; }
+:is(.cx-nobr, .nobr, [data-nobr]) { white-space: nowrap; }
+body { max-width: 64rem; margin: 0 auto; padding: 0 clamp(1rem, 4vw, 3rem); overflow-wrap: break-word; }
 a { color: var(--rg-accent); text-decoration-thickness: 1px; text-underline-offset: .22em; }
 a:hover { color: var(--rg-hot); text-decoration-thickness: 2px; }
 a:active { color: var(--rg-text); }

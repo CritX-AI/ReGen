@@ -52,6 +52,128 @@ fn json_detail(out: &mut Text, value: &impl Serialize) -> Result<()> {
     out.content(std::str::from_utf8(&bytes).map_err(|_| invalid("detail UTF-8"))?)?;
     out.raw("</code></pre>")
 }
+fn description(out: &mut Text, text: &str, notes: &[String]) -> Result<()> {
+    if text.is_empty() && notes.is_empty() {
+        return Ok(());
+    }
+    out.raw("<p data-rgd-description>")?;
+    out.escaped(text)?;
+    for (i, note) in notes.iter().enumerate() {
+        if i > 0 || !text.is_empty() {
+            out.raw(" ")?;
+        }
+        note_text(out, note)?;
+    }
+    out.raw("</p>")
+}
+
+fn line_key(out: &mut Text, view: &View) -> Result<()> {
+    let styles = graph_layout::line_styles(view)?;
+    if !styles.is_empty() {
+        out.raw("<ul class=\"rgd-line-key\" aria-label=\"Line styles\">")?;
+        for style in styles {
+            out.raw("<li>")?;
+            out.raw(style)?;
+            out.raw("</li>")?;
+        }
+        out.raw("</ul>")?;
+    }
+    Ok(())
+}
+
+/// Keep the text equivalent and element bookmarks even without an inspector.
+fn transcript(out: &mut Text, view: &View, prefix: &str, drawing: &mut Drawing) -> Result<()> {
+    out.raw("<div class=\"rgd-transcript\">")?;
+    let details = layout_details(out, view, drawing.readings.take())?;
+    for (i, node) in view.nodes.iter().enumerate() {
+        out.raw(&format!(
+            "<p id=\"{prefix}-node-{}\" data-detail-node=\"{}\">",
+            node.id, node.id
+        ))?;
+        out.escaped(node_type(node))?;
+        out.raw(" ")?;
+        if node.id != node.label {
+            out.escaped(&node.id)?;
+            out.raw(" ")?;
+        }
+        out.escaped(&node.label)?;
+        for text in [
+            Some(&node.technical),
+            details.nodes.get(i),
+            Some(&node.description),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(&node.notes)
+        .filter(|s| !s.is_empty())
+        {
+            out.raw(" ")?;
+            out.escaped(text)?;
+        }
+        out.raw("</p>")?;
+    }
+    for (i, edge) in view.edges.iter().enumerate() {
+        out.raw(&format!(
+            "<p id=\"{prefix}-edge-{}\" data-detail-edge=\"{}\">",
+            edge.id, edge.id
+        ))?;
+        let verb = if edge.relation == Relation::Blocked {
+            "stops before"
+        } else {
+            "to"
+        };
+        out.escaped(&format!("{} {verb} {}. {}", edge.from, edge.to, edge.label))?;
+        for text in details
+            .edges
+            .get(i)
+            .into_iter()
+            .chain([&edge.description])
+            .chain(&edge.notes)
+            .filter(|s| !s.is_empty())
+        {
+            out.raw(" ")?;
+            out.escaped(text)?;
+        }
+        out.raw("</p>")?;
+    }
+    out.raw("</div>")
+}
+
+fn view_frame<'a>(
+    colors: &'a palette::CompiledPalette,
+    view: &View,
+    selection: Option<&palette::Selection>,
+) -> Result<(&'a palette::ViewColors, &'a palette::Frame)> {
+    let entries = colors
+        .views
+        .iter()
+        .find(|v| v.id == view.id)
+        .ok_or_else(|| invalid("palette view closure"))?;
+    let frame = entries
+        .frames
+        .iter()
+        .find(|f| f.selection.as_ref() == selection)
+        .ok_or_else(|| invalid("palette selection closure"))?;
+    Ok((entries, frame))
+}
+
+/// Keep all responsive arrangements for embeds and standalone pages. A
+/// preview captures just the widest one, matching the geometry receipt.
+fn drawings(
+    view: &View,
+    prefix: &str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    mode: canvas::DrawMode<'_>,
+    responsive: bool,
+) -> Result<Vec<Drawing>> {
+    if responsive && graph_layout::supports(&view.layout) {
+        graph_layout::draw_all(view, prefix, limits, cancel, mode)
+    } else {
+        Ok(vec![draw(view, prefix, limits, cancel, mode)?])
+    }
+}
+
 /// A rendered fragment: its bytes, its views and the optional preview bytes.
 type Fragment = (Vec<u8>, Vec<Value>, Option<Vec<u8>>);
 #[expect(
@@ -77,6 +199,9 @@ pub(super) fn fragment(
     let (title, section) = (format!("h{level}"), format!("h{}", (level + 1).min(6)));
     if !book.views.iter().any(|v| v.id == selected) {
         return Err(invalid("selected diagram view does not exist"));
+    }
+    if embedded && preview.is_none() && !book.is_interactive() {
+        return static_fragment(book, scope, colors, limits, cancel);
     }
     let mut out = Text::new(limits.output_bytes.min(limits.memory_bytes / 32));
     let mut observations = Vec::new();
@@ -160,30 +285,15 @@ pub(super) fn fragment(
         }
         crate::check(cancel)?;
         let prefix = format!("{scope}-view-{}", view.id);
-        let view_colors = colors
-            .views
-            .iter()
-            .find(|v| v.id == view.id)
-            .ok_or_else(|| invalid("palette view closure"))?;
         let selection = preview.and_then(|(context, _)| context.selection.as_ref());
-        let frame = view_colors
-            .frames
-            .iter()
-            .find(|f| f.selection.as_ref() == selection)
-            .ok_or_else(|| invalid("palette selection closure"))?;
+        let (view_colors, frame) = view_frame(colors, view, selection)?;
         let mode = canvas::DrawMode {
             preview: preview.is_some(),
             colors: Some((view_colors, frame)),
             arrangement: 0,
             fitted: false,
         };
-        // Every interactive book can occupy a narrow column, including a standalone
-        // document on a phone. Its widest drawing still matches the receipt.
-        let mut drawings = if preview.is_none() && graph_layout::supports(&view.layout) {
-            graph_layout::draw_all(view, &prefix, limits, cancel, mode)?
-        } else {
-            vec![draw(view, &prefix, limits, cancel, mode)?]
-        };
+        let mut drawings = drawings(view, &prefix, limits, cancel, mode, preview.is_none())?;
         let alternates = drawings.split_off(1);
         let mut drawing = drawings.remove(0);
         out.raw("<section class=\"rgd-view\" data-rgd-view=\"")?;
@@ -281,16 +391,7 @@ pub(super) fn fragment(
         }
         out.raw("</figure>")?;
         // A line style other than the plain arrow is explained once, in words.
-        let styles = graph_layout::line_styles(view)?;
-        if !styles.is_empty() {
-            out.raw("<ul class=\"rgd-line-key\" aria-label=\"Line styles\">")?;
-            for style in styles {
-                out.raw("<li>")?;
-                out.raw(style)?;
-                out.raw("</li>")?;
-            }
-            out.raw("</ul>")?;
-        }
+        line_key(&mut out, view)?;
         color_key(
             &mut out,
             view,
@@ -358,11 +459,7 @@ pub(super) fn fragment(
             out.raw("\"><summary>")?;
             out.escaped(&node.label)?;
             out.raw("</summary>")?;
-            if !node.description.is_empty() {
-                out.raw("<p data-rgd-description>")?;
-                out.escaped(&node.description)?;
-                out.raw("</p>")?;
-            }
+            description(&mut out, &node.description, &node.notes)?;
             if !node.technical.is_empty() && node.data.case().is_none() {
                 out.raw("<p data-rgd-technical><code>")?;
                 out.escaped(&node.technical)?;
@@ -424,11 +521,7 @@ pub(super) fn fragment(
                     ))?;
                     out.raw("</p>")?;
                 }
-                if !edge.description.is_empty() {
-                    out.raw("<p data-rgd-description>")?;
-                    out.escaped(&edge.description)?;
-                    out.raw("</p>")?;
-                }
+                description(&mut out, &edge.description, &edge.notes)?;
                 if edge.relation == Relation::Challenges
                     || edge.defeated
                     || edge.claim_point.is_some()
@@ -507,6 +600,77 @@ pub(super) fn fragment(
     }
     Ok((out.finish(), observations, image))
 }
+/// A static embed has no viewport, selectable links or reader state. When an
+/// author disables interaction on a book, keep all views in source order.
+fn static_fragment(
+    book: &Book,
+    scope: &str,
+    colors: &palette::CompiledPalette,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Fragment> {
+    let mut out = Text::new(limits.output_bytes.min(limits.memory_bytes / 32));
+    out.raw(&format!(
+        "<figure class=\"rgd-static\" id=\"{scope}\"><figcaption><strong>"
+    ))?;
+    out.escaped(&book.title)?;
+    out.raw("</strong>")?;
+    if adds(&book.description, &[&book.title]) {
+        out.raw("<p>")?;
+        out.escaped(&book.description)?;
+        out.raw("</p>")?;
+    }
+    out.raw("</figcaption>")?;
+    palette_markup(&mut out, scope, colors, false)?;
+    for view in &book.views {
+        crate::check(cancel)?;
+        let prefix = format!("{scope}-view-{}", view.id);
+        let (entries, frame) = view_frame(colors, view, None)?;
+        let mode = canvas::DrawMode {
+            preview: true,
+            colors: Some((entries, frame)),
+            arrangement: 0,
+            fitted: false,
+        };
+        let mut drawings = drawings(view, &prefix, limits, cancel, mode, true)?;
+        out.raw(&format!("<div class=\"rgd-static-view\" id=\"{prefix}\">"))?;
+        if book.views.len() > 1 && adds(&view.title, &[&book.title]) {
+            out.raw("<strong>")?;
+            out.escaped(&view.title)?;
+            out.raw("</strong>")?;
+        }
+        if adds(
+            &view.description,
+            &[&book.title, &book.description, &view.title],
+        ) {
+            out.raw("<p>")?;
+            out.escaped(&view.description)?;
+            out.raw("</p>")?;
+        }
+        for drawing in &drawings {
+            out.raw(std::str::from_utf8(&drawing.svg).map_err(|_| invalid("SVG UTF-8"))?)?;
+        }
+        let (drawing, alternates) = drawings
+            .split_first_mut()
+            .ok_or_else(|| invalid("missing drawing"))?;
+        arrangement_rules(&mut out, &prefix, drawing, alternates)?;
+        if let Some(key) = role_key(view, colors.by, entries, frame) {
+            out.raw(&key)?;
+        }
+        line_key(&mut out, view)?;
+        for note in &view.notes {
+            out.raw("<p>")?;
+            note_text(&mut out, note)?;
+            out.raw("</p>")?;
+        }
+        transcript(&mut out, view, &prefix, drawing)?;
+        out.raw("</div>")?;
+    }
+    out.raw("</figure>")?;
+    // Only standalone documents publish a geometry receipt.
+    Ok((out.finish(), Vec::new(), None))
+}
+
 /// Scoped rules that show one arrangement of a view: the widest whose native
 /// width fits the figure, else the narrowest. They are plain container
 /// queries, so the choice also holds without script and in print. A drawing is

@@ -291,6 +291,7 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
             }
             label(&node.label, 80, true)?;
             label(&node.description, 4096, false)?;
+            strings(&node.notes, 8)?;
             label(&node.technical, 160, false)?;
             if !nodes.insert(node.id.as_str()) {
                 return Err(invalid("duplicate node ID within view"));
@@ -419,6 +420,7 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
             validate_metadata(&edge.metadata)?;
             label(&edge.label, 14, false)?;
             label(&edge.description, 4096, false)?;
+            strings(&edge.notes, 8)?;
             if !edges.insert(edge.id.as_str()) {
                 return Err(invalid("duplicate edge ID within view"));
             }

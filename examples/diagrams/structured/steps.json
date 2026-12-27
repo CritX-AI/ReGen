@@ -11,7 +11,7 @@
     "size": "fit",
     "layout": {
       "kind": "steps",
-      "direction": "right"
+      "direction": "down"
     },
     "nodes": [
       {"id": "zero", "label": "Set zero", "description": "Vent the inlet and record the offset.", "data": {"kind": "stage_step", "number": "01"}},

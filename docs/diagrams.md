@@ -137,6 +137,8 @@ Press Escape or click outside the drawing to release it. In full screen, the dra
 
 Hover or focus an icon to read its name. **Enter full screen** sits in the top bar for diagrams with several views and for all assurance cases. For other diagrams, look in the bottom bar. Use **Exit full screen** to return. See [Read the colors](diagram-styling.md#read-the-colors) for the symbols and palette, and [reading controls](agents/diagrams.md#reading-controls) for keyboard resizing, the minimap and Escape in full screen.
 
+A guide embeds a single view as a static figure when the drawing already shows the available information. Descriptions on nodes or edges, extra records and child views enable the inspector. Set `"interactive": true` or `"interactive": false` on the book to choose explicitly. Standalone HTML keeps the viewer.
+
 ### Add a detail view
 
 Give a node a `child` and add a view with that ID. In [One diagram, two outputs](#doc-diagram-1-view-overview), **Place and draw** uses `"child": "rendering"`. Select that node and choose **Open Rendering steps**. Name the view after what the reader finds there.
@@ -355,6 +357,17 @@ Queue-)Client: notify
 end
 ```
 
+```regen-mermaid
+sequenceDiagram
+actor Client
+participant Queue as Work queue
+Client->>+Queue: submit
+Queue-->>-Client: accepted
+opt subscribed
+Queue-)Client: notify
+end
+```
+
 Mermaid writes calls as `->>`, returns as `-->>` and asynchronous messages as `-)`. PlantUML uses `->`, `-->` and `->>` respectively. The PlantUML suffixes `++` and `--` follow the receiver. Compare the message kinds when moving between the two languages.
 
 ### Exchange tables and foreign keys
@@ -380,6 +393,13 @@ The native edge runs from `Invoice.Account_id` to `Account.id`. The edge descrip
 Start a Mermaid Sankey with `sankey-beta` or `sankey`. Each CSV record contains a source label, a target label and a positive finite quantity. Enclose commas and line breaks in double quotes and double an embedded quote. Blank lines and whole-line `%%` comments are skipped.
 
 ```mermaid
+sankey-beta
+"Source, typed values",Convert,12
+Convert,Carried,10
+Convert,Excluded,2
+```
+
+```regen-mermaid
 sankey-beta
 "Source, typed values",Convert,12
 Convert,Carried,10

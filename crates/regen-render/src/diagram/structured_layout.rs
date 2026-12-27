@@ -590,17 +590,15 @@ fn grid(value: f64) -> f64 {
     (value / 4.0).ceil() * 4.0
 }
 fn text_width(text: &str, technical: bool) -> f64 {
-    // Upper-bound advance at the 12px name / 14px group / 9px mono ramp.
-    // Counting Unicode scalars overestimates combining sequences rather than cropping them.
-    text.chars()
-        .map(|character| {
-            if technical && character.is_ascii() {
-                7.0
-            } else {
-                14.0
-            }
-        })
-        .sum()
+    // Table names and constraint chips share the same advance. Reserve the
+    // group heading size for names and a whole pixel per fallback mono cell.
+    if technical {
+        text.chars()
+            .map(|ch| if ch.is_ascii() { 7. } else { 14. })
+            .sum()
+    } else {
+        super::text::width(text, 14.)
+    }
 }
 fn canvas_size(view: &View, required_width: f64, required_height: f64) -> Result<(u32, u32)> {
     let (width, height) = view.size.dimensions();

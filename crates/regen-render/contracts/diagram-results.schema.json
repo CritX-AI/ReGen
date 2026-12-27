@@ -64,7 +64,16 @@
               "architecture_delta",
               "loop",
               "exploded_axonometric",
-              "assurance_case"
+              "assurance_case",
+              "sequence",
+              "steps",
+              "layer_stack",
+              "packet_structure",
+              "requirement_traceability",
+              "schedule_network",
+              "sankey",
+              "timing_diagram",
+              "fault_tree"
             ]
           },
           "geometry": {

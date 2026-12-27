@@ -146,7 +146,7 @@ fn activity(input: &mut Input<'_>, row: Token<'_>, activate: bool, id: &str) -> 
 }
 
 fn region(guard: &str, count: u32) -> Result<FragmentRegion> {
-    literal(guard, 80)?;
+    literal(guard, 60)?;
     Ok(FragmentRegion {
         guard: guard.into(),
         start_message: count + 1,
@@ -279,7 +279,7 @@ pub(super) fn write(
                         FragmentOperator::Alt if i == 0 => "alt ",
                         FragmentOperator::Alt => "else ",
                     };
-                    literal(&region.guard, 80)?;
+                    literal(&region.guard, 60)?;
                     out.line(&[keyword, &region.guard])?;
                 }
             }

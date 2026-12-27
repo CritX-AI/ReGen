@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2 conversion across 36 matrix profiles and four additional readers, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 39,
-      "predecessor_sha256": "sha256:c1b031503e5572fac24f171eb9bbd9ffc5eb60d49e2ee63767f2b707ae54a02e"
+      "number": 40,
+      "predecessor_sha256": "sha256:43f1ad41e53b4a61e8f7022a40d8f719522fe8e5ae67c5e2d61dbf4f261dde4b"
     },
     "modules": []
   },
@@ -301,7 +301,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-render/src/diagram/graph_layout.rs",
-        "sha256": "sha256:4b8d3e79748ba70dbd81948d84c169afe12a616da420cb465a6c725610aa3cc8",
+        "sha256": "sha256:3dc6ed7956bba4ae601500cc2e2ed8e7875cd3495e674b792d8cf02dda90d1c1",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -316,7 +316,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-render/src/diagram/tests.rs",
-        "sha256": "sha256:b9bdd5f391f95e39eb93e07bebab053dfaa3a5c1c00458a974909018c1786af8",
+        "sha256": "sha256:96f9dbf31e81400da71d02e1c35ab1e696a3478038c7c3db34d6f84dc3cfb7ab",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -331,7 +331,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-render/src/diagram/routing.rs",
-        "sha256": "sha256:84c583aadb0bd9cdfbb72b4624738b8b8106cf954f35c3d17dd0dd757ab6806c",
+        "sha256": "sha256:3da4fff4c56bcdb9bac8e1afee332cc189c3a589b5204a1f133d50502f065d42",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -617,7 +617,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/transformation_diagrams.rs",
-        "sha256": "sha256:d3df1cdc08e178932f16776e6e42d9004836ce384cd5aa81e8a957b0b7582df4",
+        "sha256": "sha256:6793121208f017031eca8bbeecf93260b4b280ec59354ac752e50c5fcfe3d487",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"

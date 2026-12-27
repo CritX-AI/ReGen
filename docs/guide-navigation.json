@@ -116,7 +116,7 @@
   {
     "id": "format",
     "label": "Formats and measurement",
-    "icon": "terminal",
+    "icon": "arrows-horizontal",
     "track": "agent",
     "pages": [
       "agent-formats",
@@ -130,7 +130,7 @@
   {
     "id": "figure",
     "label": "Pages and figures",
-    "icon": "terminal",
+    "icon": "template",
     "track": "agent",
     "pages": [
       "agent-documentation",
@@ -143,7 +143,7 @@
   {
     "id": "workspace",
     "label": "Workspace",
-    "icon": "terminal",
+    "icon": "fit-to-screen",
     "track": "agent",
     "pages": [
       "agent-architecture",
@@ -155,7 +155,7 @@
   {
     "id": "package",
     "label": "Packages",
-    "icon": "terminal",
+    "icon": "zoom-in",
     "track": "package",
     "pages": [
       "crate-regen-core",
@@ -173,7 +173,7 @@
   {
     "id": "note",
     "label": "Source notes",
-    "icon": "terminal",
+    "icon": "information",
     "track": "note",
     "pages": [
       "source-examples-transformations-readme",
