@@ -548,6 +548,96 @@ pub enum NodeData {
         gate: Option<FaultGate>,
     },
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerAxisDirection {
+    #[default]
+    Down,
+    Up,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FragmentOperator {
+    Opt,
+    Alt,
+    Loop,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FragmentRegion {
+    pub guard: String,
+    pub start_message: u32,
+    pub end_message: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SequenceFragment {
+    pub id: String,
+    pub operator: FragmentOperator,
+    pub regions: Vec<FragmentRegion>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageKind {
+    #[default]
+    Sync,
+    Return,
+    Async,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimingSegment {
+    pub until: u64,
+    pub state: WaveformState,
+    #[serde(default)]
+    pub label: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaveformState {
+    Low,
+    High,
+    Value,
+    Idle,
+    Executing,
+    Blocked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimingMarker {
+    pub id: String,
+    pub at: u64,
+    pub label: String,
+    #[serde(default)]
+    pub deadline: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaultEventKind {
+    Intermediate,
+    Basic,
+    Undeveloped,
+    Conditioning,
+    External,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum FaultGate {
+    And {},
+    Or {},
+    Voting { at_least: u32, of: u32 },
+}
+
 /// The eight GSN element kinds of an assurance case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CaseKind {

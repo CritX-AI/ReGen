@@ -1243,3 +1243,220 @@ fn native_consumers_keep_the_absence_marker_as_text() -> Test {
     }
     Ok(())
 }
+
+fn typed_round_trip(input: &Imported, to: Notation) -> Result<String, Box<dyn std::error::Error>> {
+    let output = write(to, &input.book, None, &LIMITS, &NeverCancel)?;
+    let text = std::str::from_utf8(&output.bytes)?;
+    let view = input.book.views.first().ok_or("missing view")?;
+    assert_eq!(output.origins.len(), view.nodes.len() + view.edges.len());
+    for (kind, id) in view
+        .nodes
+        .iter()
+        .map(|n| ("node", &n.id))
+        .chain(view.edges.iter().map(|e| ("edge", &e.id)))
+    {
+        assert!(span(text, &output.origins, kind, id).is_some_and(|s| !s.is_empty()));
+    }
+    let restored = import(to, text)?;
+    assert_eq!(
+        serde_json::to_value(&restored.book)?,
+        serde_json::to_value(&input.book)?
+    );
+    Ok(text.into())
+}
+
+#[test]
+fn sequence_keeps_message_order_activity_fragments_and_implicit_origins() -> Test {
+    use crate::diagram::{FragmentOperator, MessageKind};
+    let text = "sequenceDiagram\r\nactor A as André\r\nparticipant B as Queue\r\nA->B: submit\r\nactivate B\r\nB-->-A: received\r\nalt ready\r\nB--)C: notify\r\nelse busy\r\nA->>C: wait\r\nend\r\nloop retry\r\nC-)A: update\r\nend\r\n";
+    let input = import(Mermaid, text)?;
+    let view = input.book.views.first().ok_or("missing view")?;
+    let Layout::Sequence { fragments } = &view.layout else {
+        return Err("sequence".into());
+    };
+    assert_eq!(
+        span(text, &input.origins, "node", "A"),
+        Some("actor A as André")
+    );
+    assert_eq!(span(text, &input.origins, "node", "C"), Some("C"));
+    assert_eq!(
+        span(text, &input.origins, "edge", "edge-1"),
+        Some("A->B: submit\r\nactivate B")
+    );
+    assert_eq!(fragments.len(), 2);
+    let branch = fragments.first().ok_or("missing alt")?;
+    assert_eq!(branch.operator, FragmentOperator::Alt);
+    assert_eq!(
+        branch
+            .regions
+            .iter()
+            .map(|r| (r.start_message, r.end_message))
+            .collect::<Vec<_>>(),
+        [(3, 3), (4, 4)]
+    );
+    assert!(
+        view.edges
+            .first()
+            .is_some_and(|e| e.activate && e.message_kind == Some(MessageKind::Sync))
+    );
+    assert!(
+        view.edges
+            .get(1)
+            .is_some_and(|e| e.deactivate && e.message_kind == Some(MessageKind::Return))
+    );
+    assert_eq!(
+        view.edges.last().and_then(|e| e.message_kind),
+        Some(MessageKind::Async)
+    );
+    let plant = typed_round_trip(&input, PlantUml)?;
+    assert!(
+        plant.contains("actor \"André\" as A")
+            && plant.contains("A -> B ++ : submit")
+            && plant.contains("B --> A -- : received")
+    );
+    let mermaid = typed_round_trip(&input, Mermaid)?;
+    assert!(mermaid.contains("A->>+B: submit") && mermaid.contains("B-->>-A: received"));
+    let implicit = import(
+        PlantUml,
+        "@startuml\nClient -> Server : ping\nactivate Server\nopt ready\nServer --> Client : pong\ndeactivate Server\nend\n@enduml",
+    )?;
+    assert!(
+        typed_round_trip(&implicit, Mermaid)?.contains("opt ready\nServer-->>-Client: pong\nend")
+    );
+    Ok(())
+}
+
+#[test]
+fn entity_cardinalities_reverse_columns_without_reversing_the_verb() -> Test {
+    use crate::diagram::DeleteAction;
+    for relation in [
+        "A ||--o{ B",
+        "A ||--|{ B",
+        "A ||--|| B",
+        "B }o--o{ A",
+        "B }o--|| A",
+        "B }|--|| A",
+    ] {
+        let text = format!(
+            "erDiagram\n{relation} : owns\nA[\"Dépôt\"] {{ int id PK }}\nB {{\nint id PK\nint a_id FK\ntext code UK\n}}"
+        );
+        let input = import(Mermaid, &text)?;
+        let edge = input
+            .book
+            .views
+            .first()
+            .and_then(|v| v.edges.first())
+            .ok_or("missing FK")?;
+        assert_eq!(edge.relation, Relation::ForeignKey);
+        assert_eq!(edge.on_delete, Some(DeleteAction::NoAction));
+        assert_eq!((edge.from.as_str(), edge.to.as_str()), ("B", "A"));
+        assert_eq!(
+            (edge.from_field.as_deref(), edge.to_field.as_deref()),
+            (Some("a_id"), Some("id"))
+        );
+        assert_eq!(
+            span(&text, &input.origins, "node", "A"),
+            Some("A[\"Dépôt\"] { int id PK }")
+        );
+        let plant = typed_round_trip(&input, PlantUml)?;
+        assert!(plant.contains("* id : int") && plant.contains("a_id : int <<FK>>"));
+        assert!(typed_round_trip(&input, Mermaid)?.contains(&format!("{relation} : owns")));
+    }
+    let source = "erDiagram\nA { int id PK }\nB {\nint id PK\nint a\nint b\nint c\nint d\nint e\nint f\nint g\nint h FK\n}\nB }o--|| A : joins";
+    let input = import(Mermaid, source)?;
+    let last = input
+        .book
+        .views
+        .first()
+        .and_then(|v| v.nodes.last())
+        .ok_or("table")?;
+    assert!(
+        matches!(&last.data,NodeData::Table {visible,columns,..} if columns.len()==9 && visible.len()==8 && visible.iter().any(|s|s=="h"))
+    );
+    typed_round_trip(&input, PlantUml)?;
+    Ok(())
+}
+
+#[test]
+fn sankey_preserves_csv_tokens_and_ranks_out_of_order_flows() -> Test {
+    let text = "sankey\r\n%% totals\r\n\r\n\"Café, \"\"A\"\"\",Sink,1.50e1\r\nSource,\"Café, \"\"A\"\"\",15\r\n";
+    let input = import(Mermaid, text)?;
+    let view = input.book.views.first().ok_or("missing view")?;
+    assert!(matches!(&view.layout,Layout::Sankey { stages,.. } if stages.len()==3));
+    let middle = view.nodes.first().ok_or("middle")?;
+    assert_eq!(middle.stage.as_deref(), Some("stage-2"));
+    assert!(matches!(&middle.data,NodeData::SankeyNode{value_text} if value_text=="15"));
+    assert_eq!(
+        span(text, &input.origins, "node", &middle.id),
+        Some("\"Café, \"\"A\"\"\"")
+    );
+    assert_eq!(
+        span(text, &input.origins, "edge", "edge-1"),
+        Some("\"Café, \"\"A\"\"\",Sink,1.50e1")
+    );
+    assert!(
+        typed_round_trip(&input, Mermaid)?
+            .starts_with("sankey-beta\n\"Café, \"\"A\"\"\",Sink,1.50e1\n")
+    );
+    assert!(
+        matches!(write(PlantUml,&input.book,None,&LIMITS,&NeverCancel),
+        Err(e) if e.code=="diagram_exchange_unsupported" && e.message.contains("--projection topology"))
+    );
+    let plain = import(Mermaid, "sankey-beta\nSource,Target,7")?;
+    let reduced = write_topology(PlantUml, &plain.book, None, &LIMITS, &NeverCancel)?;
+    assert!(reduced.omitted.iter().any(|s| s.contains("quantities")));
+    assert!(std::str::from_utf8(&reduced.written.bytes)?.contains(" --> "));
+    let multiline = import(Mermaid, "sankey-beta\n\"one\r\ntwo\",last,\"2.0\"")?;
+    assert!(typed_round_trip(&multiline, Mermaid)?.contains("\"one\ntwo\",last,2.0"));
+    Ok(())
+}
+
+#[test]
+fn typed_subsets_refuse_unsafe_ambiguous_and_over_budget_inputs() -> Test {
+    for source in [
+        "sequenceDiagram\nA->>B: <script>",
+        "sequenceDiagram\n%%{init: true}%%\nA->>B: send",
+        "sequenceDiagram\nalt open\nelse closed\nA->>B: send\nend",
+        "sequenceDiagram\nloop wait\nopt retry\nA->>B: send\nend\nend",
+        "sequenceDiagram\nopt ok\nA->>B: send",
+        "sequenceDiagram\nA->>B: send\nactivate A",
+        "sequenceDiagram\nA->B: x\nC->D: y\nE->F: z\nF->G: w",
+        "erDiagram\nA { int id PK }\nB { int id PK }\nA ||--o{ B : owns",
+        "erDiagram\nA { int id PK }\nB {\nint k FK\nint m FK\n}\nA ||--o{ B : owns",
+        "erDiagram\nA { int id FK }",
+        "erDiagram\nA { int id PK }\n!include external",
+        "sankey-beta\nA,B,0",
+        "sankey\nA,B,NaN",
+        "sankey\nA,B,1e500",
+        "sankey\nA,B,1\nB,A,2",
+        "sankey\nA,B,2,3",
+        "sankey\nA,\"B,1",
+        "sankey\nA,<b>,3",
+        "sankey\nA,B,1\nB,C,1\nC,D,1\nD,E,1",
+    ] {
+        let error = refusal(Mermaid, source)?;
+        assert!(error.offset.is_some(), "{source}: {error}");
+    }
+    for source in [
+        "@startuml\nparticipant A\n!include x\nA -> B : read\n@enduml",
+        "@startuml\nentity A { * id : int }\n!include x\n@enduml",
+        "@startuml\nA -> B : hello\n@enduml\nparticipant C",
+    ] {
+        refusal(PlantUml, source)?;
+    }
+    for text in [
+        "sequenceDiagram\nA->>B: test",
+        "erDiagram\nA { int id PK }",
+        "sankey\nA,B,1",
+    ] {
+        let limits = Limits { units: 1, ..LIMITS };
+        assert!(read(Mermaid, text.as_bytes(), &limits, &NeverCancel).is_err());
+        let input = import(Mermaid, text)?;
+        let limits = Limits {
+            output_bytes: 4,
+            ..LIMITS
+        };
+        assert!(write(Mermaid, &input.book, None, &limits, &NeverCancel).is_err());
+    }
+    Ok(())
+}

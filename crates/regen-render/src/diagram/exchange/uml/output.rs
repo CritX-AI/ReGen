@@ -128,6 +128,10 @@ impl Text {
             from_field,
             to_field,
             on_delete,
+            message_kind,
+            activate,
+            deactivate,
+            quantity,
             before,
             after,
             metadata,
@@ -139,6 +143,10 @@ impl Text {
             || from_field.is_some()
             || to_field.is_some()
             || on_delete.is_some()
+            || message_kind.is_some()
+            || *activate
+            || *deactivate
+            || quantity.is_some()
             || before.is_some()
             || after.is_some()
             || *metadata != Metadata::default()

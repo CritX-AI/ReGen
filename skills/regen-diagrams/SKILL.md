@@ -1,6 +1,6 @@
 ---
 name: regen-diagrams
-description: Draws native ReGen diagrams, generates multi-depth transformation and deployment diagrams from traces, workloads and rollouts, exchanges Mermaid and PlantUML, and traces GSN cases. Use for "draw a flowchart", "diagram this deployment", "export SVG or TikZ", "trace a GSN goal".
+description: Draws 24 native ReGen layouts, generates books from traces, workloads, rollouts, repository graphs, requirements, metrics and measurement declarations, exchanges Mermaid and PlantUML, and traces GSN cases.
 license: Apache-2.0
 ---
 
@@ -22,7 +22,7 @@ Use the tool when the session offers it and either the server has a root or the 
 
 ## Fail closed
 
-Check `operations` for `regen.diagram` and its `sources` and `targets`, or for `regen.gsn`. Both need `diagram` and PNG needs `diagram-png` (both included in the default build). These are CLI operations, not `regen convert` pairs or MCP drawing tools. Select the reader explicitly; filenames never select it. Do not execute directives, fetch includes or fall back to another renderer.
+Check `operations` for `regen.diagram` and its `sources`, `targets`, `depths` and `exchange_projections`, or for `regen.gsn`. Both need `diagram` and PNG needs `diagram-png` (both included in the default build). These are CLI operations, not `regen convert` pairs or MCP drawing tools. Select the reader explicitly; filenames never select it. Do not execute directives, fetch includes or fall back to another renderer.
 
 Use separate, dedicated output directories: installation replaces the whole directory. Name files and outputs relative to `--root` (default the current directory), and add `--json` to inspect the outcome.
 
@@ -31,9 +31,9 @@ On exit 2, fix the model or layout (`diagram_render`) or the syntax or view choi
 ## Choose the source and product
 
 1. Give [native nodes](references/native.md) stable IDs, short labels and a `child` for detail. Start with the [worked example](examples/worked.md).
-2. Check the [exchange subset](references/exchange.md) and compare endpoints and roles in the result. Use `--projection topology` only for intentional reduction.
+2. Check the [exchange subset](references/exchange.md) and compare endpoints and roles in the result. Check message order for sequences, column endpoints for ER diagrams and quantities for Mermaid Sankey flows. Use `--projection topology` only for intentional reduction.
 3. For [GSN](references/gsn.md), bind each CERT `assurance-case` original by key. Report open challenges and unsupported goals. Keep `examination` findings separate from claims.
-4. Choose `--from trace|workload|rollout|repo-graph` and `--depth summary|steps|structure|full` for a generated book. The default is `full`. See [sources and exports](references/interfaces.md).
+4. Choose `--from trace|workload|rollout|repo-graph|requirements|metrics|measurement` and `--depth summary|steps|structure|full` for a generated book. The default is `full`. See [sources and exports](references/interfaces.md).
 
 ## Embed and report
 

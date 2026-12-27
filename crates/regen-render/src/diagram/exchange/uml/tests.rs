@@ -344,8 +344,9 @@ fn mixed_types_commands_and_unrepresentable_relationships_are_located() -> Test 
             assert!(!error.message.contains("secret"));
         }
     }
+    assert!(!super::recognizes(Mermaid, b"sequenceDiagram\nA->>B: ping"));
     for (notation, source) in [
-        (Mermaid, "sequenceDiagram\nA->>B: ping"),
+        (Mermaid, "classDiagram\nA->>B: ping"),
         (PlantUml, "@startuml\nA --> B\n@enduml"),
         (
             PlantUml,

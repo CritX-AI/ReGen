@@ -6,13 +6,13 @@ use super::{
     graph::{Shape, edge_label},
     identifier, invalid, literal, population, unsupported, validate,
 };
-use crate::diagram::{Relation, Size, palette::Metadata};
+use crate::diagram::{Size, palette::Metadata};
 use regen_core::Error;
 
 #[derive(Clone, Copy)]
-struct Token<'a> {
-    text: &'a str,
-    start: usize,
+pub(super) struct Token<'a> {
+    pub(super) text: &'a str,
+    pub(super) start: usize,
 }
 
 impl Token<'_> {
@@ -35,7 +35,7 @@ impl Token<'_> {
         ))
     }
 
-    fn origin(self, kind: &'static str, id: &str) -> Origin {
+    pub(super) fn origin(self, kind: &'static str, id: &str) -> Origin {
         Origin {
             kind,
             id: id.into(),
@@ -45,7 +45,12 @@ impl Token<'_> {
     }
 }
 
-fn line(notation: Notation, raw: &[u8], start: usize, number: usize) -> Result<Option<Token<'_>>> {
+pub(super) fn line(
+    notation: Notation,
+    raw: &[u8],
+    start: usize,
+    number: usize,
+) -> Result<Option<Token<'_>>> {
     fixed("lines", number, 4096).map_err(|e| e.at(start))?;
     let raw = raw
         .strip_suffix(b"\n")
@@ -186,24 +191,7 @@ impl Vertex<'_> {
 
 impl Arrow<'_> {
     fn native(&self, id: String) -> Edge {
-        Edge {
-            id,
-            from: self.from.into(),
-            to: self.to.into(),
-            label: self.label.into(),
-            relation: Relation::Flow,
-            description: String::new(),
-            optional: false,
-            defeated: false,
-            claim_point: None,
-            from_field: None,
-            to_field: None,
-            multiplicity: None,
-            on_delete: None,
-            before: None,
-            after: None,
-            metadata: Metadata::default(),
-        }
+        super::plain_edge(id, self.from, self.to, self.label)
     }
 }
 

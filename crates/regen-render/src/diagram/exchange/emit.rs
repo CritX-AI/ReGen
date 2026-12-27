@@ -82,6 +82,10 @@ fn edge_fields(edge: &Edge, family: Family, nodes: &[Node]) -> Result<()> {
         to_field,
         multiplicity,
         on_delete,
+        message_kind,
+        activate,
+        deactivate,
+        quantity,
         before,
         after,
         metadata,
@@ -95,6 +99,10 @@ fn edge_fields(edge: &Edge, family: Family, nodes: &[Node]) -> Result<()> {
         || to_field.is_some()
         || multiplicity.is_some()
         || on_delete.is_some()
+        || message_kind.is_some()
+        || *activate
+        || *deactivate
+        || quantity.is_some()
         || before.is_some()
         || after.is_some()
         || *metadata != Metadata::default()
@@ -219,7 +227,7 @@ pub(super) struct Output {
 impl Output {
     // All parts borrow already bounded IDs, labels or static syntax. Admit
     // the complete statement, including LF, before extending the byte buffer.
-    fn line(&mut self, parts: &[&str]) -> Result<usize> {
+    pub(super) fn line(&mut self, parts: &[&str]) -> Result<usize> {
         let start = self.bytes.len();
         let size = parts
             .iter()
@@ -233,13 +241,27 @@ impl Output {
         Ok(start)
     }
 
-    fn mark(&mut self, kind: &'static str, id: &str, start: usize, end: usize) {
+    pub(super) fn mark(&mut self, kind: &'static str, id: &str, start: usize, end: usize) {
         self.origins.push(Origin {
             kind,
             id: id.into(),
             start,
             end,
         });
+    }
+
+    pub(super) fn empty(notation: Notation, family: Family, count: usize, limits: &Limits) -> Self {
+        Self {
+            notation,
+            family,
+            bytes: Vec::new(),
+            origins: Vec::with_capacity(count),
+            limit: ByteLimit::new(limits, limits.output_bytes, "output_bytes"),
+        }
+    }
+
+    pub(super) fn position(&self) -> usize {
+        self.bytes.len()
     }
 
     pub(super) fn new(
@@ -249,13 +271,7 @@ impl Output {
         count: usize,
         limits: &Limits,
     ) -> Result<Self> {
-        let mut out = Self {
-            notation,
-            family,
-            bytes: Vec::new(),
-            origins: Vec::with_capacity(count),
-            limit: ByteLimit::new(limits, limits.output_bytes, "output_bytes"),
-        };
+        let mut out = Self::empty(notation, family, count, limits);
         let right = direction == Direction::Right;
         match (notation, family) {
             (Notation::Mermaid, Family::Graph) => {
@@ -341,11 +357,11 @@ impl Output {
 pub(super) fn text(
     notation: Notation,
     book: &Book,
-    requested: Option<&str>,
+    index: usize,
+    view: &View,
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Written> {
-    let (index, view) = selected(book, requested)?;
     let (family, direction) = strict(view, index, limits)?;
     validate(book, limits, cancel)?;
     let mut out = Output::new(

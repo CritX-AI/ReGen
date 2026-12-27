@@ -123,7 +123,12 @@ fn assert_book_budgets(book: &Value) {
         for edge in edges {
             let label = edge["label"].as_str().expect("edge label");
             assert!(
-                !label.is_empty() && label.chars().count() <= 14,
+                (!label.is_empty()
+                    || matches!(
+                        view["layout"]["kind"].as_str(),
+                        Some("schedule_network" | "sankey" | "tree")
+                    ))
+                    && label.chars().count() <= 14,
                 "bad edge label len: {label}"
             );
         }
@@ -421,6 +426,14 @@ fn puppet_to_k8s_one_step_workload_diagram_and_rollout_diagram() {
         assert_eq!(exch["source"]["profile"], "critx.rollout-review/1");
         let book = read_json(&root.join(&out_dir).join("diagram-data.json"));
         assert_book_budgets(&book);
+        assert_eq!(
+            book["views"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v["layout"]["kind"] == "schedule_network"),
+            matches!(depth, "steps" | "full")
+        );
     }
 }
 
@@ -621,8 +634,16 @@ fn fail_closed_refusals_and_capabilities_contract() {
     ]);
     assert_eq!(bad_depth.status.code(), Some(2));
 
-    // 3) Malformed / wrong-format JSON refused cleanly across trace/workload/rollout/repo-graph
-    for from in ["trace", "workload", "rollout", "repo-graph"] {
+    // 3) Malformed / wrong-format JSON refused cleanly across all generators
+    for from in [
+        "trace",
+        "workload",
+        "rollout",
+        "repo-graph",
+        "requirements",
+        "metrics",
+        "measurement",
+    ] {
         let out_dir = format!("out-malformed-{from}");
         let res = regen(&[
             "diagram",
@@ -717,9 +738,24 @@ fn fail_closed_refusals_and_capabilities_contract() {
         "workload",
         "rollout",
         "repo-graph",
+        "requirements",
+        "metrics",
+        "measurement",
     ] {
         assert!(sources.contains(&expected), "missing source {expected}");
     }
+    assert_eq!(
+        diag_op["exchange_projections"],
+        json!([
+            "portable-graph",
+            "flowchart",
+            "flat-state-machine",
+            "uml-class",
+            "sequence",
+            "er-diagram",
+            "sankey"
+        ])
+    );
     let depths: Vec<&str> = diag_op["depths"]
         .as_array()
         .unwrap()
@@ -1229,5 +1265,118 @@ fn generated_source_capacity_is_inclusive_and_large_admits_more() {
                 .contains("--capacity large")
         );
         assert_ok(&repo_diagram(&tmp, "summary", "large"), "large");
+    }
+}
+
+#[test]
+fn bound_diagram_sources_produce_native_books_and_exchange_reports() {
+    let tmp = TempDir::new("source-books");
+    let fixtures = Path::new(REPO_ROOT);
+    let declaration = include_str!("../../regen-formats/tests/fixtures/foundation.jsonl")
+        .lines()
+        .find(|line| line.contains("\"critx.instrumentation-equivalence/1\""))
+        .unwrap();
+    for (from, profile, kind, source) in [
+        (
+            "requirements",
+            "regen.requirement-set/1",
+            "requirement_traceability",
+            fs::read(fixtures.join("examples/specification/entries-set.json")).unwrap(),
+        ),
+        (
+            "metrics",
+            "regen.transformation-metrics/2",
+            "sankey",
+            fs::read(
+                fixtures.join("examples/transformations/showcases/csv/forward/regen-metrics.json"),
+            )
+            .unwrap(),
+        ),
+        (
+            "measurement",
+            "critx.instrumentation-equivalence/1",
+            "timing_diagram",
+            declaration.as_bytes().to_vec(),
+        ),
+    ] {
+        fs::write(tmp.path().join("input.json"), source).unwrap();
+        let result = regen(&[
+            "diagram",
+            "--root",
+            tmp.root_str(),
+            "--from",
+            from,
+            "--to",
+            "regen",
+            "--depth",
+            "full",
+            "--input",
+            "input.json",
+            "--output",
+            from,
+            "--json",
+        ]);
+        assert_ok(&result, from);
+        let book = read_json(&tmp.path().join(from).join("diagram-data.json"));
+        assert_book_budgets(&book);
+        assert_eq!(book["views"][0]["layout"]["kind"], kind);
+        let report = read_json(&tmp.path().join(from).join("diagram-exchange.json"));
+        assert_eq!(report["source"]["profile"], profile);
+        assert_eq!(report["projection"], "book");
+    }
+}
+
+#[test]
+fn text_projections_report_spans_and_never_implicitly_flatten_sankey() {
+    let tmp = TempDir::new("typed-exchange");
+    for (name, target, text) in [
+        (
+            "sequence",
+            "plantuml",
+            "sequenceDiagram\nactor A as André\nA->>B: start\n",
+        ),
+        (
+            "er-diagram",
+            "plantuml",
+            "erDiagram\nA { int id PK }\nB { int a_id FK }\nA ||--o{ B : owns\n",
+        ),
+        ("sankey", "mermaid", "sankey-beta\nSource,Queue,3.0\n"),
+    ] {
+        fs::write(tmp.path().join("input.mmd"), text).unwrap();
+        let run = |to: &str, extra: &[&str]| {
+            let mut args = vec![
+                "diagram",
+                "--root",
+                tmp.root_str(),
+                "--from",
+                "mermaid",
+                "--input",
+                "input.mmd",
+                "--output",
+                name,
+                "--to",
+                to,
+                "--json",
+            ];
+            args.extend_from_slice(extra);
+            regen(&args)
+        };
+        assert_ok(&run(target, &[]), name);
+        let report = tmp.path().join(name).join("diagram-exchange.json");
+        let trace = read_json(&report);
+        assert_eq!(trace["projection"], name);
+        for side in ["source", "target"] {
+            assert_eq!(trace[side]["origins"].as_array().unwrap().len(), 3);
+        }
+        if name == "sankey" {
+            let result = run("plantuml", &[]);
+            assert_eq!(result.status.code(), Some(3));
+            assert_eq!(read_json(&report), trace);
+            assert_ok(
+                &run("plantuml", &["--projection", "topology"]),
+                "explicit Sankey topology",
+            );
+            assert_eq!(read_json(&report)["projection"], "topology");
+        }
     }
 }

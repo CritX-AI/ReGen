@@ -10,6 +10,18 @@ pub(super) const SOURCES: &[&str] = &[
     "workload",
     "rollout",
     "repo-graph",
+    "requirements",
+    "metrics",
+    "measurement",
+];
+pub(super) const EXCHANGE_PROJECTIONS: &[(&str, &str)] = &[
+    ("architecture", "portable-graph"),
+    ("flowchart", "flowchart"),
+    ("state_machine", "flat-state-machine"),
+    ("uml_class", "uml-class"),
+    ("sequence", "sequence"),
+    ("database_schema", "er-diagram"),
+    ("sankey", "sankey"),
 ];
 pub(super) const DEPTHS: &[&str] = &["summary", "steps", "structure", "full"];
 pub(super) const TARGETS: &[&str] = &[
@@ -29,7 +41,7 @@ fn is_source_target(name: &str) -> bool {
 }
 
 fn is_generated_source(name: &str) -> bool {
-    matches!(name, "trace" | "workload" | "rollout" | "repo-graph")
+    SOURCES.contains(&name) && !is_source_target(name)
 }
 
 pub(super) fn validate_depth(name: &str) -> Result<&'static str> {
@@ -80,7 +92,7 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
     if !SOURCES.contains(&from) {
         return Err(Error::invalid(
             "usage",
-            "--from requires regen, mermaid, plantuml, trace, workload, rollout or repo-graph",
+            "--from requires regen, mermaid, plantuml, trace, workload, rollout, repo-graph, requirements, metrics or measurement",
         ));
     }
     if !TARGETS.contains(&to) && to != "png" {
@@ -93,19 +105,17 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
         if !is_generated_source(from) {
             return Err(Error::invalid(
                 "usage",
-                "use --depth only with --from trace, workload, rollout or repo-graph",
+                "use --depth only with --from trace, workload, rollout, repo-graph, requirements, metrics or measurement",
             ));
         }
         validate_depth(depth)?;
     }
     if let Some(projection) = args.values.get("--projection")
-        && (projection != "topology"
-            || !(from == "regen" || is_generated_source(from))
-            || !matches!(to, "mermaid" | "plantuml"))
+        && (projection != "topology" || !matches!(to, "mermaid" | "plantuml"))
     {
         return Err(Error::invalid(
             "usage",
-            "use --projection topology only with a native or generated diagram and --to mermaid or --to plantuml",
+            "use --projection topology only with --to mermaid or --to plantuml",
         ));
     }
     if is_source_target(to) && args.values.contains_key("--config") {
@@ -233,18 +243,26 @@ mod enabled {
             let projection = match self.to {
                 "regen" => "book",
                 "mermaid" | "plantuml" if self.topology.is_some() => "topology",
-                "mermaid" | "plantuml" => match layout {
-                    Some("state_machine") => "flat-state-machine",
-                    Some("flowchart") => "flowchart",
-                    Some("uml_class") => "uml-class",
-                    _ => "portable-graph",
-                },
+                "mermaid" | "plantuml" => EXCHANGE_PROJECTIONS
+                    .iter()
+                    .find(|(kind, _)| Some(*kind) == layout)
+                    .map(|(_, name)| *name)
+                    .ok_or_else(|| Error::missing("diagram text projection"))?,
                 _ => "presentation",
             };
             let normalization = match (self.from, layout) {
                 ("regen", _) => None,
-                ("trace" | "workload" | "rollout" | "repo-graph", _) => Some(
-                    "projected from structured trace, repository graph or review JSON into bounded regen.diagram/1 views",
+                (name, _) if is_generated_source(name) => Some(
+                    "projected from a structured JSON artifact into bounded regen.diagram/1 views",
+                ),
+                (_, Some("database_schema")) => Some(
+                    "public schema, visible FK endpoints, NO ACTION and cardinalities in the FK description",
+                ),
+                (_, Some("sankey")) => Some(
+                    "node IDs follow first appearance, stages follow longest paths and throughput uses the larger flow total",
+                ),
+                (_, Some("sequence")) => Some(
+                    "explicit participants, canonical arrows, activation suffixes and generated fragment and message IDs",
                 ),
                 (_, Some("state_machine")) => Some(
                     "text syntax, comments and spacing; diagram and edge identifiers generated; [*] maps to start and end, absent events to ε",
@@ -258,6 +276,13 @@ mod enabled {
                 .map(|projection| projection.omitted.as_slice())
                 .or_else(|| {
                     output_spans.map(|_| {
+                        if layout == Some("sankey") {
+                            return &[
+                                "other views and links to child views",
+                                "diagram and view titles, descriptions and size",
+                                "node and edge identifiers, stage names and units",
+                            ][..];
+                        }
                         &[
                             "other views",
                             "diagram and view titles, descriptions and size",
@@ -369,6 +394,13 @@ mod enabled {
                 "workload" => {
                     transformation::from_workload(&original, None, depth, limits, &NeverCancel)?
                 }
+                "requirements" => {
+                    transformation::from_requirements(&original, depth, limits, &NeverCancel)?
+                }
+                "metrics" => transformation::from_metrics(&original, depth, limits, &NeverCancel)?,
+                "measurement" => {
+                    transformation::from_measurement(&original, depth, limits, &NeverCancel)?
+                }
                 "rollout" => transformation::from_rollout(&original, depth, limits, &NeverCancel)?,
                 "repo-graph" => {
                     transformation::from_repo_graph(&original, depth, limits, &NeverCancel)?
@@ -376,7 +408,7 @@ mod enabled {
                 _ => {
                     return Err(Error::invalid(
                         "usage",
-                        "--from requires regen, mermaid, plantuml, trace, workload, rollout or repo-graph",
+                        "--from requires regen, mermaid, plantuml, trace, workload, rollout, repo-graph, requirements, metrics or measurement",
                     ));
                 }
             })
