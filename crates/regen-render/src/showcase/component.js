@@ -338,10 +338,32 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('width','16');svg.setAttribute('height','16');svg.setAttribute('aria-hidden','true');
       const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[key]);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','2');svg.append(path);node.replaceChildren(svg);return node;};
     const control = (label, name, key) => { const button = document.createElement('button'); button.type = 'button'; button.className = name; return symbol(button,label,key); };
-    const infoFor=(owner,label)=>{const b=control(label,'rgs-info','info');b.setAttribute('aria-expanded','false');
-      b.onclick=()=>b.setAttribute('aria-expanded',String(owner.toggleAttribute('data-rgs-info')));return b;};
+    // Chromium checks containment before dispatching the wheel. A child can change
+    // the scroll range without resizing any of the dialog's existing boxes.
+    const watchFit = (dialog, sync, ...boxes) => {
+      const life = new AbortController();
+      const size = new ResizeObserver(sync), changes = new MutationObserver(sync);
+      for (const box of [dialog, ...boxes]) size.observe(box, {box:'border-box'});
+      changes.observe(dialog, {childList:true, subtree:true});
+      life.signal.addEventListener('abort', () => { size.disconnect(); changes.disconnect(); }, {once:true});
+      return life;
+    };
+    let sheetFit, overFit;
+    const infoFor = (owner, label, sync) => {
+      const button = control(label, 'rgs-info', 'info');
+      button.setAttribute('aria-expanded', 'false');
+      button.onclick = () => {
+        button.setAttribute('aria-expanded', String(owner.toggleAttribute('data-rgs-info')));
+        sync();
+      };
+      return button;
+    };
+    const sheetBody = document.createElement('div'); sheetBody.className = 'rgs-sheet-body';
+    const syncSheetFit = () => sheet.toggleAttribute('data-rg-chain',
+      sheetBody.scrollHeight <= sheetBody.clientHeight && sheet.scrollHeight <= sheet.clientHeight);
     const bar = document.createElement('div'); bar.className = 'rgs-sheet-bar';
-    const back = control('Back', 'rgs-back','back'), close = control('Close', 'rgs-close','close'), sheetInfo=infoFor(sheet,'Record information'); back.hidden = true;
+    const sheetInfo = infoFor(sheet, 'Record information', syncSheetFit);
+    const back = control('Back', 'rgs-back','back'), close = control('Close', 'rgs-close','close'); back.hidden = true;
     const status = document.createElement('p'); status.className = 'rgs-status'; status.setAttribute('role', 'status');
     const tabs = document.createElement('nav'); tabs.className = 'rgs-sheet-tabs'; tabs.setAttribute('aria-label', 'Records');
     for (const item of order) {
@@ -351,8 +373,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       pill.textContent = item.querySelector('h3')?.textContent?.trim() || item.id;
       tabs.append(pill);
     }
-    const body = document.createElement('div'); body.className = 'rgs-sheet-body';
-    bar.append(back,status,sheetInfo,close); sheet.append(bar, tabs, body);
+    bar.append(back,status,sheetInfo,close); sheet.append(bar, tabs, sheetBody);
     const triggers = () => [...root.querySelectorAll('[data-rgs-select]')].filter(item => !item.closest('[data-rgs-record],.rgs-sheet-tabs'));
     const shown = element => !!element && element.getClientRects().length > 0;
     const chips = () => [...root.querySelectorAll('a.rgs-chip')].filter(shown);
@@ -374,16 +395,11 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const home = [...root.querySelectorAll('[data-rgs-level]')], levels = new Map(home.map(level => [level.id, level]));
     const overBar = document.createElement('div'); overBar.className = 'rgs-over-bar';
     const path = document.createElement('nav'); path.className = 'rgs-crumbs'; path.setAttribute('aria-label', 'Lineage level'); path.append(document.createElement('ol'));
-    const shutOver = control('Close', 'rgs-over-close','close'), stageInfo=infoFor(over,'Stage information'), verdict=document.createElement('span'), told = document.createElement('p'), stage = document.createElement('div');
+    const syncOverFit = () => over.toggleAttribute('data-rg-chain', over.scrollHeight <= over.clientHeight);
+    const stageInfo = infoFor(over, 'Stage information', syncOverFit);
+    const shutOver = control('Close', 'rgs-over-close','close'), verdict=document.createElement('span'), told = document.createElement('p'), stage = document.createElement('div');
     verdict.className='rgs-verdict';told.className = 'rgs-step'; stage.className = 'rgs-over-body'; overBar.append(path,verdict,stageInfo,shutOver);
-    if (over) {
-      over.append(overBar, told, stage);
-      // Chromium checks CSS containment before dispatching the wheel, even when the dialog fits.
-      const fit = new ResizeObserver(() => {
-        over.toggleAttribute('data-rg-chain', over.scrollHeight <= over.clientHeight);
-      });
-      for (const box of [over, overBar, told, stage]) fit.observe(box, {box:'border-box'});
-    }
+    if (over) over.append(overBar, told, stage);
     const switchBar = part('tools');
     if (switchBar) {
       reader.rgFullScreen = window.RegenFullScreen(reader, switchBar);
@@ -405,7 +421,6 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const crumb = (label, id) => { const item = document.createElement('li'), node = document.createElement(id === null ? 'span' : 'a');
       if (id === null) { node.setAttribute('aria-current', 'location'); node.tabIndex = -1; } else { node.href = `#${id || root.id}`; node.dataset.rgsInto = id; }
       if(id==='')symbol(node,'Back to the lineage','back');else node.textContent=label;item.append(node); return item; };
-    const place = () => { over.open = true; };
     const render = () => { const top = opened.at(-1) || null, record = records.get(step), title = record.querySelector('h3');
       for (const item of home) { item.toggleAttribute('data-rgs-on', item === top); if (item !== top) { item.rgsPeek = null; pick(item, null); } }
       levelHome?.append(...home); stage.replaceChildren(...(top ? [top] : []));
@@ -433,8 +448,12 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       over.setAttribute('aria-label', top ? top.dataset.rgsTitle : title.textContent); root.toggleAttribute('data-rgs-inside', !!top);
       if (top) { tell(top); roveRules(top); }
       history.replaceState(history.state, '', top ? `#${encodeURIComponent(top.id)}` : location.pathname + location.search);
-      over.scrollTop = 0; place(); if (top) roveRules(top); };
+      over.scrollTop = 0; over.open = true; if (top) roveRules(top);
+      overFit ??= watchFit(over, syncOverFit, overBar, told, stage);
+      syncOverFit();
+    };
     const hideOver = () => { if (!step) return; step = null; opened = []; origins = [];
+      overFit.abort(); overFit = null;
       for (const item of home) { item.removeAttribute('data-rgs-on'); item.rgsPeek = null; pick(item, null); }
       levelHome?.append(...home); root.removeAttribute('data-rgs-inside');
       over.open = false;
@@ -496,28 +515,32 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       }
     };
     const closeRecord = () => {
+      sheetFit.abort(); sheetFit = null;
       sheet.open = false;
       for (const d of autoOpened) d.open = false;
       autoOpened.clear();
       syncTabs(null);
-      store.append(...order); selected = null; trail = []; body.replaceChildren();
+      store.append(...order); selected = null; trail = []; sheetBody.replaceChildren();
       history.replaceState(history.state, '', location.pathname + location.search);
     };
     const open = key => {
       const next = records.get(key); if (!next) return;
+      sheetFit?.abort();
       for (const d of autoOpened) d.open = false;
       autoOpened.clear();
       store.append(...order); selected = next;
       if (key.startsWith('artifact:')) {
         for (const d of next.querySelectorAll('details')) if (!d.open) { d.open = true; autoOpened.add(d); }
       }
-      body.replaceChildren(next); back.hidden = !trail.length;
+      sheetBody.replaceChildren(next); back.hidden = !trail.length;
       sheet.removeAttribute('data-rgs-info');sheetInfo.setAttribute('aria-expanded','false');
       const title = next.querySelector('h3').textContent; sheet.setAttribute('aria-label', title); status.textContent = title;
-      sheet.scrollTop = 0; body.scrollTop = 0;
+      sheet.scrollTop = 0; sheetBody.scrollTop = 0;
       mark(); sheet.open = true; syncTabs(key);
       history.replaceState(history.state, '', `#${encodeURIComponent(next.id)}`);
       next.querySelector('h3').focus({preventScroll:true});
+      sheetFit = watchFit(sheet, syncSheetFit, bar, tabs, sheetBody, next);
+      syncSheetFit();
     };
     const select = (key, { from = null, inside = false } = {}) => {
       if (!records.has(key)) return;

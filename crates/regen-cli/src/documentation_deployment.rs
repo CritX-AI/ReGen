@@ -2151,10 +2151,12 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         .iter()
         .map(|s| member(s, &layers))
         .collect::<Result<Vec<_>>>()?;
-    members.extend([render_member, refuse_member]);
+    members.insert(0, refuse_member);
+    members.push(render_member);
     layers.extend(template_layers);
     layers.extend(rendering.target);
-    steps.extend([rendering.step, refuse_step]);
+    steps.insert(0, refuse_step);
+    steps.push(rendering.step);
     let mut draft = trace::Trace::assemble(TRACE_TITLE, TRACE_SUMMARY, None, layers, steps)?;
     let set = measure::set(measure::SetInput {
         title: TRACE_TITLE.to_owned(),
