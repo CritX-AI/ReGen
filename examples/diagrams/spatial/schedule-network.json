@@ -1,0 +1,29 @@
+{
+  "format": "regen.diagram/1",
+  "id": "schedule-network",
+  "title": "Calibration bench turnaround",
+  "description": "The thermal soak and wiring check start after setup. Both must finish before the reference run can begin.",
+  "root": "schedule-network",
+  "views": [{
+    "id": "schedule-network",
+    "title": "Calibration bench turnaround",
+    "description": "The thermal soak and wiring check start after setup. Both must finish before the reference run can begin.",
+    "size": "fit",
+    "layout": {
+      "kind": "schedule_network",
+      "unit": "h"
+    },
+    "nodes": [
+      {"id": "A", "label": "Bench setup", "data": {"kind": "schedule_task", "duration": "0.125"}},
+      {"id": "B", "label": "Thermal soak", "data": {"kind": "schedule_task", "duration": "1.5"}},
+      {"id": "C", "label": "Wiring check", "data": {"kind": "schedule_task", "duration": "0.875"}},
+      {"id": "D", "label": "Reference run", "data": {"kind": "schedule_task", "duration": "0.25"}}
+    ],
+    "edges": [
+      {"id": "setup-soak", "from": "A", "to": "B"},
+      {"id": "setup-wiring", "from": "A", "to": "C"},
+      {"id": "soak-run", "from": "B", "to": "D", "relation": "dependency"},
+      {"id": "wiring-run", "from": "C", "to": "D", "relation": "dependency"}
+    ]
+  }]
+}

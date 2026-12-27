@@ -185,7 +185,7 @@ pub(super) fn fragment(
             vec![draw(view, &prefix, limits, cancel, mode)?]
         };
         let alternates = drawings.split_off(1);
-        let drawing = drawings.remove(0);
+        let mut drawing = drawings.remove(0);
         out.raw("<section class=\"rgd-view\" data-rgd-view=\"")?;
         out.escaped(&view.id)?;
         out.raw("\" data-rgv-options=\"")?;
@@ -347,7 +347,8 @@ pub(super) fn fragment(
             out.raw("</section>")?;
         }
         out.raw(&format!("<section class=\"rgd-details\" aria-label=\"Components and full records\"><{section}>Components and details</{section}>"))?;
-        for node in &view.nodes {
+        let details = layout_details(&mut out, view, drawing.readings.take())?;
+        for (i, node) in view.nodes.iter().enumerate() {
             out.raw("<details class=\"rgd-node-detail\" id=\"")?;
             out.escaped(&format!("{prefix}-node-{}", node.id))?;
             out.raw("\" data-detail-node=\"")?;
@@ -366,6 +367,11 @@ pub(super) fn fragment(
                 out.raw("<p data-rgd-technical><code>")?;
                 out.escaped(&node.technical)?;
                 out.raw("</code></p>")?;
+            }
+            if let Some(statement) = details.nodes.get(i) {
+                out.raw("<p data-rgd-statement>")?;
+                out.escaped(statement)?;
+                out.raw("</p>")?;
             }
             if let Some(element) = node.data.case() {
                 case_detail(&mut out, element, &sources)?;
@@ -392,7 +398,7 @@ pub(super) fn fragment(
         out.raw("</section>")?;
         if !view.edges.is_empty() {
             out.raw("<details class=\"rgd-relations\"><summary>Relationships and exact endpoints</summary><ol>")?;
-            for edge in &view.edges {
+            for (i, edge) in view.edges.iter().enumerate() {
                 out.raw("<li id=\"")?;
                 out.escaped(&format!("{prefix}-edge-{}", edge.id))?;
                 out.raw("\" data-detail-edge=\"")?;
@@ -405,6 +411,18 @@ pub(super) fn fragment(
                 if !edge.label.is_empty() {
                     out.raw(": ")?;
                     out.escaped(&edge.label)?;
+                }
+                if let Some(detail) = details.edges.get(i) {
+                    out.raw("<p data-rgd-statement>")?;
+                    out.escaped(&format!("{} to {}. {detail}", edge.from, edge.to))?;
+                    out.raw("</p>")?;
+                } else if edge.relation == Relation::Blocked {
+                    out.raw("<p data-rgd-statement>")?;
+                    out.escaped(&format!(
+                        "The route from {} stops before {}.",
+                        edge.from, edge.to
+                    ))?;
+                    out.raw("</p>")?;
                 }
                 if !edge.description.is_empty() {
                     out.raw("<p data-rgd-description>")?;
@@ -625,6 +643,16 @@ pub(super) fn node_type(node: &Node) -> &'static str {
         NodeData::Card { .. } => "Card",
         NodeData::Part { .. } => "Part",
         NodeData::Delta { .. } => "Changed component",
+        NodeData::Participant { actor: true } => "Actor",
+        NodeData::Participant { actor: false } => "Service",
+        NodeData::StageStep { .. } => "Numbered step",
+        NodeData::LayerBand { .. } => "Layer",
+        NodeData::BitField { .. } => "Bit field",
+        NodeData::TraceRow { .. } => "Requirement",
+        NodeData::ScheduleTask { .. } => "Schedule task",
+        NodeData::SankeyNode { .. } => "Flow quantity",
+        NodeData::TimingTrack { .. } => "Timing track",
+        NodeData::FaultEvent { .. } => "Fault event",
         data => data
             .case()
             .map_or("Component", |element| element.kind.label()),
@@ -651,6 +679,7 @@ pub(super) fn relation_type(edge: &Edge) -> &'static str {
         Relation::SupportedBy => "Supported by",
         Relation::InContextOf => "In context of",
         Relation::Challenges => "Challenges",
+        Relation::Blocked => "Blocked",
     }
 }
 pub(super) fn base64(out: &mut Text, bytes: &[u8]) -> Result<()> {
@@ -1057,4 +1086,213 @@ fn palette_markup(
         "{root}[data-rgd-preview] [data-node]{{cursor:default}}"
     ))?;
     out.raw("</style>")
+}
+
+#[derive(Default)]
+struct LayoutDetails {
+    nodes: Vec<String>,
+    edges: Vec<String>,
+}
+
+fn layout_details(
+    out: &mut Text,
+    view: &View,
+    readings: Option<analysis_layout::Readings>,
+) -> Result<LayoutDetails> {
+    let mut details = LayoutDetails::default();
+    let mut lines = Vec::new();
+    match &view.layout {
+        Layout::Sequence { fragments } => {
+            lines.push("Messages run from top to bottom. Dashed vertical lines mark lifelines. A dashed message with a filled arrow is a return, and an open arrow marks an asynchronous message.".into());
+            for f in fragments {
+                for r in &f.regions {
+                    lines.push(format!(
+                        "{} [{}] covers messages {} through {}.",
+                        systems_layout::operator(f.operator),
+                        r.guard,
+                        r.start_message,
+                        r.end_message
+                    ));
+                }
+            }
+            for (i, e) in view.edges.iter().enumerate() {
+                let kind = match e.message_kind.unwrap_or_default() {
+                    MessageKind::Sync => "Synchronous call",
+                    MessageKind::Return => "Return",
+                    MessageKind::Async => "Asynchronous message",
+                };
+                let mut summary = format!("Message {}. {kind}.", i + 1);
+                if e.deactivate {
+                    summary.push_str(" Closes the sender activation.");
+                }
+                if e.activate {
+                    summary.push_str(" Activates the receiver.");
+                }
+                details.edges.push(summary);
+            }
+        }
+        Layout::Steps { direction } => {
+            lines.push(
+                if *direction == Direction::Down {
+                    "Steps run from top to bottom."
+                } else {
+                    "Steps run from left to right."
+                }
+                .into(),
+            );
+            for e in &view.edges {
+                details.edges.push(
+                    if e.to == view.nodes[0].id {
+                        "Return to the first step."
+                    } else {
+                        "Next step."
+                    }
+                    .into(),
+                );
+            }
+        }
+        Layout::LayerStack {
+            axis_label,
+            axis_direction,
+        } => {
+            if !axis_label.is_empty() {
+                lines.push(format!(
+                    "The {} arrow points {}.",
+                    axis_label,
+                    if *axis_direction == LayerAxisDirection::Down {
+                        "downward"
+                    } else {
+                        "upward"
+                    }
+                ));
+            }
+        }
+        Layout::PacketStructure {
+            bits_per_row,
+            source,
+        } => {
+            lines.push(format!(
+                "{bits_per_row} bits per row. Field ranges include both endpoints. {source}"
+            ));
+        }
+        Layout::RequirementTraceability {} => {
+            lines.push(
+                "Each requirement lists its source, design element and verification link.".into(),
+            );
+        }
+        Layout::ScheduleNetwork { .. } | Layout::Sankey { .. } => {
+            let metrics = readings.ok_or_else(|| invalid("missing computed readings"))?;
+            lines.push(metrics.heading);
+            details.nodes = metrics.nodes;
+            details.edges = metrics.edges;
+            if matches!(view.layout, Layout::ScheduleNetwork { .. }) {
+                lines.push("Solid lines connect critical tasks when the predecessor finishes as the successor starts. Dashed lines show the other dependencies.".into());
+            }
+        }
+        Layout::TimingDiagram {
+            duration,
+            unit,
+            markers,
+        } => {
+            lines.push(format!("Time runs from 0 to {duration} {unit}."));
+            lines.extend(markers.iter().map(|m| analysis_layout::marker_tag(m, unit)));
+        }
+        Layout::FaultTree { top_event } => {
+            lines.push(format!(
+                "Top event {top_event}. Each gate combines the child events below it."
+            ));
+            details.edges = view
+                .edges
+                .iter()
+                .map(|_| "The child is an input to the parent gate.".to_string())
+                .collect();
+        }
+        _ => return Ok(details),
+    }
+    for line in lines {
+        out.raw("<p>")?;
+        out.escaped(&line)?;
+        out.raw("</p>")?;
+    }
+    if !details.nodes.is_empty() {
+        return Ok(details);
+    }
+    for node in &view.nodes {
+        let summary = match &node.data {
+            NodeData::Participant { .. } => format!(
+                "{} lifeline {}. Sends {} messages and receives {}.",
+                node_type(node),
+                node.id,
+                view.edges.iter().filter(|e| e.from == node.id).count(),
+                view.edges.iter().filter(|e| e.to == node.id).count()
+            ),
+            NodeData::StageStep { number } => format!("Step {number} of {}.", view.nodes.len()),
+            NodeData::LayerBand { index, note } => format!("Layer {index}. {note}"),
+            NodeData::BitField {
+                bit_offset,
+                bit_width,
+            } => format!(
+                "Bits {}",
+                systems_layout::bit_range(*bit_offset, *bit_width)
+            ),
+            NodeData::TraceRow { .. } => {
+                let mut fields = Vec::new();
+                for (i, (id, name)) in systems_layout::cells(node)?.into_iter().enumerate() {
+                    let text = if let Some(id) = id {
+                        format!("{id} {name}")
+                    } else {
+                        systems_layout::MISSING[i].to_owned()
+                    };
+                    fields.push(format!(
+                        "{} {}",
+                        systems_layout::HEADINGS[i],
+                        text.trim_end()
+                    ));
+                }
+                fields.join(". ")
+            }
+            NodeData::TimingTrack { segments } => {
+                let Layout::TimingDiagram { unit, .. } = &view.layout else {
+                    return Err(invalid("missing time unit"));
+                };
+                let mut previous = 0;
+                let mut intervals = Vec::new();
+                for s in segments {
+                    let extra = if s.label.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" ({})", s.label)
+                    };
+                    intervals.push(format!(
+                        "{previous}–{} {unit} {:?}{extra}",
+                        s.until, s.state
+                    ));
+                    previous = s.until;
+                }
+                intervals.join(", ")
+            }
+            NodeData::FaultEvent { event_kind, gate } => {
+                let mut summary = format!("{event_kind:?} event {}.", node.id);
+                if let Some(gate) = gate {
+                    let children = view
+                        .edges
+                        .iter()
+                        .filter(|e| e.from == node.id)
+                        .map(|e| e.to.as_str())
+                        .collect::<Vec<_>>();
+                    let gate = match gate {
+                        FaultGate::Voting { at_least, of } => {
+                            format!("Voting gate, at least {at_least} of {of}")
+                        }
+                        _ => format!("{} gate", analysis_layout::gate_label(*gate)),
+                    };
+                    summary.push_str(&format!(" {gate} with inputs {}.", children.join(", ")));
+                }
+                summary
+            }
+            _ => return Err(invalid("missing layout detail")),
+        };
+        details.nodes.push(summary);
+    }
+    Ok(details)
 }

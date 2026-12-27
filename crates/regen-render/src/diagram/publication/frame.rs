@@ -90,7 +90,9 @@ impl Scene<'_> {
         b.bottom = number(attr(last, "y"))? + ctx.origin.1 + 4.;
         let x = number(attr(first, "x"))? + ctx.origin.0;
         let centered = attr(first, "text-anchor") == "middle";
-        let width = if centered {
+        let width = if !attr(first, "data-title-width").is_empty() {
+            number(attr(first, "data-title-width"))?
+        } else if centered {
             b.width
                 * if matches!(node.data, NodeData::Decision {} | NodeData::Merge {}) {
                     0.5
@@ -112,7 +114,11 @@ impl Scene<'_> {
             b.width
         };
         b.title_width = width.max(12.);
-        b.left = if centered { x - width / 2. } else { x };
+        b.left = match attr(first, "text-anchor") {
+            "middle" => x - width / 2.,
+            "end" => x - width,
+            _ => x,
+        };
         let label = match &node.data {
             NodeData::Delta { before, after } => Cow::Borrowed(
                 (if ctx.snapshot == "before" {
@@ -124,6 +130,18 @@ impl Scene<'_> {
                 .ok_or_else(geometry)?
                 .label
                 .as_str(),
+            ),
+            // Narrow flags have a key on the bit grid and their full name in
+            // the key below it. Keep the two lines in their native locations.
+            NodeData::BitField { .. } => Cow::Borrowed(
+                first
+                    .children
+                    .iter()
+                    .find_map(|child| match &child.value {
+                        NodeValue::Text { text } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .ok_or_else(geometry)?,
             ),
             NodeData::Table { schema, .. } => Cow::Owned(format!("{schema}.{}", node.label)),
             _ => Cow::Borrowed(
@@ -137,7 +155,7 @@ impl Scene<'_> {
         self.writer.frame(
             &n,
             b,
-            centered,
+            attr(first, "text-anchor"),
             &label,
             styles.get(&(Target::Node, id)).ok_or_else(geometry)?,
         )

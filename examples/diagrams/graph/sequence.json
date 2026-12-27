@@ -1,0 +1,49 @@
+{
+  "format": "regen.diagram/1",
+  "id": "sequence",
+  "title": "Reading a cached calibration",
+  "description": "A technician requests a calibration sample. The gateway reads the device only when the cached value has expired.",
+  "root": "sequence",
+  "views": [{
+    "id": "sequence",
+    "title": "Reading a cached calibration",
+    "description": "A technician requests a calibration sample. The gateway reads the device only when the cached value has expired.",
+    "size": "fit",
+    "layout": {
+      "kind": "sequence",
+      "fragments": [
+        {
+          "id": "freshness",
+          "operator": "alt",
+          "regions": [
+            {
+              "guard": "cache valid",
+              "start_message": 3,
+              "end_message": 3
+            },
+            {
+              "guard": "cache expired",
+              "start_message": 4,
+              "end_message": 5
+            }
+          ]
+        }
+      ]
+    },
+    "nodes": [
+      {"id": "tech", "label": "Technician", "data": {"kind": "participant", "actor": true}},
+      {"id": "gateway", "label": "Gateway", "focal": true, "data": {"kind": "participant"}},
+      {"id": "device", "label": "Sensor", "data": {"kind": "participant"}},
+      {"id": "audit", "label": "Audit log", "data": {"kind": "participant"}}
+    ],
+    "edges": [
+      {"id": "read", "from": "tech", "to": "gateway", "label": "Get sample", "activate": true},
+      {"id": "age", "from": "gateway", "to": "gateway", "label": "Check age"},
+      {"id": "cache", "from": "gateway", "to": "gateway", "label": "Use cached"},
+      {"id": "poll", "from": "gateway", "to": "device", "label": "Read register", "activate": true},
+      {"id": "data", "from": "device", "to": "gateway", "label": "Sample", "message_kind": "return", "deactivate": true},
+      {"id": "log", "from": "gateway", "to": "audit", "label": "Record source", "message_kind": "async"},
+      {"id": "reply", "from": "gateway", "to": "tech", "label": "Calibration", "message_kind": "return", "deactivate": true}
+    ]
+  }]
+}

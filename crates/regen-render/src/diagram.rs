@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded authored diagrams, separate from evidence-bearing `regen.graph/1`.
 //! Pure rendering consumes captured bytes. Exploration cannot edit or execute anything.
+mod analysis_layout;
 mod assurance;
 mod canvas;
 mod case_outline;
@@ -20,6 +21,7 @@ pub mod publication;
 mod routing;
 mod spatial_layout;
 mod structured_layout;
+mod systems_layout;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -258,11 +260,14 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
         label(&view.description, 4096, true)?;
         strings(&view.notes, 8)?;
         let case = matches!(view.layout, Layout::AssuranceCase {});
-        let (most_nodes, most_edges) = if case {
-            (assurance::MAX_NODES, assurance::MAX_EDGES)
-        } else {
-            (9, 12)
+        let (most_nodes, most_edges) = match view.layout {
+            Layout::AssuranceCase {} => (assurance::MAX_NODES, assurance::MAX_EDGES),
+            Layout::PacketStructure { .. } => (16, 0),
+            Layout::FaultTree { .. } => (12, 12),
+            _ => (9, 12),
         };
+        let specialized =
+            systems_layout::supports(&view.layout) || analysis_layout::supports(&view.layout);
         if view.nodes.is_empty() || view.nodes.len() > most_nodes || view.edges.len() > most_edges {
             return Err(invalid(format!(
                 "each {} view requires 1..{most_nodes} nodes and at most {most_edges} relationships; split into linked child views",
@@ -297,6 +302,14 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
                 && !views.contains_key(child.as_str())
             {
                 return Err(invalid("nested child view does not exist"));
+            }
+            if specialized
+                && (node.group.is_some()
+                    || (node.stage.is_some() && !matches!(view.layout, Layout::Sankey { .. })))
+            {
+                return Err(invalid(
+                    "unexpected group or stage reference for this layout",
+                ));
             }
             if let Some(element) = node.data.case() {
                 if !case {
@@ -409,16 +422,46 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
             if !edges.insert(edge.id.as_str()) {
                 return Err(invalid("duplicate edge ID within view"));
             }
+            if (edge.message_kind.is_some() || edge.activate || edge.deactivate)
+                && !matches!(view.layout, Layout::Sequence { .. })
+            {
+                return Err(invalid(
+                    "message kind and activation flags require a sequence",
+                ));
+            }
+            if edge.quantity.is_some() && !matches!(view.layout, Layout::Sankey { .. }) {
+                return Err(invalid("edge quantities require a Sankey layout"));
+            }
+            if specialized
+                && (edge.optional
+                    || edge.from_field.is_some()
+                    || edge.to_field.is_some()
+                    || edge.multiplicity.is_some()
+                    || edge.on_delete.is_some()
+                    || edge.before.is_some()
+                    || edge.after.is_some())
+            {
+                return Err(invalid(
+                    "expected required edges without field, multiplicity, deletion or snapshot metadata",
+                ));
+            }
+            if edge.relation == Relation::Blocked
+                && !matches!(
+                    view.layout,
+                    Layout::Architecture { .. } | Layout::DataFlow { .. }
+                )
+            {
+                return Err(invalid("blocked routes require architecture or data_flow"));
+            }
             if !case
                 && (edge.defeated
                     || edge.claim_point.is_some()
-                    || matches!(
-                        edge.relation,
-                        Relation::SupportedBy | Relation::InContextOf | Relation::Challenges
-                    ))
+                    || matches!(edge.relation, Relation::InContextOf | Relation::Challenges)
+                    || (edge.relation == Relation::SupportedBy
+                        && !matches!(view.layout, Layout::FaultTree { .. })))
             {
                 return Err(invalid(
-                    "supported_by, in_context_of, challenges, defeated and claim_point belong to the assurance_case layout",
+                    "GSN relations and decorations require assurance_case, except supported_by in fault_tree",
                 ));
             }
             // A GSN challenge may target a relationship of the view (GSN 1:6.3.9).
@@ -447,6 +490,9 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
                 if !nodes.contains(snapshot.from.as_str()) || !nodes.contains(snapshot.to.as_str())
                 {
                     return Err(invalid("delta endpoint does not exist in union view"));
+                }
+                if snapshot.relation == Relation::Blocked {
+                    return Err(invalid("blocked routes require architecture or data_flow"));
                 }
                 label(&snapshot.label, 14, false)?;
             }
@@ -489,6 +535,10 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
             structured_layout::validate(view)?;
         } else if spatial_layout::supports(&view.layout) {
             spatial_layout::validate(view)?;
+        } else if systems_layout::supports(&view.layout) {
+            systems_layout::validate(view)?;
+        } else if analysis_layout::supports(&view.layout) {
+            analysis_layout::validate(view)?;
         } else {
             return Err(invalid("unsupported diagram kind"));
         }
@@ -541,6 +591,10 @@ fn draw(
         graph_layout::draw(view, prefix, limits, cancel, mode)
     } else if structured_layout::supports(&view.layout) {
         structured_layout::draw(view, prefix, limits, cancel, mode)
+    } else if systems_layout::supports(&view.layout) {
+        systems_layout::draw(view, prefix, limits, cancel, mode)
+    } else if analysis_layout::supports(&view.layout) {
+        analysis_layout::draw(view, prefix, limits, cancel, mode)
     } else {
         spatial_layout::draw(view, prefix, limits, cancel, mode)
     }

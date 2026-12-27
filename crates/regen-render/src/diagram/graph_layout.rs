@@ -32,7 +32,7 @@ fn fail(view: &View, message: &str) -> regen_core::Error {
     ))
 }
 
-fn index(view: &View, id: &str) -> Result<usize> {
+pub(super) fn index(view: &View, id: &str) -> Result<usize> {
     view.nodes
         .iter()
         .position(|node| node.id == id)
@@ -95,7 +95,7 @@ fn reachable(view: &View, start: usize, reverse: bool) -> Result<Vec<bool>> {
 }
 
 /// Longest-path ranks in a DAG. The optional omitted edge is the single displayed cycle.
-fn ranks(view: &View, omitted: Option<usize>) -> Result<Option<Vec<usize>>> {
+pub(super) fn ranks(view: &View, omitted: Option<usize>) -> Result<Option<Vec<usize>>> {
     let count = view.nodes.len();
     let mut incoming = vec![0; count];
     for (i, edge) in view.edges.iter().enumerate() {
@@ -296,6 +296,11 @@ pub(super) fn validate(view: &View) -> Result<()> {
             ));
         }
         let accepted = match view.layout {
+            Layout::Architecture { .. } | Layout::DataFlow { .. }
+                if edge.relation == Relation::Blocked =>
+            {
+                edge.from != edge.to
+            }
             Layout::Architecture { .. } | Layout::HighLevel { .. } => matches!(
                 edge.relation,
                 Relation::Flow
@@ -581,7 +586,9 @@ pub(super) fn validate(view: &View) -> Result<()> {
                         "data handoffs cannot travel backward in step order; use a state machine for retries",
                     ));
                 }
-                if edge.relation != Relation::Trigger && edge.label.trim().is_empty() {
+                if !matches!(edge.relation, Relation::Trigger | Relation::Blocked)
+                    && edge.label.trim().is_empty()
+                {
                     return Err(fail(
                         view,
                         "data handoffs require an explicit payload label",
@@ -1340,6 +1347,11 @@ fn styled<'a>(view: &'a View, back: Option<usize>) -> Result<Vec<Route<'a>>> {
                     route.tone = LineTone::Link;
                 }
             }
+            if edge.relation == Relation::Blocked {
+                route.tone = LineTone::Accent;
+                route.dashed = true;
+                route.end_marker = Marker::Blocked;
+            }
             Ok(route)
         })
         .collect()
@@ -1370,6 +1382,9 @@ pub(super) fn line_styles(view: &View) -> Result<Vec<&'static str>> {
     if drawn(&[Relation::Read, Relation::Reference]) {
         notes.push("A lighter dashed line reads or refers to its target; nothing is handed over.");
     }
+    if drawn(&[Relation::Blocked]) {
+        notes.push("A dashed line ending in a bar stops before the target. The route is blocked.");
+    }
     if drawn(&[Relation::Trigger]) {
         notes.push("A dashed line triggers its target.");
     }
@@ -1378,8 +1393,9 @@ pub(super) fn line_styles(view: &View) -> Result<Vec<&'static str>> {
     }
     if matches!(view.layout, Layout::DataFlow { .. }) {
         for edge in &view.edges {
-            if view.nodes[index(view, &edge.from)?].group
-                != view.nodes[index(view, &edge.to)?].group
+            if edge.relation != Relation::Blocked
+                && view.nodes[index(view, &edge.from)?].group
+                    != view.nodes[index(view, &edge.to)?].group
             {
                 notes.push("A line in the link colour hands over between roles.");
                 break;

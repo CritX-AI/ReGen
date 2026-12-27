@@ -1,0 +1,30 @@
+{
+  "format": "regen.diagram/1",
+  "id": "packet-structure",
+  "title": "Pressure telemetry header",
+  "description": "This illustrative 96-bit header carries channel identity, sample quality and acquisition time. The ruler counts bit boundaries from the left.",
+  "root": "packet-structure",
+  "views": [{
+    "id": "packet-structure",
+    "title": "Pressure telemetry header",
+    "description": "This illustrative 96-bit header carries channel identity, sample quality and acquisition time. The ruler counts bit boundaries from the left.",
+    "size": "fit",
+    "layout": {
+      "kind": "packet_structure",
+      "bits_per_row": 32,
+      "source": "Bench telemetry format, revision 2 (illustrative)"
+    },
+    "nodes": [
+      {"id": "ver", "label": "Version", "data": {"kind": "bit_field", "bit_offset": 0, "bit_width": 4}},
+      {"id": "type", "label": "Type", "data": {"kind": "bit_field", "bit_offset": 4, "bit_width": 4}},
+      {"id": "channel", "label": "Channel", "data": {"kind": "bit_field", "bit_offset": 8, "bit_width": 8}},
+      {"id": "seq", "label": "Sequence", "focal": true, "data": {"kind": "bit_field", "bit_offset": 16, "bit_width": 16}},
+      {"id": "valid", "label": "Sample valid", "data": {"kind": "bit_field", "bit_offset": 32, "bit_width": 1}},
+      {"id": "alarm", "label": "Alarm latched", "data": {"kind": "bit_field", "bit_offset": 33, "bit_width": 1}},
+      {"id": "reserved", "label": "Reserved", "data": {"kind": "bit_field", "bit_offset": 34, "bit_width": 6}},
+      {"id": "scale", "label": "Scale", "data": {"kind": "bit_field", "bit_offset": 40, "bit_width": 8}},
+      {"id": "sample", "label": "Raw counts", "data": {"kind": "bit_field", "bit_offset": 48, "bit_width": 16}},
+      {"id": "time", "label": "Acquisition time", "data": {"kind": "bit_field", "bit_offset": 64, "bit_width": 32}}
+    ]
+  }]
+}
