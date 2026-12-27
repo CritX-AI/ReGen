@@ -8,7 +8,8 @@
 
 //! End-to-end verification of ReGen's emitted artifacts across all 10 deployment formats
 //! (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, `salt`)
-//! using the pre-installed offline validators under `$HOME/.local/share/critx/white-rabbit/test-envs/bin`.
+//! using the offline validators in `$REGEN_EXTERNAL_VALIDATORS_BIN`.
+//! If unset or empty, it defaults to `$HOME/.local/share/critx/test-envs/bin`.
 //!
 //! Skips gracefully only on hosts where that local validator directory is not installed.
 
@@ -134,8 +135,13 @@ volumes:
 }
 
 fn validator_bin_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    let dir = PathBuf::from(home).join(".local/share/critx/white-rabbit/test-envs/bin");
+    let dir = match std::env::var_os("REGEN_EXTERNAL_VALIDATORS_BIN") {
+        Some(bin) if !bin.is_empty() => PathBuf::from(bin),
+        _ => {
+            let home = std::env::var_os("HOME").filter(|home| !home.is_empty())?;
+            PathBuf::from(home).join(".local/share/critx/test-envs/bin")
+        }
+    };
     dir.is_dir().then_some(dir)
 }
 
@@ -166,7 +172,8 @@ fn all_ten_formats_pass_real_offline_external_validators() -> Result<(), Box<dyn
 {
     let Some(bin_dir) = validator_bin_dir() else {
         eprintln!(
-            "skipping workload_external_validators: ~/.local/share/critx/white-rabbit/test-envs/bin not present"
+            "skipping workload_external_validators: no validator directory at \
+             $REGEN_EXTERNAL_VALIDATORS_BIN (default $HOME/.local/share/critx/test-envs/bin)"
         );
         return Ok(());
     };

@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2 conversion across 36 matrix profiles and four additional readers, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 40,
-      "predecessor_sha256": "sha256:43f1ad41e53b4a61e8f7022a40d8f719522fe8e5ae67c5e2d61dbf4f261dde4b"
+      "number": 41,
+      "predecessor_sha256": "sha256:e5894fc0c1e946bc33753e63402dc61dd2fdb2e12ad981d99d28e28d4694c972"
     },
     "modules": []
   },
@@ -453,7 +453,7 @@
     {
       "id": "C2",
       "kind": "context",
-      "statement": "Lean correspondence covers the enumerated inputs and tested binary. Launch checks cover the three-format critx.public-workload/1 subset (pod, nixos, quadlet). Startup checks use the typed plan.json and seven observation sets. Sn44 includes 215 arithmetic boundary refusals. Sn55 covers CLI rollout behavior. External validation requires the pinned local bundle in $HOME/.local/share/critx/white-rabbit/test-envs/bin and covers the Compose routes in Sn49.",
+      "statement": "Lean correspondence covers the enumerated inputs and tested binary. Launch checks cover the three-format critx.public-workload/1 subset (pod, nixos, quadlet). Startup checks use the typed plan.json and seven observation sets. Sn44 includes 215 arithmetic boundary refusals. Sn55 covers CLI rollout behavior. External validation requires the pinned local bundle in $REGEN_EXTERNAL_VALIDATORS_BIN (default $HOME/.local/share/critx/test-envs/bin) and covers the Compose routes in Sn49.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
@@ -587,7 +587,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/workload_external_validators.rs",
-        "sha256": "sha256:00b577f2a1644a77ad447d0cf285e65c8a8183162504f09d93ba36860933dfa2",
+        "sha256": "sha256:c75c2196d0db5bc69d9ab5914cb14b6ff7b73b949e361d1a3c2c1a2181868c71",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"

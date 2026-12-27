@@ -4,7 +4,7 @@ Use this source archive to reproduce the **unsigned** Firefox ZIP for self-distr
 
 ## Prepare the build environment
 
-Use x86-64 Linux, rather than the default ARM64 review host. The build host runs CachyOS. The following setup commands target Ubuntu 24.04 LTS on x86-64. Use Python 3.11 or newer with its standard library, the official Rust 1.100.1 toolchain and wasm-bindgen CLI 0.2.127. Node.js and npm are unnecessary.
+Build on x86-64 Linux rather than an ARM64 host. The following setup commands target Ubuntu 24.04 LTS on x86-64 and adapt directly to other x86-64 Linux distributions. Use Python 3.11 or newer with its standard library, the official Rust 1.100.1 toolchain and wasm-bindgen CLI 0.2.127. Node.js and npm are unnecessary.
 
 Install the system prerequisites if missing:
 

@@ -34,3 +34,17 @@ node_modules/
 **/.regen-recovery-*.json
 /public/
 /.regen/
+
+# Local settings, assistant state and profiling output
+**/.DS_Store
+Thumbs.db
+.critx/
+.omp/
+/.claude/
+/.codex/
+/.gemini/
+/.vibe/
+*.local.toml
+*.local.json
+*.profraw
+*.lcov
