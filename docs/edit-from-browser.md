@@ -5,7 +5,7 @@
 
 Install both extensions, then choose how to start:
 
-- For the ReGen checkout on Linux, [launch the paired preview](#launch-the-regen-checkout-on-linux) with `./serve.sh --open`.
+- For the ReGen checkout, [launch the paired preview](#launch-the-regen-checkout) with `./serve.sh --open`.
 - For a [static site](#prepare-a-static-site) or a [live guide](#prepare-a-live-guide) that rebuilds on save, prepare the output and [attach the editor manually](#attach-and-pair).
 
 Both site and guide inspection need complete evidence and a private catalog. Ordinary `regen preview` and published pages have no editor attachment.
@@ -20,9 +20,9 @@ Use the default ReGen 2.2 CLI. Use a [ReGen release](https://github.com/CritX-AI
    - **Firefox** (128 to below 163): open `about:addons`. From the gear menu, choose **Install Add-on From File…** and select the Mozilla-signed `regen-dev-inspector-firefox-2.2.0.xpi` without extracting it. Confirm the installation. The inspector stays installed after a restart. For a temporary test of an unsigned build, use **Load Temporary Add-on** at `about:debugging#/runtime/this-firefox` instead.
 3. Allow access to `http://127.0.0.1` and pin the inspector to the browser toolbar. Its popup and extension options share the same controls.
 
-## Launch the ReGen checkout on Linux
+## Launch the ReGen checkout
 
-Open one or more project folders in a trusted desktop VSCodium workspace, or open their common parent. Include any checkout that provides shared templates through `--resource-root`. ReGen Source Navigation 2.2.0 checks each workspace folder and up to 64 immediate child directories for Linux launcher markers. It skips hidden children, symbolic links, `node_modules` and `target`. Add a deeper project directly to the workspace.
+Open one or more project folders in a trusted desktop VSCodium workspace, or open their common parent. Include any checkout that provides shared templates through `--resource-root`. ReGen Source Navigation 2.2.0 checks each workspace folder and up to 64 immediate child directories for launcher markers. It skips hidden children, symbolic links, `node_modules` and `target`. Add a deeper project directly to the workspace.
 
 Use the browser with ReGen Dev Inspector 2.2.0 as your default. If your checkout includes the launcher, run the following command from that checkout.
 
@@ -93,7 +93,7 @@ Open the ready line’s `url` and keep the preview frame. Never serve `guide-pre
 
 ### Compare the inspection and reading copies
 
-The inspection copy leaves code blocks and table cells intact to preserve element paths. Wide tables scroll. Use the reading copy for copy buttons and the responsive row layout.
+Both copies support line selection and copying. Select a line for **Copy line** or a continued shell command for **Copy command**. Press Escape to return to **Copy** for the whole block. On narrow screens, wide reference tables switch to labeled rows.
 
 **Animations** starts on. Change it in the guide’s **Reading options**. The setting applies to the landing page and stays with the tab across page changes and rebuilds. Reduced motion, forced colors and printing keep the presentation still. You can select the logo or title without pausing playback.
 

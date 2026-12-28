@@ -280,6 +280,13 @@ impl Writer {
             Format::Cetz => format!("  rect({a}, {b}, ..{style}{cetz}{pattern}, radius: {radius:.3})\n"),
         })
     }
+    pub fn preview_circle(&mut self, center: &str, radius: f64, style: &str) -> Result<()> {
+        self.out.raw(&match self.format {
+            Format::Tikz => format!("\\path[{style},opacity=.2] {center} circle [radius={radius:.3}\\rgUnit];\n"),
+            Format::Cetz => format!("  circle({center}, radius: {radius:.3}, fill: none, stroke: {style}.stroke.paint.transparentize(75%) + 0.35pt)\n"),
+        })
+    }
+
     pub fn ellipse(
         &mut self,
         c: &str,

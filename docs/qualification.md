@@ -31,17 +31,22 @@ python3 -B examples/transformations/run.py --binary "$REGEN" --group core --grou
 python3 -B examples/transformations/measurements.py --binary "$REGEN"
 ```
 
+The synthetic conformance fixtures `set-a` through `set-d` exercise distinct structural mappings, round trips and loss policies. Compare the [requirements exchange](requirements.md) with the [model projection](model.md) to check which relations each retains.
+
 The example runner prints the scratch path for its outputs and logs. The [measurement check](../examples/transformations/README.md#measurement-verification) creates and removes a separate temporary directory. It verifies all 22 complete records against the executable and compares the 11 figure downloads byte for byte.
 
 For additional formats or another implementation, see [upstream suites](agents/qualification.md#materialize-the-upstream-suites) and [reference engines](agents/qualification.md#prepare-reference-engines). The workspace tests skip suites that require separately downloaded inputs.
 
 ## Read the assurance case
 
-ReGen’s [assurance case](../assurance-case.json) marks its design goal **G1** as **supported** for the selected fixtures and profiles. The 2.2 case covers file contents, preservation of prior output on pre-installation refusal, [deployment comparisons and policy derivation](deployment-audit.md) and [startup observations](orchestration.md). The cited designs do not establish that a particular build passed.
+ReGen’s [assurance case](../assurance-case.json) marks its design goal **G1** as **supported** for the selected fixtures and profiles. The 2.2 case covers file contents, preservation of prior output on pre-installation refusal, [deployment comparisons and policy derivation](deployment-audit.md) and [startup observations](orchestration.md).
+
+> [!NOTE]
+> The cited designs describe what the tests check. Use the results for your build to determine which checks passed.
 
 Follow a goal in the outline to its test source or choose **Diagram** to inspect the support links.
 
-- Compare the [expected JSON-to-TOML counts](#doc-diagram-1-view-regen-v4-node-Sn3) with the [installed values and measured bytes](#doc-diagram-1-view-regen-v4-node-Sn40). For the medical and flight-control requirements mappings, inspect the [verification targets and exclusions](#doc-diagram-1-view-regen-v5-node-Sn8).
+- Compare the [expected JSON-to-TOML counts](#doc-diagram-1-view-regen-v4-node-Sn3) with the [installed values and measured bytes](#doc-diagram-1-view-regen-v4-node-Sn40). For the synthetic requirements mappings, inspect the [verification targets and exclusions](#doc-diagram-1-view-regen-v5-node-Sn8).
 - Inspect the [deployment review on the landing page](#doc-diagram-1-view-regen-v8-node-Sn61) and the [neutral starter check](#doc-diagram-1-view-regen-v9-node-Sn62).
 - Follow the [stylesheet link after a rebuild](#doc-diagram-1-view-regen-v8-node-Sn30) and check [which nodes ran again](#doc-diagram-1-view-regen-v10-node-Sn11).
 - Inspect [diagram notation and routing](#doc-diagram-1-view-regen-v11-node-G5), including the six-bend limit for the tested arrangements.
@@ -80,7 +85,7 @@ Run `python3 scripts/documentation_figures.py --binary "$REGEN"` to compare the 
 - The [assumptions table](plates/assumptions.md) gives the checks that bound the claims in context C1.
 - The [landing renderer](../crates/regen-cli/src/documentation_landing.rs) mounts the deployment review and its element trace from the same measured case as the guide. The [starter exercise](../ci/starters.py) builds both projects and checks their assets and notices.
 - The [JSON input](../examples/transformations/inputs/toml-compatible.json), [expected counts](../examples/transformations/expected/measure-json-to-toml.json) and [evidence-level tests](../crates/regen-cli/tests/evidence_levels.rs) define the forward comparison.
-- The [medical exchange](../examples/transformations/inputs/requirements/projects/medical/delivery.reqif), [mapping](../examples/transformations/inputs/requirements/projects/medical/mapping.json), [loss rules](../examples/transformations/inputs/requirements/projects/medical/loss.json) and [model](../examples/transformations/inputs/requirements/projects/medical/acquisition-gate.sysml) accompany the [ReqIF](../crates/regen-formats/tests/reqif.rs), [SysML](../crates/regen-formats/tests/sysml.rs) and [endpoint tests](../crates/regen-cli/tests/measure.rs).
+- The [`set-c` exchange](../examples/transformations/inputs/requirements/projects/set-c/delivery.reqif), [mapping](../examples/transformations/inputs/requirements/projects/set-c/mapping.json), [loss rules](../examples/transformations/inputs/requirements/projects/set-c/loss.json) and [model](../examples/transformations/inputs/requirements/projects/set-c/acquisition-gate.sysml) accompany the [ReqIF](../crates/regen-formats/tests/reqif.rs), [SysML](../crates/regen-formats/tests/sysml.rs) and [endpoint tests](../crates/regen-cli/tests/measure.rs).
 - [Site copies](../crates/regen-cli/tests/site_copies.rs), [incremental builds](../crates/regen-cli/tests/incremental.rs), [guide and agent-index closure](../scripts/check_guide_pages.py), [memo reuse](../crates/regen-build/tests/memo.rs) and [installation](../crates/regen-build/tests/baseline.rs) cover delivery and documentation parity.
 - [Diagram tests](../crates/regen-render/src/diagram/tests.rs), [graph layout](../crates/regen-render/src/diagram/graph_layout.rs) and [routing](../crates/regen-render/src/diagram/routing.rs) cover notation and geometry.
 - [Transport parity](../crates/regen-cli/tests/mcp_parity.rs), [tool records](../crates/regen-cli/tests/in_process/mcp_parity.rs) and [streaming refusals](../crates/regen-cli/tests/plain_stream.rs) cover the interfaces.

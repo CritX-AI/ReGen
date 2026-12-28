@@ -2,24 +2,26 @@
 
 # Convert and check requirements
 
-A supplier’s ReqIF export links a verification case to two requirements and a recorded run. Convert the export to Sphinx-Needs and SysML v2 to see which links each target keeps.
+ReGen maps ReqIF objects and relations to Sphinx-Needs directives and SysML v2 elements. Check both endpoints of each verification link before comparing the reconstructed export with the original.
+
+The synthetic conformance fixtures `set-a` through `set-d` exercise different structural mappings, round trips and loss policies. In `set-d`, one verification case links to two requirements and a recorded run.
 
 ```regen-showcase
 {"producer":"supplier-export","layout":"stack"}
 ```
 
-Select a step for its counts or choose **Explore**, then **Element trace**, to follow a value. Compare the [ReqIF to Sphinx-Needs record](../examples/transformations/inputs/requirements/projects/satellite/measure/document/regen-metrics.json) with the model measurement below.
+Select a step for its counts or choose **Explore**, then **Element trace**, to follow a value. Compare the [ReqIF to Sphinx-Needs record](../examples/transformations/inputs/requirements/projects/set-d/measure/document/regen-metrics.json) with the model measurement below.
 
 ## Take the example
 
-[Install `regen-cli`](start.md#install); the 2.2 default build includes `reqif`, `rst`, `sysml`, and `sysml-json`. Start in a ReGen checkout without an existing `satellite/` directory:
+[Install `regen-cli`](start.md#install); the 2.2 default build includes `reqif`, `rst`, `sysml`, and `sysml-json`. Start in a ReGen checkout without an existing `set-d/` directory:
 
 ```sh
-cp -r examples/transformations/inputs/requirements/projects/satellite satellite
-cd satellite
+cp -r examples/transformations/inputs/requirements/projects/set-d set-d
+cd set-d
 ```
 
-`satellite.reqif` holds three specifications: nine requirements, seven verification cases and one recorded run. For `.reqifz`, ReGen installs [bundled attachments](agents/formats.md#reqif) alongside the result. Plain ReqIF keeps references as text without opening sibling files.
+`set-d.reqif` holds three specifications: nine requirements, seven verification cases and one recorded run. For `.reqifz`, ReGen installs [bundled attachments](agents/formats.md#reqif) alongside the result. Plain ReqIF keeps references as text without opening sibling files.
 
 Three files control the conversions:
 
@@ -38,7 +40,7 @@ Follow `test_replay_failover_recovery` in both outputs. Check its links to the r
 Convert the export with the project’s configuration, mapping and loss policy. Check the first requirement’s identifier and scope:
 
 ```sh
-regen convert --from reqif --to rst-needs --input satellite.reqif --output document \
+regen convert --from reqif --to rst-needs --input set-d.reqif --output document \
   --needs-config ubproject.toml --mapping mapping.json --loss loss.json
 head -n 11 document/result.rst
 ```
@@ -76,7 +78,7 @@ grep -B 1 -A 2 ':id: test_replay_failover_recovery' document/result.rst
 The Sphinx-Needs `test` directive names both requirements under `:verifies:` and the run under `:passed:`. Look up the same case in the model:
 
 ```sh
-regen convert --from reqif --to sysml --input satellite.reqif --output model \
+regen convert --from reqif --to sysml --input set-d.reqif --output model \
   --mapping mapping.json --loss loss.json
 grep -A 5 "verification <'test_replay_failover_recovery'>" model/result.sysml
 ```
@@ -98,7 +100,7 @@ The mapping turns each `req` into a `requirement` and each `test` into a `verifi
 The model has no place for parts of the ReqIF header, timestamps and datatype definitions. Omit `--loss` to see the first refusal:
 
 ```sh
-regen convert --from reqif --to sysml --input satellite.reqif --output strict \
+regen convert --from reqif --to sysml --input set-d.reqif --output strict \
   --mapping mapping.json
 ```
 
@@ -135,7 +137,7 @@ This policy permits only `residue` loss. For each member, `refuse` stops at the 
 Measure the model conversion with `--evidence complete` to keep the record for each omission and rewrite:
 
 ```sh
-regen measure --from reqif --to sysml --input satellite.reqif --output measured \
+regen measure --from reqif --to sysml --input set-d.reqif --output measured \
   --mapping mapping.json --loss loss.json --evidence complete
 ```
 
@@ -185,10 +187,10 @@ Add `--trace --explore` and open `explore.html` to follow `REQ-R01` from the exp
 Can the Sphinx-Needs document and the mapping reconstruct this export even though the forward conversion omitted ReqIF-specific structures? Request the inverse and compare the files:
 
 ```sh
-regen measure --from reqif --to rst-needs --input satellite.reqif --output document-back \
+regen measure --from reqif --to rst-needs --input set-d.reqif --output document-back \
   --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json --evidence complete
 regen evidence read document-back/regen-evidence.zip inverse/result.reqif > back.reqif
-cmp satellite.reqif back.reqif
+cmp set-d.reqif back.reqif
 ```
 
 ```text
@@ -199,14 +201,14 @@ Convert: 81 of 319 values, 157 of 486 names, 115 of 224 containers carried; 229 
 
 ## Reproduce the example chain
 
-`chain.json` lists the command for each step. First compare the model from the supplier export with the project’s `satellite.sysml`:
+`chain.json` lists the command for each step. First compare the model from the supplier export with the project’s `set-d.sysml`:
 
 ```sh
 mkdir -p out/measure
-regen measure --from reqif --to sysml --input satellite.reqif --output out/measure/model \
-  --destination satellite.sysml --trace --mapping mapping.json --loss loss.json --evidence complete
-regen evidence read out/measure/model/regen-evidence.zip forward/satellite.sysml > out/model.sysml
-cmp out/model.sysml satellite.sysml
+regen measure --from reqif --to sysml --input set-d.reqif --output out/measure/model \
+  --destination set-d.sysml --trace --mapping mapping.json --loss loss.json --evidence complete
+regen evidence read out/measure/model/regen-evidence.zip forward/set-d.sysml > out/model.sysml
+cmp out/model.sysml set-d.sysml
 ```
 
 ```text
@@ -217,10 +219,10 @@ Measure the conversion from the team document back to ReqIF:
 
 ```sh
 regen measure --from rst-needs --to reqif --input requirements.rst --output rebuilt \
-  --destination satellite.reqif --trace --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json \
+  --destination set-d.reqif --trace --inverse --needs-config ubproject.toml --mapping mapping.json --loss loss.json \
   --evidence complete
-regen evidence read rebuilt/regen-evidence.zip forward/satellite.reqif > rebuilt.reqif
-cmp rebuilt.reqif satellite.reqif
+regen evidence read rebuilt/regen-evidence.zip forward/set-d.reqif > rebuilt.reqif
+cmp rebuilt.reqif set-d.reqif
 ```
 
 ```text
@@ -232,7 +234,7 @@ The two comparisons check different files. The first checks the model. The secon
 To write the [Systems Modeling API element array](agents/formats.md#sysml-v2-element-arrays) instead of the JSON requirements view, run:
 
 ```sh
-regen convert --from sysml --to sysml-json --input satellite.sysml --output api-model
+regen convert --from sysml --to sysml-json --input set-d.sysml --output api-model
 ```
 
 ```text

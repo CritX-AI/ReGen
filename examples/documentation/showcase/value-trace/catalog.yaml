@@ -1,0 +1,7 @@
+catalog:
+  - code: A17
+    label: Café
+    count: 12
+  - code: B24
+    label: Thé
+    count: 12

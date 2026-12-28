@@ -32,17 +32,63 @@
         ]
       },
       "nodes": [
-        {"id": "sensor", "label": "Chamber sensor", "group": "sample", "data": {"kind": "component", "role": "input"}},
-        {"id": "monitor", "label": "Monitor", "group": "logic", "child": "monitor-detail", "focal": true},
-        {"id": "regulate", "label": "Regulate", "group": "logic"},
-        {"id": "alarm", "label": "Alarm", "group": "output"},
-        {"id": "heat", "label": "Heater", "group": "output"}
+        {
+          "id": "sensor",
+          "label": "Chamber sensor",
+          "group": "sample",
+          "data": {
+            "kind": "component",
+            "role": "input"
+          }
+        },
+        {
+          "id": "monitor",
+          "label": "Monitor",
+          "group": "logic",
+          "child": "monitor-detail",
+          "focal": true
+        },
+        {
+          "id": "regulate",
+          "label": "Regulate",
+          "group": "logic"
+        },
+        {
+          "id": "alarm",
+          "label": "Alarm",
+          "group": "output"
+        },
+        {
+          "id": "heat",
+          "label": "Heater",
+          "group": "output"
+        }
       ],
       "edges": [
-        {"id": "sensor-monitor", "from": "sensor", "to": "monitor", "label": "Sample"},
-        {"id": "sensor-regulate", "from": "sensor", "to": "regulate", "label": "Sample"},
-        {"id": "monitor-alarm", "from": "monitor", "to": "alarm", "label": "Warn"},
-        {"id": "regulate-heat", "from": "regulate", "to": "heat", "label": "Heat"}
+        {
+          "id": "sensor-monitor",
+          "from": "sensor",
+          "to": "monitor",
+          "label": "Sample"
+        },
+        {
+          "id": "sensor-regulate",
+          "from": "sensor",
+          "to": "regulate",
+          "label": "Sample"
+        },
+        {
+          "id": "monitor-alarm",
+          "from": "monitor",
+          "to": "alarm",
+          "label": "Warn"
+        },
+        {
+          "id": "regulate-heat",
+          "from": "regulate",
+          "to": "heat",
+          "label": "Heat"
+        }
       ]
     },
     {
@@ -55,14 +101,35 @@
         "direction": "right"
       },
       "nodes": [
-        {"id": "last", "label": "Previous alarm"},
-        {"id": "check", "label": "Compare limits", "focal": true},
-        {"id": "next", "label": "Next alarm"}
+        {
+          "id": "last",
+          "label": "Previous alarm"
+        },
+        {
+          "id": "check",
+          "label": "Compare limits",
+          "focal": true
+        },
+        {
+          "id": "next",
+          "label": "Next alarm"
+        }
       ],
       "edges": [
-        {"id": "last-check", "from": "last", "to": "check", "label": "On or off"},
-        {"id": "check-next", "from": "check", "to": "next", "label": "Command"}
+        {
+          "id": "last-check",
+          "from": "last",
+          "to": "check",
+          "label": "On or off"
+        },
+        {
+          "id": "check-next",
+          "from": "check",
+          "to": "next",
+          "label": "Command"
+        }
       ]
     }
-  ]
+  ],
+  "interactive": true
 }

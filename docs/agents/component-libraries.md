@@ -80,7 +80,7 @@ For a guide, set `"shell":"ui"` in the project. The shell replaces the built-in 
 
 To group the contents, add `groups` to the guide selection. Each group has a unique `id`, a `label` and an ordered `pages` array of selected page IDs. A page can belong to one group. Custom shells read `shared.groups` and can use the optional `track` and `icon` fields. The built-in shell lists ungrouped pages after the groups.
 
-The `regen-docs` reader adds a task map to a page with ID `map` when you supply `groups`. The map keeps group and page order. A page’s optional `description` appears below its link. A custom template can include `regen-docs/guide-map.html` in the same guide context.
+The `regen-docs` page template renders a task map for page ID `map` when the shell sets `shared.enable_route_map` and supplies `groups`. The map is off by default. The map keeps group and page order. A page’s optional `description` appears below its link. A custom template can include `regen-docs/guide-map.html` in the same guide context.
 
 Use the resolved URLs in the page head. ReGen orders dependencies first and lists a shared stylesheet or script once.
 

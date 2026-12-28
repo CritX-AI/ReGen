@@ -17,6 +17,10 @@ STAGES = ''.join(f'<div class="rgs-level" id="doc-showcase-1~level-{stage}">{sta
 ARTIFACT_CHIP = '<a data-rgs-select="artifact:abcd">Input</a>'
 SHOW = (f'<section class="regen-showcase">{STAGES}{ARTIFACT_CHIP}'
         '<a class="rgs-edge" aria-label="Convert: 12 of 12 values">Convert</a></section>')
+CATALOG = (f'<section class="regen-showcase">{ARTIFACT_CHIP}<script data-rgx-scene></script>'
+           '<a href="../assets/showcase/value-trace/table.txt">Table</a>'
+           + ''.join(f'<div id="doc-showcase-1~level-{stage}"></div>' for stage in ('step-1', 'step-2', 'render'))
+           + '</section>')
 REVIEW = ('<section class="regen-showcase">' + ARTIFACT_CHIP +
           ''.join(f'<div id="doc-showcase-1~level-{stage}"></div>'
                   for stage in ('k8s-manifest', 'podman-quadlet', 'reconstruct', 'service-table', 'cell-policy',
@@ -33,7 +37,14 @@ SPECIFICATION = table(('REQ-LOCK-1', 'Engage the lock', 'Lock engaged', 'V2'))
 
 
 class GuidePageCheck(unittest.TestCase):
-    guide_place = '<a class="badge group-place" href="../map/index.html#map-read">Read</a>'
+    page_tools = ('<nav class="page-tools">'
+                  '<span class="source-tools">'
+                  '<a href="index.html"><span>Source file</span></a>'
+                  '<a href="index.html"><span>Source path</span></a></span>'
+                  '<details class="doc-assurance-menu"><summary><span>Assurance</span></summary>'
+                  '<ul class="doc-assurance-menu__list"><li>'
+                  '<a class="doc-assurance-chip" data-assurance-claim="regen:G1" href="https://critx.ai/assurance/#argument-map-node-regen:G1">G1</a></li></ul>'
+                  '</details></nav>')
     tuning_link = '<a href="workload-size/index.html">Tuning size limits</a>'
     agents = f'<details class="guide-agents"><summary>For coding agents and integrators</summary>{tuning_link}</details>'
 
@@ -46,8 +57,8 @@ class GuidePageCheck(unittest.TestCase):
         self.capabilities = {"formats": [{"name": name} for name in names],
                              "operations": [{"id": "regen.convert", "class": "transform", "cli": "regen convert",
                                              "mcp": "regen_convert"}]}
-        self.put("guide/map/index.html", '<h1 id="map-read">Read</h1><h2 id="map-build">Build</h2>')
         self.put("guide/assets/showcase/deployment-review/report.html", "<p>Report</p>")
+        self.put("guide/assets/showcase/value-trace/table.txt", "Summary table")
         routes = [route for _, route, _ in pages.HUMAN_PAGES]
         nav = "".join(f'<a href="{Path(route).parent.name}/index.html">p</a>' for route in routes)
         self.put("guide/index.html", f'<nav aria-label="Documentation"><ul>{nav}</ul>{self.agents}</nav><p>ReGen guide</p>')
@@ -55,7 +66,8 @@ class GuidePageCheck(unittest.TestCase):
                  '<h2 id="choose-what-to-retain-during-conversion"><span id="size-a-conversion">Conversion</span></h2>'
                  '<h2 id="size-a-site-build">Site</h2>')
         examples = {
-            **dict.fromkeys(("start", "convert", "verify", "trace"), SHOW),
+            **dict.fromkeys(("start", "convert", "verify"), SHOW),
+            "trace": CATALOG,
             **{page: SHOW.replace('12 of 12 values', '447 of 1,285 typed values') + '<script data-rgx-scene></script>' +
                ''.join(f'<div id="doc-showcase-1~level-step-{i}"></div>' for i in steps)
                for page, steps in (("model", (1, 2)), ("requirements", (1, 2, 3)))},
@@ -100,15 +112,14 @@ class GuidePageCheck(unittest.TestCase):
                         '<a id="read-the-colors" href="../diagram-styling/index.html#read-the-colors">Colors</a>'
                         '<a id="argue-a-case" href="../assurance-cases/index.html#argue-a-case">Argue</a>'
                         '<a id="follow-a-claim-into-another-case" href="../assurance-cases/index.html#follow-a-claim-into-another-case">Follow</a>',
-            "diagram-layouts": '<h2 id="choose-a-layout">Choose a layout</h2>' + BOOK,
+            "diagram-layouts": '<h2 id="choose-a-layout">Choose a layout</h2>' + BOOK * 24,
             "diagram-styling": '<article id="diagram-styling"><h2 id="set-the-appearance-and-colors">Appearance</h2>'
                                '<h2 id="read-the-colors">Read the colors</h2>' + BOOK +
                                '<details class="rgd-color-key"><summary>Color key: type</summary>Input</details></article>',
             "glossary": '<div data-regen-term-entry="coverage"><dt><dfn>Coverage</dfn></dt><dd><p class="regen-glossary-definition">Values carried.</p></dd></div>',
         }
         for page_id, route, _ in pages.HUMAN_PAGES:
-            badge = self.guide_place.replace("#map-read", "#map-build") if page_id == "edit-from-browser" else self.guide_place
-            self.put(route, badge + examples.get(page_id, BOOK))
+            self.put(route, self.page_tools + examples.get(page_id, BOOK))
         self.put("guide/agent-mcp/index.html", "<h1>MCP</h1>")
         skills = "".join(f'<a href="../assets/source/skills/{name}/SKILL.md.txt">{name}</a>' for name in pages.SKILLS)
         self.put("guide/agent/index.html", f'{pages.AGENT_BADGE}<a href="..&#x2F;agent-mcp&#x2F;index.html">mcp</a>{skills}'
@@ -152,9 +163,9 @@ class GuidePageCheck(unittest.TestCase):
 
     def test_local_links_resolve_in_the_destination_document(self):
         self.put("guide/extra/index.html", '<a id="local" href="#local">Here</a>'
-                 '<a href="/guide/map/?view=1#map%2Dread">There</a><a href="https://example.org/#remote">Remote</a>')
+                 '<a href="/guide/reference/?view=1#exit%2Dcodes">There</a><a href="https://example.org/#remote">Remote</a>')
         self.assertEqual(self.missing(), set())
-        for href in ("#absent", "../map/#local", "file.txt", "../../../outside", "/guide/absent/"):
+        for href in ("#absent", "../reference/#local", "file.txt", "../../../outside", "/guide/absent/"):
             with self.subTest(href=href):
                 self.put("guide/extra/index.html", f'<a id="local" href="{href}">Broken</a>')
                 self.assertEqual(self.missing(), {"internal links and fragments"})
@@ -168,12 +179,18 @@ class GuidePageCheck(unittest.TestCase):
                  '<img src="../assets/source/assets/readme/chain.svg">'
                  '<a href="../assets/source/assets/readme/chain.png">PNG</a>')
         self.assertEqual(self.missing(), set())
+        self.put('guide/extra/index.html', '<a href="../assets/source/assets/readme/chain.svg">'
+                 '<img src="../assets/source/assets/readme/chain.svg"></a>')
+        self.assertEqual(self.missing(), {'vector illustrations'})
+        self.put('guide/extra/index.html', '<figure class="guide-svg-embed"><svg><text>Value</text></svg></figure>')
+        self.assertEqual(self.missing(), set())
+        self.put('guide/extra/index.html', '<img src="../assets/source/assets/readme/chain.svg">')
         self.put(f'{base}/chain.svg', '<svg xmlns="http://www.w3.org/2000/svg"><image href="chain.png"/></svg>')
         self.assertEqual(self.missing(), {'vector illustrations'})
         self.put('guide/extra/index.html', '<img src="../assets/source/assets/readme/chain.png">')
         self.assertEqual(self.missing(), {'vector illustrations'})
 
-    def test_matrix_requires_all_thirty_six_formats_on_both_axes_and_in_every_row(self):
+    def test_matrix_requires_all_thirty_seven_formats_on_both_axes_and_in_every_row(self):
         matrix = json.loads((agent_index.ROOT / pages.MATRIX).read_bytes())
         for key in ("columns", "rows", "cells"):
             changed = json.loads(json.dumps(matrix))
@@ -230,9 +247,9 @@ class GuidePageCheck(unittest.TestCase):
         self.assertEqual([f["detail"] for f in result["findings"] if f["outcome"] == "missing"],
                          ["guide/extra/index.html: supply img/part.jpg", "guide/extra/index.html: supply part.pdf"])
 
-    def test_each_human_page_needs_file_badge_diagram_and_navigation(self):
+    def test_each_human_page_needs_file_tools_diagram_and_navigation(self):
         (self.root / "guide/metrics/index.html").unlink()
-        self.put("guide/crates/index.html", f"{self.guide_place}<p>no figure</p>")
+        self.put("guide/crates/index.html", f"{self.page_tools}<p>no figure</p>")
         self.put("guide/edit-from-browser/index.html", f'{pages.AGENT_BADGE}<figure class="rgd-book"></figure>')
         self.put("guide/index.html", '<nav aria-label="Documentation"><a href="architecture/index.html">a</a></nav>')
         missing = self.missing()
@@ -300,7 +317,7 @@ class GuidePageCheck(unittest.TestCase):
         self.assertIn("retired release route", self.missing())
 
     def test_visible_assumption_numbers_need_real_targets(self):
-        self.put("guide/assumptions/index.html", self.guide_place +
+        self.put("guide/assumptions/index.html", self.page_tools +
                  "".join(f'<a href="#ID-RG-AoU-{i}">RG-AoU-{i}</a>' for i in range(1, 7)))
         self.assertEqual(self.missing(), {"human page assumptions", "internal links and fragments"})
 
@@ -309,25 +326,25 @@ class GuidePageCheck(unittest.TestCase):
                  '<table><thead><tr><th>Shall</th><th>Content</th><th>Diagnostic</th></tr></thead><tbody></tbody></table>'
                  '<article data-rge-moment></article><div data-regen-term-entry="coverage"></div>')
         for _, route, _ in pages.HUMAN_PAGES:
-            self.put(route, self.guide_place + empty)
+            self.put(route, self.page_tools + empty)
         self.assertEqual(self.missing(), {f"human page {page_id}" for page_id, _, _ in pages.HUMAN_PAGES})
 
-    def test_stages_need_a_count_and_the_satellite_needs_its_showcase(self):
-        self.put("guide/verify/index.html", self.guide_place + SHOW.replace('12 of 12 values', 'converted'))
-        self.put("guide/requirements/index.html", self.guide_place + BOOK)
+    def test_stages_need_a_count_and_set_d_needs_its_showcase(self):
+        self.put("guide/verify/index.html", self.page_tools + SHOW.replace('12 of 12 values', 'converted'))
+        self.put("guide/requirements/index.html", self.page_tools + BOOK)
         self.assertEqual(self.missing(), {"human page verify", "human page requirements"})
 
-    def test_showcase_needs_the_reconstruct_fragment(self):
+    def test_catalog_needs_the_render_fragment(self):
         self.put("guide/trace/index.html",
-                 self.guide_place + SHOW.replace(' id="doc-showcase-1~level-reconstruct"', ''))
+                 self.page_tools + CATALOG.replace(' id="doc-showcase-1~level-render"', ''))
         self.assertEqual(self.missing(), {"human page trace"})
 
     def test_showcase_needs_the_artifact_chip(self):
-        self.put("guide/start/index.html", self.guide_place + SHOW.replace(ARTIFACT_CHIP, ''))
+        self.put("guide/start/index.html", self.page_tools + SHOW.replace(ARTIFACT_CHIP, ''))
         self.assertEqual(self.missing(), {"human page start"})
 
     def test_specification_import_needs_the_missing_fields(self):
-        self.put("guide/requirement-set/index.html", self.guide_place + SPECIFICATION)
+        self.put("guide/requirement-set/index.html", self.page_tools + SPECIFICATION)
         self.assertEqual(self.missing(), {"human page requirement-set"})
 
     def test_navigation_counts_only_links_inside_the_guide_navigation(self):

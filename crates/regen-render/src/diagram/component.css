@@ -28,10 +28,14 @@
   --rgd-link:#92d8cf; --rgd-on-accent:#101216;
 }
 .rgd-document {margin:0;background:var(--rgd-paper);color:var(--rgd-ink);font:17px/1.65 var(--rgd-prose-font);color-scheme:light dark}
-.rgd-document main {max-width:1320px;margin:auto;padding:clamp(20px,4vw,64px)}
+.rgd-document main {max-width:1320px;margin:auto;padding-inline:clamp(20px,4vw,64px);padding-block:clamp(16px,2.2vw,26px)}
 .rgd-document main>header {overflow-wrap:anywhere}
-.rgd-document h1 {font:600 clamp(2rem,4vw,3.75rem)/1.08 var(--rgd-name-font);letter-spacing:-.03em;max-width:24ch;text-wrap:balance;margin:0 0 .35em}
-.rgd-document main>header p {max-width:68ch;color:var(--rgd-muted);margin:0 0 2rem;text-wrap:pretty}
+.rgd-document h1 {font:600 clamp(1.5rem,2.4vw,2.2rem)/1.08 var(--rgd-name-font);letter-spacing:-.03em;max-width:none;text-wrap:balance;margin:0 0 .2em}
+.rgd-document main>header p {max-width:68ch;color:var(--rgd-muted);margin:0 0 1rem;text-wrap:pretty}
+.rgd-document .rgd-book,.rgd-document .rgv-workspace {--rgv-max-height:clamp(22rem,calc(100dvh - 10.5rem),45rem)}
+@media screen and (scripting:enabled) {
+  .rgd-document:not(.rgd-argument) .rgd-budget {height:min(calc(var(--rgd-frame) + 12rem),clamp(22rem,calc(100dvh - 10.5rem),45rem))}
+}
 .rgd-document footer {margin-top:64px;padding-top:24px;border-top:1px solid var(--rgd-rule);font-size:.9rem}
 .rgd-document footer nav {display:flex;flex-wrap:wrap;gap:12px 24px}
 .rgd-document footer nav a {display:inline-flex;align-items:center;min-height:24px;min-width:24px}
@@ -59,12 +63,12 @@
 .rgd-book [hidden] {display:none!important}
 /* The figure's width chooses between the arrangements of a view (scoped rules beside each figure). */
 .rgd-book figure {margin:20px 0 28px;max-width:100%;min-width:0;container:rgd-figure / inline-size}
-.rgd-static {max-width:100%;min-width:0;margin:1.5rem 0;color:var(--rgd-ink);scroll-margin-block:6rem;overflow-wrap:anywhere}
+.rgd-static {background:transparent!important;max-width:100%;min-width:0;margin:1.5rem 0;color:var(--rgd-ink);scroll-margin-block:6rem;overflow-wrap:anywhere}
 .rgd-static figcaption {font:600 1rem/1.4 var(--rgd-name-font)}
 .rgd-static p {margin:.375rem 0;color:var(--rgd-muted);font:400 .9375rem/1.5 var(--rgd-prose-font)}
 .rgd-static-view {position:relative;container:rgd-figure / inline-size;scroll-margin-block:6rem}
 .rgd-static-view+.rgd-static-view {margin-block-start:1rem}
-.rgd-static .rgd-svg {margin-block:.75rem;background:var(--rgd-paper)}
+.rgd-static .rgd-svg {margin-block:.75rem;background:transparent}
 .rgd-static .rgd-svg .rgd-node {cursor:default}
 .rgd-transcript {position:absolute;inset:0 auto auto 0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media print {.rgd-static-view {break-inside:avoid}}
@@ -75,6 +79,9 @@
 .rgd-svg {display:block;width:100%;max-width:100%;height:auto;font-variant-numeric:tabular-nums}
 .rgd-svg text {fill:var(--rgd-ink);stroke:none}
 .rgd-svg .rgd-name {font:600 12px var(--rgd-name-font)}
+.rgd-svg .rgd-name[data-rgd-size="10.5"] {font-size:10.5px}
+.rgd-svg .rgd-name[data-rgd-size="11"] {font-size:11px}
+.rgd-svg .rgd-name[data-rgd-size="11.5"] {font-size:11.5px}
 .rgd-svg .rgd-group {font:600 14px var(--rgd-name-font)}
 /* Native layout reserves an 11px monospace advance for technical and edge labels. */
 .rgd-svg .rgd-technical {font:400 11px var(--rgd-mono-font);fill:var(--rgd-soft)}
@@ -82,6 +89,11 @@
 .rgd-svg .rgd-prose {font:400 12px var(--rgd-prose-font)}
 .rgd-svg .rgd-type-icon {fill:none;stroke:var(--rgd-paint-stroke,var(--rgd-muted));stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .rgd-svg .rgd-kind-glyph {fill:var(--rgd-paint-stroke,var(--rgd-muted));stroke:none}
+.rgd-svg .rgd-bubble-preview {pointer-events:none;fill:var(--rgd-paint-stroke,var(--rgd-muted));fill-opacity:.07;stroke:var(--rgd-paint-stroke,var(--rgd-muted));stroke-opacity:.32;stroke-width:1}
+.rgd-svg[data-diagram="bubble_graph"] [data-edge][data-rgd-dim] {opacity:.15}
+.rgd-svg[data-diagram="bubble_graph"] .rgd-node:hover [data-role="bounds"] {stroke-width:2.5}
+.rgd-svg[data-diagram="bubble_graph"] .rgd-node:focus-visible {outline:none}
+.rgd-svg[data-diagram="bubble_graph"] .rgd-node:focus-visible [data-role="bounds"] {stroke:var(--rgd-accent);stroke-width:3}
 .rgd-svg .rgd-box {fill:var(--rgd-paper-2);stroke:var(--rgd-rule-solid);stroke-width:1.5}
 .rgd-svg .rgd-input {fill:var(--rgd-paper);stroke:var(--rgd-ink)}
 .rgd-svg .rgd-store {fill:var(--rgd-paper-2);stroke:var(--rgd-ink);stroke-width:1.6}
@@ -157,68 +169,36 @@
 .rgd-focus-heading>strong {flex:0 1 auto;min-width:0;white-space:normal;font-family:var(--rgd-name-font);font-size:1.0625rem;font-weight:600;line-height:1.3;letter-spacing:-.01em;overflow-wrap:anywhere}
 .rgd-focus-heading>strong:focus-visible {outline-offset:2px}
 .rgd-focus-actions {position:absolute;inset-block-start:0;inset-inline-end:-8px}
-.rgd-focus-actions button,.rgd-source-records>button {font:500 .8125rem var(--rgd-prose-font);color:var(--rgd-ink);background:transparent;border:1px solid var(--rgd-rule-solid);border-radius:6px;min-height:44px;padding:8px 12px;cursor:pointer}
-.rgd-focus-actions button {display:grid;place-items:center;width:44px;padding:0;border-color:transparent;color:var(--rgd-muted)}
-.rgd-focus-actions button:hover,.rgd-source-records>button:hover {border-color:var(--rgd-accent);background:var(--rgd-accent-tint);color:var(--rgd-ink)}
+.rgd-focus-actions button,.rgd-source-records>button {font:500 .8125rem/1.2 var(--rgd-prose-font);color:var(--rgd-ink);background:var(--rgd-paper);border:1px solid var(--rgd-rule-solid);border-radius:5px;min-height:44px;padding:8px 12px;cursor:pointer}
+.rgd-focus-actions button {display:grid;place-items:center;width:44px;padding:3px;border-radius:7px;border-color:transparent;background:transparent;background-clip:content-box;color:var(--rgd-muted)}
+.rgd-focus-actions button:hover {border-color:transparent;background-color:color-mix(in srgb,var(--rgd-ink) 10%,transparent);color:var(--rgd-ink)}
+.rgd-source-records>button:is(:hover,:focus-visible) {border-color:var(--rgd-accent);background:var(--rgd-accent-tint);color:var(--rgd-ink)}
 .rgd-book .rgd-focus-meta {margin:0;font:400 .8125rem/1.5 var(--rgd-prose-font);color:var(--rgd-muted);overflow-wrap:anywhere}
 .rgd-book .rgd-focus-description {margin:4px 0;max-width:65ch;overflow-wrap:anywhere}
 .rgd-book .rgd-focus-statement {margin:4px 0;max-width:65ch;overflow-wrap:anywhere;font-weight:400}
 .rgd-focus-cue {container:rgd-details / inline-size}
-/* The name, the description and the way into a detail view stay in place; the neighbours scroll below. */
-.rgv-context-row .rgd-focus-cue:not([hidden]) {display:flex;flex-direction:column}
+/* Keep the close button in place while long statements scroll. */
+.rgv-context-row .rgd-focus-cue:not([hidden]) {display:flex;flex-direction:column;padding:10px 16px}
 .rgd-focus-heading {flex:none}
-/* The Open action and one neighbour row with its heading, including an arrow caption that
- * wraps below the name, are set aside first; the description gets what is left and scrolls.
- * With less room the neighbours keep at least one row (2rem) and the panel body scrolls, so Tab
- * brings the first neighbour into view below a whole Open. */
-.rgd-focus-columns {display:grid;grid-template-rows:minmax(var(--rgd-focus-open,0px),max-content) minmax(0,1fr);flex:1 1 auto;min-height:0;overflow:hidden auto;overscroll-behavior:contain}
-.rgd-focus-columns:has(.rgd-focus-relations:not([hidden])) {grid-template-rows:minmax(var(--rgd-focus-open,0px),max-content) minmax(clamp(2rem,calc(var(--rgd-focus-room,100vh) - var(--rgd-focus-open,0px)),var(--rgd-focus-row,5.25rem)),1fr)}
-.rgd-focus-copy {display:flex;flex-direction:column;min-height:0;overflow:hidden}
-/* A panel as tall as its content (data-rgv-dock-natural) shows it whole: no row is reserved for the neighbours. */
-.rgv-workspace[data-rgv-dock-natural] .rgv-context-row .rgd-focus-columns {grid-template-rows:auto auto}
-.rgd-focus-copy>:is(.rgd-focus-statement,.rgd-focus-description) {flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
-.rgd-focus-copy>.rgd-focus-next {flex:none}
-.rgd-focus-links {min-height:0;overflow:auto;overscroll-behavior:contain;overflow-anchor:none}
-/* In a narrow inspector the meta line takes the full width below the name. */
+.rgd-focus-copy {min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:var(--rgd-rule-solid) transparent}
 @container rgd-details (width < 16rem) {
  .rgd-focus-heading>.rgd-focus-meta {flex:1 0 100%}
- /* A neighbour's relation reads below its name rather than breaking inside a word. */
- .rgd-book .rgd-focus-cue li>a:not(:has(.rgd-focus-target)) {flex-wrap:wrap;row-gap:0}
- .rgd-book .rgd-focus-cue li>a>.rgd-focus-relation {flex:1 0 100%;max-width:none;overflow-wrap:normal}
-}
-@container rgd-details (min-width:34rem) {
- .rgd-focus-relations {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px}
 }
 /* A Solution's evidence binding: path, digest and kind, each on its own row. */
 .rgd-book :is(.rgd-focus-evidence,.rgd-evidence) {display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:10px 0 0;font-size:.8125rem}
 .rgd-book :is(.rgd-focus-evidence,.rgd-evidence) dt {color:var(--rgd-muted)}
 .rgd-book :is(.rgd-focus-evidence,.rgd-evidence) dd {margin:0;min-width:0;overflow-wrap:anywhere}
 .rgd-book .rgd-focus-cue :is(h3,h4,h5,h6),.rgd-book .rgd-more :is(h3,h4,h5,h6) {margin:12px 0 0;font:600 .8125rem/1.4 var(--rgd-prose-font);letter-spacing:0;color:var(--rgd-muted)}
-/* Host pages space their own sections and list items; inside the panel they are plain rows. */
-.rgd-book .rgd-focus-cue section {margin:0;padding:0;border:0}
-.rgd-book .rgd-focus-cue ul {list-style:none;margin:2px -8px 0;padding:0}
-.rgd-book .rgd-focus-cue li {display:flex;align-items:baseline;justify-content:flex-start;gap:8px;max-width:none;margin:0;padding:0 8px;border:0;border-radius:6px}
-.rgd-focus-cue li:hover {background:var(--rgd-accent-tint)}
-/* A neighbour selects it: a row to act on, set in ink, not a hyperlink to another page. */
-.rgd-book .rgd-focus-cue li>a {display:flex;align-items:center;gap:.5em;width:100%;min-width:0;min-height:32px;color:var(--rgd-ink);font-weight:500;text-decoration:none;overflow-wrap:anywhere}
-.rgd-focus-cue li>a:has(.rgd-focus-target) {white-space:nowrap}
-.rgd-focus-target {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}
-.rgd-book .rgd-focus-cue li>a:hover {text-decoration:underline}
-.rgd-book .rgd-focus-relation {flex:none;max-width:40%;font:400 .8125rem/1.4 var(--rgd-prose-font);color:var(--rgd-muted);overflow-wrap:anywhere}
-.rgd-book .rgd-focus-cue li>a.rgd-focus-relation {width:auto;min-width:min(44px,40%);justify-content:end;font-size:.8125rem;color:var(--rgd-link);text-decoration:underline;text-underline-offset:.18em}
-@container rgd-details (width < 16rem) {
- .rgd-book .rgd-focus-cue li:has(>a.rgd-focus-relation) {flex-wrap:wrap;row-gap:0}
- .rgd-book .rgd-focus-cue li>a.rgd-focus-relation {flex:1 0 100%;max-width:none;justify-content:start;overflow-wrap:normal}
-}
+/* Directed neighbours belong to the text alternative. */
+.rgd-more .rgd-focus-relations section {margin:0;padding:0;border:0}
+.rgd-more .rgd-focus-relations ul {list-style:none;padding:0;margin:0}
+.rgd-more .rgd-focus-relations li {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0}
+.rgd-more .rgd-focus-relations li>a {display:flex;align-items:baseline;gap:.5em;max-width:100%;min-height:32px;overflow-wrap:anywhere}
+.rgd-more .rgd-focus-relation {font:400 .8125rem/1.4 var(--rgd-prose-font);color:var(--rgd-muted)}
+@media (pointer:coarse) {.rgd-more .rgd-focus-relations li>a {min-height:44px}}
 .rgd-book .rgd-focus-evidence code,.rgd-book .rgd-digest summary {font:400 .8125rem/1.4 var(--rgd-mono-font)}
 .rgd-book .rgd-focus-evidence .rgd-digest {margin:0;padding:0;border:0}
 .rgd-book .rgd-digest summary {margin:0;min-height:24px;padding:0;cursor:pointer}
-.rgd-book .rgd-focus-next {margin:14px 0 0;max-width:none}
-.rgd-book .rgd-focus-next a {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:6px 12px;border:1px solid var(--rgd-accent);border-radius:6px;background:var(--rgd-accent-tint);color:var(--rgd-ink);font-weight:600;font-size:.875rem;text-align:start;text-decoration:none;overflow-wrap:anywhere}
-.rgd-book .rgd-focus-next a:hover {background:var(--rgd-accent);color:var(--rgd-on-accent)}
-/* A long detail view title wraps to three lines at most, so Open stays whole in a small panel. */
-.rgd-book .rgd-focus-next a>span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;min-width:0}
-@media (pointer:coarse) {.rgd-book .rgd-focus-cue li>a {min-height:44px}}
 /* Alternative text, display options and authored source. */
 .rgd-book .rgd-more {margin:12px 0 0;padding:0;border-block:1px solid var(--rgd-rule)}
 .rgd-book .rgd-more>summary {min-height:44px;margin:0;padding:0;align-content:center;font-size:.9rem;font-weight:500}
@@ -285,8 +265,6 @@
   .rgd-argument .rgd-budget {display:none}
   .rgd-argument .rgd-book[data-rgd-mounted] {display:flex;block-size:100dvh;scrollbar-gutter:auto}
   .rgd-argument .rgd-book[data-rgd-mounted]>.rgd-case-frame {flex:1;block-size:auto;border:0;border-radius:0;margin:0}
-  .rgd-argument [data-rgv-narrow="true"] .rgd-focus-columns {display:block}
-  .rgd-argument [data-rgv-narrow="true"] .rgd-focus-next {order:-1;margin:0 0 .5rem}
   .rgd-argument footer {margin:0;padding:1rem}
 }
 /* One continuous argument. The same geometry fits on paper and in the
@@ -358,7 +336,7 @@
   .rgd-book .rgd-case-frame[data-case-mode="map"]>.rgd-location :is(.rgd-up,.rgd-view-picker,.rgd-title) {display:none}
   .rgd-book .rgd-case-frame[data-case-mode="map"]>.rgd-location>.rgd-key {margin-inline-start:auto}
   .rgd-book .rgd-case-frame[data-case-mode="map"]>.rgd-location>.rg-full-control {margin-inline-start:0}
-  .rgd-book .rgd-case-frame>.rgd-location .rgd-case-modes>[data-case-control="Map"] {font:600 .875rem var(--rgd-name-font);padding:0 4px;min-width:44px}
+  .rgd-book .rgd-case-frame>.rgd-location .rgd-case-modes>[data-case-control="Map"] {font:600 .875rem var(--rgd-name-font);padding:3px 8px;min-width:44px}
 }
 @media screen and (max-width:860px) {
   .rgd-map-bar {flex-wrap:wrap;gap:4px 12px;padding:8px}
@@ -445,20 +423,28 @@
 
 /* The frame's bars: one icon per function in a fixed slot. Only the title truncates. */
 .rgd-book svg.rgd-glyph[data-carbon] {display:block;flex:none;fill:currentColor;stroke:none}
-.rgd-book .rgd-frame>.rgd-location {display:flex;flex-wrap:nowrap;align-items:center;box-sizing:border-box;block-size:45px;min-width:0;margin:0;padding:0 4px;gap:0;background:var(--rgd-paper-2);border:0;border-bottom:1px solid var(--rgd-rule)}
-.rgd-book .rgd-frame>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button),.rgd-book .rgv-workspace[data-rgv-frame]>.rg-full-control,.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary {display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;margin-block:0;padding:0;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--rgd-ink);cursor:pointer;list-style:none}
+/* A host theme can outline generic buttons after loading this sheet.
+ * Keep the reader's icon slots quiet while preserving forced-color borders. */
+@media (forced-colors:none) {
+ .rgd-book :is(.rgd-location .rgd-up,.rgd-location .rgd-key,.rg-full-control,.rgd-case-modes>button,.rgv-tools button,.rgd-more>summary,.rgd-focus-actions button) {border-color:transparent!important}
+}
+.rgd-book .rgd-frame>.rgd-location {display:flex;flex-wrap:nowrap;align-items:center;box-sizing:border-box;block-size:45px;min-width:0;margin:0;padding:0 8px;gap:6px;background:var(--rgd-paper-2);border:0;border-bottom:1px solid var(--rgd-rule)}
+.rgd-book .rgd-frame>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button),.rgd-book .rgv-workspace[data-rgv-frame]>.rg-full-control,.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary {display:inline-grid;place-items:center;flex:none;box-sizing:border-box;width:44px;height:44px;min-width:44px;min-height:44px;margin-block:0;padding:3px;border:1px solid transparent;border-radius:7px;background:transparent;background-clip:content-box;color:var(--rgd-ink);cursor:pointer;list-style:none}
 .rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary {margin-inline-end:4px}
 .rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary::-webkit-details-marker {display:none}
-.rgd-book .rgd-frame>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button):hover,.rgd-book .rgv-workspace[data-rgv-frame]>.rg-full-control:hover,.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary:hover {background:var(--rgd-accent-tint);border-color:var(--rgd-rule-solid)}
+.rgd-book .rgd-frame>.rgd-location :is(.rgd-up,.rgd-key,.rg-full-control,.rgd-case-modes>button):hover,.rgd-book .rgv-workspace[data-rgv-frame]>.rg-full-control:hover,.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary:hover {background-color:color-mix(in srgb,var(--rgd-ink) 10%,transparent);border-color:transparent}
 .rgd-book .rgd-frame>.rgd-location :is(.rgd-up,.rgd-key)[data-rgd-idle] {visibility:hidden}
-.rgd-book .rgd-frame>.rgd-location .rgd-key[aria-expanded="true"],.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more[open]>summary,.rgd-book .rgv-workspace[data-rgv-frame] .rgd-about[aria-expanded="true"] {background:var(--rgd-accent-tint)}
-.rgd-book .rgd-frame>.rgd-location .rgd-case-modes>button[aria-pressed="true"] {background:var(--rgd-accent-tint);border-color:transparent;box-shadow:inset 0 -3px 0 var(--rgd-accent)}
+.rgd-book .rgd-frame>.rgd-location .rgd-key[aria-expanded="true"],.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more[open]>summary,.rgd-book .rgv-workspace[data-rgv-frame] .rgd-about[aria-expanded="true"] {background-color:var(--rgd-accent-tint)}
+.rgd-book .rgd-frame>.rgd-location .rgd-case-modes>button[aria-pressed="true"] {background-color:var(--rgd-accent-tint);border-color:transparent;box-shadow:inset 0 -3px 0 var(--rgd-accent)}
 .rgd-book .rgd-frame>.rgd-location>:is(.rgd-view-picker,.rgd-title) {flex:1 1 auto;min-width:0;margin:0;padding:0;border:0}
 .rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary,.rgd-book .rgd-frame>.rgd-location>.rgd-title {display:flex;align-items:center;gap:2px;box-sizing:border-box;width:fit-content;max-width:100%;height:44px;min-height:44px;margin:0;padding:0 2px;border-radius:6px;list-style:none;font:600 15px/1.2 var(--rgd-name-font);letter-spacing:-.01em;color:var(--rgd-ink)}
-.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary {cursor:pointer}
+.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary {cursor:pointer;gap:8px;padding:0 10px;border:0;border-radius:4px!important;background:transparent;color:color-mix(in srgb,var(--rgd-ink) 90%,var(--rgd-paper-2))}
 .rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary::-webkit-details-marker {display:none}
 .rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary>svg {color:var(--rgd-muted)}
-.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary:hover,.rgd-book .rgd-frame>.rgd-location .rgd-view-picker[open]>summary {background:var(--rgd-accent-tint)}
+.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary:hover,.rgd-book .rgd-frame>.rgd-location .rgd-view-picker[open]>summary {background:color-mix(in srgb,var(--rgd-ink) 6%,transparent);color:var(--rgd-ink);border:0}
+.rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary:hover>svg {color:currentColor}
+.rgd-book .rgv-workspace[data-rgv-frame] .rgv-tools :is(button,.rgd-about) {border-color:transparent;background-color:transparent;background-clip:content-box}
+.rgd-book .rgv-workspace[data-rgv-frame] .rgv-tools :is(button,.rgd-about):hover:not([aria-disabled="true"]) {background-color:color-mix(in srgb,var(--rgd-ink) 10%,transparent);border-color:transparent}
 .rgd-title-text {min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .rgd-book .rgd-frame>.rgd-location :focus-visible,.rgd-book .rgv-workspace[data-rgv-frame] :is(.rgv-tools,.rgd-more,.rgv-workspace>.rg-full-control) :focus-visible,.rgd-book .rgv-workspace[data-rgv-frame]>.rg-full-control:focus-visible,.rgd-book .rgv-workspace[data-rgv-frame]>.rgd-more>summary:focus-visible {outline:2px solid var(--rgd-accent);outline-offset:-2px}
 /* The views menu: the path from depth two, then every view with the current one marked. */
@@ -492,7 +478,9 @@
  .rgd-book .rgv-workspace[data-rgv-frame] .rgv-pane:has(>.rg-input-view:is([data-rg-engaged],:focus-visible))::after,.rgd-book [data-rg-full] .rgv-workspace[data-rgv-frame] .rgv-pane::after,.rgd-book .rgv-workspace[data-rgv-frame][data-rg-full] .rgv-pane::after {content:"";position:absolute;inset:0;z-index:1;pointer-events:none;box-shadow:inset 0 0 0 2px var(--rgd-accent)}
 }
 @media (forced-colors:active) {
- .rgd-book .rgd-frame>.rgd-location :is(button,summary),.rgd-book .rgv-workspace[data-rgv-frame] :is(.rgv-tools button,.rgd-more>summary,.rg-full-control) {border-color:ButtonText}
+ .rgd-book .rgd-frame>.rgd-location .rgd-view-picker>summary {border:1px solid ButtonText!important;color:ButtonText}
+ .rgd-book .rgd-frame>.rgd-location :is(button,summary),.rgd-book .rgv-workspace[data-rgv-frame] :is(.rgv-tools button,.rgd-more>summary,.rg-full-control) {border-color:ButtonText!important}
+ .rgd-book .rgd-frame>.rgd-location :is(button,summary):focus-visible,.rgd-book .rgv-workspace[data-rgv-frame] :focus-visible {outline:2px solid Highlight;outline-offset:-2px}
  .rgd-book .rgd-frame>.rgd-location .rgd-case-modes>button[aria-pressed="true"] {box-shadow:inset 0 -3px 0 Highlight}
  .rgd-book .rgd-view-menu .rgd-index a[aria-current="location"] {border-inline-start-color:Highlight}
  .rgd-book .rgv-workspace[data-rgv-frame] .rgv-pane::after {box-shadow:inset 0 0 0 2px Highlight}

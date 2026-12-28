@@ -7,7 +7,10 @@ Measure [coverage](glossary.md#coverage) on the forward conversion to see which 
 {"producer":"document-engine","layout":"auto"}
 ```
 
-Select [Compare](#doc-showcase-1~level-compare) after the [round trip](glossary.md#round-trip) through TOML. The [reconstruction](glossary.md#reconstruction) matches the formatted JSON byte for byte. The original has the same values with different spacing. Check the result in the receiving application too ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)).
+Select [Compare](#doc-showcase-1~level-compare) after the [round trip](glossary.md#round-trip) through TOML. The [reconstruction](glossary.md#reconstruction) matches the formatted JSON byte for byte. The original has the same values with different spacing.
+
+> [!IMPORTANT]
+> Check the result in the receiving application too ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)).
 
 ## Measure your file
 
@@ -67,7 +70,7 @@ refused: json_toml_float
 refused: json_toml_root
 ```
 
-This file has no nested object, array, decimal number or value TOML refuses. To check a rule you depend on, measure a file that exercises it. For example, use the [null example](convert.md#read-a-refusal) to check `json_toml_null`.
+This file has no nested object, array, decimal number or value TOML refuses. To check a rule you depend on, measure a file that exercises it. Select [Refuse null](#doc-showcase-1~level-refuse-null) in the showcase to inspect the separate input that triggers `json_toml_null`. TOML has no null value, so [the conversion stops](convert.md#read-a-refusal) before the comparison.
 
 ## Keep a verdict
 
@@ -90,6 +93,7 @@ Check the [round-trip routes and relations](agents/cli.md#roundtrip) and use `re
 ```regen-diagram
 {
   "format": "regen.diagram/1",
+  "interactive": false,
   "id": "round-trip",
   "title": "How a round trip is checked",
   "description": "The way back reads the TOML that the way there wrote.",
@@ -121,7 +125,7 @@ Check the [round-trip routes and relations](agents/cli.md#roundtrip) and use `re
 }
 ```
 
-The [round-trip diagram](../examples/documentation/round-trip.svg) shows the file order. Its [diagram source](../examples/documentation/round-trip.json) names the forward and inverse formats.
+The [diagram source](../examples/documentation/round-trip.json) names the forward and inverse formats.
 
 ## Leave values out on purpose
 

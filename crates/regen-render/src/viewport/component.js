@@ -157,10 +157,8 @@
     const sizes=dockSizes.get(owner) || {}; dockSizes.set(owner,sizes);
     let separator, drag=null, lastPress=null, dismiss=()=>{}, toggleDock;
     const narrow = () => workspace.dataset.rgvNarrow === 'true';
-    // The dock is a panel over one corner of the drawing's pane and never divides it (see place()): a column
-    // (its width chosen, its height its content's) or a row (its height its content's, up to its share). Its grip
-    // resizes it toward the drawing: a column at the left or a row at the top grows with the pointer, the others
-    // against it.
+    // Diagram inspectors always use the bottom track. Other hosts can
+    // place a row or column beside the selection and resize it inward.
     let dock = null, opening = null, nearby = [], otherBoxes = [], resized = false, replace = true, explicit = false, measureMinimum;
     // Set while the article scrolls to reveal a control that Tab or Shift+Tab reached (Firefox scrolls it into view).
     let tabFocusScroll = false, tabFocusFrame = 0;
@@ -174,7 +172,7 @@
       }
       replace = true; place(); footer.querySelector('.rgv-close')?.focus({preventScroll:true});
     }, {signal});
-    const rowShape = () => (dock?.shape ?? (narrow() ? 'row' : 'column')) === 'row';
+    const rowShape = () => frameControls || (dock?.shape ?? (narrow() ? 'row' : 'column')) === 'row';
     const sign = () => (rowShape() ? dock?.y === 'top' : dock?.x === 'left') ? -1 : 1;
     // Keep room for the drawing where the pane can hold both it and the readable card.
     const USABLE_DRAWING = 120;
@@ -182,18 +180,15 @@
       const rows = shape === 'row', extent=rows?workspace.clientHeight:workspace.clientWidth;
       const declared=parseFloat(workspace.style.getPropertyValue('--rgv-dock-min'))||0;
       let max=rows? Math.max(0,Math.min(extent-96,extent*(workspace.clientWidth<560?.48:.68))) : Math.max(0,extent-240);
-      // A column beside the drawing (from 880px) has the drawing's height; a reader's column (and the Studio's,
-      // which shows the same Open action) keeps 16rem of the page's root font size, so that its heading, Open
-      // and a neighbour row do not wrap into a column taller than the frame.
+      // Other hosts can request a column with a readable minimum width.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       if (!rows) return {axis:'width',min:Math.min(max,readerIcons?16*rem:152),max};
-      if (!frameControls || !declared) return {axis:'height',min:Math.min(max,Math.max(80,declared)),max};
-      // The drawing keeps 120px above the dock at every size the separator allows, End included.
-      // When both cannot fit, placement decides whether to offer details explicitly.
-      const room = extent - tools.offsetHeight - USABLE_DRAWING, crowded = declared > room;
-      // Whole pixels, so that the size the dock takes at End is the maximum the separator reports.
-      const available = Math.max(0, host.clientHeight);
-      return {axis:'height',min:Math.min(declared, available),max:Math.min(available, crowded ? declared : Math.max(declared, Math.floor(Math.min(max, room))))};
+      if (!frameControls) return {axis:'height',min:Math.min(max,Math.max(80,declared)),max};
+      // The inspector owns a separate row. Its limit cannot depend on the
+      // drawing's height, which changes as the reader moves the separator.
+      const room = Math.max(0, extent - tools.offsetHeight);
+      max = Math.floor(Math.min(room, Math.max(68, Math.min(max, room - USABLE_DRAWING))));
+      return {axis:'height',min:Math.min(108, max),max};
     }
     function syncSeparator() {
       if (!separator || (!toggleDock && workspace.dataset.rgvContext!=='true') || workspace.closest('[hidden]')) return;
@@ -320,7 +315,7 @@
         if (map.hasAttribute('data-rgv-idle') && document.activeElement === map) host.focus({preventScroll:true});
       }
       if (embedded) {
-        fields.get('inspector').parentElement.hidden = !selected.length;
+        fields.get('inspector').parentElement.hidden = controls?.inspector === false || !selected.length;
         fields.get('framing').parentElement.hidden = !selected.length;
         fields.get('relations').parentElement.hidden = !selected.length || !(surface.querySelector('[data-relation-focus]') || routes.childElementCount && !map.hasAttribute('hidden'));
       }
@@ -392,7 +387,8 @@
         fields.get('minimap').parentElement.hidden = mapless;
         if (mapless && document.activeElement === map) host.focus({preventScroll:true});
       }
-      syncSeparator();
+      if (frameControls) place();
+      else syncSeparator();
       if (!host.clientWidth || !host.clientHeight) return;
       // Keep the button row intact even in a column too narrow for the map.
       if (embedded && !frameControls) workspace.toggleAttribute('data-rgv-map-shelf', prefs.minimap &&
@@ -408,10 +404,12 @@
       maxZoom = embedded ? Math.max(2*frameFit,1.5)/fit : Math.max(8,(read ? 2*read.scale : 1)/fit);
       if (target !== null) homeZoom = zoom = Math.max(1, target/fit);
       if (embedded && pristine) {
-        homeZoom = zoom = Math.max(1, read.scale / fit); complete = zoom <= 1;
+        const autoFit = read.traverse || (width > Math.max(1, host.clientWidth - 2*inset) && fit >= 0.72 * read.scale);
+        homeZoom = zoom = autoFit ? 1 : Math.max(1, read.scale / fit); complete = zoom <= 1;
         const anchor = !complete && read.anchor();
         center = anchor ? [anchor[0]+anchor[2]/2,anchor[1]+anchor[3]/2] : [wx+width/2,wy+height/2];
       }
+      if (read?.traverse) maxZoom = Math.max(maxZoom, 3);
       zoom = clamp(zoom,1,maxZoom);
       const sw = width * fit * zoom, sh = height * fit * zoom, [ox,oy] = offset();
       stage.style.width = `${Math.max(host.clientWidth,sw + 2*inset)}px`; stage.style.height = `${Math.max(host.clientHeight,sh + 2*inset)}px`;
@@ -420,13 +418,10 @@
       host.dataset.rgvPannable = String(isScrollable());
       host.scrollLeft = (center[0]-wx)*fit*zoom+ox-host.clientWidth/2; host.scrollTop = (center[1]-wy)*fit*zoom+oy-host.clientHeight/2;
       expected = [host.scrollLeft, host.scrollTop];
-      updateMap(); place();
+      updateMap(); if (!frameControls) place();
       host.dataset.rgvPannable = String(isScrollable());
     }
-    // The dock (an inspector or a host's context) is a panel over one corner of the drawing's pane: opening,
-    // closing or resizing it never changes the drawing's size or place. It is as large as its content, within
-    // the room the frame gives it, and scrolls inside beyond that. Its place is chosen when it opens, when the
-    // selection changes and when the frame is resized, never while the reader zooms or pans (see place()).
+    // Position and resize the context panel within its frame.
     const DOCK_VARS = ['--rgv-dock-w','--rgv-dock-h','--rgv-dock-hmax','--rgv-dock-cap'];
     function applyDock() {
       if (!dock) return;
@@ -455,7 +450,7 @@
       for (const [el, top, left] of scrolled) { el.scrollTop = top; el.scrollLeft = left; }
       return measure;
     }
-    // Candidates: a column (16rem to 22rem, 30% of the pane between) at either side, top or bottom, where it
+    // Diagram frames reserve a row. Other hosts consider a column (16rem to 22rem, 30% of the pane between) at either side, top or bottom, where it
     // leaves 120px of drawing beside it; a row (the pane's width in a narrow frame, at most 40rem in a wide
     // one) at the top or bottom, left or right; and either one shortened to the room beside the selection, or
     // beside the selection and its neighbours. Each is scored, in this order: whether it covers the selected
@@ -468,9 +463,31 @@
       const shown = workspace.dataset.rgvContext === 'true' && !!separator;
       if (!shown) { clearDock(); replace = true; return; }
       if (workspace.querySelector(':scope > .rgd-more[open]')) return;
+      if (frameControls) {
+        if (scrolling || drag || !workspace.clientHeight) return;
+        const {min, max} = limits('row');
+        let hmax, fits = false;
+        if (sizes.height !== undefined) {
+          hmax = clamp(sizes.height, min, max);
+        } else {
+          const cap = Math.min(max, Math.max(min, Math.min(196, Math.round((workspace.clientHeight - tools.offsetHeight) / 3))));
+          const measured = Math.ceil(natural(workspace.clientWidth).height);
+          const floor = Math.min(68, cap);
+          if (measured > 0) {
+            fits = measured <= cap;
+            hmax = clamp(measured, floor, cap);
+          } else {
+            hmax = clamp(cap, min, max);
+          }
+        }
+        dock = {shape:'row', x:'left', y:'bottom', w:workspace.clientWidth, hmax, fixed:true, fits, capped:sizes.height === undefined && hmax < min};
+        replace = false;
+        applyDock();
+        return;
+      }
       if (!scrolling && !replace) { syncSeparator(); return; }
       // A host whose pane does not fill the dock's grid cell (its own bar above or below the drawing) keeps that bar clear.
-      const p = pane.getBoundingClientRect(), cell = frameControls ? p : canvas.getBoundingClientRect();
+      const p = pane.getBoundingClientRect(), cell = canvas.getBoundingClientRect();
       // Anchor to the part of a tall inline pane on screen, without scrolling the article.
       const pageTop = workspace.closest('[data-rg-full]') ? 0 : parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
       const visibleH = Math.min(innerHeight,p.bottom) - Math.max(pageTop,p.top);
@@ -522,7 +539,7 @@
       // 120px of drawing beside it.
       const colW = sizes.width !== undefined ? clamp(sizes.width, colLim.min, Math.max(colLim.min, colLim.max)) : clamp(.3*W, 16*rem, 22*rem);
       const columns = colLim.max >= 16*rem && colW <= colLim.max + .5 && W - colW >= USABLE_DRAWING;
-      const rowMax = Math.min(H, frameControls ? rowLim.max : Math.max(share*canvas.clientHeight, rowLim.min)), rowFloor = Math.min(rowLim.min, rowMax);
+      const rowMax = Math.min(H, Math.max(share*canvas.clientHeight, rowLim.min)), rowFloor = Math.min(rowLim.min, rowMax);
       const rowHeight = () => Math.min(H,clamp(sizes.height, rowLim.min, rowLim.max));
       // The least a shortened panel keeps: a column 10rem, a row its heading and two lines of what follows.
       const least = {column:10*rem, row:Math.min(rowFloor, 124)};
@@ -661,7 +678,6 @@
         if (selected.some(b=>b[0]<x-.5 || b[1]<y-.5 || b[0]+b[2]>x+w+.5 || b[1]+b[3]>y+h+.5)) frame(selected, nearby);
       }
       if (embedded) updateMap();
-      // The dock takes the edge that leaves the new selection in view; the drawing stays where it is.
       place();
     }
     function applyOptions() {
@@ -688,11 +704,28 @@
     }, {passive:true,signal});
     const input = window.RegenViewInput(host, signal);
     for (const control of [into, out, fitButton]) control.addEventListener('click', input.engage, {signal});
+    let underZoom = 1, lastWheel = -Infinity;
     host.addEventListener('wheel', event => {
+      // Over a bubble an inward wheel gesture can start traversal directly.
+      // Gaps in an untouched inline drawing still scroll the article.
+      if (read?.traverse && !event.defaultPrevented) {
+        const modified = event.ctrlKey || event.metaKey || event.altKey;
+        if (event.deltaY > 0 && zoom <= 1 && !read.canGoUp() && !modified) return;
+        if (!input.active() && (modified || event.target.closest('[data-node]') || read.canGoUp())) input.engage();
+      }
       input.wheel(event, factor => {
+        if (read?.traverse) {
+          // The camera itself stops at Fit. Accumulate smaller trackpad
+          // deltas below Fit only for the duration of this outward gesture.
+          if (factor >= 1 || event.timeStamp - lastWheel > 240) underZoom = 1;
+          lastWheel = event.timeStamp;
+          const requested = zoom * factor * underZoom;
+          underZoom = Math.min(1, requested);
+          if (read.traverse(requested, event)) { underZoom = 1; return; }
+        }
         const area = host.getBoundingClientRect();
         scale(zoom * factor, [event.clientX - area.left, event.clientY - area.top]);
-      });
+      }, !!read?.traverse);
     }, {passive:false,signal});
     host.addEventListener('keydown', event => {
       if (event.target !== host) return;
@@ -745,7 +778,7 @@
         const area=host.getBoundingClientRect(),[ox,oy]=offset();
         if (onPick([wx+(host.scrollLeft+event.clientX-area.left-ox)/(fit*zoom),wy+(host.scrollTop+event.clientY-area.top-oy)/(fit*zoom)],12/(fit*zoom),'canvas')) return;
       }
-      if (workspace.dataset.rgvContext==='true') dismiss();
+      if (workspace.dataset.rgvContext==='true' || (frameControls && selected.length)) dismiss();
     }, {signal});
     const locate = event => {
       event.preventDefault(); event.stopPropagation();
@@ -817,7 +850,7 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
   const escape = e => {
     if (e.key === 'Escape' && !full()) {
       release();
-      if (view.contains(e.target) && !view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (view.contains(e.target) && !view.querySelector('svg.rgd-svg [data-selected]') && !view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
     }
   };
   // Chromium chooses the overscroll policy before it delivers the wheel.
@@ -867,12 +900,12 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
   // The wheel belongs to the article until the reader engages the drawing.
   // Leave outward deltas uncancelled so the browser can chain to the page.
   const isScrollable = () => view.scrollHeight > view.clientHeight + 1 || view.scrollWidth > view.clientWidth + 1;
-  function wheel(e, zoomBy) {
+  function wheel(e, zoomBy, continuous = false) {
     if (e.defaultPrevented || !active()) return;
     const mode = e.deltaMode;
     const unit = mode === 1 ? 16 : mode === 2 ? view.clientHeight : 1;
     const dy = e.deltaY * unit;
-    if (e.ctrlKey || e.metaKey || e.altKey || !isScrollable()) {
+    if (continuous || e.ctrlKey || e.metaKey || e.altKey || !isScrollable()) {
       if (!dy) return;
       e.preventDefault();
       zoomBy(Math.exp(-dy * .002));

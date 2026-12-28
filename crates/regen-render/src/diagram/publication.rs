@@ -130,6 +130,7 @@ fn figures(
             limits,
             cancel,
             DrawMode {
+                views: &book.views,
                 preview: true,
                 colors: Some((paints, frame)),
                 arrangement: 0,
@@ -454,6 +455,13 @@ impl<'a> Scene<'a> {
                         dashed,
                     )?;
                 }
+                "circle" if class == "rgd-bubble-preview" => {
+                    self.writer.preview_circle(
+                        &pos((num("cx")?, num("cy")?)),
+                        num("r")?,
+                        ctx.style,
+                    )?;
+                }
                 "ellipse" | "circle" => {
                     let circle = local == "circle";
                     self.writer.ellipse(
@@ -585,8 +593,12 @@ impl<'a> Scene<'a> {
             (s.from.as_str(), s.to.as_str())
         });
         self.writer.comment(&format!("Edge {id}: {from} -> {to}"))?;
-        let ribbon = path["kind"] == "ribbon";
-        if ribbon || path["kind"] == "orthogonal" && d.contains(['Q', 'C']) {
+        let kind = path
+            .get("kind")
+            .and_then(Value::as_str)
+            .ok_or_else(geometry)?;
+        let ribbon = kind == "ribbon";
+        if ribbon || kind == "bubble_arc" || kind == "orthogonal" && d.contains(['Q', 'C']) {
             let outlines = outlines(d)?;
             let [outline] = outlines.as_slice() else {
                 return Err(geometry());
@@ -629,7 +641,7 @@ impl<'a> Scene<'a> {
             );
             self.writer
                 .path(&projected, ctx.style, start, end, dashed, ribbon)?;
-        } else if path["kind"] == "orthogonal" {
+        } else if kind == "orthogonal" {
             let corners = array(data, "points")?;
             let points = corners
                 .iter()
@@ -657,7 +669,7 @@ impl<'a> Scene<'a> {
                 self.coord(ctx, source, Some(from)),
                 self.coord(ctx, target, Some(to)),
             );
-            if path["kind"] == "circular_arc" {
+            if kind == "circular_arc" {
                 let (x, y) = point(&data["center"])?;
                 let angle = (source.1 - y).atan2(source.0 - x);
                 let sweep =

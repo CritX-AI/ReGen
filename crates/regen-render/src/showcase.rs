@@ -505,6 +505,7 @@ impl Kind {
         }
     }
 }
+#[derive(Clone)]
 struct Chip<'a> {
     key: &'a str,
     target: String,
@@ -515,6 +516,7 @@ struct Chip<'a> {
     kind: Option<Kind>,
 }
 /// One transformation: every input that shares its target and verb, drawn with one verb.
+#[derive(Clone)]
 struct Link<'a> {
     step: usize,
     from: Vec<usize>,
@@ -578,7 +580,7 @@ fn rise(link: &Link<'_>) -> f64 {
         24.0
     }
 }
-/// An arrangement shows while 13px names and verbs render at 12px or more.
+/// Target minimum size for 13px labels in the wide and mobile arrangements.
 const TEXT_FLOOR: f64 = 12.0 / 13.0;
 /// A figure in a wider frame grows until names and verbs reach 15.6px.
 const TEXT_CEILING: f64 = 1.2;
@@ -862,6 +864,7 @@ enum Way {
     Side,
     Exit,
     Under,
+    Bypass,
     Back,
 }
 /// One candidate placement, routed and scored, in flow coordinates (along, across).
@@ -958,9 +961,12 @@ fn route(
             }
         }
     }
+    // A wrapped branch can pass a chip in the gutter before its target lane.
+    let mut rails = Vec::with_capacity(used.len());
     let mut middle = vec![0.0f64; used.len()];
     let mut cursor = PAD;
     for ((mid, width), gap) in middle.iter_mut().zip(broad).zip(gaps) {
+        rails.push((cursor - between / 2.0).max(2.0));
         *mid = cursor + width / 2.0;
         cursor += width + gap;
     }
@@ -1010,6 +1016,17 @@ fn route(
                 Way::Back
             } else {
                 if !(first + 1..last).all(|r| free(r, b)) {
+                    if down
+                        && link.from.len() == 1
+                        && links
+                            .iter()
+                            .filter(|other| other.from.contains(&from))
+                            .count()
+                            > 3
+                    {
+                        each.push(Way::Bypass);
+                        continue;
+                    }
                     blocked += 1;
                 }
                 if a == b {
@@ -1081,21 +1098,42 @@ fn route(
     }
     // One turn per transformation in each gap it turns in. Runs that go farther turn nearer their source, so turns nest.
     let mut turns: Vec<Vec<usize>> = vec![Vec::new(); depth];
-    for (index, link) in links.iter().enumerate() {
-        for (input, &from) in link.from.iter().enumerate() {
-            if ways[index][input] == Way::Exit && !turns[rank[from]].contains(&index) {
-                turns[rank[from]].push(index);
+    for (index, (link, paths)) in links.iter().zip(&ways).enumerate() {
+        for (&from, way) in link.from.iter().zip(paths) {
+            if *way == Way::Bypass
+                && let Some(gap) = rank
+                    .get(link.to)
+                    .and_then(|row| turns.get_mut(row.saturating_sub(1)))
+            {
+                gap.push(index);
+            }
+            if matches!(way, Way::Exit | Way::Bypass)
+                && let Some(gap) = rank.get(from).and_then(|&row| turns.get_mut(row))
+                && !gap.contains(&index)
+            {
+                gap.push(index);
             }
         }
     }
     for (gap, set) in turns.iter_mut().enumerate() {
         let key = |index: usize| {
-            let from: Vec<f64> = links[index]
-                .from
-                .iter()
-                .enumerate()
-                .filter(|&(input, &from)| rank[from] == gap && ways[index][input] == Way::Exit)
-                .map(|(input, _)| leave[index][input])
+            let from: Vec<f64> = links
+                .get(index)
+                .into_iter()
+                .flat_map(|link| {
+                    link.from.iter().enumerate().filter_map(|(input, &from)| {
+                        let way = ways.get(index)?.get(input)?;
+                        if *way == Way::Bypass && rank.get(link.to) == Some(&(gap + 1)) {
+                            rails.get(*lane.get(link.to)?).copied()
+                        } else if rank.get(from) == Some(&gap)
+                            && matches!(way, Way::Exit | Way::Bypass)
+                        {
+                            leave.get(index)?.get(input).copied()
+                        } else {
+                            None
+                        }
+                    })
+                })
                 .collect();
             if level[index] < from.iter().sum::<f64>() / from.len().max(1) as f64 {
                 (0, level[index])
@@ -1270,6 +1308,25 @@ fn route(
                         let at = track(rank[from], index);
                         vec![(own.0 + own.2, port), (at, port), (at, line)]
                     }
+                    Way::Bypass => {
+                        let rail = lane
+                            .get(link.to)
+                            .and_then(|&col| rails.get(col))
+                            .copied()
+                            .unwrap_or(PAD);
+                        let depart = track(rank.get(from).copied().unwrap_or(0), index);
+                        let arrive = track(
+                            rank.get(link.to).copied().unwrap_or(1).saturating_sub(1),
+                            index,
+                        );
+                        vec![
+                            (own.0 + own.2, port),
+                            (depart, port),
+                            (depart, rail),
+                            (arrive, rail),
+                            (arrive, line),
+                        ]
+                    }
                     Way::Back => {
                         let (out, rail, back) =
                             (own.0 + own.2 + 8.0, breadth - 1.0, to.0 - HEAD - 2.0);
@@ -1340,7 +1397,7 @@ fn route(
                         let at = points.last().map_or(0.0, |point| point.0);
                         points.push((at + 6.0, line));
                     }
-                    Way::Under => {}
+                    Way::Under | Way::Bypass => {}
                     Way::Straight => continue,
                     Way::Back => points.push((to.0 - 2.0, line)),
                 }
@@ -1354,6 +1411,9 @@ fn route(
     // What makes a figure hard to trace, heaviest first: a run through a chip, a label
     // in the way, runs that share a line or cross, turns, length, then size and order.
     let mut cost = 1e4 * blocked as f64 + 0.04 * breadth + 0.01 * length;
+    if down {
+        cost += (breadth - MID_WIDTH).max(0.0) * 10.0;
+    }
     let mut segments: Vec<(usize, f64, f64, f64, f64)> = Vec::new();
     for (index, lines) in runs.iter().enumerate() {
         for points in lines {
@@ -1463,7 +1523,7 @@ fn parts(count: usize, links: &[Link<'_>]) -> Vec<usize> {
     part
 }
 /// A first placement: each connected part takes its own lanes in declared order,
-/// starting over in each band; a chip sits in line with what first feeds it,
+/// a chip sits in line with what first feeds it,
 /// siblings below it in relation order, and a chip nothing feeds sits just above
 /// the input its target is in line with.
 fn seed(
@@ -1471,7 +1531,6 @@ fn seed(
     rank: &[usize],
     turn: &[usize],
     part: &[usize],
-    band: &[usize],
     down: bool,
 ) -> Vec<i32> {
     const UNSET: i32 = i32::MIN;
@@ -1489,17 +1548,13 @@ fn seed(
     }
     order.sort_by_key(|&item| (rank[item], turn[item], item));
     let mut lane = vec![UNSET; count];
-    let (mut base, mut within) = (0i32, usize::MAX);
+    let mut base = 0i32;
     for group in groups {
         let members: Vec<usize> = order
             .iter()
             .copied()
             .filter(|&item| part[item] == group)
             .collect();
-        if members.first().is_some_and(|&item| band[item] != within) {
-            base = 0;
-            within = band[members[0]];
-        }
         let taken = |lane: &[i32], item: usize, at: i32| {
             members
                 .iter()
@@ -1566,11 +1621,10 @@ fn settle(
     rank: &[usize],
     turn: &[usize],
     part: &[usize],
-    band: &[usize],
     down: bool,
 ) -> Plan {
     let count = chips.len();
-    let mut lanes = seed(links, rank, turn, part, band, down);
+    let mut lanes = seed(links, rank, turn, part, down);
     let mut best = route(chips, links, rank, &lanes, turn, down);
     for _ in 0..6 {
         let mut better = false;
@@ -1610,58 +1664,252 @@ fn settle(
     }
     best
 }
-/// Layers along the flow, left to right or top down. Top-down layers wider than
-/// a small frame wrap: connected parts that do not fit beside the first move
-/// below it as a further band.
+const MID_WIDTH: f64 = 680.0;
+
+/// Give a wide fork two or more balanced rows. Place terminal siblings first
+/// so the continuing branches stay next to their joins. Propagate the extra
+/// ranks through descendants, keeping late inputs beside their consumers.
+fn wrap_forks(chips: &[Chip<'_>], links: &[Link<'_>], rank: &mut [usize]) {
+    for parent in 0..chips.len() {
+        let mut targets: Vec<_> = links.iter().filter(|link| link.from == [parent]).collect();
+        if targets.len() <= 3 {
+            continue;
+        }
+        let width = targets
+            .iter()
+            .filter_map(|link| {
+                chips
+                    .get(link.to)
+                    .map(|chip| chip.width.max(pill(link)) + 16.0)
+            })
+            .sum::<f64>()
+            - 8.0;
+        // Include independent inputs that share the fork's rank.
+        let start = rank.get(parent).copied().unwrap_or_default() + 1;
+        let peers = chips
+            .iter()
+            .enumerate()
+            .filter(|(item, _)| {
+                rank.get(*item) == Some(&start) && !targets.iter().any(|target| target.to == *item)
+            })
+            .map(|(_, chip)| chip.width + 16.0)
+            .sum::<f64>();
+        if width + peers <= MID_WIDTH {
+            continue;
+        }
+        targets.sort_by_key(|target| links.iter().any(|link| link.from.contains(&target.to)));
+        let rows = targets.len().div_ceil(3);
+        for (index, link) in targets.iter().enumerate() {
+            if let Some(row) = rank.get_mut(link.to) {
+                *row = (*row).max(start + ((index + 1) * rows - 1) / targets.len());
+            }
+        }
+        for _ in 0..chips.len() {
+            for link in links {
+                let next = link
+                    .from
+                    .iter()
+                    .filter_map(|&from| rank.get(from))
+                    .max()
+                    .copied()
+                    .unwrap_or(0)
+                    + 1;
+                if let Some(row) = rank.get_mut(link.to) {
+                    *row = (*row).max(next.min(chips.len() - 1));
+                }
+            }
+        }
+        for item in 0..chips.len() {
+            if !links.iter().any(|link| link.to == item)
+                && let Some(next) = links
+                    .iter()
+                    .filter(|link| link.from.contains(&item))
+                    .filter_map(|link| rank.get(link.to))
+                    .min()
+                    .copied()
+                && let Some(row) = rank.get_mut(item)
+            {
+                *row = next.saturating_sub(1);
+            }
+        }
+    }
+}
+
+/// Occupied rank and lane intervals in flow coordinates. Reserve the entire
+/// corridor of every run, including its arrow and the corners of turns.
+fn occupied(plan: &Plan) -> Vec<Area> {
+    let mut cells: Vec<_> = plan.boxes.iter().chain(&plan.spots).copied().collect();
+    for run in plan.runs.iter().flatten() {
+        for pair in run.windows(2) {
+            if let &[a, b] = pair {
+                cells.push((
+                    a.0.min(b.0) - 5.0,
+                    a.1.min(b.1) - 5.0,
+                    (a.0 - b.0).abs() + 10.0,
+                    (a.1 - b.1).abs() + 10.0,
+                ));
+            }
+        }
+    }
+    cells
+}
+
+/// Try every populated rank from the top. Each overlapping rank interval
+/// excludes a range of horizontal offsets. The first free offset is either
+/// the left margin or the right boundary of one of those ranges.
+fn pocket(seated: &[Area], ranks: &[f64], plan: &Plan, width: f64, deep: f64) -> (f64, f64) {
+    let incoming = occupied(plan);
+    for &top in ranks {
+        let mut excluded = Vec::new();
+        for &(y, x, h, w) in &incoming {
+            for &(row, left, height, span) in seated {
+                if top + y < row + height + 12.0 && row < top + y + h + 12.0 {
+                    excluded.push((left - x - w - 16.0, left + span - x + 16.0));
+                }
+            }
+        }
+        excluded.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut shift = 0.0;
+        for (start, end) in excluded {
+            if start < shift && end > shift {
+                shift = end;
+            }
+        }
+        if shift + plan.extent.1 <= width {
+            return (top, shift);
+        }
+    }
+    (deep + 16.0, 0.0)
+}
+
+impl Plan {
+    fn translate(&mut self, down: f64, across: f64) {
+        for area in self.boxes.iter_mut().chain(&mut self.spots) {
+            area.0 += down;
+            area.1 += across;
+        }
+        for point in self
+            .runs
+            .iter_mut()
+            .flatten()
+            .flatten()
+            .chain(&mut self.tips)
+        {
+            point.0 += down;
+            point.1 += across;
+        }
+        self.extent.0 += down;
+        self.extent.1 += across;
+    }
+}
+
+/// Route components separately so a wide lower rank never reserves its
+/// entire width above it. Keep the original chip and link order in the SVG.
+fn packed_down(chips: &[Chip<'_>], links: &[Link<'_>], part: &[usize]) -> Plan {
+    let mut groups = BTreeMap::<usize, Vec<usize>>::new();
+    for (item, &group) in part.iter().enumerate() {
+        groups.entry(group).or_default().push(item);
+    }
+    let mut groups: Vec<_> = groups.into_values().collect();
+    groups.sort_by_key(|items| std::cmp::Reverse(items.len()));
+    let mut result = Plan {
+        cost: 0.0,
+        extent: (0.0, 0.0),
+        boxes: vec![(0.0, 0.0, 0.0, 0.0); chips.len()],
+        runs: vec![Vec::new(); links.len()],
+        tips: vec![(0.0, 0.0); links.len()],
+        spots: vec![(0.0, 0.0, 0.0, 0.0); links.len()],
+    };
+    let mut cells = Vec::new();
+    let mut rows = Vec::new();
+    let mut width = 600.0_f64;
+    for items in groups {
+        let local = |item: &usize| items.binary_search(item).ok();
+        let subset: Vec<_> = items
+            .iter()
+            .filter_map(|&i| chips.get(i).cloned())
+            .collect();
+        let (indices, edges): (Vec<_>, Vec<_>) = links
+            .iter()
+            .enumerate()
+            .filter_map(|(i, link)| {
+                Some((
+                    i,
+                    Link {
+                        to: local(&link.to)?,
+                        from: link.from.iter().filter_map(local).collect(),
+                        ..link.clone()
+                    },
+                ))
+            })
+            .unzip();
+        let count = subset.len();
+        let mut rank = ranks(count, &edges);
+        wrap_forks(&subset, &edges, &mut rank);
+        let mut plan = settle(
+            &subset,
+            &edges,
+            &rank,
+            &turns(count, &edges),
+            &vec![0; count],
+            true,
+        );
+        if cells.is_empty() {
+            width = width.max(plan.extent.1);
+        } else {
+            let (top, shift) = pocket(&cells, &rows, &plan, width, result.extent.0);
+            plan.translate(top, shift);
+        }
+        rows.extend(plan.boxes.iter().map(|area| area.0 - 4.0));
+        rows.sort_by(f64::total_cmp);
+        rows.dedup();
+        cells.extend(occupied(&plan));
+        result.extent.0 = result.extent.0.max(plan.extent.0);
+        result.extent.1 = result.extent.1.max(plan.extent.1);
+        for (item, area) in items.into_iter().zip(plan.boxes) {
+            if let Some(slot) = result.boxes.get_mut(item) {
+                *slot = area;
+            }
+        }
+        for (((index, runs), tip), spot) in indices
+            .into_iter()
+            .zip(plan.runs)
+            .zip(plan.tips)
+            .zip(plan.spots)
+        {
+            if let (Some(path), Some(head), Some(label)) = (
+                result.runs.get_mut(index),
+                result.tips.get_mut(index),
+                result.spots.get_mut(index),
+            ) {
+                *path = runs;
+                *head = tip;
+                *label = spot;
+            }
+        }
+    }
+    result
+}
+
 fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
-    const BAND: f64 = 600.0;
     let count = chips.len();
     let (mut rank, turn, part) = (
         ranks(count, links),
         turns(count, links),
         parts(count, links),
     );
-    if !down {
+    let entry = turn
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, value)| *value)
+        .map(|(index, _)| index);
+    let best = if down {
+        packed_down(chips, links, &part)
+    } else {
         fold_entries(&mut rank, &part, links);
-    }
-    let mut band = vec![0usize; count];
-    let mut best = settle(chips, links, &rank, &turn, &part, &band, down);
-    let mut groups: Vec<usize> = Vec::new();
-    let mut order: Vec<usize> = (0..count).collect();
-    order.sort_by_key(|&item| (turn[item], item));
-    for &item in &order {
-        if !groups.contains(&part[item]) {
-            groups.push(part[item]);
-        }
-    }
-    if down && best.extent.1 > BAND && groups.len() > 1 {
-        let span = |group: usize| {
-            let own = (0..count)
-                .filter(|&item| part[item] == group)
-                .map(|item| best.boxes[item]);
-            own.clone().map(|b| b.1 + b.3).fold(0.0, f64::max)
-                - own.map(|b| b.1).fold(f64::INFINITY, f64::min)
-        };
-        let limit = groups.iter().map(|&group| span(group)).fold(BAND, f64::max);
-        let (mut at, mut filled, mut offset, mut deep) = (0usize, 0.0f64, 0usize, 0usize);
-        for &group in &groups {
-            let wide = span(group);
-            if filled > 0.0 && filled + 16.0 + wide > limit {
-                at += 1;
-                filled = 0.0;
-                offset += deep;
-                deep = 0;
-            }
-            filled += wide + if filled > 0.0 { 16.0 } else { 0.0 };
-            for item in (0..count).filter(|&item| part[item] == group) {
-                band[item] = at;
-                deep = deep.max(rank[item] + 1);
-                rank[item] += offset;
-            }
-        }
-        best = settle(chips, links, &rank, &turn, &part, &band, down);
-    }
-    layered_drawing(&best, links, &rank, order.first().copied(), down)
+        settle(chips, links, &rank, &turn, &part, false)
+    };
+    layered_drawing(&best, links, &rank, entry, down)
 }
 
 fn layered_drawing(
@@ -2573,9 +2821,19 @@ fn render(
             draw(&mut out, name, title, &chips, &links, drawing)?;
         }
         write!(out, "</figure><style>")?;
-        // The widest arrangement whose names and verbs render at 12px or more shows. Each grows
-        // with its frame up to 15.6px; the narrowest never shrinks below 12px and scrolls instead.
+        // Keep the tree for narrow columns. The mid arrangement scales to fit
+        // until there is room for the wide one at the normal text floor.
         for (index, (name, drawing)) in drawings.iter().enumerate().rev() {
+            let natural = (drawing.width * TEXT_FLOOR).ceil() + 26.0;
+            // Keep the queries ordered even for a short chain whose wide
+            // arrangement would itself fit inside a narrow column.
+            let breakpoint = match drawings.get(index + 1).map(|(next, _)| *next) {
+                Some("tall") => 520.0,
+                Some("mid") if drawings.last().is_some_and(|(last, _)| *last == "tall") => {
+                    natural.max(520.0)
+                }
+                _ => natural,
+            };
             let rule = format!(
                 "[id=\"{scope}\"] [data-rgs-arrangement=\"{name}\"]{{display:block;width:min(100cqi - var(--rgs-gutter),{:.0}px){}}}",
                 (drawing.width * TEXT_CEILING).floor(),
@@ -2591,7 +2849,7 @@ fn render(
                 write!(
                     out,
                     "@container rgs-flows (min-width:{}px){{{rule}[id=\"{scope}\"] [data-rgs-arrangement=\"{}\"]{{display:none}}}}",
-                    (drawing.width * TEXT_FLOOR).ceil() + 26.0,
+                    breakpoint,
                     drawings[index + 1].0
                 )?;
             }
@@ -2603,11 +2861,7 @@ fn render(
             if index + 1 == drawings.len() {
                 write!(out, "{size}")?;
             } else {
-                write!(
-                    out,
-                    "@container rgs (min-width:{}px){{{size}}}",
-                    (drawing.width * TEXT_FLOOR).ceil() + 26.0
-                )?;
+                write!(out, "@container rgs (min-width:{breakpoint}px){{{size}}}")?;
             }
         }
         levels.styles(&mut out)?;
@@ -4243,10 +4497,68 @@ mod tests {
                 .unwrap()
         };
         assert!(natural(tall) * 12.0 / 13.0 <= 288.0, "{}", natural(tall));
-        // A wider arrangement shows only while names and verbs stay at 12px or more, and grows to 15.6px at most.
+        // The tree gives way at 520px. Wide still needs its natural text floor.
         for (name, drawing) in &shown[..2] {
-            assert!(html.contains(&format!("@container rgs-flows (min-width:{}px){{[id=\"case-1\"] [data-rgs-arrangement=\"{name}\"]{{display:block;width:min(100cqi - var(--rgs-gutter),{:.0}px)}}", (natural(drawing) * 12.0 / 13.0).ceil() + 26.0, (natural(drawing) * 1.2).floor())), "{name}");
+            assert!(html.contains(&format!("@container rgs-flows (min-width:{}px){{[id=\"case-1\"] [data-rgs-arrangement=\"{name}\"]{{display:block;width:min(100cqi - var(--rgs-gutter),{:.0}px)}}", if *name == "mid" { 520.0 } else { (natural(drawing) * 12.0 / 13.0).ceil() + 26.0 }, (natural(drawing) * 1.2).floor())), "{name}");
         }
+    }
+
+    #[test]
+    fn guide_columns_pack_the_refusal_and_wrap_the_deployment_fork()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        for (record, deployment) in [
+            (
+                include_str!("../../../examples/documentation/showcase/document-engine.json"),
+                false,
+            ),
+            (
+                include_str!("../../../examples/documentation/showcase/deployment-review.json"),
+                true,
+            ),
+        ] {
+            let mut case: serde_json::Value = serde_json::from_str(record)?;
+            let model = case.get_mut("model").ok_or("missing showcase")?;
+            // Only the lineage is under test. The external explorer trace is separate.
+            model.as_object_mut().ok_or("model")?.remove("explore");
+            let html = String::from_utf8(attempt(model)?)?;
+            let (_, mid) = drawings(&html)
+                .into_iter()
+                .find(|(name, _)| *name == "mid")
+                .ok_or("missing mid")?;
+            assert!(between(mid, "width=\"", "\"").parse::<f64>()? <= MID_WIDTH);
+            assert!(html.contains("@container rgs-flows (min-width:520px)"));
+            let positions = areas(mid, "<a class=\"rgs-chip");
+            if deployment {
+                let [
+                    _,
+                    _,
+                    _,
+                    _,
+                    kube,
+                    podman,
+                    _,
+                    csv,
+                    policy,
+                    _,
+                    _,
+                    inventory,
+                    ..,
+                ] = positions.as_slice()
+                else {
+                    return Err("deployment targets".into());
+                };
+                assert!((csv.1 - inventory.1).abs() < 0.1 && csv.1 < kube.1);
+                assert!((kube.1 - podman.1).abs() < 0.1 && (podman.1 - policy.1).abs() < 0.1);
+            } else {
+                let [original, _, _, _, _, null, refusal, ..] = positions.as_slice() else {
+                    return Err("refusal".into());
+                };
+                assert!((null.1 - original.1).abs() < 0.1 && null.1 < refusal.1);
+                assert!(between(mid, "height=\"", "\"").parse::<f64>()? <= 740.0);
+                traceable(mid);
+            }
+        }
+        Ok(())
     }
 
     /// A chain, a join with two late sources, a comparison that reaches back over two ranks, and a separate refusal.
@@ -4317,11 +4629,11 @@ mod tests {
         assert_eq!(comparison.len(), 2);
 
         if !wide {
-            // Top-down layers keep the entry and report in line and wrap the refusal below.
+            // The refusal fits beside the entry, above the wider join.
             assert!(follows(original, formatted) && follows(rebuilt, report));
             assert!((across(checks) - across(original)).abs() > 40.0);
             assert!(comparison.iter().all(|run| run.len() == 5));
-            assert!(along(null) > along(report) + CHIP_HEIGHT);
+            assert!((along(null) - along(original)).abs() < 0.6);
             return Ok(());
         }
         assert!(follows(rebuilt, checks));

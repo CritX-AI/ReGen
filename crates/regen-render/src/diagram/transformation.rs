@@ -24,6 +24,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+mod bubbles;
 #[cfg(test)]
 mod tests;
 
@@ -373,6 +374,7 @@ fn make_node(
         description: clip_desc(&description),
         technical: clip_tech(&technical),
         focal,
+        weight: None,
         child,
         group,
         stage: None,
@@ -4273,6 +4275,29 @@ fn prioritize_kinds(units: &mut Vec<RepoUnit>) {
 
 const WORKSPACE: &str = ""; // No graph node may have an empty ID.
 
+/// Project a Workflow repository graph as nested, byte-weighted directories.
+/// Summary shows the root, steps adds one level, and structure and full
+/// follow all directory levels within the diagram limits.
+///
+/// # Errors
+/// Returns an error for malformed graphs, unsupported formats, exceeded
+/// resource budgets, or cancellation.
+pub fn repo_graph_to_bubble_book(
+    bytes: &[u8],
+    depth: TransformationDepth,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<GeneratedDiagram> {
+    let source = parse_bounded_json(bytes, limits, cancel)?;
+    if source.get("format").and_then(Value::as_str) != Some("critx.repo-graph/1") {
+        return Err(invalid(
+            "diagram_repo_graph_schema",
+            "bubble_graph requires critx.repo-graph/1",
+        ));
+    }
+    bubbles::project(&source, depth, limits, cancel)
+}
+
 /// Generate a deterministic, bounded multi-depth `regen.diagram/1` book from a
 /// `critx.repo-graph/1` repository overview (including `.critx/repo-graph.forge.json`
 /// human/agent forged annotations) or an evidence-bearing `regen.graph/1` graph.
@@ -5561,6 +5586,7 @@ fn typed_node(id: &str, label: &str, data: NodeData) -> Node {
         data,
         description: String::new(),
         technical: String::new(),
+        weight: None,
         focal: false,
         child: None,
         group: None,

@@ -637,6 +637,15 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": {"const": "bubble_graph"},
+            "metric": {"type": "string", "maxLength": 80}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": [
             "kind"
           ],
@@ -1881,6 +1890,7 @@
           "type": "string",
           "maxLength": 1048576
         },
+        "weight": {"oneOf": [{"type": "null"}, {"type": "number", "exclusiveMinimum": 0}]},
         "focal": {
           "type": "boolean"
         },
@@ -2140,6 +2150,13 @@
       "oneOf": [
         {
           "properties": {
+            "layout": {"properties": {"kind": {"const": "bubble_graph"}}},
+            "nodes": {"minItems": 1, "maxItems": 32},
+            "edges": {"minItems": 0, "maxItems": 64}
+          }
+        },
+        {
+          "properties": {
             "layout": {"properties": {"kind": {"const": "assurance_case"}}},
             "nodes": {"minItems": 1, "maxItems": 12},
             "edges": {"minItems": 0, "maxItems": 16}
@@ -2293,7 +2310,7 @@
         },
         "nodes": {
           "type": "array",
-          "maxItems": 16,
+          "maxItems": 32,
           "items": {
             "$ref": "#/$defs/node"
           },
@@ -2301,7 +2318,7 @@
         },
         "edges": {
           "type": "array",
-          "maxItems": 16,
+          "maxItems": 64,
           "items": {
             "$ref": "#/$defs/edge"
           }

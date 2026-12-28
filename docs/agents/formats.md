@@ -278,7 +278,7 @@ For per-field disposition receipts (`critx.workload-review/2`), canonical four-f
 
 ## CritX Foundation
 
-The matrix lists eight profiles under one `foundation` feature. The readers reject duplicate JSON keys and check the receiving schema after conversion. TOML refuses null with `json_toml_null` and requires representable numbers.
+The matrix lists nine profiles under one `foundation` feature. The readers reject duplicate JSON keys and check the receiving schema after conversion. TOML refuses null with `json_toml_null` and requires representable numbers.
 
 | Format | Accepted records and projections |
 | --- | --- |
@@ -1058,9 +1058,11 @@ A conversion between two requirements formats drops a value only under a named p
 - Caveats a record over these formats can carry ([metrics record](metrics.md#the-metrics-record)): `opaque_not_validated` always; `unresolved_references:N` for a ReqIF side that is a fragment; `unexpanded_includes:N` for an RST side; `pairs_by_address` in pair mode.
 - Pair mode (`--candidate`) has no records of the conversion, so it links elements by address: a value a conversion moved reads as ended at its address and another as carried in its place.
 
+The synthetic conformance fixtures `set-a` through `set-d` cover different structural mappings, round trips and loss policies. Run the paired comparison from `examples/transformations/inputs/requirements`.
+
 ```sh
-regen measure --from reqif --to sysml --input projects/satellite/satellite.reqif \
-  --candidate projects/satellite/satellite.sysml --output paired --select caveats
+regen measure --from reqif --to sysml --input projects/set-d/set-d.reqif \
+  --candidate projects/set-d/set-d.sysml --output paired --select caveats
 ```
 
 ```text

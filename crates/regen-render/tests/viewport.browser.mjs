@@ -78,10 +78,9 @@ export async function retainedFocusCamera(book) {
   const view=activeView(book),host=camera(view),node=childNode(view),results=[];
   await option(view,'framing','focus');
   for (const navigation of ['breadcrumb','browser-back']) {
-    await click(node); await changeZoom(view);
+    await changeZoom(view);
     const before=host.regenViewport.snapshot();
-    const child=view.querySelector('.rgd-focus-cue [data-rgd-child]');
-    require(child,'Selected native component must expose its child link.'); await click(child);
+    await click(node);
     require(activeView(book)!==view,'Child navigation did not enter another native view.');
     if(navigation==='breadcrumb'){
       await click(book.querySelector('.rgd-view-picker > summary'));
@@ -159,12 +158,15 @@ export async function selectionStaysOnCanvas(book) {
   require(place().every((value,index)=>Math.abs(value-settledPlace[index])<1),'Selecting a component moved the content below its canvas.');
   require(host.regenViewport.snapshot().zoom>=before.zoom,'Selecting a component zoomed away from it.');
   readable(view,host);
-  require(!view.querySelector('.rgd-focus-cue').hidden,'Selection did not open the inspector.');
+  require(view.querySelector('.rgd-focus-cue').hidden && node.hasAttribute('data-selected'),'An ordinary selection must stay on the drawing.');
   require(!records.open,'A first click exposed deep source records.');
   const target=document.getElementById(location.hash.slice(1));
   require(target?.closest('svg.rgd-svg'),'A normal reading selection points at off-canvas metadata.');
   for (const detail of [1,2]) node.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,button:0,detail,view:window}));await settled();
-  require(records.open,'Deliberate double activation did not open deeper detail.');
+  require(!records.open,'Double-clicking a leaf component must stay on the canvas rather than opening source records.');
+  await click(view.querySelector('.rgd-more > summary'));
+  await click(records.querySelector(':scope > summary'));
+  require(records.open,'Explicit source-records disclosure did not open.');
   await click(records.querySelector('[data-rgd-action="return"]'));
   require(!records.open && Math.abs(scrollY-position[1])<1,'Return from detail did not restore the reading position.');
   return {name:'content-first-selection',node:node.dataset.node,before,after:host.regenViewport.snapshot(),position};
@@ -184,16 +186,17 @@ export async function componentPickerFocus(book) {
   require(view.querySelector('.rgd-focus-heading > strong').textContent===view.querySelector(`[data-detail-node="${CSS.escape(entry.dataset.node)}"] summary`).textContent,
     'The selected component does not have its readable source label in the inspector.');
   require(!view.querySelector('.rgd-source-records').open,'Component selection opened deep source records.');
-  // Relationship entries walk the graph and keep reading in the inspector.
-  const next=view.querySelector('.rgd-focus-relations li > a[data-rgd-select-kind="node"]');
+  // Relationship entries in the drawer return focus to the selected node.
+  const next=view.querySelector('.rgd-more .rgd-focus-relations li > a[data-rgd-select-kind="node"]');
   if(next){
+    await click(view.querySelector('.rgd-more > summary'));
     const target=next.dataset.rgdSelectId; await click(next);
     require(view.querySelector('svg [data-node][data-selected]')?.dataset.node===target,'A relationship entry did not select its neighbour.');
-    require(document.activeElement===view.querySelector('.rgd-focus-heading > strong'),'Following a relationship lost the inspector heading.');
+    require(document.activeElement.dataset.node===target,'Following a relationship lost the selected node.');
     readable(view,host);
   }
-  await click(view.querySelector('[data-rgd-action="clear"]'));
-  require(view.querySelector('.rgd-focus-cue').hidden && host.regenViewport.snapshot().home===true,'Clear did not restore the opening view.');
+  await click(button(view,'Back to the opening view'));
+  require(view.querySelector('.rgd-focus-cue').hidden && host.regenViewport.snapshot().home===true,'Reset did not restore the opening view.');
   return {name:'keyboard-entry-and-relationship-walk',component:entry.dataset.node,focused,position};
 }
 // Camera actions may change availability, never the target under the pointer.
@@ -299,21 +302,18 @@ export async function openingViewReadable(book) {
   } else require(visible(tools),'A larger world needs local navigation.');
   return {name:'opening-view-readable',fits,scale,arrangement:shown.dataset.rgdArrangement,names:Math.min(...names,Infinity),labels:Math.min(...labels,Infinity)};
 }
-// The open inspector takes a track inside the frame; it never floats above the article.
+// Ordinary selection highlights the drawing and leaves the article in place.
 export async function inspectorFloats(book) {
   const view=activeView(book),shown=drawing(view),node=shown.querySelector('a.rgd-node'),cue=view.querySelector('.rgd-focus-cue');
   shown.closest('figure').scrollIntoView({block:'center',behavior:'instant'});
   require(node && cue,'A selectable native component and its detail panel are required.');
   const place=()=>[scrollX,scrollY,document.documentElement.scrollHeight],before=place();
   await click(node);
-  require(!cue.hidden && cue.getClientRects().length>0,'Selection did not show the detail panel.');
-  require(place().every((value,index)=>Math.abs(value-before[index])<1),'Showing the detail panel scrolled the page or changed its height.');
-  const box=cue.getBoundingClientRect(),own=(node.querySelector('[data-role="bounds"],[data-role="silhouette"]')||node).getBoundingClientRect();
-  require(box.right<=own.left+1 || box.left>=own.right-1 || box.bottom<=own.top+1 || box.top>=own.bottom-1,'The detail panel covers the component it describes.');
-  const frame=view.querySelector('.rgv-workspace').getBoundingClientRect();
-  require(box.top>=0 && box.bottom<=innerHeight+1 && box.left>=0 && box.right<=innerWidth+1,'The detail panel is not wholly on screen.');
-  require(box.top>=frame.top-1 && box.bottom<=frame.bottom+1 && box.left>=frame.left-1 && box.right<=frame.right+1,'The detail panel escaped its frame.');
-  require(!cue.querySelector('a[data-rgd-details]') && all(cue,'a').every(link=>link.matches('[data-rgd-child],.rgd-focus-relations li > a')),'The panel carries only its neighbours and its one authored link.');
+  require(cue.hidden && !view.querySelector('.rgv-context-row').checkVisibility(),'Ordinary nodes must not open a floating inspector.');
+  require(place().every((value,index)=>Math.abs(value-before[index])<1),'Selection changed the page position or height.');
+  const box=node.getBoundingClientRect();
+  require(node.hasAttribute('data-selected') && view.querySelector('svg [data-relation-focus]'),'Missing selection or incident edge.');
+  require(!cue.querySelector('[data-rgd-direction]') && view.querySelector('.rgd-more [data-rgd-direction] li'),'The text alternative must retain the relationship list.');
   node.focus({preventScroll:true});
   node.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})); await settled();
   require(cue.hidden && !view.querySelector('svg [data-selected]'),'Escape did not clear the selection and its detail panel.');

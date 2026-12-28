@@ -60,6 +60,7 @@ fn verify_project(
         return Err(stale("the showcase differs from its measured model"));
     }
     let (parent, names): (&str, &[&str]) = match project {
+        "documentation/showcase/value-trace" => (project, &["catalog.yaml", "summary.html.tera"]),
         "report-mapping" => (project, &["diagnostics.jsonl", "clippy-jsonl.toml"]),
         "specification" => (project, &["entries.md"]),
         "transformations/showcases/csv" => (
@@ -78,8 +79,8 @@ fn verify_project(
                 "expected/note.xml",
             ],
         ),
-        "transformations/inputs/requirements/projects/satellite"
-        | "transformations/inputs/requirements/projects/medical" => (
+        "transformations/inputs/requirements/projects/set-d"
+        | "transformations/inputs/requirements/projects/set-c" => (
             project,
             &[
                 "records.json",
@@ -679,13 +680,14 @@ pub(super) fn produce(
 ) -> Result<Case> {
     let project = |directory: &str| Case::project(root, directory, excluded, limits);
     match producer {
-        "specification-to-model" => project("transformations/inputs/requirements/projects/medical"),
-        "supplier-export" => project("transformations/inputs/requirements/projects/satellite"),
+        "specification-to-model" => project("transformations/inputs/requirements/projects/set-c"),
+        "supplier-export" => project("transformations/inputs/requirements/projects/set-d"),
         "csv-round-trip" => project("transformations/showcases/csv"),
         "xml-round-trip" => project("transformations/showcases/xml"),
         "markdown-round-trip" => project("transformations/showcases/html"),
         "mapped-findings" => project("report-mapping"),
         "specification-import" => project("specification"),
+        "value-trace" => project("documentation/showcase/value-trace"),
         "document-engine" => DOCUMENT.recorded(root, limits),
         "deployment-review" => DEPLOYMENT.recorded(root, limits),
         _ => Err(Error::invalid("docs_showcase", "unknown closed producer")),

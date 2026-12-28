@@ -1,8 +1,6 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 {% set_global page_group = "" %}
-{% set_global page_group_label = "" %}
-{% set_global page_group_icon = "book" %}
 {% set_global planned = [] %}
 {# Index selected routes once instead of filtering the entire guide for every link. #}
 {% set nav_by_id = navigation | group_by(attribute="id") %}
@@ -31,8 +29,6 @@
   {% set_global planned = planned | concat(with=group.pages) %}
   {% if translation_id in group.pages %}
     {% set_global page_group = group.id %}
-    {% set_global page_group_label = group.label %}
-    {% if group.icon is defined and group.icon != "" %}{% set_global page_group_icon = group.icon %}{% endif %}
   {% endif %}
 {% endfor %}
 {% endif %}
@@ -137,7 +133,9 @@
       <button class="btn btn-secondary" type="reset" data-icon="reset">Reset reading options</button>
     </form>
     </details>
-    {% if shared.regen_brand is defined and shared.regen_brand %}<a class="btn repository-link" data-icon="logo-github" href="https://github.com/CritX-AI/ReGen" aria-label="ReGen on GitHub" title="ReGen on GitHub"></a>{% endif %}
+    {% set repository = shared.repository_url | default(value="") %}
+    {% if not repository and shared.regen_brand is defined and shared.regen_brand %}{% set repository = "https://github.com/CritX-AI/ReGen" %}{% endif %}
+    {% if repository %}<a class="btn repository-link" data-icon="logo-github" href="{{ repository }}" aria-label="{{ project.title }} on GitHub" title="{{ project.title }} on GitHub"></a>{% endif %}
     {# Navigation is simply present beside the article on wide screens; on narrow ones this one control opens it as a sheet under the header. #}
     <details class="docs-navigation" data-guide-navigation data-header-sheet>
       <summary class="btn btn-ghost" data-icon="menu"><span>Guides</span></summary>
@@ -260,7 +258,8 @@
       </nav>
     </details>
   </header>
-  {% if shared.regen_brand is defined and shared.regen_brand %}{% set is_route_map = translation_id == "map" and shared.reading_outcomes is defined and shared.reading_outcomes %}{% else %}{% set is_route_map = translation_id == "map" and shared.groups is defined and shared.groups | length > 0 %}{% endif %}
+  {% set route_map = shared.enable_route_map | default(value=false) %}
+  {% if shared.regen_brand is defined and shared.regen_brand %}{% set is_route_map = route_map and translation_id == "map" and shared.reading_outcomes is defined and shared.reading_outcomes %}{% else %}{% set is_route_map = route_map and translation_id == "map" and shared.groups is defined and shared.groups | length > 0 %}{% endif %}
   <div class="docs-layout{% if is_route_map %} docs-map{% endif %}">
     {% set titles = page.data.contents | filter(attribute="level", value=1) | length %}
     {% if page.data.contents | length > titles %}
@@ -276,16 +275,12 @@
     <main id="content" tabindex="-1"{% if page.data.terms is defined and page.data.terms %} data-regen-terms-glossary="{{ page.data.terms.glossary }}" data-regen-terms-exclude="{{ page.data.terms.exclude }}"{% endif %}>
       <nav class="page-tools" aria-label="Page tools">
         <span class="source-tools">
-        {% set map_pages = nav_by_id | get(key="map", default=[]) %}
-        {% if shared.regen_brand is defined and shared.regen_brand and page_group and shared.reading_outcomes is defined and shared.reading_outcomes and map_pages %}{% set map_page = map_pages | first %}<a class="badge group-place" data-icon="{{ icons[page_group_index] }}" href="{{ map_page.path }}#map-{{ page_group }}">{{ labels[page_group_index] }}</a>
-        {% elif shared.regen_brand is defined and shared.regen_brand and translation_id in shared.crates %}<span class="badge" data-track="agent" data-icon="cube">Package: agent track</span>
+        {% if shared.regen_brand is defined and shared.regen_brand and translation_id in shared.crates %}<span class="badge" data-track="agent" data-icon="cube">Package: agent track</span>
         {% elif shared.regen_brand is defined and shared.regen_brand and on_package %}<span class="badge" data-track="agent" data-icon="document">Source note: agent track</span>
         {% elif shared.regen_brand is defined and shared.regen_brand and on_agent %}<span class="badge" data-track="agent" data-icon="terminal">Agent track</span>
-        {% elif page_group and page_group_label %}<span class="badge group-place" data-icon="{{ page_group_icon }}">{{ page_group_label }}</span>
-        {% elif page.data.verbatim_file is defined and page.data.verbatim_file %}<span class="badge" data-icon="document">Text file</span>
-        {% else %}<span class="badge" data-icon="book">Guide</span>{% endif %}
+        {% endif %}
         <a class="resource-link" data-icon="download" title="Original source" href="{{ page.data.source_url }}"><span>{% if page.data.verbatim_file is defined and page.data.verbatim_file %}Raw text{% else %}Source file{% endif %}</span></a><a class="resource-link" data-icon="flow-data" title="Explore source path" href="#regen-documentation-source-path"><span>Source path</span></a></span>
-        {% if shared.regen_brand is defined and shared.regen_brand %}<span class="feature-tools">
+        {% if shared.regen_brand is defined and shared.regen_brand and page.data.features %}<span class="feature-tools">
           {% set feature_page = nav_by_id | get(key="features", default=[]) | first %}
           {% for feature in page.data.features %}
           {% if feature_page %}
@@ -296,19 +291,24 @@
           <span class="feature-badge" data-feature="{{ feature }}" title="Build feature outside the default build">{{ feature }}</span>
           {% endif %}
           {% endfor %}</span>{% endif %}
+        {% if page.data.assurance is defined and page.data.assurance | length > 0 %}
+        <details class="doc-assurance-menu">
+          <summary class="resource-link" data-icon="list-checked"><span>Assurance</span></summary>
+          <ul class="doc-assurance-menu__list" role="list">
+          {% for claim in page.data.assurance %}
+            {% set claim_ref = claim %}{% if ":" not in claim %}{% set claim_ref = "regen:" ~ claim %}{% endif %}
+            <li><a class="doc-assurance-chip" data-assurance-claim="{{ claim_ref }}" href="https://critx.ai/assurance/#argument-map-node-{{ claim_ref }}">{{ claim }}</a></li>
+          {% endfor %}
+          </ul>
+        </details>
+        {% endif %}
       </nav>
-      {% if page.data.assurance is defined and page.data.assurance | length > 0 %}
-      <nav class="doc-assurance-links" aria-label="Related assurance claims">
-        <span class="doc-assurance-links__label">Assurance</span>
-        {% for claim in page.data.assurance %}{% set claim_ref = claim %}{% if ":" not in claim %}{% set claim_ref = "regen:" ~ claim %}{% endif %}<a class="doc-assurance-chip" data-assurance-claim="{{ claim_ref }}" href="https://critx.ai/assurance/#argument-map-node-{{ claim_ref }}">{{ claim }}</a>{% endfor %}
-      </nav>
-      {% endif %}
       {% if shared.regen_brand is defined and shared.regen_brand and translation_id == "home" %}
-      {% for task_map in map_pages %}{% for start in nav_by_id | get(key="start", default=[]) %}
+      {% for start in nav_by_id | get(key="start", default=[]) %}
       <aside class="readme-note" aria-label="About this page" data-icon="information">
-        <p>This is the web version of the ReGen README. Start with <a href="{{ task_map.path }}">{{ task_map.title }}</a> or <a href="{{ start.path }}">{{ start.title }}</a>.</p>
+        <p>This is the web version of the ReGen README. See <a href="{{ start.path }}">Getting started</a> for installation and your first conversion.</p>
       </aside>
-      {% endfor %}{% endfor %}
+      {% endfor %}
       {% endif %}
       {# The article starts at the old title bookmark; the new heading keeps its native id. #}
       <article class="cx-flow"{% if shared.regen_brand is defined and shared.regen_brand %}{% if translation_id == "diagram-layouts" %} data-rgd-case-start="diagram"{% elif translation_id == "site" %} id="build-a-site-from-json-and-a-template"{% elif translation_id == "report" %} id="build-a-one-file-report"{% elif translation_id == "diagram-styling" %} id="diagram-styling"{% elif translation_id == "reference" %} id="run-regen-commands-mcp-tools-and-skills"{% endif %}{% endif %}>{% if is_route_map %}

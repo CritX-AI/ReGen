@@ -3,11 +3,11 @@
   "case": {
     "id": "regen",
     "title": "ReGen 2.2 conversion and delivery assurance case",
-    "subject": "ReGen 2.2 conversion across 36 matrix profiles and four additional readers, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
+    "subject": "ReGen 2.2 conversion across 37 matrix profiles and three additional readers, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 42,
-      "predecessor_sha256": "sha256:cbeb2aab2e99f5cde6438caa9ef0e2a280b800041a95d4ae2f014c42d191d2f9"
+      "number": 43,
+      "predecessor_sha256": "sha256:85fca899c4221768c9ae0b39a9c3546e40c0b1550a80951b4a03382091ae4277"
     },
     "modules": []
   },
@@ -31,19 +31,19 @@
           "sha256": "sha256:d39b0fcede4bbfcb3c72fc8e396c7a172a879749474c31075da6e0b907347de3"
         },
         {
-          "path": "examples/transformations/inputs/requirements/projects/medical/delivery.reqif",
+          "path": "examples/transformations/inputs/requirements/projects/set-c/delivery.reqif",
           "sha256": "sha256:4761c726e6715fe15caea0474b7ee65fe7a7acb55047deb9755057862472256b"
         },
         {
-          "path": "examples/transformations/inputs/requirements/projects/medical/mapping.json",
+          "path": "examples/transformations/inputs/requirements/projects/set-c/mapping.json",
           "sha256": "sha256:b20aa5569dd9c09bd5873a8a8794146c4f100c6e3e1b22720aea52d01232a168"
         },
         {
-          "path": "examples/transformations/inputs/requirements/projects/medical/loss.json",
+          "path": "examples/transformations/inputs/requirements/projects/set-c/loss.json",
           "sha256": "sha256:011320d382a91eeca7e4da0c6e662357437db841c8655c12a7fdc23ab902c599"
         },
         {
-          "path": "examples/transformations/inputs/requirements/projects/medical/acquisition-gate.sysml",
+          "path": "examples/transformations/inputs/requirements/projects/set-c/acquisition-gate.sysml",
           "sha256": "sha256:ab88970278d043f96f9a46ee5443c98980804b5bfc626a6c8dbcd445e14de273"
         },
         {
@@ -64,7 +64,7 @@
         },
         {
           "path": "docs/data/format-matrix.json",
-          "sha256": "sha256:21906913be7a10ddeed314ac37ab57c10421fca05bd7b4636d2b49e66e7a1696"
+          "sha256": "sha256:a514f4928945b6ed1e5877034f9eba81c172049f2cb7a0f6bf7854f651c1ccc8"
         }
       ],
       "status": "supported",
@@ -130,7 +130,7 @@
       "id": "G3",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "Under the cited medical and flight-control requirements mappings and loss policies, bidirectional requirement and SysML v2 transformations preserve declared fields, explicit exclusions, and exact directed verification-link endpoints.",
+      "statement": "Under the cited synthetic requirements mappings and loss policies, bidirectional requirement and SysML v2 transformations preserve declared fields, explicit exclusions, and exact directed verification-link endpoints.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -174,7 +174,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/measure.rs",
-        "sha256": "sha256:23e6c7f478a9cb18dac9f103c5a5763293c444f543c8911fefcf14ea68f7a0c9",
+        "sha256": "sha256:aecb2024bf4f9bc33481aecd32a68ca9439ef8dcd5a500fbedc18163fa1d7c4d",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -201,7 +201,7 @@
       "id": "G4",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "The tested site copies assets exactly and its incremental rebuild matches the cold build. The guide covers 36 matrix profiles and four additional readers. The landing page and deployment chapter share a measured case and its element trace. Both starter templates use system fonts and omit brand artwork.",
+      "statement": "The tested site copies assets exactly and its incremental rebuild matches the cold build. The guide covers 37 matrix profiles and three additional readers. The landing page and deployment chapter share a measured case and its element trace. Both starter templates use system fonts and omit brand artwork.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -245,7 +245,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "scripts/check_guide_pages.py",
-        "sha256": "sha256:bd4710f82d3cb039b2fb684051b048ec8e05283b6384c8ea208715bf9dbc8cfa",
+        "sha256": "sha256:5df5f5a0813e7119df3d47267eb8612d760dccc3a0372ef39026f70291e35a15",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -301,7 +301,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-render/src/diagram/graph_layout.rs",
-        "sha256": "sha256:3dc6ed7956bba4ae601500cc2e2ed8e7875cd3495e674b792d8cf02dda90d1c1",
+        "sha256": "sha256:bd27f0d68837a62d2dfe3ea67ee445469776b3a7fd43c5dfff31eb20d3455a54",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -316,7 +316,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-render/src/diagram/tests.rs",
-        "sha256": "sha256:96f9dbf31e81400da71d02e1c35ab1e696a3478038c7c3db34d6f84dc3cfb7ab",
+        "sha256": "sha256:561efe6fe6103316ee1708cbbb1e91120f6793e2979d241c4c6b9002ea5ab602",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -626,13 +626,13 @@
     {
       "id": "Sn53",
       "kind": "solution",
-      "statement": "The CLI tests exercise all 332 direct pairs and 636 chains in the 36 × 36 grid, plus 18 chains involving additional readers. The grid also lists 36 normalizations. Tests compare products for all ten deployment sources, ordered SQL and markup tables, requirement projections and refusal paths.",
+      "statement": "The CLI tests exercise all 342 direct pairs and 646 chains in the 37 × 37 grid, plus 18 chains involving additional readers. The grid also lists 37 normalizations. Tests compare products for all ten deployment sources, ordered SQL and markup tables, requirement projections and refusal paths.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/support/chains.rs",
-        "sha256": "sha256:4a44d21fdc4b5fa68ae3df6ab6c0511da45ff4b1f9d677d84d7bafac70d440c7",
+        "sha256": "sha256:0942b1cf13f6dbc3aa6abb2ce2935e6530bf231c3bf44a31369808cb0cb70030",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -761,7 +761,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/src/documentation_landing.rs",
-        "sha256": "sha256:1a2dedeb6b0770e822b30db9f59a2a6745c2eb8ac23d2b864b1cb205349d9306",
+        "sha256": "sha256:e983d137d75be050d9f477c450ce43de2b190534169202a734d3db6953b1f5d7",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"

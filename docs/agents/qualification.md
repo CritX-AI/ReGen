@@ -30,7 +30,7 @@ Use the [CI results](https://github.com/CritX-AI/ReGen/actions/workflows/ci.yml)
 - **Sites and reports.** Create a site or report with `regen init`, edit its content and shared template, build it with `regen run` and open it with `regen preview`. Check the routes and local links. A missing include or malformed edit must leave the last good generation in place. Restart the preview if you change its frozen launch manifest.
 - **JSON to TOML and back.** Run `regen roundtrip` on the JSON, then compare the TOML with an independently written expectation, including the large integer. Check the way back against the selected relation (JSON values or exact bytes). The two comparisons answer different questions: an incorrect mapping can still be reversible.
 
-Exercise both paths with the CLI built from the pinned sources on a clean machine. The [task map](../map.md) links to the examples; the [Build checks](#build-checks) section describes what a local smoke run establishes.
+Exercise both paths with the CLI built from the pinned sources on a clean machine. Follow the examples in [reading order](../../README.md#read-the-guide-in-order) and consult [Build checks](#build-checks) for the scope of the smoke test.
 
 ### Scope of a check
 
@@ -235,7 +235,7 @@ Hosted CI runs the routine selection in both browsers:
 | Check | Routine selection |
 | --- | --- |
 | Frame audit | Names, icons, the slots each figure's data requires, focus and every announcing action in four width, theme and motion combinations |
-| Panel transitions | Every route into each panel by pointer and keyboard, including complete source and the inspector's digest. The guide's diagrams page and the line-key example cover all four kinds at 1440 and 320 px inline and 1440 px in full screen. |
+| Panel transitions | Every route into each panel by pointer and keyboard, including **Text and settings** and the inspector's digest. The guide's diagrams page and the line-key example cover all four kinds at 1440 and 320 px inline and 1440 px in full screen. |
 | Detail and announcements | A real double click and double tap into a detail view; the live region in native and window-filling full screen |
 | Inspector | **Close details** beside the longest names at 1440, 390 and 320 px; the drawing beside the dock at its default size and at End; the smallest inspector dock |
 | Bar hit areas | Inline: 280, 300, 320, 327, 328, 356, 390, 391, 392 and 880 px. Full screen: 280, 327, 328, 391, 392 and 880 px. |
@@ -262,7 +262,7 @@ Use generated scenes to distinguish the controls available for a full trace, a s
 
 Generate the native guide. The adapter renders every selected page, reconciles source downloads and the archive, and checks local HTML, SVG and CSS links, fragments and resource boundaries before exposing the output. See [Documentation producer](documentation.md) for inventories, prerequisites and ceilings.
 
-Before assembling a release guide, build the default CLI, record the seven project figures plus `document-engine` and `deployment-review`, check the committed agent index, and assemble the guide:
+Before assembling a release guide, build the default CLI, record the eight project figures plus `document-engine` and `deployment-review`, check the committed agent index, and assemble the guide:
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target"
@@ -348,7 +348,7 @@ Use this table to identify where a check runs. For a manual activity, retain the
 | Activity | Runs in | Scope and command |
 | --- | --- | --- |
 | Requirement trace | Not applicable | ReGen reads and traces supplied requirements. It ships no requirement set of its own to check. |
-| Documentation | Native suite checks: Build and check the guide | Record all nine showcase cases with the all-features release CLI and check the agent index with the default release CLI. `python scripts/documentation.py --profile guide --output NEW_DIR` builds the guide, including glossary and local links. `python scripts/check_guide_pages.py NEW_DIR` checks the required pages and index. |
+| Documentation | Native suite checks: Build and check the guide | Record all ten showcase cases with the all-features release CLI and check the agent index with the default release CLI. `python scripts/documentation.py --profile guide --output NEW_DIR` builds the guide, including glossary and local links. `python scripts/check_guide_pages.py NEW_DIR` checks the required pages and index. |
 | Miri | By hand before a release; no workflow runs it. | Append the selector for the host to `cargo +nightly-2026-11-15 miri test --locked --offline`: Linux: `-p regen-allocation-tests --test html_admission object_budget_covers_measured_tree_allocations`; Linux x86_64 and macOS arm64: `-p regen-build --features executable --lib an_empty_worker_pipe_is_nonblocking`; Windows x64: `-p regen-build --features executable --lib system_nonce_is_a_hex_digest`. A run reporting zero passed tests is not a Miri pass. Miri cannot execute `host_fs` directory sync or `CreateDirectoryW`, CPU accounting via `getrusage`, or the WebAssembly linear-memory intrinsic. These tests do not exercise native sandbox setup or child startup; use native tests for those paths. |
 | Dependencies | Native suite checks: Audit locked dependencies | `cargo deny --locked check bans licenses sources` checks the locked all-feature graph against `deny.toml`. The advisories command runs cargo-audit against the pinned RustSec database and records the lock digest and database revision in `CHECKS.json`. |
 | Rust formatting | Native suite checks: Formatting and recorded lint sites | `cargo fmt --all -- --check` on the toolchain in `rust-toolchain.toml`. |

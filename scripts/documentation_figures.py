@@ -94,14 +94,16 @@ def render(binary, work):
         (work / 'book.json').write_text(json.dumps(model, ensure_ascii=False), encoding='utf-8')
         for mode in (['light'] if key == 'review' else ['light', 'dark']):
             config = {'format': 'regen.diagram-config/1', 'theme': 'critx-ai-2026',
-                      'appearance': mode, 'background': 'paper'}
+                      'appearance': mode, 'background': 'transparent'}
             if key != 'review':
                 config['palette'] = palette
             (work / 'style.json').write_text(json.dumps(config), encoding='utf-8')
             run('diagram', '--input', 'book.json', '--config', 'style.json', '--to', 'svg', '--output', 'figure')
             output = (ROOT / 'examples/diagrams/publication/review.svg' if key == 'review'
                       else ROOT / 'assets/readme' / f'{key}-{mode}.svg')
-            yield output, (work / 'figure' / f'view-1-{key}' / 'figure.svg').read_bytes()
+            # These text assets use LF in the checkout, including the embedded font notice.
+            svg = (work / 'figure' / f'view-1-{key}' / 'figure.svg').read_bytes()
+            yield output, svg.replace(b'\r\n', b'\n')
 
 
 def main():

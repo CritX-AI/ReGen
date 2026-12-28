@@ -28,11 +28,11 @@ def output_directory(path):
 # The reconstructed export is byte-identical to the supplier export. The next step names
 # that input explicitly, so the trace command refuses a chain that does not join there.
 CHAINS = {
-    'satellite': ('From supplier export to document and model', 'satellite.reqif', 'Supplier export', [
+    'set-d': ('From supplier export to document and model', 'set-d.reqif', 'Supplier export', [
         ('Document', 'Team document', 'requirements.rst', 'measure/document'),
-        ('Reconstruct', 'Rebuilt export', 'satellite.reqif', 'production/reqif'),
-        ('Model', 'System model', 'satellite.sysml', 'measure/model')]),
-    'medical': ('From specification to model', 'software-requirements.rst', 'Specification', [
+        ('Reconstruct', 'Rebuilt export', 'set-d.reqif', 'production/reqif'),
+        ('Model', 'System model', 'set-d.sysml', 'measure/model')]),
+    'set-c': ('From specification to model', 'software-requirements.rst', 'Specification', [
         ('Export', 'Exchange file', 'delivery.reqif', 'measure/export'),
         ('Model', 'System model', 'acquisition-gate.sysml', 'measure/model')]),
     'csv': ('From CSV to JSON Lines and back', 'test-records.csv', 'CSV table', [

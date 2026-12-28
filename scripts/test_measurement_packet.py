@@ -58,7 +58,7 @@ class MeasurementPacket(unittest.TestCase):
                 dest.with_name('sidecar').write_bytes(b'abc')
             m.pack(root, m.members(root))
             m.verify(root)
-            removed = m.produce.HERE.relative_to(m.LIBRARY) / 'amr/production/rst/regen-metrics.json'
+            removed = m.produce.HERE.relative_to(m.LIBRARY) / 'set-a/production/rst/regen-metrics.json'
             (root / removed).unlink()
             (root / removed.with_name('sidecar')).unlink()
             m.pack(root, m.members(root))

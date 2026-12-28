@@ -3,6 +3,7 @@
 //! Pure rendering consumes captured bytes. Exploration cannot edit or execute anything.
 mod analysis_layout;
 mod assurance;
+mod bubble_layout;
 mod canvas;
 mod case_outline;
 pub mod exchange;
@@ -236,11 +237,15 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
     if let Some(palette) = &book.palette {
         validate_palette(palette)?;
     }
-    let argument = book
+    let deep_book = book
         .views
         .iter()
-        .all(|v| matches!(v.layout, Layout::AssuranceCase {}));
-    let (max_views, max_depth) = if argument { (CASE_VIEWS, 32) } else { (32, 6) };
+        .all(|v| matches!(v.layout, Layout::AssuranceCase {}))
+        || book
+            .views
+            .iter()
+            .all(|v| matches!(v.layout, Layout::BubbleGraph { .. }));
+    let (max_views, max_depth) = if deep_book { (CASE_VIEWS, 32) } else { (32, 6) };
     if book.views.is_empty() || book.views.len() > max_views {
         return Err(invalid(format!("a diagram requires 1..{max_views} views")));
     }
@@ -262,6 +267,7 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
         let case = matches!(view.layout, Layout::AssuranceCase {});
         let (most_nodes, most_edges) = match view.layout {
             Layout::AssuranceCase {} => (assurance::MAX_NODES, assurance::MAX_EDGES),
+            Layout::BubbleGraph { .. } => (bubble_layout::MAX_NODES, bubble_layout::MAX_EDGES),
             Layout::PacketStructure { .. } => (16, 0),
             Layout::FaultTree { .. } => (12, 12),
             _ => (9, 12),
@@ -288,6 +294,12 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
                 return Err(invalid(
                     "metadata.state contradicts owning typed node state",
                 ));
+            }
+            if node
+                .weight
+                .is_some_and(|weight| !weight.is_finite() || weight <= 0.0)
+            {
+                return Err(invalid("node weight must be finite and positive"));
             }
             label(&node.label, 80, true)?;
             label(&node.description, 4096, false)?;
@@ -531,7 +543,10 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
             }
             _ => {}
         }
-        if graph_layout::supports(&view.layout) {
+        if let Layout::BubbleGraph { metric } = &view.layout {
+            label(metric, 80, false)?;
+            bubble_layout::validate(view)?;
+        } else if graph_layout::supports(&view.layout) {
             graph_layout::validate(view)?;
         } else if structured_layout::supports(&view.layout) {
             structured_layout::validate(view)?;
@@ -589,7 +604,9 @@ fn draw(
     cancel: &dyn Cancellation,
     mode: canvas::DrawMode<'_>,
 ) -> Result<Drawing> {
-    if graph_layout::supports(&view.layout) {
+    if matches!(view.layout, Layout::BubbleGraph { .. }) {
+        bubble_layout::draw(view, prefix, limits, cancel, mode)
+    } else if graph_layout::supports(&view.layout) {
         graph_layout::draw(view, prefix, limits, cancel, mode)
     } else if structured_layout::supports(&view.layout) {
         structured_layout::draw(view, prefix, limits, cancel, mode)
@@ -994,6 +1011,7 @@ pub fn render_inline_preview(
         .find(|view| view.id == book.root)
         .ok_or_else(|| invalid("native preview view"))?;
     let mode = canvas::DrawMode {
+        views: &book.views,
         preview: true,
         colors: Some(preview_frame(&colors, &book.root, None)?),
         arrangement: 0,

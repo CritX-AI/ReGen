@@ -6,9 +6,9 @@ Double-click inside the box or choose **Edit** to change the rendered text in pl
 
 Use ReGen 2.2 with **ReGen Dev Inspector 2.2.0** and **ReGen Source Navigation 2.2.0**. In desktop VSCodium, choose **Extensions: Install from VSIX…** and select `critx.regen-2.2.0.vsix`. The extension requires the VS Code API `^1.101.0` and a trusted local workspace. It does not run in a remote or web editor. Installation starts no listener.
 
-## Pair multiple running guides on Linux
+## Pair multiple running guides
 
-Open the project folders in one trusted workspace or open their common parent. Include the checkout that supplies any shared `--resource-root`. ReGen checks each workspace folder and up to 64 immediate child directories for launcher markers every 1.5 seconds. It skips hidden children, symbolic links, `node_modules` and `target`. Add a deeper project directly to the workspace.
+Open one or more project folders in one trusted desktop VSCodium workspace, or open their common parent. Include the checkout that supplies any shared `--resource-root`. ReGen checks each workspace folder and up to 64 immediate child directories for launcher markers every 1.5 seconds. It skips hidden children, symbolic links, `node_modules` and `target`. Add a deeper project directly to the workspace.
 
 When the launcher starts a guide with `./serve.sh --open`, check the listed origins and catalogs. Choose **Pair Once** for this session or **Always Pair This Workspace** (**Always Pair This Folder** for one folder) to reuse the choice for the same set of folders. ReGen also finds guides that were running when you opened the workspace.
 
@@ -85,7 +85,7 @@ If the normalized guide input identifies the original Markdown file but has no r
 
 If copying fails or the attachment changes during a copy, discard the clipboard contents. Check the active attachment and clipboard permissions before copying a new code. A browser message that opening was not confirmed means you should check the editor before selecting again.
 
-1. For a guide with a Linux launcher marker, use [automatic pairing](#pair-multiple-running-guides-on-linux). Run **ReGen: Attach Running Guide** to rescan immediately.
+1. For a guide with a launcher marker, use [automatic pairing](#pair-multiple-running-guides). Run **ReGen: Attach Running Guide** to rescan immediately.
 2. For a manual session, run **ReGen: Attach Preview** (`regen.attach`). Select the catalog, then the private report root. Enter the exact preview origin, such as `http://127.0.0.1:8000`, without a path or trailing slash. The port must be 1024–65535.
    Check the origin, catalog, report directory and workspace folders. Choose **Attach** to allow verified sources under those folders. Repeat for each manual preview. Reattaching the same origin replaces its catalog and keeps other origins connected. Cancel keeps all current attachments. Choose **Open Paired Preview** (`regen.openPaired`) to open a one-use link in the default browser.
 3. To use another browser, choose **ReGen: Copy Pairing Link** (`regen.copyLink`) and open the link there. Each link works once for 90 seconds. Making a new link replaces the unused one, not an existing browser session.

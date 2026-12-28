@@ -37,6 +37,7 @@ impl Text {
             notes,
             technical,
             focal,
+            weight,
             child,
             group,
             stage,
@@ -46,6 +47,7 @@ impl Text {
             || !notes.is_empty()
             || !technical.is_empty()
             || *focal
+            || weight.is_some()
             || child.is_some()
             || group.is_some()
             || stage.is_some()

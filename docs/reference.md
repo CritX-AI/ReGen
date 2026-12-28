@@ -57,7 +57,7 @@ regen convert --from json --to toml --input input.json --output out
 regen normalize --format json --input input.json --output tidy
 ```
 
-The default build supports 40 profiles. The matrix groups 36 of them, including five requirements formats, ten deployment formats and eight CritX Foundation profiles. See [Convert between formats](convert.md) for the complete matrix.
+The default build supports 40 profiles. The matrix groups 37 of them, including five requirements formats, ten deployment formats and nine CritX Foundation profiles. See [Convert between formats](convert.md) for the complete matrix.
 
 For [Markdown with front matter](convert.md#markdown-with-front-matter), select the header syntax explicitly; both profiles normalize the whole file. For [HTML and XHTML](convert.md#convert-markup-through-xhtml), convert between a body fragment and an XHTML document directly.
 

@@ -1,6 +1,8 @@
-<figure class="regen-matrix" id="{{ scope }}"{% if symbolic %} data-symbols{% endif %}><figcaption id="{{ scope }}-title">{{ title }}</figcaption><div class="rgm-key">
+<figure class="regen-matrix" id="{{ scope }}"{% if symbolic %} data-symbols{% endif %}><figcaption>
+{% if scope == "landing-matrix" %}<h2 id="supported-formats"><span id="{{ scope }}-title">{{ title }}</span></h2>{% else %}<span id="{{ scope }}-title">{{ title }}</span>{% endif %}
+<div class="rgm-key">
 {% for key in legend %}<span><b data-rgm="{{ key.symbol }}">{% if not symbolic %}{{ key.mark }}{% endif %}</b> <span id="{{ scope }}-key-{{ key.mark }}">{{ key.meaning }}</span></span>{% endfor %}
-</div><div class="rgm-scroll" tabindex="0" role="region" aria-labelledby="{{ scope }}-title"><table aria-labelledby="{{ scope }}-title {{ scope }}-rows {{ scope }}-columns">
+</div></figcaption><div class="rgm-scroll" tabindex="0" role="region" aria-labelledby="{{ scope }}-title"><table aria-labelledby="{{ scope }}-title {{ scope }}-rows {{ scope }}-columns">
 {% if groups %}<colgroup span="{{ width }}"></colgroup>{% for group in groups %}<colgroup span="{{ group.size }}"></colgroup>{% endfor %}{% endif %}
 <thead><tr><th id="{{ scope }}-rows" class="rgm-rows" rowspan="{% if groups %}3{% else %}2{% endif %}" colspan="{{ width }}" aria-label="{{ row_label }} (rows)">{{ row_label }}</th><th id="{{ scope }}-columns" class="rgm-columns" colspan="{{ columns | length }}" aria-label="{{ column_label }} (columns)"><span>{{ column_label }}</span></th></tr><tr>
 {% if groups %}{% for group in groups %}<th id="{{ scope }}-cg{{ loop.index0 }}" scope="colgroup" colspan="{{ group.size }}"><span>{{ group.name }}</span></th>{% endfor %}</tr><tr>{% endif %}

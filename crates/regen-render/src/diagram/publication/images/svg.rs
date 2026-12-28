@@ -324,6 +324,16 @@ impl<'a> Writer<'a> {
             ) => (),
             _ => return Err(geometry()),
         }
+        let size = if attr(dom, "class") == "rgd-name" {
+            match attr(dom, "data-rgd-size") {
+                "10.5" => "10.5",
+                "11" => "11",
+                "11.5" => "11.5",
+                _ => size,
+            }
+        } else {
+            size
+        };
         ctx.face = Some(preferred);
         preferred.style(preferred, &mut self.out)?;
         self.attribute("font-size", size)?;
@@ -402,6 +412,11 @@ impl<'a> Writer<'a> {
                     (_, "trace", _) => ("none", t.rule, "1"),
                     (_, "leader", _) => ("none", outline, "0.8"),
                     (_, _, "circle") if ctx.role == Role::Label => (outline, "none", "0"),
+                    ("rgd-bubble-preview", _, "circle") => {
+                        self.attribute("fill-opacity", "0.07")?;
+                        self.attribute("stroke-opacity", "0.32")?;
+                        (outline, outline, "1")
+                    }
                     ("rgd-kind-glyph", _, _) => (outline, "none", "0"),
                     ("rgd-type-icon", _, _) => ("none", outline, "1.4"),
                     ("rgd-status-mark", _, _) => (t.ink, "none", "0"),

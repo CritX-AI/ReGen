@@ -18,7 +18,7 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
   const escape = e => {
     if (e.key === 'Escape' && !full()) {
       release();
-      if (view.contains(e.target) && !view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (view.contains(e.target) && !view.querySelector('svg.rgd-svg [data-selected]') && !view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
     }
   };
   // Chromium chooses the overscroll policy before it delivers the wheel.
@@ -68,12 +68,12 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
   // The wheel belongs to the article until the reader engages the drawing.
   // Leave outward deltas uncancelled so the browser can chain to the page.
   const isScrollable = () => view.scrollHeight > view.clientHeight + 1 || view.scrollWidth > view.clientWidth + 1;
-  function wheel(e, zoomBy) {
+  function wheel(e, zoomBy, continuous = false) {
     if (e.defaultPrevented || !active()) return;
     const mode = e.deltaMode;
     const unit = mode === 1 ? 16 : mode === 2 ? view.clientHeight : 1;
     const dy = e.deltaY * unit;
-    if (e.ctrlKey || e.metaKey || e.altKey || !isScrollable()) {
+    if (continuous || e.ctrlKey || e.metaKey || e.altKey || !isScrollable()) {
       if (!dy) return;
       e.preventDefault();
       zoomBy(Math.exp(-dy * .002));

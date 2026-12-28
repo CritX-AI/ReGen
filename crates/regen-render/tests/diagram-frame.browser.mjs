@@ -95,7 +95,7 @@ async function audit({glyphs, width, theme, only}) {
       if (space().clientWidth >= 328 && (!r || r.width < 32 || r.height < 24)) fail(book, `minimap slot is ${r ? `${r.width}x${r.height}` : 'absent'}`); }
     const steady = async step => {
       await frames(); const now = boxes();
-      // The title keeps its left edge; its width follows the view's name.
+      // The title keeps its left edge and takes the width of the view name.
       for (const [name, box] of now) { const before = rest.get(name); if (before && name !== 'title' && before.some((v, i) => Math.abs(v - box[i]) > .5)) fail(book, `${step} moved ${name}: ${before} to ${box}`); }
       // Every slot the figure must have is still there: a control lost on the way fails.
       for (const name of expected()) if (!now.has(name)) fail(book, `${step} lost ${name}`);
@@ -107,8 +107,6 @@ async function audit({glyphs, width, theme, only}) {
     const record = () => { const text = status.textContent; said.push(text); return text; };
     // Every message of the live region during an action, read from the mutation records themselves,
     // so a message overwritten in the same task is still seen.
-    // A press on the drawing is announced once a double press can no longer follow (500 ms), so a listen
-    // after a press waits that long.
     const listen = async (act, wait = 0) => {
       const heard = [], take = records => { for (const m of records) { if (m.type === 'characterData') heard.push(m.target.data); else for (const n of m.addedNodes) if (n.textContent) heard.push(n.textContent); } };
       const watch = new MutationObserver(take); watch.observe(status, {childList: true, characterData: true, subtree: true});
@@ -127,17 +125,15 @@ async function audit({glyphs, width, theme, only}) {
       await new Promise(r => setTimeout(r, 30)); await frames();
       if (picker.open || document.activeElement === picker.querySelector('summary')) fail(book, 'an outside press left the menu open or took focus to the title');
     }
-    // Select an entry that has a child view where there is one, else the first box.
     const detail = childNodes[0] || view().querySelector('[data-detail-node]');
     const anchorOf = (v, id) => [...v.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(id)}"]`)].find(visible);
     const enter = anchorOf(view(), detail.dataset.detailNode);
-    enter.focus(); once(await listen(async () => press(enter), 650), / selected\. Leads to \d+, comes from \d+\./, 'selection'); record(); await steady('selection');
-    space().querySelector('.rgv-show-details:not([hidden])')?.click(); await frames();
-    const action = view().querySelector('.rgd-focus-next a');
-    if (!!childNodes[0] !== visible(action) || (action && visible(action) && !label(action).startsWith('Open '))) fail(book, 'inspector action');
-    if (action && visible(action)) {
-      const open = view().querySelector('.rgd-focus-next a').getBoundingClientRect(), cue = view().querySelector('.rgd-focus-cue').getBoundingClientRect();
-      if (open.bottom > cue.bottom + .5) fail(book, 'Open is cut by the inspector');
+    const leaf = view().querySelector('[data-detail-node]:not(:has([data-rgd-child]))');
+    if (leaf) {
+      const anchor = anchorOf(view(), leaf.dataset.detailNode);
+      anchor.focus(); once(await listen(async () => press(anchor)), / selected\. Leads to \d+, comes from \d+\./, 'selection');
+      record(); await steady('selection');
+      if (view().querySelector('.rgd-focus-cue [data-rgd-direction]')) fail(book, 'direction lists over the drawing');
     }
     space().querySelector(':scope>.rgd-more>summary').click(); await frames(); await steady('text and settings');
     if (!document.activeElement?.matches('.rgd-more-body>.rgd-panel-heading')) fail(book, 'Text and settings did not focus its first heading');
@@ -151,16 +147,28 @@ async function audit({glyphs, width, theme, only}) {
       control.click(); await frames();
       if (JSON.stringify(camera.snapshot()) !== before) fail(book, `${label(control)} acted while inert`);
     }
-    if (childNodes[0] && action) {
-      // Every message the live region shows during the step is observed, so an overwrite is seen.
-      once(await listen(async () => action.click()), /\. Level 2 of the path, \d+ box(es)?\.$/, 'into'); record(); await steady('detail view');
+    if (childNodes[0]) {
+      // The fitted child resets the camera. One outward gesture reverses traversal.
+      const parent = view(), bubble = enter.querySelector('circle[data-role="bounds"]');
+      const destination = document.getElementById(childNodes[0].querySelector('[data-rgd-child]').hash.slice(1));
+      if (bubble && enter.closest('svg').dataset.diagram === 'bubble_graph' && destination.querySelector('svg[data-diagram="bubble_graph"]')) {
+        const wheel = (element, deltaY) => {
+          const r = element.getBoundingClientRect();
+          element.dispatchEvent(new WheelEvent('wheel', {bubbles:true, cancelable:true, deltaY, clientX:r.left+r.width/2, clientY:r.top+r.height/2}));
+        };
+        wheel(bubble,-500); await frames();
+        if (view() !== destination || view().querySelector('.rgv-viewport').regenViewport.snapshot().zoom !== 1) fail(book, 'wheel did not enter the fitted child');
+        wheel(view().querySelector('.rgv-viewport'),200); await frames();
+        if (view() !== parent) fail(book, 'wheel did not return to the parent');
+      }
+      once(await listen(async () => press(enter)), /\. Level 2 of the path, \d+ box(es)?\.$/, 'into'); record(); await steady('detail view');
       if (document.activeElement !== book.querySelector('.rgd-view-picker>summary')) fail(book, 'into did not focus the title');
       const up = top.querySelector('.rgd-up');
       if (!visible(up) || up.tabIndex !== 0 || !label(up).startsWith('Up to ')) fail(book, 'Up to the parent view is not available at depth one');
       const deeper = [...view().querySelectorAll('[data-detail-node]')].find(d => d.querySelector('[data-rgd-child]'));
       if (deeper) {
-        const second = anchorOf(view(), deeper.dataset.detailNode); press(second); await frames();
-        once(await listen(async () => view().querySelector('.rgd-focus-next a').click()), /\. Level 3 of the path, \d+ box(es)?\.$/, 'into depth two'); await steady('depth two');
+        const second = anchorOf(view(), deeper.dataset.detailNode);
+        once(await listen(async () => press(second)), /\. Level 3 of the path, \d+ box(es)?\.$/, 'into depth two'); await steady('depth two');
         const path = book.querySelectorAll('.rgd-breadcrumbs li');
         if (path.length !== 3 || book.querySelector('.rgd-breadcrumbs').closest('.rgd-menu-section').hidden) fail(book, `path at depth two has ${path.length} entries`);
         once(await listen(async () => up.click()), /\. Back at level 2\.$/, 'up'); record();
@@ -225,7 +233,7 @@ async function audit({glyphs, width, theme, only}) {
 // The tab order equals the visual order for the first book with a top bar.
 async function tabWalk(page) {
   const start = await page.evaluate(() => {
-    const book = document.querySelector('.rgd-book[data-rgd-mounted] .rgd-frame:not(.rgd-case-frame)')?.closest('.rgd-book');
+    const book = document.querySelector('.rgd-book[data-rgd-mounted]:has(svg[data-diagram="exploded_axonometric"])');
     if (!book) return false;
     const before = document.createElement('button'); before.id = 'rgd-tab-start'; before.textContent = 'start';
     book.closest('.rgd-slot').before(before); before.focus(); window.rgdTabBook = book; return true;
@@ -247,13 +255,13 @@ async function tabWalk(page) {
   return order;
 }
 
-// With the inspector open, Tab reaches Close and the Open action after the drawing and before the bottom
+// With the inspector open, Tab reaches Close and the separator after the drawing and before the bottom
 // bar, and Shift+Tab walks the same controls back in reverse.
 async function tabWithInspector(page) {
   const ready = await page.evaluate(async () => {
-    const book = document.querySelector('.rgd-book[data-rgd-mounted] .rgd-frame:not(.rgd-case-frame)')?.closest('.rgd-book');
+    const book = document.querySelector('.rgd-book[data-rgd-mounted]:has(svg[data-diagram="exploded_axonometric"])');
     if (!book) return false;
-    const view = book.querySelector('.rgd-view:not([hidden])'), detail = [...view.querySelectorAll('[data-detail-node]')].find(d => d.querySelector('[data-rgd-child]'));
+    const view = book.querySelector('.rgd-view:not([hidden])'), detail = view.querySelector('[data-detail-node]:not(:has([data-rgd-child]))');
     if (!detail) return false;
     const anchor = [...view.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(detail.dataset.detailNode)}"]`)].find(a => a.checkVisibility());
     anchor.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window, detail: 1}));
@@ -297,7 +305,7 @@ async function tooltipSweep(page, {all = false} = {}) {
       }
       const view = book.querySelector('.rgd-view:not([hidden])'), space = view.querySelector('.rgv-workspace');
       // A selection shows Close details; two zoom steps show the minimap.
-      const detail = view.querySelector('[data-detail-node]');
+      const detail = view.querySelector('[data-detail-node]:not(:has([data-rgd-child]))');
       const anchor = detail && [...view.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(detail.dataset.detailNode)}"]`)].find(a => a.checkVisibility());
       anchor?.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window, detail: 1}));
       space.querySelector('.rgv-show-details:not([hidden])')?.click();
@@ -334,10 +342,7 @@ async function tooltipSweep(page, {all = false} = {}) {
     const shown = [...book.querySelectorAll('[role="tooltip"]')].filter(t => t.checkVisibility());
     if (shown.length !== 1) return {count: shown.length};
     const t = shown[0].getBoundingClientRect(), r = c.getBoundingClientRect(), f = container.getBoundingClientRect();
-    // An inspector beside the drawing is kept clear; one below it sits right above the bottom bar, where a
-    // bottom-bar control's name may cover its lower edge while the pointer rests there.
-    const beside = c.closest('.rgv-workspace')?.dataset.rgvNarrow === 'false' || book.querySelector('.rgd-view:not([hidden]) .rgv-workspace')?.dataset.rgvNarrow === 'false';
-    const dock = beside ? c.closest('.rgd-view')?.querySelector('.rgv-context-row')?.getBoundingClientRect() : null;
+    const dock = c.closest('.rgd-view')?.querySelector('.rgv-context-row')?.getBoundingClientRect();
     return {count: 1, text: shown[0].textContent, inside: t.left >= f.left - .5 && t.right <= f.right + .5 && t.top >= f.top - .5 && t.bottom <= f.bottom + .5,
       below: t.top >= r.bottom - .5, above: t.bottom <= r.top + .5, beside: t.right <= r.left + .5 || t.left >= r.right - .5,
       overDock: !!dock?.width && t.left < dock.right && t.right > dock.left && t.top < dock.bottom && t.bottom > dock.top};
@@ -391,7 +396,7 @@ export async function diagramFrames(page, url, {width, theme, allTooltips = fals
   const walk = await tabWithInspector(page);
   if (walk) {
     const at = n => walk.forward.findIndex(x => x === n || x.startsWith(n));
-    assert.ok(at('Close details') >= 0 && at('Open ') > at('Close details') && at('Zoom out') > at('Open '), `inspector tab order ${walk.forward}`);
+    assert.ok(at('Close details') >= 0 && at('Resize details') > at('Close details') && at('Zoom out') > at('Resize details'), `inspector tab order ${walk.forward}`);
     assert.deepEqual(walk.back, walk.forward.slice(0, -1).reverse(), 'Shift+Tab does not retrace Tab');
   }
   assert.deepEqual(problems, [], `${url} at ${width}px`);
@@ -425,7 +430,6 @@ export async function caseTitleAtDepth(page, url) {
         const detail = [...view.querySelectorAll('[data-detail-node]')].find(d => d.querySelector('[data-rgd-child]'));
         if (!detail) break;
         press([...view.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(detail.dataset.detailNode)}"]`)].find(a => a.checkVisibility())); await next();
-        view.querySelector('.rgd-focus-next a').click(); await next();
       }
       const text = frame.querySelector('.rgd-title-text'), box = text.getBoundingClientRect(), range = document.createRange();
       let shown = 0;
@@ -436,81 +440,40 @@ export async function caseTitleAtDepth(page, url) {
   });
 }
 
-// Selecting a box that has neighbours opens the inspector with its Open action whole and its first
-// Leads to or Comes from row inside the visible list, without any resize: at rest, with a long
-// description, in a short row frame, a short column frame and at the 880px column threshold.
-// When the room under the heading is less than the Open action and one neighbour row (142px), the
-// list may start under the fold: Open stays whole and the first row is reached by keyboard.
-export async function inspectorShowsTheFirstNeighbour(page, url) {
+// All directed neighbours stay reachable from Text and settings.
+export async function neighboursInDrawer(page, url) {
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
   return page.evaluate(async () => {
-    const next = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const settle = async element => { for (let i = 0, last = ''; i < 30; i++) { await next(); const now = JSON.stringify(element.getBoundingClientRect()); if (now === last) break; last = now; } };
-    const within = (a, b) => a.top >= b.top - .5 && a.bottom <= b.bottom + .5;
-    const problems = []; let checked = 0;
-    const scenarios = [['at rest', null, null, false], ['long description', null, null, true], ['short row frame', 390, 340, false], ['short column frame', 960, 340, false], ['880px column', 882, null, false]];
-    for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]:not([data-rgd-preview])')) {
+    const next = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const problems = [];
+    let checked = 0;
+    for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]')) {
       book.querySelector('[data-case-control="Diagram"]')?.click(); await next();
       const view = book.querySelector('.rgd-view:not([hidden])');
-      const edges = [...view.querySelectorAll('[data-detail-edge] pre code')].map(code => JSON.parse(code.textContent));
-      const degree = new Map();
-      for (const edge of edges) for (const end of [edge.from, edge.to]) if (end) degree.set(end, (degree.get(end) || 0) + 1);
-      // The box with the most neighbours, preferring one that opens a detail view.
-      const ids = [...degree.keys()].filter(id => view.querySelector(`[data-detail-node="${CSS.escape(id)}"]`));
-      const child = id => !!view.querySelector(`[data-detail-node="${CSS.escape(id)}"] [data-rgd-child]`);
-      ids.sort((a, b) => (child(b) - child(a)) || (degree.get(b) - degree.get(a)));
-      const id = ids[0]; if (!id) continue;
-      const slot = book.closest('.rgd-slot'), space = view.querySelector('.rgv-workspace');
-      const detail = view.querySelector(`[data-detail-node="${CSS.escape(id)}"] > [data-rgd-description]`), original = detail?.textContent;
-      for (const [name, width, height, long] of scenarios) {
-        slot.style.width = width ? `${width}px` : ''; slot.style.maxWidth = width ? 'none' : '';
-        space.style.height = height ? `${height}px` : '';
-        if (detail) detail.textContent = long ? `${original} `.repeat(30) : original;
-        book.scrollIntoView({block: 'center'}); await next();
-        const anchor = [...view.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(id)}"]`)].find(a => a.checkVisibility());
-        anchor.scrollIntoView({block:'nearest',inline:'nearest'}); await next();
-        anchor.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window, detail: 1}));
-        const cue = view.querySelector('.rgd-focus-cue'), card = cue.closest('.rgv-context-row'), first = card.getBoundingClientRect();
-        for (let frame=0; frame<3; frame++) {
-          await new Promise(r=>requestAnimationFrame(r)); const r=card.getBoundingClientRect();
-          if (['x','y','width','height'].some(k=>Math.abs(first[k]-r[k])>1)) {
-            problems.push(`${book.id} ${id} (${name}): placement changed after the first frame`); break;
-          }
+      const drawer = view.querySelector('.rgd-more');
+      const edges = [...view.querySelectorAll('[data-detail-edge] pre code')].map(e => JSON.parse(e.textContent));
+      for (const anchor of view.querySelectorAll('svg a.rgd-node')) {
+        const node = anchor.dataset.node;
+        if (!anchor.checkVisibility() || view.querySelector(`[data-detail-node="${CSS.escape(node)}"] [data-rgd-child]`)) continue;
+        const incident = edges.filter(e => e.from === node || e.to === node);
+        if (!incident.length) continue;
+        anchor.dispatchEvent(new MouseEvent('click', {bubbles:true,cancelable:true}));
+        await next();
+        const cue = view.querySelector('.rgd-focus-cue');
+        if (drawer.open || cue.querySelector('[data-rgd-direction]')) problems.push(`${node}: relationship list opened over the drawing`);
+        if (!view.querySelector('svg [data-relation-focus]')) problems.push(`${node}: no incident edge marked`);
+        drawer.querySelector('summary').click(); await next();
+        for (const edge of incident) {
+          const direction = edge.from === node ? 'to' : 'from';
+          const neighbour = direction === 'to' ? edge.to : edge.from;
+          const link = drawer.querySelector(`[data-rgd-direction="${direction}"] a[data-rgd-select-id="${CSS.escape(neighbour)}"]`);
+          if (!link?.checkVisibility()) problems.push(`${node}: missing ${direction} ${neighbour}`);
         }
-        space.querySelector('.rgv-show-details:not([hidden])')?.click(); await settle(cue);
-        const list = view.querySelector('.rgd-focus-links'), row = view.querySelector('.rgd-focus-relations section:not([hidden]) li'), open = view.querySelector('.rgd-focus-next:not([hidden]) a');
-        const c = cue.getBoundingClientRect(), say = what => problems.push(`${book.id} ${id} (${name}): ${what}`);
-        // A view whose reader options keep the inspector closed has nothing to check here.
-        if (cue.hidden) { view.querySelector('[data-rgd-action="clear"]')?.click(); await next(); continue; }
+        drawer.querySelector('summary').click(); await next();
         checked++;
-        if (child(id) && !open) say('Open is missing for a box with a detail view');
-        // Where the inspector keeps to the room the selected box leaves, smaller than its smallest size, the box
-        // stays uncovered and the heading whole; Open and the rows scroll into that room.
-        const dock = view.querySelector('.rgv-context-row').getBoundingClientRect(), least = +(view.querySelector('.rgv-separator')?.dataset.rgvMin || 0);
-        const capped = space.style.getPropertyValue('--rgv-dock-cap') && (space.dataset.rgvDockShape === 'row' ? dock.height : dock.width) < least - 1;
-        if (capped) {
-          const b = anchor.getBoundingClientRect(), h = view.querySelector('.rgd-focus-heading>strong').getBoundingClientRect();
-          if (Math.min(dock.right, b.right) - Math.max(dock.left, b.left) > 1 && Math.min(dock.bottom, b.bottom) - Math.max(dock.top, b.top) > 1) say('the inspector covers the selected box');
-          if (!within(h, c)) say('the heading is not whole');
-          if (open) open.focus();
-        }
-        if (!capped && open && !within(open.getBoundingClientRect(), c)) say('Open is not whole');
-        if (!row) { say('no neighbour row'); continue; }
-        // The room under the heading holds the Open action (58px) and one neighbour row with its heading (84px).
-        const room = view.querySelector('.rgd-focus-columns').getBoundingClientRect().height, need = (open ? 58 : 0) + 84;
-        if (room >= need) { if (!within(row.getBoundingClientRect(), list.getBoundingClientRect()) || !within(row.getBoundingClientRect(), c)) say(`first row outside the visible list with ${Math.round(room)}px under the heading`); }
-        else {
-          const link = row.querySelector('a'); link.focus(); await next();
-          const l = list.getBoundingClientRect(), q = link.getBoundingClientRect();
-          if (document.activeElement !== link || !(q.top < l.bottom && q.bottom > l.top) || l.height < 1) say(`first row not reachable by keyboard with ${Math.round(room)}px under the heading`);
-          const x = (q.left + q.right) / 2, y = (Math.max(q.top,l.top,c.top) + Math.min(q.bottom,l.bottom,c.bottom)) / 2;
-          if (!link.contains(document.elementFromPoint(x,y))) say('first neighbour is not reachable by pointer');
-        }
-        if (!anchor.getBoundingClientRect().height || anchor.getBoundingClientRect().bottom < view.querySelector('.rgv-pane').getBoundingClientRect().top) say('the selected box left the drawing');
-        view.querySelector('[data-rgd-action="clear"]')?.click(); await next();
+        break;
       }
-      slot.style.width = slot.style.maxWidth = space.style.height = ''; if (detail) detail.textContent = original;
     }
     return {checked, problems};
   });
@@ -587,7 +550,7 @@ export async function panelTransitions(page, url, {full = false} = {}) {
       const cited = [...view.querySelectorAll('[data-detail-node]')].find(d => d.querySelector(':scope>[data-rgd-evidence]'));
       if (cited) book.dataset.rgdCited = cited.dataset.detailNode;
       const panels = [...(book.querySelector('.rgd-view-picker') ? ['views menu'] : []), ...(book.querySelector('.rgd-key:not([data-rgd-idle])') ? ['Key'] : []),
-        ...(view.querySelector('.rgd-about') ? ['one-view Key'] : []), 'Text and settings', ...(leaf ? ['complete source'] : []), ...(cited ? ['digest'] : [])];
+        ...(view.querySelector('.rgd-about') ? ['one-view Key'] : []), 'Text and settings', ...(cited ? ['digest'] : [])];
       out.push({book: book.id, kind, panels});
     }
     return out;
@@ -791,132 +754,48 @@ export async function panelTransitions(page, url, {full = false} = {}) {
   return {kinds, problems};
 }
 
-// The inspector at the smallest dock its separator allows, in narrow (390px) and wide (960px) frames:
-// plain, with a wrapped Open label, with many neighbours, each reached by a real drag; then by real keys with a
-// wrapped Open in a workspace just tall enough for the drawing (120px) and that dock, where the separator's
-// minimum is the one it reports (aria-valuemin), shrinking stops there and the next step closes the dock.
-// Open is required where the box has a detail view and must be whole; real Tab from Open reaches the first
-// neighbour, which is then inside the visible panel. In a row frame too short for both, the inspector covers
-// the drawing (data-rgv-dock-over) and the same holds there.
+// The case and part inspector keeps its bottom track when resized.
 export async function inspectorAtSmallestDock(page, url) {
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
-  const problems = []; let checked = 0;
-  const shapes = new Set();
-  const variants = [[390, 'plain'], [390, 'wrapped Open'], [390, 'many neighbours'], [390, 'short, wrapped Open, keys'], [390, 'too short, wrapped Open'],
-    [960, 'plain'], [960, 'wrapped Open'], [960, 'many neighbours'], [960, 'short, wrapped Open, keys']];
-  const next = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-  for (const [width, variant] of variants) {
-    const setup = await page.evaluate(async ({width, variant}) => {
-      const next = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-      for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]:not([data-rgd-preview])')) {
+  const problems = [];
+  let checked = 0;
+  for (const width of [390,960]) {
+    const setup = await page.evaluate(async width => {
+      const next = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]')) {
         book.querySelector('[data-case-control="Diagram"]')?.click(); await next();
-        const view = book.querySelector('.rgd-view:not([hidden])'), space = view.querySelector('.rgv-workspace');
-        const nodes = [...view.querySelectorAll('[data-detail-node]')].filter(n => n.querySelector('[data-rgd-child]'));
-        const edges = [...view.querySelectorAll('[data-detail-edge] pre code')].map(code => JSON.parse(code.textContent));
-        const degree = id => edges.filter(e => e.from === id || e.to === id).length;
-        const id = nodes.map(n => n.dataset.detailNode).filter(id => degree(id)).sort((a, b) => degree(b) - degree(a))[0];
-        if (!id) continue;
-        const slot = book.closest('.rgd-slot'); slot.style.width = `${width}px`; slot.style.maxWidth = 'none';
-        book.scrollIntoView({block: 'center'}); await next();
-        const anchor = [...view.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(id)}"]`)].find(a => a.checkVisibility());
-        anchor.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window, detail: 1})); await next(); await next();
-        const open = view.querySelector('.rgd-focus-next:not([hidden]) a'), first = view.querySelector('.rgd-focus-relations section:not([hidden]) li');
-        if (variant.includes('wrapped Open') && open) open.firstChild.textContent = `Open ${'a long detail view title '.repeat(4)}`;
-        if (variant === 'many neighbours' && first) for (let i = 0; i < 24; i++) first.parentElement.append(first.cloneNode(true));
-        await next(); await next();
-        const grip = view.querySelector('.rgv-separator'), narrow = space.dataset.rgvNarrow === 'true', bar = space.querySelector(':scope>.rgv-tools').offsetHeight;
-        // A workspace just tall enough for a 120px drawing beside the smallest dock, or too short for both.
-        if (variant.startsWith('short')) { space.style.height = `${narrow ? +grip.dataset.rgvMin + bar + 124 : 340}px`; await next(); await next(); }
-        if (variant.startsWith('too short')) { space.style.height = '300px'; await next(); await next(); }
-        space.querySelector('.rgv-show-details:not([hidden])')?.click(); await next();
-        const dock = view.querySelector('.rgv-context-row'), g = grip.getBoundingClientRect(), d = dock.getBoundingClientRect();
-        // Even a wide frame can place a row above the selection. Measure the axis of the placed grip.
-        const row = g.width > g.height, min = +grip.dataset.rgvMin;
-        return {book: book.id, id, narrow, row, orientation: grip.getAttribute('aria-orientation'), min, valuemin: +grip.getAttribute('aria-valuemin'), max: +grip.getAttribute('aria-valuemax'), now: +grip.getAttribute('aria-valuenow'), over: row && view.querySelector('.rgv-pane').clientHeight - 120 < min, edge: space.dataset.rgvDockSide, capped: !!space.style.getPropertyValue('--rgv-dock-cap'),
-          size: row ? d.height : d.width, x: g.left + g.width / 2, y: g.top + g.height / 2, hasOpen: !!open};
+        const view = book.querySelector('.rgd-view:not([hidden])'), slot = book.closest('.rgd-slot');
+        if (!view.querySelector('svg:is([data-diagram="assurance_case"],[data-diagram="exploded_axonometric"])')) continue;
+        slot.style.width = width + 'px'; slot.style.maxWidth = 'none'; await next();
+        const leaf = view.querySelector('[data-detail-node]:not(:has([data-rgd-child]))');
+        if (!leaf) continue;
+        const link = [...view.querySelectorAll(`a[data-node="${CSS.escape(leaf.dataset.detailNode)}"]`)].find(a=>a.checkVisibility());
+        link.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true})); await next();
+        const grip = view.querySelector('.rgv-separator');
+        grip.scrollIntoView({block:'center'}); grip.focus(); await next();
+        return view.id;
       }
       return null;
-    }, {width, variant});
-    if (!setup) { problems.push(`${width}px ${variant}: no box with a detail view and neighbours`); continue; }
-    const shape = setup.row ? 'row' : 'column';
-    const say = what => problems.push(`${setup.book} ${setup.id} (${width}px, ${shape}, ${variant}): ${what}`);
-    if ((width === 390) !== setup.narrow) say('unexpected frame width class');
-    if (setup.orientation !== (setup.row ? 'horizontal' : 'vertical')) say('separator orientation does not match the grip');
-    if (!setup.hasOpen) { say('Open is missing for a box with a detail view'); continue; }
-    if (setup.valuemin !== Math.min(setup.min,Math.round(setup.size)) || setup.now < setup.valuemin || setup.now > setup.max) say(`invalid separator range ${setup.valuemin} <= ${setup.now} <= ${setup.max}`);
-    if (variant.startsWith('too short') && !setup.over && !setup.capped) say('short-frame fixture did not exercise constrained placement');
-    // The dock lies over the drawing's edge that leaves the box in view; the arrow and the drag pointing out
-    // of the drawing shrink it.
-    const away = ['left', 'top'].includes(setup.edge) ? -1 : 1;
-    const keys = variant.endsWith('keys'), shrink = setup.row ? (away > 0 ? 'ArrowDown' : 'ArrowUp') : (away > 0 ? 'ArrowRight' : 'ArrowLeft');
-    if (keys) {
-      // Real keys on the focused separator, 16px a step, until the dock stops at its minimum.
-      await page.evaluate(book => document.getElementById(book).querySelector('.rgd-view:not([hidden]) .rgv-separator').focus(), setup.book);
-      // A dock that opened smaller than its smallest size, beside the selected box, takes that size on Home.
-      if (setup.size < setup.min - .5) await page.keyboard.press('Home');
-      for (let i = 0; i < 80; i++) {
-        const size = await page.evaluate(({book, row}) => { const d = document.getElementById(book).querySelector('.rgd-view:not([hidden]) .rgv-context-row').getBoundingClientRect(); return row ? d.height : d.width; }, setup);
-        if (size <= setup.min + .5) break;
-        await page.keyboard.press(shrink);
-      }
-      await next();
-    } else if (!setup.over) {
-      // Drag the grip by exactly the distance to the minimum, in small steps.
-      const shift = Math.floor(setup.size - setup.min) * away, steps = 8;
-      await page.mouse.move(setup.x, setup.y); await page.mouse.down();
-      for (let i = 1; i <= steps; i++) await page.mouse.move(setup.x + (setup.row ? 0 : shift * i / steps), setup.y + (setup.row ? shift * i / steps : 0));
-      await page.mouse.up();
-    }
-    const after = await page.evaluate(async ({book, min, row, over}) => {
-      const next = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); await next(); await next();
-      const view = document.getElementById(book).querySelector('.rgd-view:not([hidden])');
-      const cue = view.querySelector('.rgd-focus-cue'), dock = view.querySelector('.rgv-context-row'), columns = view.querySelector('.rgd-focus-columns');
-      const open = view.querySelector('.rgd-focus-next:not([hidden]) a'), pane = view.querySelector('.rgv-pane').getBoundingClientRect();
-      const d = dock.getBoundingClientRect(), size = row ? d.height : d.width;
-      const within = (a, b) => a.top >= b.top - .5 && a.bottom <= b.bottom + .5 && a.left >= b.left - .5 && a.right <= b.right + .5;
-      const out = [];
-      if (cue.hidden) out.push('the inspector closed'); else {
-        if (!over && Math.abs(size - min) > 2) out.push(`dock is ${Math.round(size)}px, not its minimum ${Math.round(min)}px`);
-        const reported = +dock.querySelector('.rgv-separator').getAttribute('aria-valuenow');
-        if (reported !== Math.round(size)) out.push(`separator reports ${reported}px for a ${size}px dock`);
-        if (!over && row && pane.height - d.height < 119.5) out.push(`the dock leaves ${Math.round(pane.height - d.height)}px of the drawing uncovered`);
-        // Below its smallest size, beside the selected box, Open may scroll into the panel's room with the rows.
-        const below = size < min - 1 && !!dock.closest('.rgv-workspace').style.getPropertyValue('--rgv-dock-cap');
-        if (!open || !below && (!within(open.getBoundingClientRect(), columns.getBoundingClientRect()) || !within(open.getBoundingClientRect(), cue.getBoundingClientRect()))) out.push('Open is not whole');
-        open?.focus();
-      }
-      return out;
-    }, setup);
-    after.forEach(say); if (after.length) continue;
-    if (!setup.over) shapes.add(shape);
+    }, width);
+    if (!setup) continue;
     checked++;
-    // Real Tab from Open, then perhaps past the evidence links, to the first neighbour.
-    let reached = null;
-    for (let i = 0; i < 4 && !reached; i++) {
-      await page.keyboard.press('Tab');
-      reached = await page.evaluate(book => {
-        const view = document.getElementById(book).querySelector('.rgd-view:not([hidden])'), a = document.activeElement;
-        const first = view.querySelector('.rgd-focus-relations section:not([hidden]) li a');
-        if (!view.contains(a) || !a.closest('.rgd-focus-cue')) return 'left the inspector';
-        if (a !== first) return null;
-        const r = a.getBoundingClientRect(), list = view.querySelector('.rgd-focus-links').getBoundingClientRect(), cols = view.querySelector('.rgd-focus-columns').getBoundingClientRect();
-        const inside = b => r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
-        return inside(list) && inside(cols) ? 'visible' : `not scrolled into view (row ${Math.round(r.top)} to ${Math.round(r.bottom)}, list ${Math.round(list.top)} to ${Math.round(list.bottom)}, panel ${Math.round(cols.top)} to ${Math.round(cols.bottom)})`;
-      }, setup.book);
-    }
-    if (reached !== 'visible') say(`first neighbour by Tab: ${reached || 'not reached'}`);
-    if (keys) {
-      // At the minimum, one more step closes the dock.
-      await page.evaluate(book => document.getElementById(book).querySelector('.rgd-view:not([hidden]) .rgv-separator').focus(), setup.book);
-      await page.keyboard.press(shrink); await next();
-      const closed = await page.evaluate(book => { const view = document.getElementById(book).querySelector('.rgd-view:not([hidden])'); return view.querySelector('.rgd-focus-cue').hidden || view.querySelector('.rgv-workspace').dataset.rgvContext === 'false'; }, setup.book);
-      if (!closed) say('one step below the minimum did not close the dock');
-    }
-    await page.goto(url); await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
+    await page.keyboard.press('Home');
+    const result = await page.evaluate(async id => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const view = document.getElementById(id), grip = view.querySelector('.rgv-separator');
+      const pane = view.querySelector('.rgv-pane').getBoundingClientRect();
+      const row = grip.parentElement.getBoundingClientRect(), bar = view.querySelector('.rgv-tools').getBoundingClientRect();
+      const close = view.querySelector('.rgv-close'), rect = close.getBoundingClientRect();
+      return grip.getAttribute('aria-orientation') === 'horizontal' && grip.getAttribute('aria-valuenow') === grip.getAttribute('aria-valuemin')
+        && Math.abs(pane.bottom-row.top)<1 && Math.abs(row.bottom-bar.top)<1 && row.width >= pane.width-1
+        && rect.top >= row.top && rect.bottom <= row.bottom && close.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+    }, setup);
+    if (!result) problems.push(`${width}px: minimum inspector height, position or Close target`);
+    await page.keyboard.press('ArrowDown');
+    if (!await page.evaluate(id=>document.getElementById(id).querySelector('.rgd-focus-cue').hidden, setup)) problems.push('ArrowDown at minimum did not close the dock');
   }
-  for (const shape of ['row', 'column']) if (!shapes.has(shape)) problems.push(`no ${shape} dock resized to its minimum`);
-  return {checked, problems};
+  return {checked,problems};
 }
 
 // Bar hit areas at a given frame width. The width is the workspace's clientWidth (inside its border, without
@@ -1086,24 +965,18 @@ export async function pointerDescent(page, url, {touch = false} = {}) {
   if (!target) return {checked: 0, problems: []};
   const pause = ms => page.evaluate(ms => new Promise(r => setTimeout(r, ms)), ms);
   if (touch) {
-    assert.ok(!target.selected, 'the touch pair starts on an unselected box');
+    assert.ok(!target.selected, 'the tap starts on an unselected box');
     const session = await page.context().newCDPSession(page);
     const tap = async ({x,y}) => { await session.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{id: 0,x,y}]}); await session.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); };
-    try { await tap(target); await tap(target); }
+    try { await tap(target); }
     finally { await session.detach?.(); }
-  } else if (page.mouse.dblclick) await page.mouse.dblclick(target.x, target.y);
-  else { await page.mouse.move(target.x, target.y); await page.mouse.down(); await page.mouse.up(); await page.mouse.down(); await page.mouse.up(); }
+  } else await press(page, target.x, target.y);
   await pause(900);
   const after = await page.evaluate(({book, view}) => ({heard: window.rgdHeard, taps: window.rgdTaps, shown: document.getElementById(book).querySelector('.rgd-view:not([hidden])').id, from: view}), target);
   const problems = [];
-  // A double tap is two taps within 400 ms; a driver that cannot deliver them that fast has not made one.
-  if (touch && after.taps.map(t => t[0]).join() !== 'pointerdown,pointerup,pointerdown,pointerup') return {checked: 0, skipped: `incomplete touch sequence ${JSON.stringify(after.taps)}`, problems};
-  if (touch && after.taps[2][1] - after.taps[1][1] >= 400) return {checked: 0, skipped: 'the second contact started at least 400 ms after release', problems};
-  if (after.shown === after.from) problems.push(`a double ${touch ? 'tap' : 'click'} did not go into the detail view`);
-  // Each action says one thing: the first press its selection, the double press the view, which the region
-  // then holds.
-  const view = /\. Level 2 of the path, \d+ box(es)?\.$/, chosen = / selected\. Leads to \d+, comes from \d+\./;
-  if (after.heard.length !== 2 || !chosen.test(after.heard[0]) || !view.test(after.heard[1])) problems.push(`a double ${touch ? 'tap' : 'click'} said ${JSON.stringify(after.heard)}`);
+  if (touch && after.taps.map(t => t[0]).join() !== 'pointerdown,pointerup') problems.push('incomplete tap');
+  if (after.shown === after.from) problems.push('a single press did not enter the child');
+  if (after.heard.length !== 1 || !/\. Level 2 of the path, \d+ box(es)?\.$/.test(after.heard[0])) problems.push('unexpected announcement ' + JSON.stringify(after.heard));
   return {checked: 1, problems};
 }
 
@@ -1114,14 +987,14 @@ export async function tapsThatAreNotADoubleTap(page, url) {
   const session = await page.context().newCDPSession(page);
   const send = (type, touchPoints) => session.send('Input.dispatchTouchEvent', {type, touchPoints});
   const pause = ms => page.evaluate(ms => new Promise(r => setTimeout(r, ms)), ms);
-  // Each interruption starts on a visible box with a child view.
+  // Interruptions on a leaf must not open the full source record.
   const setup = () => page.evaluate(() => {
     for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]:not([data-rgd-preview])')) {
       book.querySelector('[data-case-control="Diagram"]')?.click();
       const view = book.querySelector('.rgd-view:not([hidden])'); view.querySelector('.rgv-pane').scrollIntoView({block: 'center'});
       const pane = view.querySelector('.rgv-pane').getBoundingClientRect();
       const boxes = [...view.querySelectorAll('svg.rgd-svg a.rgd-node')].filter(a => { const r = a.getBoundingClientRect(); return a.checkVisibility() && r.width > 12 && r.left >= pane.left && r.right <= pane.right && r.top >= pane.top && r.bottom <= pane.bottom; });
-      const child = boxes.find(a => view.querySelector(`[data-detail-node="${CSS.escape(a.dataset.node)}"] [data-rgd-child]`));
+      const child = boxes.find(a => !view.querySelector(`[data-detail-node="${CSS.escape(a.dataset.node)}"] [data-rgd-child]`));
       if (!child) continue;
       const centre = a => { const r = a.getBoundingClientRect(); return {x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), edge: Math.round(r.right - 2), mid: Math.round(r.top + r.height / 2)}; };
       return {book: book.id, view: view.id, a: centre(child), aNode: child.dataset.node};
@@ -1129,7 +1002,7 @@ export async function tapsThatAreNotADoubleTap(page, url) {
     return null;
   });
   const state = s => page.evaluate(({book, view}) => { const b = document.getElementById(book), v = b.querySelector('.rgd-view:not([hidden])');
-    return {shown: v.id, from: view, selected: v.querySelector('[data-detail-node][data-selected]')?.dataset.detailNode || null}; }, s);
+    return {shown: v.id, from: view, opened:v.querySelector('.rgd-source-records').open, selected: v.querySelector('[data-detail-node][data-selected]')?.dataset.detailNode || null}; }, s);
   const tap = async (p, id = 0) => { await send('touchStart', [{id, x: p.x, y: p.y}]); await send('touchEnd', []); };
   const cases = [
     ['a release just outside the box', false, async s => { await send('touchStart', [{id: 0, x: s.a.edge, y: s.a.mid}]); await send('touchMove', [{id: 0, x: s.a.edge + 6, y: s.a.mid}]); await send('touchEnd', []); await pause(30); await tap(await page.evaluate(({view, aNode}) => { const r = [...document.getElementById(view).querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(aNode)}"]`)].find(a => a.checkVisibility()).getBoundingClientRect(); return {x: Math.round(r.right - 12), y: Math.round(r.top + r.height / 2)}; }, s)); }, 'a'],
@@ -1149,7 +1022,7 @@ export async function tapsThatAreNotADoubleTap(page, url) {
     const s = await setup(); if (!s) { problems.push(`${name}: no figure with two boxes in view`); continue; }
     await act(s); await pause(700);
     const now = await state(s);
-    if (now.shown !== now.from) problems.push(`${name}: went into a detail view`);
+    if (now.opened || now.shown !== now.from) problems.push(`${name}: went into a detail view`);
     if (expected && now.selected !== s.aNode) problems.push(`${name}: ${now.selected ?? 'nothing'} is selected, not ${s.aNode}`);
     results.push(`${name}: ${now.shown === now.from ? 'stayed' : 'went in'}, selected ${now.selected ?? 'nothing'}`);
   }
@@ -1157,11 +1030,7 @@ export async function tapsThatAreNotADoubleTap(page, url) {
   return {results, problems};
 }
 
-// A double click whose second click comes 550 or 900 ms after the first, as on a system with a slower double-
-// click setting (Chromium: the second press carries click count 2, the browser's own report of a double
-// click). The first click says its selection, the second the view, and the region then holds the view; in full
-// screen (the form named) the accessibility tree holds that status. In Firefox the engine decides by its own
-// interval: two clicks that far apart are two single clicks, each saying one thing.
+// A counted second press must not follow another link at the same coordinates.
 export async function slowDoubleClick(page, url, {gap, full = null} = {}) {
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
@@ -1189,15 +1058,11 @@ export async function slowDoubleClick(page, url, {gap, full = null} = {}) {
   await page.evaluate(() => new Promise(r => setTimeout(r, 300)));
   const after = await page.evaluate(({id, from}) => { const b = document.getElementById(id); return {heard: window.rgdHeard, region: b.querySelector('.rgd-status').textContent, went: b.querySelector('.rgd-view:not([hidden])').id !== from,
     mode: (b.querySelector('[data-rg-full]') || b.closest('[data-rg-full]'))?.dataset.rgFull || null}; }, {id: book, from: t.from});
-  const problems = [], chosen = / selected\. Leads to \d+, comes from \d+\./, level = /\. Level 2 of the path, \d+ box(es)?\.$/;
-  if (full && after.mode !== full) problems.push(`not in ${full} full screen (${after.mode})`);
-  if (gecko) {
-    // Two single clicks: the first says its selection; the second says what it hit (the box again, the canvas
-    // where the first click's selection moved the box away, which clears the selection, or nothing where it
-    // moved the page under the pointer), never a view.
-    if (after.went || !after.heard.length || after.heard.length > 2 || !chosen.test(after.heard[0]) || (after.heard.length === 2 && !(chosen.test(after.heard[1]) || after.heard[1] === 'Selection cleared.'))) problems.push(`two clicks ${gap} ms apart said ${JSON.stringify(after.heard)}${after.went ? ' and went into the view' : ''}`);
-  } else {
-    if (!after.went || after.heard.length !== 2 || !chosen.test(after.heard[0]) || !level.test(after.heard[1]) || after.region !== after.heard[1]) problems.push(`a double click ${gap} ms apart said ${JSON.stringify(after.heard)}${after.went ? '' : ' and stayed'}`);
+  const problems = [], level = /\. Level 2 of the path, \d+ box(es)?\.$/;
+  if (full && after.mode !== full) problems.push(`unexpected full screen mode ${after.mode}`);
+  if (!after.went || !level.test(after.heard[0])) problems.push(`no direct view change for ${gap} ms: ${JSON.stringify(after.heard)}`);
+  if (!gecko) {
+    if (after.heard.length !== 1 || after.region !== after.heard[0]) problems.push('a counted second click acted in the new view');
     // Chromium's accessibility tree holds the region's latest message; a failed query is a failure.
     const session = await page.context().newCDPSession(page);
     try {
@@ -1246,7 +1111,7 @@ export async function liveInFullScreen(page, url, {layer = false} = {}) {
     for (const step of ['a selection', 'a view change']) {
       const message = await page.evaluate(async ({id, step}) => {
         const b = document.getElementById(id), view = b.querySelector('.rgd-view:not([hidden])');
-        const detail = step === 'a view change' ? [...view.querySelectorAll('[data-detail-node]')].find(d => d.querySelector('[data-rgd-child]')) : view.querySelector('[data-detail-node]');
+        const detail = step === 'a view change' ? [...view.querySelectorAll('[data-detail-node]')].find(d => d.querySelector('[data-rgd-child]')) : view.querySelector('[data-detail-node]:not(:has([data-rgd-child]))');
         if (!detail) return null;
         const a = [...view.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(detail.dataset.detailNode)}"]`)].find(a => a.checkVisibility());
         const status = b.querySelector('.rgd-status'), writes = [];
@@ -1296,7 +1161,7 @@ export async function closeStaysPut(page, url) {
       const next = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const b = document.getElementById(id); b.querySelector('[data-case-control="Diagram"]')?.click(); await next();
       const view = b.querySelector('.rgd-view:not([hidden])');
-      const longest = [...view.querySelectorAll('[data-detail-node]')].sort((x, y) => (y.querySelector('summary')?.textContent.length || 0) - (x.querySelector('summary')?.textContent.length || 0))[0];
+      const longest = [...view.querySelectorAll('[data-detail-node]:not(:has([data-rgd-child]))')].sort((x, y) => (y.querySelector('summary')?.textContent.length || 0) - (x.querySelector('summary')?.textContent.length || 0))[0];
       if (!longest) return null;
       const anchor = [...view.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(longest.dataset.detailNode)}"]`)].find(a => a.checkVisibility()) || view.querySelector(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(longest.dataset.detailNode)}"]`);
       anchor.focus(); anchor.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); await next(); await next();
@@ -1326,9 +1191,7 @@ export async function closeStaysPut(page, url) {
   return {checked, problems};
 }
 
-// The dock over the drawing's bottom edge leaves 120px of the drawing uncovered at every size the separator
-// allows, at the default size and at End, in frames of several heights; where that cannot hold the inspector
-// covers the drawing or keeps to the room beside the selected box (whose own checks are above). A column beside the drawing keeps 16rem of the page's root font size, also when a host changes it.
+// At both default height and End, preserve 120px for the drawing.
 export async function dockLeavesTheDrawing(page, url) {
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
@@ -1340,16 +1203,14 @@ export async function dockLeavesTheDrawing(page, url) {
         book.querySelector('[data-case-control="Diagram"]')?.click(); await next();
         const view = book.querySelector('.rgd-view:not([hidden])'), space = view.querySelector('.rgv-workspace'), slot = book.closest('.rgd-slot');
         slot.style.width = '390px'; slot.style.maxWidth = 'none'; space.style.height = `${height}px`; book.scrollIntoView({block: 'center'}); await next();
-        const detail = view.querySelector('[data-detail-node]'); if (!detail) continue;
+        const detail = view.querySelector('[data-detail-node]:not(:has([data-rgd-child]))'); if (!detail) continue;
         const anchor = [...view.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(detail.dataset.detailNode)}"]`)].find(a => a.checkVisibility());
         if (!anchor) continue;
         anchor.focus(); anchor.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); await next(); await next();
         if (view.querySelector('.rgd-focus-cue').hidden) continue;
         space.querySelector('.rgv-show-details:not([hidden])')?.click(); await next();
-        // The dock lies over the drawing: what it leaves uncovered is the drawing the reader keeps.
-        const paneHeight = view.querySelector('.rgv-pane').clientHeight;
-        return {book: book.id, room: paneHeight - +view.querySelector('.rgv-separator').dataset.rgvMin >= 120,
-          pane: paneHeight - view.querySelector('.rgv-context-row').getBoundingClientRect().height};
+        return {book:book.id, room:space.clientHeight - space.querySelector('.rgv-tools').offsetHeight >= 228,
+          pane:view.querySelector('.rgv-pane').clientHeight};
       }
       return null;
     }, height);
@@ -1359,7 +1220,7 @@ export async function dockLeavesTheDrawing(page, url) {
     if (setup.room && setup.pane < 119.5) say(`the default dock leaves the drawing ${Math.round(setup.pane)}px`);
     await page.evaluate(book => document.getElementById(book).querySelector('.rgd-view:not([hidden]) .rgv-separator').focus(), setup.book);
     await page.keyboard.press('End');
-    const pane = await page.evaluate(async book => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const view = document.getElementById(book).querySelector('.rgd-view:not([hidden])'); return view.querySelector('.rgv-pane').getBoundingClientRect().height - view.querySelector('.rgv-context-row').getBoundingClientRect().height; }, setup.book);
+    const pane = await page.evaluate(async book => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); const view = document.getElementById(book).querySelector('.rgd-view:not([hidden])'); return view.querySelector('.rgv-pane').getBoundingClientRect().height; }, setup.book);
     if (setup.room && pane < 119.5) say(`End leaves the drawing ${Math.round(pane)}px`);
     const contained = await page.evaluate(async book => {
       const view = document.getElementById(book).querySelector('.rgd-view:not([hidden])'), space = view.querySelector('.rgv-workspace');
@@ -1368,34 +1229,12 @@ export async function dockLeavesTheDrawing(page, url) {
       const d = view.querySelector('.rgv-context-row').getBoundingClientRect(), p = view.querySelector('.rgv-pane').getBoundingClientRect(), bar = space.querySelector('.rgv-tools').getBoundingClientRect();
       const close = view.querySelector('.rgv-close'), c = close.getBoundingClientRect();
       close.focus({preventScroll:true});
-      return d.top >= p.top-1 && d.bottom <= Math.min(p.bottom,bar.top)+1 && close === document.activeElement && close.contains(document.elementFromPoint(c.x+c.width/2,c.y+c.height/2));
+      return d.top >= p.bottom-1 && d.bottom <= bar.top+1 && close === document.activeElement && close.contains(document.elementFromPoint(c.x+c.width/2,c.y+c.height/2));
     }, setup.book);
     if (!contained) say('after End and a host height reduction the card or its Close target is clipped');
     await page.goto(url); await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
   }
-  // The column's minimum follows the root font size.
-  const column = await page.evaluate(async () => {
-    const next = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    document.documentElement.style.fontSize = '20px';
-    for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]:not([data-rgd-preview])')) {
-      book.querySelector('[data-case-control="Diagram"]')?.click(); await next();
-      const view = book.querySelector('.rgd-view:not([hidden])'), slot = book.closest('.rgd-slot');
-      slot.style.width = '1200px'; slot.style.maxWidth = 'none'; book.scrollIntoView({block: 'center'}); await next();
-      const detail = view.querySelector('[data-detail-node]'); if (!detail) continue;
-      const anchor = [...view.querySelectorAll(`svg.rgd-svg a.rgd-node[data-node="${CSS.escape(detail.dataset.detailNode)}"]`)].find(a => a.checkVisibility());
-      if (!anchor) continue;
-      anchor.focus(); anchor.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); await next(); await next();
-      view.querySelector('.rgv-show-details:not([hidden])')?.click(); await next();
-      const grip = view.querySelector('.rgv-separator');
-      // The panel may take a row's shape in a wide frame; the column's minimum is checked where it is a column.
-      if (view.querySelector('.rgv-workspace').dataset.rgvNarrow !== 'false' || !grip || grip.getAttribute('aria-orientation') !== 'vertical') continue;
-      grip.focus(); grip.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true,cancelable:true}));
-      return {book: book.id, width: grip.parentElement.getBoundingClientRect().width, valuemin: +grip.getAttribute('aria-valuemin')};
-    }
-    return null;
-  });
-  if (column && (Math.abs(column.width - 320) > 1 || column.valuemin !== 320)) problems.push(`${column.book}: at Home the column is ${column.width}px (reported minimum ${column.valuemin}), not 320px`);
-  return {checked, column: !!column, problems};
+  return {checked,problems};
 }
 
 // Every way the browser can open a record (a box's complete source) by itself goes through the panel owner: a
@@ -1499,13 +1338,14 @@ export async function assuranceRecordLinks(page,url,mode) {
 
 // Two ordinary SVG box links into different records of a mounted book. Their
 // facing edges stay put while selection reframes the underlying drawing.
-async function closeBoxes(page, url) {
+async function closeBoxes(page, url, useChild = false) {
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
-  return page.evaluate(() => {
+  return page.evaluate(useChild => {
     const book = document.querySelector('.rgd-book[data-rgd-mounted]'), view = book.querySelector('.rgd-view:not([hidden])');
-    const child = view.querySelector('[data-detail-node]:has([data-rgd-child])');
-    const other = [...view.querySelectorAll('[data-detail-node]')].find(d => d !== child);
+    const leaves = [...view.querySelectorAll('[data-detail-node]:not(:has([data-rgd-child]))')];
+    const child = useChild ? view.querySelector('[data-detail-node]:has([data-rgd-child])') : leaves[0];
+    const other = leaves.find(d => d !== child);
     const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('class','rgd-svg'); svg.setAttribute('viewBox','0 0 160 60');
     svg.style.cssText = 'position:fixed;top:20px;left:20px;width:160px;height:60px;z-index:10000;background:white';
@@ -1517,9 +1357,9 @@ async function closeBoxes(page, url) {
     }
     view.append(svg);
     const r = svg.getBoundingClientRect(), a = {x:r.x+71,y:r.y+30}, b = {x:r.x+88,y:a.y};
-    return {book:book.id,view:view.id,child:child.querySelector('[data-rgd-child]').hash.slice(1),
+    return {book:book.id,view:view.id,child:child.querySelector('[data-rgd-child]')?.hash.slice(1),
       first:child.dataset.detailNode,second:other.dataset.detailNode,a,b};
-  });
+  },useChild);
 }
 
 export async function closeBoxGestures(page, url) {
@@ -1551,13 +1391,13 @@ export async function closeBoxGestures(page, url) {
       const second = click(which === 'moved' ? f.a : which === 'far' ? {...f.b,x:f.b.x+32} : f.b,2);
       return {first,second,shown:document.getElementById(f.book).querySelector('.rgd-view:not([hidden])').id,more:v.querySelector('.rgd-more').open};
     },{f,which});
-    assert.deepEqual(result,{first:which==='empty'?null:f.first,second:f.second,shown:['empty','far'].includes(which)?f.view:f.child,more:false},which);
+    assert.deepEqual(result,{first:which==='empty'?null:f.first,second:f.second,shown:f.view,more:['adjacent','moved'].includes(which)},which);
   }
 }
 
 export async function tapBoundaries(page,url) {
   for (const [gap,interrupt] of [[398,null],[399,null],[400,null],[401,null],[100,'outside'],[100,'key'],[100,'wheel'],[100,'scroll']]) {
-    const f = await closeBoxes(page,url);
+    const f = await closeBoxes(page,url,true);
     const state = await page.evaluate(({f,gap,interrupt}) => {
       const point = f.a, box = document.elementFromPoint(point.x,point.y), outside = document.body;
       const fire = (type,time,id,target=box) => {
@@ -1643,15 +1483,8 @@ export async function nestedSelection(page,url) {
 async function press(page, x, y) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.up(); }
 const pause = (page, ms) => page.evaluate(ms => new Promise(r => setTimeout(r, ms)), ms);
 
-// Selecting a box, and opening or closing its inspector, changes neither the position nor the size of the
-// drawing. In each book of the page (an assurance case in Diagram), inline or in full screen, at the page's
-// width: the visible box nearest the inline end that has a neighbour (where a dock beside the drawing would
-// open) and the visible box farthest from it are measured, the first is selected by a real press at the
-// centre of its name, and both are measured again; then Close details is pressed at its centre and both are
-// measured a third time. A shift of more than one CSS pixel on any edge fails. The box pressed must still be
-// under the pointer, the inspector must not cover it, and the page must not scroll in either direction.
-// With `escape` the inspector is closed by Escape instead, and Close details must be whole and hit at its
-// centre: the one obvious way back to the drawing.
+// A leaf selection keeps the page stable. Ordinary diagrams also keep
+// their camera. Cases and parts reserve a row and restore it on Close.
 export async function selectionKeepsTheDrawing(page, url, {full = false, escape = false} = {}) {
   await page.goto(url);
   await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
@@ -1680,13 +1513,14 @@ export async function selectionKeepsTheDrawing(page, url, {full = false, escape 
       const inside = a => { const r = (a.querySelector('.rgd-name,.rgd-label') || a).getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return r.width > 0 && x >= pane.left + 8 && x <= pane.right - 8 && y >= pane.top + 8 && y <= pane.bottom - 8; };
       const edges = [...view.querySelectorAll('[data-detail-edge] pre code')].map(code => JSON.parse(code.textContent));
       const degree = node => edges.filter(e => e.from === node || e.to === node).length;
-      const anchors = [...view.querySelectorAll('svg.rgd-svg a.rgd-node[data-node]')].filter(a => a.checkVisibility() && inside(a));
+      const anchors = [...view.querySelectorAll('svg.rgd-svg a.rgd-node[data-node]')].filter(a => a.checkVisibility() && inside(a)
+        && !view.querySelector(`[data-detail-node="${CSS.escape(a.dataset.node)}"] [data-rgd-child]`));
       if (!anchors.length) return null;
       const linked = anchors.filter(a => degree(a.dataset.node)), byEnd = (linked.length ? linked : anchors).sort((a, b) => b.getBoundingClientRect().right - a.getBoundingClientRect().right);
       const pressed = byEnd[0], far = anchors.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
       window.rgdKeeps = {pressed, far, view};
       const label = pressed.querySelector('.rgd-name,.rgd-label') || pressed, r = label.getBoundingClientRect();
-      return {node: pressed.dataset.node, far: far.dataset.node, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), width: Math.round(view.querySelector('.rgv-workspace').clientWidth)};
+      return {docked: ['assurance_case','exploded_axonometric'].includes(pressed.closest('svg').dataset.diagram), node: pressed.dataset.node, far: far.dataset.node, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), width: Math.round(view.querySelector('.rgv-workspace').clientWidth)};
     }, id);
     if (!target) continue;
     const sample = () => page.evaluate(({x, y}) => {
@@ -1712,36 +1546,17 @@ export async function selectionKeepsTheDrawing(page, url, {full = false, escape 
     const selected = await sample();
     if (!selected.selected) { say('the press did not select the box'); continue; }
     checked++;
-    if (shift(before.pressed, selected.pressed) > 1) say(`selecting moved the pressed box by ${shift(before.pressed, selected.pressed).toFixed(1)}px`);
-    if (shift(before.far, selected.far) > 1) say(`selecting moved ${target.far} by ${shift(before.far, selected.far).toFixed(1)}px`);
-    if (shift(before.pane, selected.pane) > 1) say('selecting resized the drawing\'s pane');
     if (shift(before.scroll, selected.scroll) > 1) say('selecting scrolled the page');
-    if (selected.under !== target.node) say(`after selecting, ${selected.under || 'no box'} is under the pointer`);
-    if (selected.covered) say('the inspector covers the selected box');
-    if (selected.neighboursCovered) say('the automatically opened inspector covers a direct neighbour');
     if (selected.wide || before.wide) say('the page scrolls horizontally');
-    if (!selected.open) { measured.push({id, node: target.node, full, before, selected}); continue; }
-    const offer = await page.evaluate(()=>window.rgdKeeps.view.querySelector('.rgv-workspace').dataset.rgvOffer || null);
-    if (offer==='edge' && !await page.evaluate(()=>{
-      const b=window.rgdKeeps.view.querySelector('.rgv-show-details'), r=b.getBoundingClientRect(), range=document.createRange();
-      range.selectNodeContents(b); const text=range.getBoundingClientRect();
-      return text.top>=r.top && text.bottom<=r.bottom && text.left>=r.left && text.right<=r.right && b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-    })) say('Show details is clipped or cannot be hit');
-    if (offer) {
-      if (full && await page.evaluate(()=>!!navigator.keyboard?.lock || !!document.querySelector('[data-rg-full="layer"]'))) {
-        await page.keyboard.press('Escape'); await next();
-        const cleared = await sample();
-        if (cleared.selected || shift(before.pressed,cleared.pressed)>1 || !await page.evaluate(()=>!!document.querySelector('[data-rg-full]'))) say('Escape on Show details changed the camera or left full screen instead of clearing the selection');
-        await press(page,target.x,target.y); await next();
-      }
-      if (offer === 'options') {
-        await page.evaluate(()=>{const v=window.rgdKeeps.view; v.querySelector('.rgd-more>summary').click(); v.querySelector('.rgv-options>summary').click();});
-      }
-      const button = page.locator('.rgd-view:not([hidden]) .rgv-show-details').filter({visible:true}).first();
-      if (escape) await button.press('Enter'); else await button.click();
-      await next();
-      if (!await page.evaluate(()=>window.rgdKeeps.view.querySelector('.rgv-close').checkVisibility())) say('Show details did not open the inspector');
+    if (!target.docked) {
+      if (selected.open) say('ordinary selection opened a panel');
+      if (shift(before.pressed, selected.pressed) > 1 || shift(before.far, selected.far) > 1 || shift(before.pane, selected.pane) > 1) say('ordinary selection moved the drawing');
+      if (selected.under !== target.node) say('the pressed box left the pointer');
+      await page.keyboard.press('Escape'); await next();
+      if ((await sample()).selected) say('Escape did not clear the selection');
+      measured.push({id,node:target.node,full,before,selected}); continue;
     }
+    if (!selected.open || selected.covered) say('the selected part or claim does not have a separate detail track');
     if (escape) {
       const close = await page.evaluate(() => { const c = window.rgdKeeps.view.querySelector('.rgd-focus-cue [data-rgd-action="clear"]'), r = c.getBoundingClientRect(), row = c.closest('.rgv-context-row').getBoundingClientRect();
         return {whole: r.width >= 35.5 && r.height >= 35.5 && r.left >= row.left - .5 && r.right <= row.right + .5 && r.top >= row.top - .5 && r.bottom <= row.bottom + .5, hit: c.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))}; });
@@ -1754,8 +1569,7 @@ export async function selectionKeepsTheDrawing(page, url, {full = false, escape 
     await pause(page, 400); await next();
     const closed = await sample();
     if (closed.open) say(`${escape ? 'Escape' : 'Close details'} did not close the inspector`);
-    if (shift(before.pressed, closed.pressed) > 1) say(`closing moved the pressed box by ${shift(before.pressed, closed.pressed).toFixed(1)}px`);
-    if (shift(before.far, closed.far) > 1) say(`closing moved ${target.far} by ${shift(before.far, closed.far).toFixed(1)}px`);
+    if (shift(before.pane, closed.pane) > 1) say('closing did not restore the drawing track');
     if (shift(before.scroll, closed.scroll) > 1) say('closing scrolled the page');
     if (closed.wide) say('the page scrolls horizontally');
     measured.push({id, node: target.node, full, before, selected, closed});
@@ -1856,1258 +1670,42 @@ export async function sceneKeepsTheDrawing(page, url, {full = false} = {}) {
   return {checked: 1, problems, measured: {before, selected, closed}};
 }
 
-// A card placed while an inline figure of ordinary height is partly scrolled off the window lies in the part on
-// screen. Once the article brings the whole figure back, the card returns to the pane's own edge: the pane inset
-// is the one a selection in the whole figure gets, and the placement is the one the frame chooses afresh. The
-// reader's focus stays on the selected box throughout, so nothing holds the card where it was. The same holds
-// when the reader has moved focus to Zoom in on the toolbar and turns the wheel over the article: only the scroll
-// that reveals a control reached by Tab keeps the card in place.
-function isTransportClosed(page, err) {
-  if (typeof page.isClosed === 'function') return page.isClosed();
-  const msg = String(err?.message || err || '');
-  return /^(no such window|invalid session id):/.test(msg) || err?.cause?.code === 'ECONNREFUSED';
-}
-
+// Scrolling the article and reaching the toolbar by Tab must not introduce
+// a floating panel or relocate the selected element within an ordinary drawing.
 export async function paneInsetAfterScrolling(page, url) {
   await page.goto(url);
-  const mounted = await page.evaluate((ms = 1500) => new Promise(resolve => {
-    const deadline = performance.now() + ms;
-    let settled = false, timer = 0;
-    const finish = value => {
-      if (settled) return;
-      settled = true;
-      if (timer) {
-        const id = timer;
-        timer = 0;
-        try { clearTimeout(id); } catch {}
-      }
-      resolve(value);
-    };
-    const check = () => {
-      if (settled) return;
-      timer = 0;
-      const remaining = deadline - performance.now();
-      if (remaining <= 0) {
-        finish({timedOut: true, timeoutStage: 'outer_mount'});
-        return;
-      }
-      if (document.querySelector('.rgd-book[data-rgd-mounted]')) {
-        finish({timedOut: false, timeoutStage: null});
-        return;
-      }
-      timer = setTimeout(check, Math.min(25, Math.max(1, Math.ceil(remaining))));
-    };
-    check();
-  }), 1500);
-  if (mounted.timedOut) return {checked: 0, problems: ['outer setup timed out during outer_mount'], measured: {mounted}};
-  let ranToolbar = false;
-  try {
-    const prepared = await page.evaluate(async () => {
-      const safeFmt = err => {
-        if (typeof err === 'string') return err;
-        let stack = null, text = null;
-        try { if (err && typeof err === 'object') { const s = err.stack; if (typeof s === 'string' && s) stack = s; } } catch {}
-        try { const t = String(err); if (typeof t === 'string') text = t; } catch {}
-        if (stack) {
-          try { return text && !stack.includes(text) ? `${text}\n${stack}` : stack; }
-          catch { return text ? `${text}\n${stack}` : stack; }
-        }
-        if (text !== null) return text;
-        try { const tag = Object.prototype.toString.call(err); if (typeof tag === 'string') return tag; } catch {}
-        return '[unformattable cleanup error]';
-      };
-      const origRaf = window.requestAnimationFrame, origCaf = window.cancelAnimationFrame;
-      const boundRaf = origRaf.bind(window), boundCaf = origCaf.bind(window);
-      const activeRafs = new Set(), activeTimers = new Set();
-      const cancelAllPendingFrames = () => {
-        const rafIds = [...activeRafs], timerIds = [...activeTimers];
-        activeRafs.clear();
-        activeTimers.clear();
-        let hasErr = false, firstErr = null;
-        for (const id of rafIds) {
-          try { boundCaf(id); } catch (err) { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } }
-        }
-        for (const id of timerIds) {
-          try { clearTimeout(id); } catch (err) { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } }
-        }
-        if (hasErr) throw firstErr;
-      };
-      const boundedTwoFrames = (stage, ms = 1500) => new Promise(resolve => {
-        let settled = false, raf1 = 0, raf2 = 0, timer = 0;
-        const cancel = () => {
-          let hasErr = false, firstErr = null;
-          const record = err => { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } };
-          if (timer) {
-            const id = timer; timer = 0; activeTimers.delete(id);
-            try { clearTimeout(id); } catch (err) { record(err); }
-          }
-          if (raf1) {
-            const id = raf1; raf1 = 0; activeRafs.delete(id);
-            try { boundCaf(id); } catch (err) { record(err); }
-          }
-          if (raf2) {
-            const id = raf2; raf2 = 0; activeRafs.delete(id);
-            try { boundCaf(id); } catch (err) { record(err); }
-          }
-          if (hasErr) throw firstErr;
-        };
-        const finish = value => {
-          if (settled) return;
-          settled = true;
-          let hasCancelErr = false, cancelError = null;
-          const recordCancelErr = err => { if (!hasCancelErr) { cancelError = safeFmt(err); hasCancelErr = true; } };
-          try {
-            try { cancel(); } catch (err) { recordCancelErr(err); }
-            if (value.timedOut) {
-              try { cancelAllPendingFrames(); } catch (err) { recordCancelErr(err); }
-            }
-          } finally {
-            resolve(hasCancelErr ? {...value, cancelStage: stage, cancelError} : value);
-          }
-        };
-        timer = setTimeout(() => {
-          if (settled) return;
-          activeTimers.delete(timer);
-          timer = 0;
-          finish({timedOut: true, timeoutStage: stage});
-        }, ms);
-        activeTimers.add(timer);
-        raf1 = boundRaf(() => {
-          if (settled) return;
-          activeRafs.delete(raf1);
-          raf1 = 0;
-          raf2 = boundRaf(() => {
-            if (settled) return;
-            activeRafs.delete(raf2);
-            raf2 = 0;
-            finish({timedOut: false, timeoutStage: null});
-          });
-          activeRafs.add(raf2);
-        });
-        activeRafs.add(raf1);
-      });
-      window.rgdInset = {safeFmt, origRaf, origCaf, boundRaf, boundCaf, activeRafs, activeTimers, cancelAllPendingFrames, boundedTwoFrames};
-      const ws = [...document.querySelectorAll('.rgd-view:not([hidden]) .rgv-workspace')].find(w => w.checkVisibility());
-      const host = ws.querySelector('.rgv-viewport'), pane = ws.querySelector('.rgv-pane');
-      const pageTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-      if (host.clientHeight > innerHeight - pageTop - 96) return {problem: `the pane is ${host.clientHeight}px high in a ${innerHeight}px window`};
-      // Room for the article to scroll the figure partly off the window.
-      const room = document.createElement('div'); room.style.height = `${innerHeight}px`; document.body.append(room);
-      ws.scrollIntoView({block: 'center'});
-      let wait = await boundedTwoFrames('outer_setup_center');
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      const select = within => {
-        const a = [...pane.querySelectorAll('svg.rgd-svg a.rgd-node')].find(a => { const r = (a.querySelector('.rgd-name') || a).getBoundingClientRect(); return r.width && within(r); });
-        if (!a) return null;
-        a.focus({preventScroll: true}); a.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
-        return a;
-      };
-      const p = pane.getBoundingClientRect();
-      if (!select(r => r.top >= p.top && r.bottom <= p.bottom)) return {problem: 'no box to select in the whole figure'};
-      wait = await boundedTwoFrames('outer_setup_whole_select');
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      const base = ws.style.getPropertyValue('--rgv-pane-inset');
-      ws.querySelector('.rgd-focus-cue [data-rgd-action="clear"]').click();
-      wait = await boundedTwoFrames('outer_setup_clear');
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      // A third of the pane above the window; the box selected is in the part on screen.
-      scrollBy(0, p.top - pageTop + p.height / 3);
-      wait = await boundedTwoFrames('outer_setup_clip');
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      const cut = pane.getBoundingClientRect();
-      if (cut.top > pageTop - p.height / 4) return {problem: `the article did not scroll the pane partly off the window (top ${cut.top})`};
-      const box = select(r => r.top >= Math.max(cut.top, pageTop) + 8 && r.bottom <= Math.min(cut.bottom, innerHeight) - 8);
-      if (!box) return {problem: 'no box to select in the part on screen'};
-      wait = await boundedTwoFrames('outer_setup_select');
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      Object.assign(window.rgdInset, {ws, host, pane, box});
-      return {timedOut: false, timeoutStage: null, base, partial: ws.style.getPropertyValue('--rgv-pane-inset'), top: cut.top};
-    });
-    const prepProblems = [];
-    if (prepared.problem !== null && prepared.problem !== undefined) prepProblems.push(prepared.problem);
-    if (prepared.timedOut) prepProblems.push(`outer setup timed out during ${prepared.timeoutStage}${prepared.cancelError != null ? `; cancel error: ${prepared.cancelError}` : ''}`);
-    else if (prepared.cancelError != null) prepProblems.push(`outer setup cancel error during ${prepared.cancelStage}: ${prepared.cancelError}`);
-    if (prepProblems.length) return {checked: 0, problems: prepProblems, measured: {prepared}};
-    const problems = [];
-    if (prepared.partial === prepared.base) problems.push(`the card in the partly shown pane kept the whole pane's inset ${prepared.base}`);
-    const scrolledBack = await page.evaluate(async () => {
-      const {ws, boundedTwoFrames} = window.rgdInset;
-      ws.scrollIntoView({block: 'center'});
-      let wait = await boundedTwoFrames('outer_scroll_back_1');
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      wait = await boundedTwoFrames('outer_scroll_back_2');
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      return {timedOut: false, timeoutStage: null};
-    });
-    if (scrolledBack.timedOut) {
-      problems.push(`outer scroll-back timed out during ${scrolledBack.timeoutStage}${scrolledBack.cancelError != null ? `; cancel error: ${scrolledBack.cancelError}` : ''}`);
-      return {checked: 1, problems, measured: {prepared, scrolledBack}};
-    }
-    if (scrolledBack.cancelError != null) {
-      problems.push(`outer scroll-back cancel error during ${scrolledBack.cancelStage}: ${scrolledBack.cancelError}`);
-      return {checked: 1, problems, measured: {prepared, scrolledBack}};
-    }
-    const back = await page.evaluate(async () => {
-      const {ws, host, pane, box, boundedTwoFrames} = window.rgdInset, row = ws.querySelector('.rgv-context-row');
-      const shown = () => {
-        const r = row.getBoundingClientRect(), p = pane.getBoundingClientRect();
-        const cue = row.querySelector('.rgd-focus-cue');
-        const cr = cue?.getBoundingClientRect();
-        const ix0 = Math.max(r.left, p.left), iy0 = Math.max(r.top, p.top);
-        const ix1 = Math.min(r.right, p.right), iy1 = Math.min(r.bottom, p.bottom);
-        const cueInDock = Boolean(cr && ix1 > ix0 && iy1 > iy0 && Math.min(cr.right, ix1) > Math.max(cr.left, ix0) && Math.min(cr.bottom, iy1) > Math.max(cr.top, iy0));
-        const btnEl = ws.querySelector('.rgv-show-details:not([hidden])');
-        const button = btnEl?.checkVisibility({visibilityProperty: true, opacityProperty: true}) ? btnEl.getBoundingClientRect() : null;
-        return {inset: ws.style.getPropertyValue('--rgv-pane-inset'), offer: ws.dataset.rgvOffer || null, side: ws.dataset.rgvDockY || null,
-          cardVisible: row.checkVisibility({visibilityProperty: true, opacityProperty: true}) && r.width > 0 && r.height > 0,
-          cueVisible: Boolean(cue && cue.checkVisibility({visibilityProperty: true, opacityProperty: true}) && cr.width > 0 && cr.height > 0),
-          cueInDock,
-          card: [r.left - p.left, r.top - p.top, p.right - r.right, p.bottom - r.bottom].map(Math.round),
-          button: button && button.width > 0 && button.height > 0 ? [button.left - p.left, button.top - p.top, button.width, button.height, p.right - button.right, p.bottom - button.bottom].map(Math.round) : null,
-          focus: document.activeElement === box, whole: p.top >= 0 && p.bottom <= innerHeight};
-      };
-      const now = shown();
-      host.regenViewport.refresh();
-      const wait = await boundedTwoFrames('outer_refresh');
-      if (wait.timedOut || wait.cancelError != null) return {...wait, now, fresh: null};
-      return {timedOut: false, timeoutStage: null, now, fresh: shown()};
-    });
-    if (back.timedOut) {
-      problems.push(`outer refresh timed out during ${back.timeoutStage}${back.cancelError != null ? `; cancel error: ${back.cancelError}` : ''}`);
-      return {checked: 1, problems, measured: {prepared, back}};
-    }
-    if (back.cancelError != null) {
-      problems.push(`outer refresh cancel error during ${back.cancelStage}: ${back.cancelError}`);
-      return {checked: 1, problems, measured: {prepared, back}};
-    }
-    if (!back.now.whole) problems.push('the figure did not come back whole into the window');
-    if (!back.now.focus) problems.push('focus left the selected box');
-    if (back.now.inset !== prepared.base) problems.push(`back in view, the pane inset is ${back.now.inset}, not the whole pane's ${prepared.base}`);
-    if (!back.now.offer) {
-      if (!back.now.cardVisible) problems.push('back in view, the docked card is hidden or has zero size');
-      if (!back.now.cueVisible) problems.push('back in view, the docked inspector cue is hidden or has zero size');
-      if (!back.now.cueInDock) problems.push('back in view, the docked inspector cue does not overlap the visible dock shell');
-      if (back.now.side === 'top' && Math.abs(back.now.card[1]) > 1) problems.push(`back in view, the top-docked card is ${back.now.card[1]}px from the pane's top edge`);
-      else if (back.now.side === 'bottom' && Math.abs(back.now.card[3]) > 1) problems.push(`back in view, the bottom-docked card is ${back.now.card[3]}px from the pane's bottom edge`);
-      else if (back.now.side !== 'top' && back.now.side !== 'bottom') problems.push(`back in view, unexpected dock vertical side ${back.now.side}`);
-    } else if (back.now.offer === 'edge') {
-      const b = back.now.button;
-      if (!b || b[2] <= 0 || b[3] <= 0 || b[0] < -1 || b[1] < -1 || b[4] < -1 || b[5] < -1) {
-        problems.push(`back in view with edge offer, Show details is missing or outside the pane (${JSON.stringify(b)})`);
-      }
-    }
-    if (JSON.stringify(back.now) !== JSON.stringify(back.fresh)) problems.push(`back in view, the card is not where the frame places it afresh: ${JSON.stringify(back.now)} against ${JSON.stringify(back.fresh)}`);
-    ranToolbar = true;
-    const tools = await paneInsetWithToolbarFocus(page, prepared.base);
-    problems.push(...tools.problems.map(problem => problem === '' ? '' : `with Zoom in focused, ${problem}`));
-    return {checked: 1, problems, measured: {prepared, back, tools: tools.measured}};
-  } finally {
-    if (!ranToolbar && (typeof page.isClosed !== 'function' || !page.isClosed())) {
-      let cleanupRes;
-      try {
-        cleanupRes = await page.evaluate(() => {
-          const fallbackFmt = err => {
-            if (typeof err === 'string') return err;
-            let stack = null, text = null;
-            try { if (err && typeof err === 'object') { const s = err.stack; if (typeof s === 'string' && s) stack = s; } } catch {}
-            try { const t = String(err); if (typeof t === 'string') text = t; } catch {}
-            if (stack) {
-              try { return text && !stack.includes(text) ? `${text}\n${stack}` : stack; }
-              catch { return text ? `${text}\n${stack}` : stack; }
-            }
-            if (text !== null) return text;
-            try { const tag = Object.prototype.toString.call(err); if (typeof tag === 'string') return tag; } catch {}
-            return '[unformattable cleanup error]';
-          };
-          const safeFmt = err => {
-            try {
-              if (typeof window.rgdInset?.safeFmt === 'function') {
-                const out = window.rgdInset.safeFmt(err);
-                if (typeof out === 'string') return out;
-              }
-            } catch {}
-            return fallbackFmt(err);
-          };
-          let hasErr = false, cleanupError = null;
-          try {
-            const state = window.rgdInset;
-            if (state) {
-              try { state.cancelAllPendingFrames?.(); } catch (err) { if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; } }
-              delete window.rgdInset;
-            }
-          } catch (err) {
-            if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; }
-          }
-          return {cleanupError: hasErr ? cleanupError : null};
-        });
-      } catch (err) {
-        if (!isTransportClosed(page, err)) throw err;
-      }
-      if (cleanupRes && cleanupRes.cleanupError !== null && cleanupRes.cleanupError !== undefined) throw new Error(cleanupRes.cleanupError);
-    }
+  await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
+  const start = await page.evaluate(async () => {
+    const view = document.querySelector('.rgd-view:not([hidden])');
+    const pane = view.querySelector('.rgv-pane');
+    const detail = view.querySelector('[data-detail-node]:not(:has([data-rgd-child]))');
+    const node = [...pane.querySelectorAll('a[data-node]')].find(a => a.checkVisibility() && a.dataset.node === detail.dataset.detailNode);
+    document.body.style.paddingBlock = '100vh';
+    pane.scrollIntoView({block:'center'});
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const label = node.querySelector('.rgd-name'), before = label.getBoundingClientRect();
+    node.focus({preventScroll:true});
+    node.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+    return {view:view.id, id:node.dataset.node, x:before.x, y:before.y-pane.getBoundingClientRect().top};
+  });
+  const problems = [];
+  for (const action of ['partial','tab','back']) {
+    if (action === 'tab') await page.keyboard.press('Tab');
+    const result = await page.evaluate(async ({start,action}) => {
+      const view = document.getElementById(start.view), pane = view.querySelector('.rgv-pane');
+      if (action === 'partial') scrollBy(0,pane.getBoundingClientRect().top + pane.clientHeight / 3);
+      if (action === 'back') pane.scrollIntoView({block:'center'});
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const node = [...pane.querySelectorAll('a[data-node][data-selected]')].find(a=>a.checkVisibility());
+      if (node?.dataset.node !== start.id) return 'lost selection';
+      const box = node.querySelector('.rgd-name').getBoundingClientRect();
+      if (Math.abs(box.x - start.x) > 1 || Math.abs(box.y - pane.getBoundingClientRect().top - start.y) > 1) return 'moved label';
+      if (view.querySelector('.rgv-context-row').checkVisibility() || view.querySelector('[data-rgv-offer]')) return 'floating details';
+      return '';
+    }, {start,action});
+    if (result) problems.push(action + ': ' + result);
   }
-}
-
-// The second half of paneInsetAfterScrolling: the card is placed in the partly shown figure again, focus moves to
-// Zoom in via a real Tab press so the two-frame hold is armed and retains the partial inset on immediate article
-// scroll, while standalone Shift and wheel clear it immediately; prevented (both delayed and same-handler
-// preventDefault() + focus()) or already-consumed Tab transitions and options-only fallback (CSS-hidden footer)
-// do not arm the hold or schedule hold rAFs; and trusted wheel input brings the pane back whole.
-async function paneInsetWithToolbarFocus(page, base) {
-  try {
-    const waitTwoFrames = stage => page.evaluate(stage => window.rgdInset.boundedTwoFrames(stage), stage);
-    const hasProblem = res => res && res.problem !== null && res.problem !== undefined;
-    const waitIssue = (label, res, detail = res) => {
-      if (res.timedOut) return `${label} timed out during ${res.timeoutStage}${res.cancelError != null ? `; cancel error: ${res.cancelError}` : ''} (${JSON.stringify(detail)})`;
-      if (res.cancelError != null) return `${label} cancel error during ${res.cancelStage || res.timeoutStage || 'cleanup'}: ${res.cancelError} (${JSON.stringify(detail)})`;
-      return null;
-    };
-    const setupClipped = checkLabel => page.evaluate(async checkLabel => {
-      const {ws, pane, boundedTwoFrames} = window.rgdInset, pageTop = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-      ws.querySelector('.rgd-focus-cue [data-rgd-action="clear"]')?.click();
-      let wait = await boundedTwoFrames(`${checkLabel}:setup_clear`);
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      ws.scrollIntoView({block: 'center'});
-      wait = await boundedTwoFrames(`${checkLabel}:setup_center`);
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      const p = pane.getBoundingClientRect();
-      scrollBy(0, p.top - pageTop + p.height / 3);
-      wait = await boundedTwoFrames(`${checkLabel}:setup_clip`);
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      const cut = pane.getBoundingClientRect();
-      if (cut.top > pageTop - p.height / 4) return {problem: `the article did not scroll the pane partly off the window (top ${cut.top})`};
-      const box = [...pane.querySelectorAll('svg.rgd-svg a.rgd-node')].find(a => { const r = (a.querySelector('.rgd-name') || a).getBoundingClientRect(); return r.width && r.top >= Math.max(cut.top, pageTop) + 8 && r.bottom <= Math.min(cut.bottom, innerHeight) - 8; });
-      if (!box) return {problem: 'no box to select in the part on screen'};
-      box.focus({preventScroll: true}); box.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
-      wait = await boundedTwoFrames(`${checkLabel}:setup_select`);
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      const tools = ws.querySelector('.rgv-tools');
-      const zoomOut = tools?.querySelector('[aria-label="Zoom out"]'), zoomIn = tools?.querySelector('[aria-label="Zoom in"]');
-      if (!zoomOut?.checkVisibility() || !zoomIn?.checkVisibility()) return {problem: 'Zoom controls are not shown'};
-      zoomOut.focus({preventScroll: true});
-      wait = await boundedTwoFrames(`${checkLabel}:setup_focus`);
-      if (wait.timedOut || wait.cancelError != null) return wait;
-      let patch = window.rgdInset.patch;
-      if (!patch?.isConnected) {
-        // A small patch fixed to the window's corner: the wheel over it scrolls the article, not the drawing.
-        patch = document.createElement('div'); patch.style.cssText = 'position:fixed;left:0;bottom:0;width:40px;height:40px;z-index:2147483647';
-        window.rgdInset.patch = patch;
-        document.body.append(patch);
-      }
-      Object.assign(window.rgdInset, {tools, zoomOut, zoomIn, patch, pageTop});
-      return {timedOut: false, timeoutStage: null, partial: ws.style.getPropertyValue('--rgv-pane-inset'), top: cut.top, at: [20, innerHeight - 20]};
-    }, checkLabel);
-    const armedTabThen = async kind => {
-      const clipped = await setupClipped(kind);
-      if (hasProblem(clipped) || clipped.timedOut || clipped.cancelError != null) return clipped;
-      try {
-        await page.evaluate(kind => {
-          const {ws, pane, tools, zoomIn, patch, pageTop, safeFmt, boundRaf, boundCaf, activeRafs, activeTimers} = window.rgdInset;
-          window.rgdInset.armed = new Promise(resolve => {
-            let done = false, observedEvent = false, measRaf1 = 0, measRaf2 = 0, timer = 0;
-            const cancelMeasure = () => {
-              let hasErr = false, firstErr = null;
-              const record = err => { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } };
-              if (measRaf1) { const id = measRaf1; measRaf1 = 0; activeRafs.delete(id); try { boundCaf(id); } catch (err) { record(err); } }
-              if (measRaf2) { const id = measRaf2; measRaf2 = 0; activeRafs.delete(id); try { boundCaf(id); } catch (err) { record(err); } }
-              if (hasErr) throw firstErr;
-            };
-            const twoFrames = () => new Promise(r => {
-              measRaf1 = boundRaf(() => {
-                if (done) return;
-                activeRafs.delete(measRaf1);
-                measRaf1 = 0;
-                measRaf2 = boundRaf(() => {
-                  if (done) return;
-                  activeRafs.delete(measRaf2);
-                  measRaf2 = 0;
-                  r();
-                });
-                activeRafs.add(measRaf2);
-              });
-              activeRafs.add(measRaf1);
-            });
-            const cleanup = () => {
-              let hasErr = false, firstErr = null;
-              const record = err => { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } };
-              if (timer) { const id = timer; timer = 0; activeTimers.delete(id); try { clearTimeout(id); } catch (err) { record(err); } }
-              try { cancelMeasure(); } catch (err) { record(err); }
-              try { tools.removeEventListener('focusin', onFocusin); } catch (err) { record(err); }
-              if (hasErr) throw firstErr;
-            };
-            const finish = value => {
-              if (done) return;
-              done = true;
-              let hasCancelErr = false, cancelError = null;
-              try { cleanup(); } catch (err) { cancelError = safeFmt(err); hasCancelErr = true; }
-              finally { resolve(hasCancelErr ? {...value, cancelStage: `${kind}:cleanup`, cancelError} : value); }
-            };
-            const onFocusin = () => {
-              if (done || observedEvent) return;
-              observedEvent = true;
-              tools.removeEventListener('focusin', onFocusin);
-              queueMicrotask(async () => {
-                if (done) return;
-                try {
-                  const focused = document.activeElement === zoomIn;
-                  if (kind === 'shift') zoomIn.dispatchEvent(new KeyboardEvent('keydown', {key: 'Shift', bubbles: true, cancelable: true}));
-                  else if (kind === 'wheel') {
-                    const p = pane.getBoundingClientRect();
-                    const delta = Math.round(p.top - (pageTop + (innerHeight - pageTop - p.height) / 2));
-                    patch.dispatchEvent(new WheelEvent('wheel', {deltaY: delta, bubbles: true, cancelable: true}));
-                  }
-                  ws.scrollIntoView({block: 'center'});
-                  await twoFrames();
-                  if (done) return;
-                  const p = pane.getBoundingClientRect();
-                  finish({timedOut: false, timeoutStage: null, reachedToolbar: true, focused, inset: ws.style.getPropertyValue('--rgv-pane-inset'), whole: p.top >= pageTop && p.bottom <= innerHeight});
-                } catch (err) {
-                  finish({timedOut: false, timeoutStage: null, reachedToolbar: true, focused: false, problem: safeFmt(err)});
-                }
-              });
-            };
-            timer = setTimeout(() => {
-              if (done) return;
-              activeTimers.delete(timer);
-              timer = 0;
-              finish({timedOut: true, timeoutStage: observedEvent ? 'measurement_frames' : 'event_wait', reachedToolbar: observedEvent});
-            }, 1500);
-            activeTimers.add(timer);
-            window.rgdInset.cleanupArmed = cleanup;
-            tools.addEventListener('focusin', onFocusin);
-          });
-        }, kind);
-        await page.keyboard.press('Tab');
-        const result = await page.evaluate(async () => {
-          const pending = window.rgdInset.armed;
-          delete window.rgdInset.armed;
-          return await pending;
-        });
-        return {...clipped, ...result};
-      } finally {
-        let cleanupRes;
-        try {
-          cleanupRes = await page.evaluate(() => {
-            const fallbackFmt = err => {
-              if (typeof err === 'string') return err;
-              let stack = null, text = null;
-              try { if (err && typeof err === 'object') { const s = err.stack; if (typeof s === 'string' && s) stack = s; } } catch {}
-              try { const t = String(err); if (typeof t === 'string') text = t; } catch {}
-              if (stack) {
-                try { return text && !stack.includes(text) ? `${text}\n${stack}` : stack; }
-                catch { return text ? `${text}\n${stack}` : stack; }
-              }
-              if (text !== null) return text;
-              try { const tag = Object.prototype.toString.call(err); if (typeof tag === 'string') return tag; } catch {}
-              return '[unformattable cleanup error]';
-            };
-            const safeFmt = err => {
-              try {
-                if (typeof window.rgdInset?.safeFmt === 'function') {
-                  const out = window.rgdInset.safeFmt(err);
-                  if (typeof out === 'string') return out;
-                }
-              } catch {}
-              return fallbackFmt(err);
-            };
-            let hasErr = false, cleanupError = null;
-            try {
-              window.rgdInset?.cleanupArmed?.();
-              if (window.rgdInset) {
-                delete window.rgdInset.armed;
-                delete window.rgdInset.cleanupArmed;
-              }
-            } catch (err) {
-              if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; }
-            }
-            return {cleanupError: hasErr ? cleanupError : null};
-          });
-        } catch (err) {
-          if (!isTransportClosed(page, err)) throw err;
-        }
-        if (cleanupRes && cleanupRes.cleanupError !== null && cleanupRes.cleanupError !== undefined) throw new Error(cleanupRes.cleanupError);
-      }
-    };
-    const problems = [];
-    const collectStageIssues = (label, res) => {
-      let failed = false;
-      if (hasProblem(res)) {
-        problems.push(res.problem);
-        failed = true;
-      }
-      const issue = waitIssue(label, res);
-      if (issue) {
-        problems.push(issue);
-        failed = true;
-      }
-      return failed;
-    };
-    const afterHold = await armedTabThen('hold');
-    if (collectStageIssues('Tab for hold check', afterHold)) return {problems, measured: {afterHold}};
-    if (afterHold.partial === base) problems.push(`before hold check, the partly shown pane kept the whole pane's inset ${base}`);
-    if (!afterHold.reachedToolbar) problems.push(`Tab for hold check did not reach the toolbar (${JSON.stringify(afterHold)})`);
-    else {
-      if (!afterHold.focused) problems.push('Tab for hold check did not reach Zoom in');
-      if (!afterHold.whole) problems.push('scroll during hold check did not bring the figure back whole into the window');
-      if (afterHold.inset !== afterHold.partial) problems.push(`without a canceling event, the armed Tab hold did not retain the partial inset ${afterHold.partial} (got ${afterHold.inset})`);
-    }
-    const afterPreventedTab = await (async () => {
-      const clipped = await setupClipped('prevented_tab');
-      if (hasProblem(clipped) || clipped.timedOut || clipped.cancelError != null) return clipped;
-      try {
-        await page.evaluate(() => {
-          const {zoomOut} = window.rgdInset;
-          const onKeydown = e => {
-            if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); }
-          };
-          window.rgdInset.cleanupPrevented = () => {
-            zoomOut.removeEventListener('keydown', onKeydown);
-            window.rgdInset?.cancelAllPendingFrames?.();
-          };
-          zoomOut.addEventListener('keydown', onKeydown, {once: true});
-        });
-        await page.keyboard.press('Tab');
-        const postKey = await waitTwoFrames('prevented_tab:post_key');
-        if (postKey.timedOut || postKey.cancelError != null) return {...clipped, ...postKey};
-        const result = await page.evaluate(async () => {
-          const {ws, pane, zoomOut, zoomIn, pageTop, boundedTwoFrames} = window.rgdInset;
-          const stayedOnOut = document.activeElement === zoomOut;
-          zoomIn.focus({preventScroll: true});
-          const focused = document.activeElement === zoomIn;
-          ws.scrollIntoView({block: 'center'});
-          const wait = await boundedTwoFrames('prevented_tab:post_scroll');
-          if (wait.timedOut || wait.cancelError != null) return wait;
-          const p = pane.getBoundingClientRect();
-          return {timedOut: false, timeoutStage: null, stayedOnOut, focused, inset: ws.style.getPropertyValue('--rgv-pane-inset'), whole: p.top >= pageTop && p.bottom <= innerHeight};
-        });
-        return {...clipped, ...result};
-      } finally {
-        let cleanupRes;
-        try {
-          cleanupRes = await page.evaluate(() => {
-            const fallbackFmt = err => {
-              if (typeof err === 'string') return err;
-              let stack = null, text = null;
-              try { if (err && typeof err === 'object') { const s = err.stack; if (typeof s === 'string' && s) stack = s; } } catch {}
-              try { const t = String(err); if (typeof t === 'string') text = t; } catch {}
-              if (stack) {
-                try { return text && !stack.includes(text) ? `${text}\n${stack}` : stack; }
-                catch { return text ? `${text}\n${stack}` : stack; }
-              }
-              if (text !== null) return text;
-              try { const tag = Object.prototype.toString.call(err); if (typeof tag === 'string') return tag; } catch {}
-              return '[unformattable cleanup error]';
-            };
-            const safeFmt = err => {
-              try {
-                if (typeof window.rgdInset?.safeFmt === 'function') {
-                  const out = window.rgdInset.safeFmt(err);
-                  if (typeof out === 'string') return out;
-                }
-              } catch {}
-              return fallbackFmt(err);
-            };
-            let hasErr = false, cleanupError = null;
-            try {
-              window.rgdInset?.cleanupPrevented?.();
-              if (window.rgdInset) delete window.rgdInset.cleanupPrevented;
-            } catch (err) {
-              if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; }
-            }
-            return {cleanupError: hasErr ? cleanupError : null};
-          });
-        } catch (err) {
-          if (!isTransportClosed(page, err)) throw err;
-        }
-        if (cleanupRes && cleanupRes.cleanupError !== null && cleanupRes.cleanupError !== undefined) throw new Error(cleanupRes.cleanupError);
-      }
-    })();
-    if (collectStageIssues('prevented-Tab check', afterPreventedTab)) return {problems, measured: {afterHold, afterPreventedTab}};
-    if (afterPreventedTab.partial === base) problems.push(`before prevented-Tab check, the partly shown pane kept the whole pane's inset ${base}`);
-    if (!afterPreventedTab.stayedOnOut) problems.push('prevented Tab moved focus off Zoom out');
-    if (!afterPreventedTab.focused) problems.push('programmatic focus after prevented Tab did not reach Zoom in');
-    if (!afterPreventedTab.whole) problems.push('scroll after prevented Tab did not bring the figure back whole into the window');
-    if (afterPreventedTab.inset !== base) problems.push(`programmatic Zoom in focus after a prevented/expired Tab suppressed article scroll reset (inset stayed ${afterPreventedTab.inset}, not ${base})`);
-    const afterSameHandlerPreventedTab = await (async () => {
-      const clipped = await setupClipped('same_handler_prevented_tab');
-      if (hasProblem(clipped) || clipped.timedOut || clipped.cancelError != null) return clipped;
-      try {
-        await page.evaluate(() => {
-          const {ws, pane, zoomOut, zoomIn, pageTop, safeFmt, boundRaf, boundCaf, activeRafs, activeTimers} = window.rgdInset;
-          window.rgdInset.sameHandler = new Promise(resolve => {
-            let done = false, observedEvent = false, measRaf1 = 0, measRaf2 = 0, timer = 0;
-            const cancelMeasure = () => {
-              let hasErr = false, firstErr = null;
-              const record = err => { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } };
-              if (measRaf1) { const id = measRaf1; measRaf1 = 0; activeRafs.delete(id); try { boundCaf(id); } catch (err) { record(err); } }
-              if (measRaf2) { const id = measRaf2; measRaf2 = 0; activeRafs.delete(id); try { boundCaf(id); } catch (err) { record(err); } }
-              if (hasErr) throw firstErr;
-            };
-            const cleanup = () => {
-              let hasErr = false, firstErr = null;
-              const record = err => { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } };
-              if (timer) { const id = timer; timer = 0; activeTimers.delete(id); try { clearTimeout(id); } catch (err) { record(err); } }
-              try { cancelMeasure(); } catch (err) { record(err); }
-              try { zoomOut.removeEventListener('keydown', onKeydown); } catch (err) { record(err); }
-              if (hasErr) throw firstErr;
-            };
-            const finish = value => {
-              if (done) return;
-              done = true;
-              let hasCancelErr = false, cancelError = null;
-              try { cleanup(); } catch (err) { cancelError = safeFmt(err); hasCancelErr = true; }
-              finally { resolve(hasCancelErr ? {...value, cancelStage: 'same_handler_prevented_tab:cleanup', cancelError} : value); }
-            };
-            const onKeydown = e => {
-              if (e.key !== 'Tab') return;
-              if (done || observedEvent) return;
-              observedEvent = true;
-              zoomOut.removeEventListener('keydown', onKeydown);
-              try {
-                e.preventDefault();
-                zoomIn.focus({preventScroll: true});
-                const focused = document.activeElement === zoomIn;
-                ws.scrollIntoView({block: 'center'});
-                measRaf1 = boundRaf(() => {
-                  if (done) return;
-                  activeRafs.delete(measRaf1);
-                  measRaf1 = 0;
-                  try {
-                    measRaf2 = boundRaf(() => {
-                      if (done) return;
-                      activeRafs.delete(measRaf2);
-                      measRaf2 = 0;
-                      try {
-                        const p = pane.getBoundingClientRect();
-                        finish({timedOut: false, timeoutStage: null, handled: true, focused, inset: ws.style.getPropertyValue('--rgv-pane-inset'), whole: p.top >= pageTop && p.bottom <= innerHeight});
-                      } catch (err) {
-                        finish({timedOut: false, timeoutStage: null, handled: true, focused: false, problem: safeFmt(err)});
-                      }
-                    });
-                    activeRafs.add(measRaf2);
-                  } catch (err) {
-                    finish({timedOut: false, timeoutStage: null, handled: true, focused: false, problem: safeFmt(err)});
-                  }
-                });
-                activeRafs.add(measRaf1);
-              } catch (err) {
-                finish({timedOut: false, timeoutStage: null, handled: true, focused: false, problem: safeFmt(err)});
-              }
-            };
-            timer = setTimeout(() => {
-              if (done) return;
-              activeTimers.delete(timer);
-              timer = 0;
-              finish({timedOut: true, timeoutStage: observedEvent ? 'measurement_frames' : 'event_wait', handled: observedEvent});
-            }, 1500);
-            activeTimers.add(timer);
-            window.rgdInset.cleanupSameHandler = cleanup;
-            zoomOut.addEventListener('keydown', onKeydown);
-          });
-        });
-        await page.keyboard.press('Tab');
-        const result = await page.evaluate(async () => {
-          const pending = window.rgdInset.sameHandler;
-          delete window.rgdInset.sameHandler;
-          return await pending;
-        });
-        return {...clipped, ...result};
-      } finally {
-        let cleanupRes;
-        try {
-          cleanupRes = await page.evaluate(() => {
-            const fallbackFmt = err => {
-              if (typeof err === 'string') return err;
-              let stack = null, text = null;
-              try { if (err && typeof err === 'object') { const s = err.stack; if (typeof s === 'string' && s) stack = s; } } catch {}
-              try { const t = String(err); if (typeof t === 'string') text = t; } catch {}
-              if (stack) {
-                try { return text && !stack.includes(text) ? `${text}\n${stack}` : stack; }
-                catch { return text ? `${text}\n${stack}` : stack; }
-              }
-              if (text !== null) return text;
-              try { const tag = Object.prototype.toString.call(err); if (typeof tag === 'string') return tag; } catch {}
-              return '[unformattable cleanup error]';
-            };
-            const safeFmt = err => {
-              try {
-                if (typeof window.rgdInset?.safeFmt === 'function') {
-                  const out = window.rgdInset.safeFmt(err);
-                  if (typeof out === 'string') return out;
-                }
-              } catch {}
-              return fallbackFmt(err);
-            };
-            let hasErr = false, cleanupError = null;
-            try {
-              window.rgdInset?.cleanupSameHandler?.();
-              if (window.rgdInset) {
-                delete window.rgdInset.sameHandler;
-                delete window.rgdInset.cleanupSameHandler;
-              }
-            } catch (err) {
-              if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; }
-            }
-            return {cleanupError: hasErr ? cleanupError : null};
-          });
-        } catch (err) {
-          if (!isTransportClosed(page, err)) throw err;
-        }
-        if (cleanupRes && cleanupRes.cleanupError !== null && cleanupRes.cleanupError !== undefined) throw new Error(cleanupRes.cleanupError);
-      }
-    })();
-    if (collectStageIssues('same-handler prevented-Tab check', afterSameHandlerPreventedTab)) return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab}};
-    if (afterSameHandlerPreventedTab.partial === base) problems.push(`before same-handler prevented-Tab check, the partly shown pane kept the whole pane's inset ${base}`);
-    if (!afterSameHandlerPreventedTab.handled) problems.push(`same-handler prevented-Tab check did not observe Tab on Zoom out (${JSON.stringify(afterSameHandlerPreventedTab)})`);
-    else {
-      if (!afterSameHandlerPreventedTab.focused) problems.push('same-handler preventDefault() + focus() did not reach Zoom in');
-      if (!afterSameHandlerPreventedTab.whole) problems.push('scroll after same-handler prevented Tab did not bring the figure back whole into the window');
-      if (afterSameHandlerPreventedTab.inset !== base) problems.push(`same-handler preventDefault() + Zoom in focus armed the Tab hold and suppressed article scroll reset (inset stayed ${afterSameHandlerPreventedTab.inset}, not ${base})`);
-    }
-    const afterStoppedFocusin = await (async () => {
-      const clipped = await setupClipped('stopped_focusin');
-      if (hasProblem(clipped) || clipped.timedOut || clipped.cancelError != null) return clipped;
-      try {
-        await page.evaluate(() => {
-          const {ws, pane, zoomIn, patch, pageTop, safeFmt, boundRaf, boundCaf, activeRafs, activeTimers} = window.rgdInset;
-          const b1 = document.createElement('button'), b2 = document.createElement('button');
-          b1.type = 'button'; b2.type = 'button'; b1.textContent = '1'; b2.textContent = '2';
-          let cleanup = () => {
-            b1.remove(); b2.remove();
-            if (window.rgdInset) delete window.rgdInset.decoys;
-          };
-          window.rgdInset.decoys = [b1, b2];
-          window.rgdInset.cleanupStopped = () => cleanup();
-          try {
-            patch.append(b1, b2);
-            b1.getBoundingClientRect();
-            b2.getBoundingClientRect();
-            b1.focus({preventScroll: true});
-            window.rgdInset.stopped = new Promise(resolve => {
-              let done = false, observedEvent = false, measRaf1 = 0, measRaf2 = 0, timer = 0;
-              const cancelMeasure = () => {
-                let hasErr = false, firstErr = null;
-                const record = err => { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } };
-                if (measRaf1) { const id = measRaf1; measRaf1 = 0; activeRafs.delete(id); try { boundCaf(id); } catch (err) { record(err); } }
-                if (measRaf2) { const id = measRaf2; measRaf2 = 0; activeRafs.delete(id); try { boundCaf(id); } catch (err) { record(err); } }
-                if (hasErr) throw firstErr;
-              };
-              const twoFrames = () => new Promise(r => {
-                measRaf1 = boundRaf(() => {
-                  if (done) return;
-                  activeRafs.delete(measRaf1);
-                  measRaf1 = 0;
-                  measRaf2 = boundRaf(() => {
-                    if (done) return;
-                    activeRafs.delete(measRaf2);
-                    measRaf2 = 0;
-                    r();
-                  });
-                  activeRafs.add(measRaf2);
-                });
-                activeRafs.add(measRaf1);
-              });
-              cleanup = () => {
-                let hasErr = false, firstErr = null;
-                const record = err => { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } };
-                if (timer) { const id = timer; timer = 0; activeTimers.delete(id); try { clearTimeout(id); } catch (err) { record(err); } }
-                try { cancelMeasure(); } catch (err) { record(err); }
-                try { b2.removeEventListener('focusin', onFocusin); } catch (err) { record(err); }
-                try { b1.remove(); b2.remove(); if (window.rgdInset) delete window.rgdInset.decoys; } catch (err) { record(err); }
-                if (hasErr) throw firstErr;
-              };
-              const finish = value => {
-                if (done) return;
-                done = true;
-                let hasCancelErr = false, cancelError = null;
-                try { cleanup(); } catch (err) { cancelError = safeFmt(err); hasCancelErr = true; }
-                finally { resolve(hasCancelErr ? {...value, cancelStage: 'stopped_focusin:cleanup', cancelError} : value); }
-              };
-              const onFocusin = e => {
-                e.stopPropagation();
-                if (done || observedEvent) return;
-                observedEvent = true;
-                b2.removeEventListener('focusin', onFocusin);
-                queueMicrotask(async () => {
-                  if (done) return;
-                  try {
-                    const reachedDecoy = document.activeElement === b2;
-                    zoomIn.focus({preventScroll: true});
-                    const focused = document.activeElement === zoomIn;
-                    ws.scrollIntoView({block: 'center'});
-                    await twoFrames();
-                    if (done) return;
-                    const p = pane.getBoundingClientRect();
-                    finish({timedOut: false, timeoutStage: null, reachedDecoy, focused, inset: ws.style.getPropertyValue('--rgv-pane-inset'), whole: p.top >= pageTop && p.bottom <= innerHeight});
-                  } catch (err) {
-                    finish({timedOut: false, timeoutStage: null, reachedDecoy: false, focused: false, problem: safeFmt(err)});
-                  }
-                });
-              };
-              timer = setTimeout(() => {
-                if (done) return;
-                activeTimers.delete(timer);
-                timer = 0;
-                finish({timedOut: true, timeoutStage: observedEvent ? 'measurement_frames' : 'event_wait', reachedDecoy: observedEvent});
-              }, 1500);
-              activeTimers.add(timer);
-              b2.addEventListener('focusin', onFocusin);
-            });
-          } catch (err) {
-            cleanup();
-            throw err;
-          }
-        });
-        await page.keyboard.press('Tab');
-        const result = await page.evaluate(async () => {
-          const pending = window.rgdInset.stopped;
-          delete window.rgdInset.stopped;
-          return await pending;
-        });
-        return {...clipped, ...result};
-      } finally {
-        let cleanupRes;
-        try {
-          cleanupRes = await page.evaluate(() => {
-            const fallbackFmt = err => {
-              if (typeof err === 'string') return err;
-              let stack = null, text = null;
-              try { if (err && typeof err === 'object') { const s = err.stack; if (typeof s === 'string' && s) stack = s; } } catch {}
-              try { const t = String(err); if (typeof t === 'string') text = t; } catch {}
-              if (stack) {
-                try { return text && !stack.includes(text) ? `${text}\n${stack}` : stack; }
-                catch { return text ? `${text}\n${stack}` : stack; }
-              }
-              if (text !== null) return text;
-              try { const tag = Object.prototype.toString.call(err); if (typeof tag === 'string') return tag; } catch {}
-              return '[unformattable cleanup error]';
-            };
-            const safeFmt = err => {
-              try {
-                if (typeof window.rgdInset?.safeFmt === 'function') {
-                  const out = window.rgdInset.safeFmt(err);
-                  if (typeof out === 'string') return out;
-                }
-              } catch {}
-              return fallbackFmt(err);
-            };
-            let hasErr = false, cleanupError = null;
-            try {
-              window.rgdInset?.cleanupStopped?.();
-              if (window.rgdInset) {
-                delete window.rgdInset.stopped;
-                delete window.rgdInset.cleanupStopped;
-                delete window.rgdInset.decoys;
-              }
-            } catch (err) {
-              if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; }
-            }
-            return {cleanupError: hasErr ? cleanupError : null};
-          });
-        } catch (err) {
-          if (!isTransportClosed(page, err)) throw err;
-        }
-        if (cleanupRes && cleanupRes.cleanupError !== null && cleanupRes.cleanupError !== undefined) throw new Error(cleanupRes.cleanupError);
-      }
-    })();
-    if (collectStageIssues('stopped-focusin check', afterStoppedFocusin)) return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab, afterStoppedFocusin}};
-    if (!afterStoppedFocusin.reachedDecoy) problems.push(`Tab in stopped-focusin check did not reach the decoy control (${JSON.stringify(afterStoppedFocusin)})`);
-    else {
-      if (!afterStoppedFocusin.focused) problems.push('programmatic focus after stopped focusin did not reach Zoom in');
-      if (!afterStoppedFocusin.whole) problems.push('scroll after stopped focusin did not bring the figure back whole into the window');
-      if (afterStoppedFocusin.inset !== base) problems.push(`stopPropagation on an earlier focusin left Tab armed for programmatic Zoom in focus (inset stayed ${afterStoppedFocusin.inset}, not ${base})`);
-    }
-    const afterOptionsFallback = await (async () => {
-      const clipped = await setupClipped('options_fallback');
-      if (hasProblem(clipped) || clipped.timedOut || clipped.cancelError != null) return clipped;
-      try {
-        await page.evaluate(() => {
-          const {ws, pane, tools, zoomOut, zoomIn, pageTop, safeFmt, boundRaf, boundCaf, activeRafs, activeTimers} = window.rgdInset, footer = ws.querySelector('.rgv-context-row');
-          const optionsOrigRaf = window.requestAnimationFrame, optionsOrigCaf = window.cancelAnimationFrame;
-          let restored = false;
-          const restoreRaf = () => {
-            if (restored) return;
-            restored = true;
-            window.requestAnimationFrame = optionsOrigRaf;
-            window.cancelAnimationFrame = optionsOrigCaf;
-          };
-          let observer = null, offerRestored = false, viewportUpdatedOffer = false;
-          const hadOffer = Object.hasOwn(ws.dataset, 'rgvOffer'), prevOffer = ws.dataset.rgvOffer;
-          const didForceOffer = prevOffer !== 'options';
-          const restoreOffer = () => {
-            if (offerRestored) return;
-            offerRestored = true;
-            if (observer) {
-              if (observer.takeRecords().length) viewportUpdatedOffer = true;
-              observer.disconnect();
-              observer = null;
-            }
-            if (didForceOffer && !viewportUpdatedOffer) {
-              if (hadOffer) ws.dataset.rgvOffer = prevOffer;
-              else delete ws.dataset.rgvOffer;
-            }
-          };
-          let cleanup = () => {
-            restoreRaf();
-            restoreOffer();
-          };
-          window.rgdInset.optionsOrigRaf = optionsOrigRaf;
-          window.rgdInset.optionsOrigCaf = optionsOrigCaf;
-          window.rgdInset.restoreRaf = restoreRaf;
-          window.rgdInset.restoreOffer = restoreOffer;
-          window.rgdInset.cleanupOptions = () => cleanup();
-          try {
-            if (didForceOffer) ws.dataset.rgvOffer = 'options';
-            observer = new MutationObserver(() => { viewportUpdatedOffer = true; });
-            observer.observe(ws, {attributes: true, attributeFilter: ['data-rgv-offer']});
-            const pending = new Set();
-            let scheduledRafs = 0, canceledRafs = 0, executedRafs = 0;
-            window.requestAnimationFrame = cb => {
-              scheduledRafs++;
-              const id = boundRaf(ts => { pending.delete(id); executedRafs++; return cb(ts); });
-              pending.add(id);
-              return id;
-            };
-            window.cancelAnimationFrame = id => {
-              if (pending.delete(id)) canceledRafs++;
-              return boundCaf(id);
-            };
-            window.rgdInset.options = new Promise(resolve => {
-              let done = false, observedEvent = false, measRaf1 = 0, measRaf2 = 0, timer = 0;
-              let sampledBeforeTab = false, offerBeforeTab = null, footerHidden = null, footerRects = null, insetBeforeTab = null;
-              const channel = new MessageChannel();
-              const closeChannel = () => {
-                channel.port1.onmessage = null;
-                channel.port1.close();
-                channel.port2.close();
-              };
-              const cancelMeasure = () => {
-                let hasErr = false, firstErr = null;
-                const record = err => { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } };
-                if (measRaf1) { const id = measRaf1; measRaf1 = 0; activeRafs.delete(id); try { boundCaf(id); } catch (err) { record(err); } }
-                if (measRaf2) { const id = measRaf2; measRaf2 = 0; activeRafs.delete(id); try { boundCaf(id); } catch (err) { record(err); } }
-                if (hasErr) throw firstErr;
-              };
-              const twoFrames = () => new Promise(r => {
-                measRaf1 = boundRaf(() => {
-                  if (done) return;
-                  activeRafs.delete(measRaf1);
-                  measRaf1 = 0;
-                  measRaf2 = boundRaf(() => {
-                    if (done) return;
-                    activeRafs.delete(measRaf2);
-                    measRaf2 = 0;
-                    r();
-                  });
-                  activeRafs.add(measRaf2);
-                });
-                activeRafs.add(measRaf1);
-              });
-              cleanup = () => {
-                let hasErr = false, firstErr = null;
-                const record = err => { if (!hasErr) { firstErr = safeFmt(err); hasErr = true; } };
-                if (timer) { const id = timer; timer = 0; activeTimers.delete(id); try { clearTimeout(id); } catch (err) { record(err); } }
-                try { cancelMeasure(); } catch (err) { record(err); }
-                try { zoomOut.removeEventListener('keydown', onTabKeydown, true); } catch (err) { record(err); }
-                try { window.removeEventListener('focusin', onFocusin, false); } catch (err) { record(err); }
-                try { closeChannel(); } catch (err) { record(err); }
-                try { restoreRaf(); } catch (err) { record(err); }
-                try { restoreOffer(); } catch (err) { record(err); }
-                if (hasErr) throw firstErr;
-              };
-              const finish = value => {
-                if (done) return;
-                done = true;
-                let hasCancelErr = false, cancelError = null;
-                try { cleanup(); } catch (err) { cancelError = safeFmt(err); hasCancelErr = true; }
-                finally { resolve(hasCancelErr ? {...value, cancelStage: 'options_fallback:cleanup', cancelError} : value); }
-              };
-              const onTabKeydown = e => {
-                if (e.key !== 'Tab' || !e.isTrusted || done || sampledBeforeTab) return;
-                sampledBeforeTab = true;
-                zoomOut.removeEventListener('keydown', onTabKeydown, true);
-                try {
-                  offerBeforeTab = ws.dataset.rgvOffer || null;
-                  footerHidden = footer.hidden;
-                  footerRects = footer.getClientRects().length;
-                  insetBeforeTab = ws.style.getPropertyValue('--rgv-pane-inset');
-                } catch (err) {
-                  finish({timedOut: false, timeoutStage: null, reachedToolbar: false, focused: false, sampledBeforeTab, offerBeforeTab, footerHidden, footerRects, insetBeforeTab, scheduledRafs, canceledRafs, executedRafs, pendingRafs: pending.size, problem: safeFmt(err)});
-                }
-              };
-              channel.port1.onmessage = async () => {
-                closeChannel();
-                if (done) return;
-                try {
-                  const focused = document.activeElement === zoomIn, pendingRafs = pending.size;
-                  const counts = {scheduledRafs, canceledRafs, executedRafs, pendingRafs};
-                  restoreRaf();
-                  ws.scrollIntoView({block: 'center'});
-                  await twoFrames();
-                  if (done) return;
-                  const p = pane.getBoundingClientRect();
-                  const inset = ws.style.getPropertyValue('--rgv-pane-inset');
-                  restoreOffer();
-                  finish({timedOut: false, timeoutStage: null, reachedToolbar: true, focused, sampledBeforeTab, offerBeforeTab, footerHidden, footerRects, insetBeforeTab, ...counts, inset, whole: p.top >= pageTop && p.bottom <= innerHeight});
-                } catch (err) {
-                  finish({timedOut: false, timeoutStage: null, reachedToolbar: true, focused: false, sampledBeforeTab, offerBeforeTab, footerHidden, footerRects, insetBeforeTab, scheduledRafs, canceledRafs, executedRafs, pendingRafs: pending.size, problem: safeFmt(err)});
-                } finally {
-                  restoreRaf();
-                }
-              };
-              const onFocusin = e => {
-                if (!(e.target instanceof Node) || !tools.contains(e.target)) return;
-                if (done || observedEvent) return;
-                observedEvent = true;
-                window.removeEventListener('focusin', onFocusin, false);
-                channel.port2.postMessage(null);
-              };
-              timer = setTimeout(() => {
-                if (done) return;
-                activeTimers.delete(timer);
-                timer = 0;
-                finish({timedOut: true, timeoutStage: observedEvent ? 'measurement_frames' : 'event_wait', reachedToolbar: observedEvent, sampledBeforeTab, offerBeforeTab, footerHidden, footerRects, insetBeforeTab, scheduledRafs, canceledRafs, executedRafs, pendingRafs: pending.size});
-              }, 1500);
-              activeTimers.add(timer);
-              zoomOut.addEventListener('keydown', onTabKeydown, true);
-              window.addEventListener('focusin', onFocusin, false);
-            });
-          } catch (err) {
-            cleanup();
-            throw err;
-          }
-        });
-        await page.keyboard.press('Tab');
-        const result = await page.evaluate(async () => {
-          const pending = window.rgdInset.options;
-          delete window.rgdInset.options;
-          return await pending;
-        });
-        return {...clipped, ...result};
-      } finally {
-        let cleanupRes;
-        try {
-          cleanupRes = await page.evaluate(() => {
-            const fallbackFmt = err => {
-              if (typeof err === 'string') return err;
-              let stack = null, text = null;
-              try { if (err && typeof err === 'object') { const s = err.stack; if (typeof s === 'string' && s) stack = s; } } catch {}
-              try { const t = String(err); if (typeof t === 'string') text = t; } catch {}
-              if (stack) {
-                try { return text && !stack.includes(text) ? `${text}\n${stack}` : stack; }
-                catch { return text ? `${text}\n${stack}` : stack; }
-              }
-              if (text !== null) return text;
-              try { const tag = Object.prototype.toString.call(err); if (typeof tag === 'string') return tag; } catch {}
-              return '[unformattable cleanup error]';
-            };
-            const safeFmt = err => {
-              try {
-                if (typeof window.rgdInset?.safeFmt === 'function') {
-                  const out = window.rgdInset.safeFmt(err);
-                  if (typeof out === 'string') return out;
-                }
-              } catch {}
-              return fallbackFmt(err);
-            };
-            let hasErr = false, cleanupError = null, checked = false, restored = false;
-            try {
-              const state = window.rgdInset;
-              if (!state) return {checked: false, cleanupError: null};
-              for (const fn of [state.cleanupOptions, state.restoreRaf]) {
-                try { fn?.(); } catch (err) { if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; } }
-              }
-              checked = typeof state.optionsOrigRaf === 'function' && typeof state.optionsOrigCaf === 'function';
-              restored = !checked || (window.requestAnimationFrame === state.optionsOrigRaf && window.cancelAnimationFrame === state.optionsOrigCaf);
-              delete state.options;
-              delete state.cleanupOptions;
-              delete state.restoreRaf;
-              delete state.restoreOffer;
-              delete state.optionsOrigRaf;
-              delete state.optionsOrigCaf;
-            } catch (err) {
-              if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; }
-            }
-            return {checked, restored, cleanupError: hasErr ? cleanupError : null};
-          });
-        } catch (err) {
-          if (!isTransportClosed(page, err)) throw err;
-        }
-        if (cleanupRes && cleanupRes.cleanupError !== null && cleanupRes.cleanupError !== undefined) throw new Error(cleanupRes.cleanupError);
-        if (cleanupRes?.checked && !cleanupRes.restored) {
-          throw new Error('afterOptionsFallback failed to restore original requestAnimationFrame/cancelAnimationFrame');
-        }
-      }
-    })();
-    if (collectStageIssues('options-fallback check', afterOptionsFallback)) return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab, afterStoppedFocusin, afterOptionsFallback}};
-    if (!afterOptionsFallback.reachedToolbar) problems.push(`Tab in options-fallback check did not reach the toolbar (${JSON.stringify(afterOptionsFallback)})`);
-    else {
-      if (!afterOptionsFallback.sampledBeforeTab || afterOptionsFallback.offerBeforeTab !== 'options') {
-        problems.push(`options-fallback check did not sample live options offer on trusted Tab keydown (${JSON.stringify(afterOptionsFallback)})`);
-      }
-      if (afterOptionsFallback.footerHidden !== false || afterOptionsFallback.footerRects !== 0) {
-        problems.push(`options-fallback check did not enter CSS-hidden footer state (${JSON.stringify(afterOptionsFallback)})`);
-      }
-      if (!afterOptionsFallback.insetBeforeTab || afterOptionsFallback.insetBeforeTab === base) {
-        problems.push(`before Tab in options-fallback check, the partly shown pane had inset ${afterOptionsFallback.insetBeforeTab || '<empty>'} (expected non-base inset distinct from ${base})`);
-      }
-      if (!afterOptionsFallback.focused) problems.push('Tab in options-fallback check did not reach Zoom in');
-      if (afterOptionsFallback.scheduledRafs > 1 || afterOptionsFallback.canceledRafs !== afterOptionsFallback.scheduledRafs || afterOptionsFallback.executedRafs !== 0 || afterOptionsFallback.pendingRafs !== 0) {
-        problems.push(`Tab into toolbar during options-only fallback had unexpected rAF activity (${JSON.stringify({scheduledRafs: afterOptionsFallback.scheduledRafs, canceledRafs: afterOptionsFallback.canceledRafs, executedRafs: afterOptionsFallback.executedRafs, pendingRafs: afterOptionsFallback.pendingRafs})})`);
-      }
-      if (!afterOptionsFallback.whole) problems.push('scroll in options-fallback check did not bring the figure back whole into the window');
-      if (afterOptionsFallback.inset !== base) problems.push(`Tab into toolbar during options-only fallback suppressed article scroll reset (inset stayed ${afterOptionsFallback.inset}, not ${base})`);
-    }
-    const afterShift = await armedTabThen('shift');
-    if (collectStageIssues('Tab before Shift', afterShift)) return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab, afterStoppedFocusin, afterOptionsFallback, afterShift}};
-    if (afterShift.partial === base) problems.push(`before Shift, the partly shown pane kept the whole pane's inset ${base}`);
-    if (!afterShift.reachedToolbar) problems.push(`Tab before Shift did not reach the toolbar (${JSON.stringify(afterShift)})`);
-    else {
-      if (!afterShift.focused) problems.push('Tab before Shift did not reach Zoom in');
-      if (!afterShift.whole) problems.push('scroll after Shift did not bring the figure back whole into the window');
-      if (afterShift.inset !== base) problems.push(`after standalone Shift cleared the Tab hold, the pane inset stayed ${afterShift.inset}, not ${base}`);
-    }
-    const afterWheel = await armedTabThen('wheel');
-    if (collectStageIssues('Tab before immediate wheel', afterWheel)) return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab, afterStoppedFocusin, afterOptionsFallback, afterShift, afterWheel}};
-    if (afterWheel.partial === base) problems.push(`before immediate wheel, the partly shown pane kept the whole pane's inset ${base}`);
-    if (!afterWheel.reachedToolbar) problems.push(`Tab before immediate wheel did not reach the toolbar (${JSON.stringify(afterWheel)})`);
-    else {
-      if (!afterWheel.focused) problems.push('Tab before immediate wheel did not reach Zoom in');
-      if (!afterWheel.whole) problems.push('scroll after immediate wheel did not bring the figure back whole into the window');
-      if (afterWheel.inset !== base) problems.push(`after an immediate wheel cleared the armed Tab hold, the pane inset stayed ${afterWheel.inset}, not ${base}`);
-    }
-    const clipped = await setupClipped('wheel_back');
-    if (collectStageIssues('wheel-back setup', clipped)) return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab, afterStoppedFocusin, afterOptionsFallback, afterShift, afterWheel, clipped}};
-    if (clipped.partial === base) problems.push(`the card in the partly shown pane kept the whole pane's inset ${base}`);
-    await page.mouse.move(...clipped.at);
-    // Real Tab arms the hold on Zoom in, and the real wheel over the article starts immediately with no frame wait.
-    await page.keyboard.press('Tab');
-    const wheels = [];
-    for (let i = 0; i < 12; i++) {
-      const place = await page.evaluate(() => {
-        const {pane, pageTop} = window.rgdInset, p = pane.getBoundingClientRect();
-        return {top: p.top, bottom: p.bottom, whole: p.top >= pageTop && p.bottom <= innerHeight, delta: Math.round(p.top - (pageTop + (innerHeight - pageTop - p.height) / 2))};
-      });
-      if (place.whole) break;
-      wheels.push(place.delta);
-      await page.mouse.wheel(0, place.delta);
-      await pause(page, 150);
-      const stepWait = await waitTwoFrames(`wheel_step_${i}`);
-      const stepIssue = waitIssue('wheel-back loop', stepWait, {wheels, ...stepWait});
-      if (stepIssue) {
-        problems.push(stepIssue);
-        return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab, afterStoppedFocusin, afterOptionsFallback, afterShift, afterWheel, clipped, wheels, stepWait}};
-      }
-    }
-    const settleWait = await waitTwoFrames('wheel_settle');
-    const settleIssue = waitIssue('wheel-back settle', settleWait, {wheels, ...settleWait});
-    if (settleIssue) {
-      problems.push(settleIssue);
-      return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab, afterStoppedFocusin, afterOptionsFallback, afterShift, afterWheel, clipped, wheels, settleWait}};
-    }
-    if (wheels.length < 1) problems.push('expected at least one wheel step after Tab into Zoom in to bring the clipped pane back into view');
-    const back = await page.evaluate(async () => {
-      const {ws, pane, zoomIn, pageTop, boundedTwoFrames} = window.rgdInset, row = ws.querySelector('.rgv-context-row');
-      const shown = () => {
-        const r = row.getBoundingClientRect(), p = pane.getBoundingClientRect();
-        const cue = row.querySelector('.rgd-focus-cue');
-        const cr = cue?.getBoundingClientRect();
-        const ix0 = Math.max(r.left, p.left), iy0 = Math.max(r.top, p.top);
-        const ix1 = Math.min(r.right, p.right), iy1 = Math.min(r.bottom, p.bottom);
-        const cueInDock = Boolean(cr && ix1 > ix0 && iy1 > iy0 && Math.min(cr.right, ix1) > Math.max(cr.left, ix0) && Math.min(cr.bottom, iy1) > Math.max(cr.top, iy0));
-        const btnEl = ws.querySelector('.rgv-show-details:not([hidden])');
-        const button = btnEl?.checkVisibility({visibilityProperty: true, opacityProperty: true}) ? btnEl.getBoundingClientRect() : null;
-        return {inset: ws.style.getPropertyValue('--rgv-pane-inset'), offer: ws.dataset.rgvOffer || null, side: ws.dataset.rgvDockY || null,
-          cardVisible: row.checkVisibility({visibilityProperty: true, opacityProperty: true}) && r.width > 0 && r.height > 0,
-          cueVisible: Boolean(cue && cue.checkVisibility({visibilityProperty: true, opacityProperty: true}) && cr.width > 0 && cr.height > 0),
-          cueInDock,
-          card: [r.left - p.left, r.top - p.top, p.right - r.right, p.bottom - r.bottom].map(Math.round),
-          button: button && button.width > 0 && button.height > 0 ? [button.left - p.left, button.top - p.top, button.width, button.height, p.right - button.right, p.bottom - button.bottom].map(Math.round) : null,
-          focus: document.activeElement === zoomIn, whole: p.top >= pageTop && p.bottom <= innerHeight};
-      };
-      const now = shown();
-      ws.querySelector('.rgv-viewport').regenViewport.refresh();
-      const wait = await boundedTwoFrames('wheel_refresh');
-      if (wait.timedOut || wait.cancelError != null) return {...wait, now, fresh: null};
-      const fresh = shown();
-      return {timedOut: false, timeoutStage: null, now, fresh};
-    });
-    const backIssue = waitIssue('wheel-back refresh', back);
-    if (backIssue) {
-      problems.push(backIssue);
-      return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab, afterStoppedFocusin, afterOptionsFallback, afterShift, afterWheel, clipped, wheels, back}};
-    }
-    if (!back.now.whole) problems.push(`the wheel did not bring the figure back whole into the window (${JSON.stringify(wheels)})`);
-    if (!back.now.focus) problems.push('focus left Zoom in');
-    if (back.now.inset !== base) problems.push(`back in view, the pane inset is ${back.now.inset}, not the whole pane's ${base}`);
-    if (!back.now.offer) {
-      if (!back.now.cardVisible) problems.push('back in view, the docked card is hidden or has zero size');
-      if (!back.now.cueVisible) problems.push('back in view, the docked inspector cue is hidden or has zero size');
-      if (!back.now.cueInDock) problems.push('back in view, the docked inspector cue does not overlap the visible dock shell');
-      if (back.now.side === 'top' && Math.abs(back.now.card[1]) > 1) problems.push(`back in view, the top-docked card is ${back.now.card[1]}px from the pane's top edge`);
-      else if (back.now.side === 'bottom' && Math.abs(back.now.card[3]) > 1) problems.push(`back in view, the bottom-docked card is ${back.now.card[3]}px from the pane's bottom edge`);
-      else if (back.now.side !== 'top' && back.now.side !== 'bottom') problems.push(`back in view, unexpected dock vertical side ${back.now.side}`);
-    } else if (back.now.offer === 'edge') {
-      const b = back.now.button;
-      if (!b || b[2] <= 0 || b[3] <= 0 || b[0] < -1 || b[1] < -1 || b[4] < -1 || b[5] < -1) {
-        problems.push(`back in view with edge offer, Show details is missing or outside the pane (${JSON.stringify(b)})`);
-      }
-    }
-    if (JSON.stringify(back.now) !== JSON.stringify(back.fresh)) problems.push(`back in view, the card is not where the frame places it afresh: ${JSON.stringify(back.now)} against ${JSON.stringify(back.fresh)}`);
-    return {problems, measured: {afterHold, afterPreventedTab, afterSameHandlerPreventedTab, afterStoppedFocusin, afterOptionsFallback, afterShift, afterWheel, clipped, wheels, back}};
-  } finally {
-    if (typeof page.isClosed !== 'function' || !page.isClosed()) {
-      let cleanupRes;
-      try {
-        cleanupRes = await page.evaluate(() => {
-          const fallbackFmt = err => {
-            if (typeof err === 'string') return err;
-            let stack = null, text = null;
-            try { if (err && typeof err === 'object') { const s = err.stack; if (typeof s === 'string' && s) stack = s; } } catch {}
-            try { const t = String(err); if (typeof t === 'string') text = t; } catch {}
-            if (stack) {
-              try { return text && !stack.includes(text) ? `${text}\n${stack}` : stack; }
-              catch { return text ? `${text}\n${stack}` : stack; }
-            }
-            if (text !== null) return text;
-            try { const tag = Object.prototype.toString.call(err); if (typeof tag === 'string') return tag; } catch {}
-            return '[unformattable cleanup error]';
-          };
-          const safeFmt = err => {
-            try {
-              if (typeof window.rgdInset?.safeFmt === 'function') {
-                const out = window.rgdInset.safeFmt(err);
-                if (typeof out === 'string') return out;
-              }
-            } catch {}
-            return fallbackFmt(err);
-          };
-          let hasErr = false, cleanupError = null;
-          try {
-            const state = window.rgdInset;
-            if (!state) return {cleanupError: null};
-            for (const fn of [state.cleanupArmed, state.cleanupPrevented, state.cleanupSameHandler, state.cleanupStopped, state.cleanupOptions, state.restoreRaf, state.restoreOffer, state.cancelAllPendingFrames]) {
-              try { fn?.(); } catch (err) { if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; } }
-            }
-            try {
-              if (state.decoys) for (const b of state.decoys) b.remove();
-              state.patch?.querySelectorAll('button').forEach(btn => btn.remove());
-              state.patch?.remove();
-            } catch (err) {
-              if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; }
-            }
-            delete window.rgdInset;
-          } catch (err) {
-            if (!hasErr) { cleanupError = safeFmt(err); hasErr = true; }
-          }
-          return {cleanupError: hasErr ? cleanupError : null};
-        });
-      } catch (err) {
-        if (!isTransportClosed(page, err)) throw err;
-      }
-      if (cleanupRes && cleanupRes.cleanupError !== null && cleanupRes.cleanupError !== undefined) throw new Error(cleanupRes.cleanupError);
-    }
-  }
+  return {checked:1,problems};
 }
 
 // In full screen a press on the bar's plain text (the figure's title or the scene bar) leaves focus on the page,

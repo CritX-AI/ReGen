@@ -105,9 +105,9 @@ test('plain RST exposes both markup paths and keeps the five requirements profil
   const page = await browser.newPage({...phone, hasTouch:true});
   await page.goto(url);
   const rows = page.locator('.rgm-scroll tr').filter({has:page.locator('td')});
-  assert.equal(await rows.count(),36);
-  assert.deepEqual(matrix.columns.groups.at(-1), ['CritX Foundation',8]);
-  assert.deepEqual(matrix.columns.items.slice(28), ['inventory','packet','plan','policy','test-discovery','assurance-case','examination','record']);
+  assert.equal(await rows.count(),37);
+  assert.deepEqual(matrix.columns.groups.at(-1), ['CritX Foundation',9]);
+  assert.deepEqual(matrix.columns.items.slice(28), ['inventory','packet','plan','policy','test-discovery','assurance-case','examination','record','add-bundle']);
   const names = matrix.columns.items;
   assert.equal(names.indexOf('rst'),7);
   for (const [from,to,pattern] of [

@@ -44,7 +44,7 @@ HUMAN_PAGES = (
     ("edit-from-browser", "guide/edit-from-browser/index.html", "static and live source navigation"),
     ("model", "guide/model/index.html", "model and specification example"),
     ("assurance-cases", "guide/assurance-cases/index.html", "building and linking GSN arguments"),
-    ("requirements", "guide/requirements/index.html", "satellite round trip"),
+    ("requirements", "guide/requirements/index.html", "set D round trip"),
     ("start", "guide/start/index.html", "first transformation"),
     ("convert", "guide/convert/index.html", "converted file and refusal"),
     ("verify", "guide/verify/index.html", "reconstruction and comparison"),
@@ -69,9 +69,8 @@ SKILLS = ("regen-convert", "regen-documentation", "regen-transformation-verifica
           "regen-adapter-engineering", "regen-diagrams")
 INDEX_JSON = "agent-index.json"
 INDEX_TEXT = "agent-index.jsonl"
-GUIDE_BADGE = r'<a\s+class="badge group-place"\s+[^>]*href="[^"]*#map-[^"]+"[^>]*>[^<]+</a\s*>'
 AGENT_BADGE = '<span class="badge" data-track="agent" data-icon="terminal">Agent track</span>'
-DIAGRAM = (r'class="rgd-book"', r'<a class="rgd-node" [^>]+><title>[^<]+</title><[^>]+data-role="bounds"')
+DIAGRAM = (r'class="rgd-(?:book|static)"', r'<(?:a|g) class="rgd-node" [^>]+>')
 SHOWCASE = (r'class="regen-showcase"', r'<a [^>]*data-rgs-select="artifact:[^"]+"',
             r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of \d+ values',
             *(f'<div class="rgs-level" [^>]*id="doc-showcase-1~level-{stage}"'
@@ -83,7 +82,9 @@ DEPLOYMENT = (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of 
                  "release-inventory", "surgical-edit", "refuse-unpinned", "render")),
               'showcase/deployment-review/report.html')
 EXAMPLES = {
-    **dict.fromkeys(("start", "convert", "verify", "trace"), SHOWCASE),
+    **dict.fromkeys(("start", "convert", "verify"), SHOWCASE),
+    "trace": (*SHOWCASE[:2], 'data-rgx-scene', 'showcase/value-trace/table.txt',
+              *(f'id="doc-showcase-1~level-{stage}"' for stage in ("step-1", "step-2", "render"))),
     **{page: (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*[\d,]+ of [\d,]+ typed values',
               'data-rgx-scene', *(f'id="doc-showcase-1~level-step-{i}"' for i in steps))
        for page, steps in (("model", (1, 2)), ("requirements", (1, 2, 3)))},
@@ -95,7 +96,7 @@ EXAMPLES = {
     "site": ('id="build-a-site-from-json-and-a-template"', r'<tr><td>de</td><td>home</td><td><code>de/home\.json</code></td>'),
     "report": (*DEPLOYMENT, 'id="build-a-one-file-report"'),
     "assumptions": tuple(f'id="ID-RG-AoU-{i}" href="#ID-RG-AoU-{i}">RG-AoU-{i}</a>' for i in range(1, 7)),
-    "edit-from-browser": ('#map-build"', 'id="prepare-a-static-site"', 'id="prepare-a-live-guide"',
+    "edit-from-browser": ('id="prepare-a-static-site"', 'id="prepare-a-live-guide"',
                           'id="attach-and-pair"', 'id="disconnect"'),
     "requirement-set": (*SHOWCASE[:2], r'<h4>REQ-SET-3</h4>', r'<dt>Undeclared</dt><dd>domain, targets</dd>'),
     "report-mapping": (*SHOWCASE[:2], r'<h4>clippy::needless_return</h4>',
@@ -138,6 +139,9 @@ class Links(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.hrefs = []
         self.images = []
+        self.figure_errors = set()
+        self._svg_link = False
+        self._embedded = False
         self.anchors = set()
         self.navigation = []
         self.agent_navigation = []
@@ -153,6 +157,12 @@ class Links(HTMLParser):
                             if value and (name == "id" or (tag == "a" and name == "name")))
         if tag == "span":
             self.missing_targets.extend(value for name, value in attributes if name == "data-regen-missing")
+        if tag == "figure" and ("class", "guide-svg-embed") in attributes:
+            self._embedded = True
+        if self._embedded and tag in {"image", "foreignobject", "script"}:
+            self.figure_errors.add(f"unexpected {tag} in inline figure")
+        if self._svg_link and (tag == "img" or self._embedded):
+            self.figure_errors.add("figure opens a raw SVG")
         if tag in {"img", "image"}:
             self.images.extend(value for name, value in attributes if name in {"src", "href", "xlink:href"} and value)
         if tag == "meta":
@@ -161,6 +171,7 @@ class Links(HTMLParser):
         if tag == "a":
             hrefs = [value for name, value in attributes if name == "href" and value]
             self.hrefs.extend(hrefs)
+            self._svg_link = any(urlsplit(url).path.lower().endswith(".svg") for url in hrefs)
             if self._nav:
                 self.navigation.extend(hrefs)
                 if self._agent_depth:
@@ -173,6 +184,10 @@ class Links(HTMLParser):
             self._skip += 1
 
     def handle_endtag(self, tag):
+        if tag == "a":
+            self._svg_link = False
+        if tag == "figure":
+            self._embedded = False
         if tag == "details" and self._agent_depth:
             self._agent_depth -= 1
         if tag == "nav" and self._nav:
@@ -238,6 +253,7 @@ def check_illustrations(root, documents, record):
     checked = set()
     base = root.resolve()
     for page, doc in documents.items():
+        problems.extend(f"{page}: {issue}" for issue in sorted(doc.figure_errors))
         for src in doc.images:
             target = resolve(page, src)
             if target is None:
@@ -272,27 +288,27 @@ def check_illustrations(root, documents, record):
 
 
 def check_matrix(matrix, capabilities, record):
-    off_axis = {"yaml-frontmatter", "toml-frontmatter", "binder", "add-bundle"}
+    off_axis = {"yaml-frontmatter", "toml-frontmatter", "binder"}
     names = [row["name"] for row in capabilities["formats"] if row["name"] not in off_axis]
     expected = set(names)
     rows, columns, cells = matrix["rows"]["items"], matrix["columns"]["items"], matrix["cells"]
     problems = []
-    if len(names) != 36 or len(expected) != 36:
-        problems.append(f"expected 36 distinct formats in matrix, got {len(expected)} in {len(names)} entries")
+    if len(names) != 37 or len(expected) != 37:
+        problems.append(f"expected 37 distinct formats in matrix, got {len(expected)} in {len(names)} entries")
     for label, items in (("rows", rows), ("columns", columns), ("cells", cells)):
         if len(items) != len(expected) or set(items) != expected:
             problems.append(f"{label}: {len(items)} entries, missing {sorted(expected - set(items))}, "
                             f"unexpected {sorted(set(items) - expected)}")
     groups = [["General data", 3], ["Records", 2], ["Markup", 6], ["SQL dumps", 2],
-              ["Requirements", 5], ["Deployment", 10], ["CritX Foundation", 8]]
+              ["Requirements", 5], ["Deployment", 10], ["CritX Foundation", 9]]
     markup = ["commonmark", "asciidoc", "rst", "html", "xhtml", "xml"]
     requirements = ["reqif", "rst-needs", "needs-json", "sysml", "sysml-json"]
     if (rows != columns or rows[5:11] != markup or rows[13:18] != requirements
             or any(matrix[axis].get("groups") != groups for axis in ("rows", "columns"))):
         problems.append("expected plain RST in Markup and five requirements profiles on both axes")
-    foundation = ["inventory", "packet", "plan", "policy", "test-discovery", "assurance-case", "examination", "record"]
+    foundation = ["inventory", "packet", "plan", "policy", "test-discovery", "assurance-case", "examination", "record", "add-bundle"]
     if rows[28:] != foundation:
-        problems.append("expected eight CritX Foundation profiles after Deployment")
+        problems.append("expected nine CritX Foundation profiles after Deployment")
     routes = {(r["from"], r["to"]): "C" for r in capabilities.get("chains", [])}
     for r in capabilities.get("conversions", []):
         if r["from"] != r["to"]:
@@ -325,12 +341,13 @@ def check_operations(index, capabilities, record):
 
 
 PROJECTS = {
-    "requirements": ("transformations/inputs/requirements/projects/satellite",),
-    "model": ("transformations/inputs/requirements/projects/medical",),
+    "requirements": ("transformations/inputs/requirements/projects/set-d",),
+    "model": ("transformations/inputs/requirements/projects/set-c",),
     "formats": tuple("transformations/showcases/" + name for name in ("csv", "xml", "html")),
     "report-mapping": ("report-mapping",),
     "requirement-set": ("specification",),
-    **dict.fromkeys(("start", "convert", "verify", "trace"), ("document-engine",)),
+    **dict.fromkeys(("start", "convert", "verify"), ("document-engine",)),
+    "trace": ("documentation/showcase/value-trace",),
     **dict.fromkeys(("deployment", "report"), ("deployment-review",)),
 }
 
@@ -467,9 +484,11 @@ def check(root, capabilities=None):
             record(f"human page {page_id}", False, f"{route} absent ({purpose})")
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        problems = [name for name, ok in (("guide badge", re.search(GUIDE_BADGE, text)),
+        problems = [name for name, ok in (("page tools", documentation.page_tools_match(text)),
                                           ("rendered example", all(re.search(pattern, text) for pattern in EXAMPLES.get(page_id, DIAGRAM))),
                                           ("navigation link", navigation.count(route) == 1 and route not in agent_navigation)) if not ok]
+        if page_id == "diagram-layouts" and text.count('class="rgd-book"') < 24:
+            problems.append("24 layout previews")
         record(f"human page {page_id}", not problems, route + (f" lacks {', '.join(problems)}" if problems else f" ({purpose})"))
 
     entry = root / AGENT_ENTRY

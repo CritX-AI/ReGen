@@ -822,12 +822,57 @@ fn shallow_embeds_keep_bookmarks_and_only_mount_on_request_or_detail() {
     data["interactive"] = json!(true);
     assert!(render(&data).contains(r#"class="rgd-book""#));
     data.as_object_mut().unwrap().remove("interactive");
+    data["views"][0]["nodes"][0]["description"] = json!("The original source.");
     data["views"][0]["edges"][0]["description"] = json!("A verified handoff.");
+    let html = render(&data);
+    assert!(html.contains(r#"class="rgd-static""#));
+    assert!(html.contains("The original source.") && html.contains("A verified handoff."));
+    data["views"][0]["edges"][0]["notes"] = json!(["Check the handoff."]);
     assert!(render(&data).contains(r#"class="rgd-book""#));
     data["interactive"] = json!(false);
     assert!(render(&data).contains(r#"class="rgd-static""#));
     data["interactive"] = Value::Null;
     assert!(decode(&serde_json::to_vec(&data).unwrap(), &limits, &NeverCancel).is_err());
+}
+
+#[test]
+fn bubble_fields_round_trip_and_refuse_invalid_weights() -> Result<(), Box<dyn std::error::Error>> {
+    let schema: Value = serde_json::from_slice(DATA_SCHEMA)?;
+    for weight in [
+        json!(null),
+        json!(0.5),
+        json!(200),
+        json!(-1),
+        json!(0),
+        json!("NaN"),
+    ] {
+        let data = book(vec![json!({
+            "id":"root", "title":"Files", "description":"Files by size.",
+            "layout":{"kind":"bubble_graph","metric":"bytes"},
+            "nodes":[{"id":"a","label":"A","weight":weight},{"id":"b","label":"B"}]
+        })]);
+        let valid = weight.is_null() || weight.as_f64().is_some_and(|n| n > 0.0);
+        assert_eq!(conforms(&schema, &schema, &data, "bubble").is_ok(), valid);
+        let decoded = decode(
+            &serde_json::to_vec(&data)?,
+            &Limits::bounded(),
+            &NeverCancel,
+        );
+        assert_eq!(decoded.is_ok(), valid);
+        if valid {
+            let book = decoded?;
+            assert!(book.is_interactive());
+            let round_trip = serde_json::to_value(&book)?;
+            assert_eq!(
+                round_trip
+                    .pointer("/views/0/layout/metric")
+                    .and_then(Value::as_str),
+                Some("bytes")
+            );
+            assert!(round_trip.pointer("/views/0/nodes/1/weight").is_none());
+        }
+    }
+    Ok(())
 }
 
 #[test]
@@ -1183,6 +1228,7 @@ fn conforms(schema: &Value, root: &Value, value: &Value, at: &str) -> Result<(),
             "minLength",
             "maxLength",
             "minimum",
+            "exclusiveMinimum",
             "maximum",
             "const",
             "enum",
@@ -1347,6 +1393,10 @@ fn conforms(schema: &Value, root: &Value, value: &Value, at: &str) -> Result<(),
                 .get("minimum")
                 .and_then(Value::as_f64)
                 .is_some_and(|least| number < least)
+                || node
+                    .get("exclusiveMinimum")
+                    .and_then(Value::as_f64)
+                    .is_some_and(|least| number <= least)
                 || node
                     .get("maximum")
                     .and_then(Value::as_f64)

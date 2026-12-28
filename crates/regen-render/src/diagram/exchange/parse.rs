@@ -180,6 +180,7 @@ impl Vertex<'_> {
             data,
             description: String::new(),
             technical: String::new(),
+            weight: None,
             focal: false,
             child: None,
             group: None,

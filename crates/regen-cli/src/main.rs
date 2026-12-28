@@ -118,9 +118,10 @@ START A PROJECT
       --preformat native compares against the source writer's formatted input.
 
   regen diagram --input FILE --output DIR [--from regen|mermaid|plantuml|trace|workload|rollout|repo-graph|requirements|metrics|measurement]
-      [--depth summary|steps|structure|full] [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml]
+      [--layout architecture|bubble] [--depth summary|steps|structure|full]
+      [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml]
       [--config CONFIG.json] [--view ID] [--projection topology] [--capacity NAME] [--root DIR] [--json]
-      Draw 24 native layouts. Exchange sequence and database_schema (erDiagram) with
+      Draw 25 native layouts. Exchange sequence and database_schema (erDiagram) with
       Mermaid or PlantUML, and sankey (sankey-beta) with Mermaid.
       --from requirements|metrics|measurement|rollout draws trace rows, outcome flows,
       timing tracks or startup waves. Use trace, workload or repo-graph for other records.
@@ -423,12 +424,12 @@ existing bounds and cannot mix with --select or path flags. A path requires all
 three flags and an explicit bounded decimal hop cap. Rendered findings remain
 supplied observations, not verification of referenced external artifact bytes.
 Diagram requires the diagram feature. The default input is a regen.diagram/1
-book with 24 native layouts.
+book with 25 native layouts.
   architecture, flowchart, state_machine, tree, high_level, data_flow,
   kanban, deployment, dependency_graph, uml_class, database_schema,
   architecture_delta, loop, exploded_axonometric, assurance_case,
   sequence, steps, layer_stack, packet_structure, requirement_traceability,
-  schedule_network, sankey, timing_diagram, fault_tree.
+  schedule_network, sankey, timing_diagram, fault_tree, bubble_graph.
 Use --from mermaid or --from plantuml for directed
 graphs, flowcharts, flat state machines, UML classes, sequence diagrams and
 database_schema views (Mermaid erDiagram or PlantUML entities). Mermaid also

@@ -79,6 +79,7 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
                 "--from",
                 "--to",
                 "--depth",
+                "--layout",
                 "--projection",
                 "--view",
                 "--request",
@@ -99,6 +100,15 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(serde_json::Value, u8
         return Err(Error::invalid(
             "usage",
             "--to requires html, tikz, cetz, svg, png, regen, mermaid or plantuml",
+        ));
+    }
+    if let Some(layout) = args.values.get("--layout")
+        && (from != "repo-graph"
+            || !matches!(layout.as_str(), "architecture" | "bubble" | "bubble_graph"))
+    {
+        return Err(Error::invalid(
+            "usage",
+            "use --layout architecture, bubble or bubble_graph only with --from repo-graph",
         ));
     }
     if let Some(depth) = args.values.get("--depth") {
@@ -402,6 +412,19 @@ mod enabled {
                     transformation::from_measurement(&original, depth, limits, &NeverCancel)?
                 }
                 "rollout" => transformation::from_rollout(&original, depth, limits, &NeverCancel)?,
+                "repo-graph"
+                    if matches!(
+                        args.values.get("--layout").map(String::as_str),
+                        Some("bubble" | "bubble_graph")
+                    ) =>
+                {
+                    transformation::repo_graph_to_bubble_book(
+                        &original,
+                        depth,
+                        limits,
+                        &NeverCancel,
+                    )?
+                }
                 "repo-graph" => {
                     transformation::from_repo_graph(&original, depth, limits, &NeverCancel)?
                 }
@@ -789,6 +812,22 @@ mod tests {
                 run(&args(&["--capacity", name]), &limits).unwrap_err().code,
                 "usage"
             );
+        }
+    }
+
+    #[test]
+    fn layout_is_exclusive_to_repository_graphs() {
+        for (from, layout, allowed) in [
+            ("repo-graph", "architecture", true),
+            ("repo-graph", "bubble", true),
+            ("repo-graph", "bubble_graph", true),
+            ("repo-graph", "tree", false),
+            ("regen", "bubble", false),
+            ("trace", "architecture", false),
+        ] {
+            let input = args(&["--from", from, "--layout", layout]);
+            let usage = matches!(run(&input, &Limits::bounded()), Err(e) if e.code == "usage");
+            assert_ne!(usage, allowed, "{from} {layout}");
         }
     }
 

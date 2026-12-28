@@ -125,7 +125,7 @@ Select a box or arrow to read its description. If the panel would cover the sele
 | To | Use |
 | --- | --- |
 | Inspect a connection | Select its caption, or Tab to the arrow label in the panel and press Enter. Select the neighbor’s name to follow it instead. |
-| Open a detail view | Choose **Open** and the child’s title, press Shift+Enter or double-click the box. On touch screens, tap the same box twice, less than 400 ms apart. A double press on an arrow or a box without a child opens its full record. |
+| Open a detail view | Select a box that leads to a child view, or focus it and press Enter or Shift+Enter. Boxes and arrows without a child view stay on the canvas when clicked or double-clicked. |
 | Return to the parent | Choose **Up to** and the parent’s title. Select the current title for **All views** and, from the third level, your **Path**. Escape dismisses an open menu, panel or selection before going up. |
 | Pan and zoom | Press the drawing or tap it on a touch screen. Drag to pan, pinch to zoom, or use the arrow keys and `+` or `-`. |
 | See the whole drawing | Choose **Fit the whole drawing** or press `0`. **Back to the opening view** restores the original position and zoom. |
@@ -151,6 +151,16 @@ regen diagram --input examples/diagrams/graph/architecture.json \
 ```
 
 Keep an overview to nine boxes and twelve arrows. Split a larger picture into detail views and check the [limits for your layout](agents/diagrams.md#budgets).
+
+## Argue and link assurance cases
+
+The [`assurance_case` layout](diagram-layouts.md#assurance-case) adds dedicated review controls beyond standard diagram views:
+
+- **Multi-mode presentation:** Toggle between a collapsible hierarchical **Outline** and the Goal Structuring Notation **Diagram** in the top bar; for multi-repository or subsystem arguments bound in a `critx.assurance-set/1` file, `regen gsn` adds an interactive cross-case **Map** that isolates individual modules and follows away goals (`AG`) across case boundaries.
+- **Case key and dialectical challenges:** Filter elements by GSN kind or verification state (`supported`, `in_progress`, `planned`, `open challenge`, `defeated`) and inspect `challenges` arrows targeting claims or inference links.
+- **Byte-verified citations:** Each solution records its finding alongside the relative path, artifact kind, and SHA-256 digest of the inspected bytes in the docked inspector.
+
+Follow the full tutorial in [Building assurance cases](assurance-cases.md), [record and test a defeater](assurance-cases.md#record-a-defeater), or inspect [ReGen’s release assurance case](qualification.md#read-the-assurance-case).
 
 ## Generate diagrams from traces and deployments
 
@@ -276,7 +286,7 @@ regen diagram --from plantuml --input uml/diagram.puml --to regen --output nativ
 regen diagram --input native/diagram-data.json --to svg --output vector
 ```
 
-Open `vector/view-1-diagram/figure.svg` and compare both destinations with the [SVG rendering](../examples/documentation/exchange/review.svg), which uses the [guide palette](diagram-styling.md#reuse-a-palette) on dark paper. The generated JSON spells out defaults that the linked example omits.
+Open `vector/view-1-diagram/figure.svg` and compare both destinations with the [SVG rendering](../examples/documentation/exchange/review.svg), which uses the [guide palette](diagram-styling.md#reuse-a-palette) on a transparent background. The generated JSON spells out defaults that the linked example omits.
 
 To take an edit back to Mermaid, change `Approved?` to `Reviewed?` in `native/diagram-data.json`. Export the edited model and read the PlantUML result back:
 

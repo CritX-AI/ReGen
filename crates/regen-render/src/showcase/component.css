@@ -177,6 +177,7 @@
  .rgs-viewport .rgs-flow.rg-input-view:is([data-rg-engaged],[data-rg-full] *){overflow:auto!important;overscroll-behavior:contain!important}
  .rgs-viewport .rgs-flow.rg-input-view[data-rg-chain]{overscroll-behavior-y:auto!important}
  .rgs-viewport .rgs-flow>.rgs-svg{height:100%;min-height:var(--rgs-floor-height);margin-inline:auto;transform:scale(var(--rgs-zoom,1));transform-origin:top left}
+ .rgs-viewport .rgs-flow>.rgs-svg[data-rgs-arrangement="mid"]{min-height:0}
  .rgs-viewport:has(>dialog[open])>.rgs-flows,.rgs-viewport:has(>.rgx-dialog[open])>dialog:not(.rgx-dialog){display:none}
  .rgs-reader:has(.rgx-dialog[open])>.rgs-switch{visibility:hidden}
  /* Icon tracks do not resize on press or when the explorer borrows full screen. */

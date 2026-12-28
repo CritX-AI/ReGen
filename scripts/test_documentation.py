@@ -34,11 +34,11 @@ FORMAT_FEATURE = {"reqif": "reqif", "rst": "rst", "rst-needs": "rst", "needs-jso
                   "nixos": "workload", "ansible": "workload", "terraform": "workload", "puppet": "workload",
                   "chef": "workload", "salt": "workload"}
 SHOWCASE = {
-    "supplier-export": "inputs/requirements/projects/satellite",
-    "specification-to-model": "inputs/requirements/projects/medical",
+    "supplier-export": "inputs/requirements/projects/set-d",
+    "specification-to-model": "inputs/requirements/projects/set-c",
     "csv-round-trip": "showcases/csv", "markdown-round-trip": "showcases/html",
     "xml-round-trip": "showcases/xml",
-    "document-engine": None, "deployment-review": None, "mapped-findings": None, "specification-import": None,
+    "value-trace": None, "document-engine": None, "deployment-review": None, "mapped-findings": None, "specification-import": None,
 }
 FENCES = re.compile(r"^(`{3,})([^`\n]*)\n(.*?)^\1[ \t]*$", re.M | re.S)
 
@@ -327,35 +327,47 @@ regen convert --from xml --to xhtml --input page.xml --output document
                     self.assertEqual(path in actual, level == "complete", path)
                 self.assertEqual(any(path.startswith("guide/regen-site-pages/") for path in actual), level == "complete")
 
-    def test_reading_order_checks_destinations_titles_badges_and_tracks_without_pagers(self):
-        rows = [{"slug": "", "id": "home", "title": "Start"},
-                {"slug": "map", "id": "map", "title": "Map"},
+    def test_reading_order_checks_destinations_titles_tools_and_tracks_without_pagers(self):
+        rows = [{"slug": "", "id": "home", "title": "Start", "assurance": ["G1"]},
+                {"slug": "start", "id": "start", "title": "Install"},
                 {"slug": "agent", "id": "agent", "title": "Agents: Start"}]
         home = ('<html data-guide-group="read"><nav aria-label="Documentation">'
                 '<p class="nav-group" id="nav-read">Read</p><ul>'
-                '<li><a href="index.html">Start</a></li><li><a href="map/index.html">Map</a></li></ul>'
+                '<li><a href="index.html">Start</a></li><li><a href="start/index.html">Install</a></li></ul>'
                 '<details class="guide-agents"><a href="agent/index.html">Start</a></details></nav>'
-                '<a class="badge group-place" href="map&#x2F;index.html#map-read">Read</a>'
+                '<nav class="page-tools">'
+                '<span class="source-tools">'
+                '<a href="#file"><span>Source file</span></a>'
+                '<a href="#path"><span>Source path</span></a></span>'
+                '<details class="doc-assurance-menu"><summary><span>Assurance</span></summary>'
+                '<ul class="doc-assurance-menu__list"><li>'
+                '<a class="doc-assurance-chip" data-assurance-claim="regen:G1" href="https://critx.ai/assurance/#argument-map-node-regen:G1">G1</a></li></ul>'
+                '</details></nav>'
                 '<table aria-label="Reference table: Read the guide in order">'
                 '<tr><td>Read</td><td><a href="index.html">Start</a></td><td>Introduction</td></tr>'
-                '<tr><td></td><td><a href="map/index.html">Map</a></td><td>Stations</td></tr></table>')
-        map_page = '<html{state}><a class="badge group-place" href="index.html#map-read">Read</a>'
-        self.put("guide/map/index.html", map_page.format(state=' data-guide-group="read"'))
+                '<tr><td></td><td><a href="start/index.html">Install</a></td><td>Installation</td></tr></table>')
+        install_page = ('<html{state}><nav class="page-tools">'
+                        '<span class="source-tools">'
+                        '<a href="#file"><span>Source file</span></a>'
+                        '<a href="#path"><span>Source path</span></a></span></nav>')
+        self.put("guide/start/index.html", install_page.format(state=' data-guide-group="read"'))
         self.put("guide/index.html", home)
-        self.put("index.html", '<a class="explore-entry" href="guide/map/index.html"><span data-guide-group="read">Map</span></a>')
+        self.put("index.html", '<a class="explore-entry" href="guide/start/index.html"><span data-guide-group="read">Install</span></a>')
         documentation.check_reading_order(self.stage, rows)
         for state in (' data-guide-group="other"', '', ' data-guide-group="read" data-guide-group="other"'):
             with self.subTest(state=state):
-                self.put("guide/map/index.html", map_page.format(state=state))
-                with self.assertRaisesRegex(RuntimeError, r"guide/map/index\.html: set the page's guide group to 'read'"):
+                self.put("guide/start/index.html", install_page.format(state=state))
+                with self.assertRaisesRegex(RuntimeError, r"guide/start/index\.html: set the page's guide group to 'read'"):
                     documentation.check_reading_order(self.stage, rows)
-        self.put("guide/map/index.html", map_page.format(state=' data-guide-group="read"'))
+        self.put("guide/start/index.html", install_page.format(state=' data-guide-group="read"'))
         for changed, reason in (
-                (home.replace('>Map</a></td>', '>Glossary</a></td>'), 'reading table'),
-                (home.replace('map/index.html">Map</a></li>', 'index.html">Map</a></li>'), 'route and title'),
-                (home.replace('#map-read', '#map-other'), 'badge'),
+                (home.replace('>Install</a></td>', '>Glossary</a></td>'), 'reading table'),
+                (home.replace('start/index.html">Install</a></li>', 'index.html">Install</a></li>'), 'route and title'),
+                (home.replace('regen:G1', 'regen:G2'), 'page tools'),
+                (home.replace('Source path', 'Old path'), 'page tools'),
+                (home.replace('source-tools', 'source-tools group-place'), 'page tools'),
                 (home.replace('agent/index.html', 'index.html'), 'agent disclosure'),
-                (home + '<nav class="page-pager"><a href="map/index.html">Map</a></nav>', 'redundant pager'),
+                (home + '<nav class="page-pager"><a href="start/index.html">Install</a></nav>', 'redundant pager'),
                 (home + '<h2 id="next">Next</h2><p>Continue.</p>', 'Next section')):
             with self.subTest(reason=reason):
                 self.put("guide/index.html", changed)

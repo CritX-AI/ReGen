@@ -28,25 +28,43 @@ impl Book {
     /// Show controls only when navigation or inspection adds to the drawing.
     pub fn is_interactive(&self) -> bool {
         self.interactive.unwrap_or_else(|| {
-            self.views.len() > 1
-                || self.views.iter().any(|view| {
-                    view.nodes.iter().any(Node::has_details)
-                        || view.edges.iter().any(|edge| {
-                            !edge.description.trim().is_empty()
-                                || !edge.notes.is_empty()
-                                || edge.before.is_some()
-                                || edge.after.is_some()
-                                || edge.metadata != super::palette::Metadata::default()
-                        })
-                })
+            let [view] = self.views.as_slice() else {
+                return self.views.len() > 1;
+            };
+            if matches!(
+                view.layout,
+                Layout::BubbleGraph { .. }
+                    | Layout::ExplodedAxonometric { .. }
+                    | Layout::AssuranceCase {}
+            ) {
+                return true;
+            }
+            let edge_details = view.edges.iter().any(|edge| {
+                !edge.notes.is_empty()
+                    || edge.before.is_some()
+                    || edge.after.is_some()
+                    || edge.metadata != super::palette::Metadata::default()
+            });
+            if edge_details || view.nodes.iter().any(Node::has_structural_details) {
+                return true;
+            }
+            // Short node/edge descriptions on concise figures stay in the static transcript.
+            view.nodes.len() > 8
+                && (view
+                    .nodes
+                    .iter()
+                    .any(|node| !node.description.trim().is_empty())
+                    || view
+                        .edges
+                        .iter()
+                        .any(|edge| !edge.description.trim().is_empty()))
         })
     }
 }
 
 impl Node {
-    fn has_details(&self) -> bool {
+    fn has_structural_details(&self) -> bool {
         if self.child.is_some()
-            || !self.description.trim().is_empty()
             || !self.notes.is_empty()
             || self.metadata != super::palette::Metadata::default()
             || self.data.case().is_some()
@@ -163,6 +181,11 @@ pub enum Layout {
         zones: Vec<Group>,
     },
     DependencyGraph {},
+    #[serde(rename = "bubble_graph")]
+    BubbleGraph {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        metric: String,
+    },
     UmlClass {},
     DatabaseSchema {},
     ArchitectureDelta {
@@ -331,6 +354,7 @@ impl Layout {
             Self::Kanban { .. } => "kanban",
             Self::Deployment { .. } => "deployment",
             Self::DependencyGraph {} => "dependency_graph",
+            Self::BubbleGraph { .. } => "bubble_graph",
             Self::UmlClass {} => "uml_class",
             Self::DatabaseSchema {} => "database_schema",
             Self::ArchitectureDelta { .. } => "architecture_delta",
@@ -388,6 +412,8 @@ pub struct Node {
     pub technical: String,
     #[serde(default)]
     pub focal: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<f64>,
     #[serde(default)]
     pub child: Option<String>,
     #[serde(default)]

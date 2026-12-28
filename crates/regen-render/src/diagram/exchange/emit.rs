@@ -17,6 +17,7 @@ fn node_fields(node: &Node, layout: &Layout, family: Family) -> Result<()> {
         notes,
         technical,
         focal,
+        weight,
         child,
         group,
         stage,
@@ -27,6 +28,7 @@ fn node_fields(node: &Node, layout: &Layout, family: Family) -> Result<()> {
         || !notes.is_empty()
         || !technical.is_empty()
         || *focal
+        || weight.is_some()
         || child.is_some()
         || group.is_some()
         || stage.is_some()

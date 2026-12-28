@@ -3,7 +3,7 @@
   "rows": {
     "label": "Source",
     "code": true,
-    "items": ["json", "yaml", "toml", "jsonl", "csv", "commonmark", "asciidoc", "rst", "html", "xhtml", "xml", "sql-pg", "sql-sqlite", "reqif", "rst-needs", "needs-json", "sysml", "sysml-json", "compose", "k8s", "pod", "nixos", "quadlet", "ansible", "terraform", "puppet", "chef", "salt", "inventory", "packet", "plan", "policy", "test-discovery", "assurance-case", "examination", "record"],
+    "items": ["json", "yaml", "toml", "jsonl", "csv", "commonmark", "asciidoc", "rst", "html", "xhtml", "xml", "sql-pg", "sql-sqlite", "reqif", "rst-needs", "needs-json", "sysml", "sysml-json", "compose", "k8s", "pod", "nixos", "quadlet", "ansible", "terraform", "puppet", "chef", "salt", "inventory", "packet", "plan", "policy", "test-discovery", "assurance-case", "examination", "record", "add-bundle"],
     "groups": [
       ["General data", 3],
       ["Records", 2],
@@ -11,7 +11,7 @@
       ["SQL dumps", 2],
       ["Requirements", 5],
       ["Deployment", 10],
-      ["CritX Foundation", 8]
+      ["CritX Foundation", 9]
     ],
     "hints": {
       "json": "Built in (even with `--no-default-features`)",
@@ -49,13 +49,14 @@
       "test-discovery": "Default feature: `foundation`",
       "assurance-case": "Default feature: `foundation`. Node rows omit graph links",
       "examination": "Default feature: `foundation`",
-      "record": "Default feature: `foundation`. Includes ADD handoffs"
+      "record": "Default feature: `foundation`. Includes ADD handoffs",
+      "add-bundle": "Default feature: `foundation`. CritX ADD handoff bundle (`critx.add-bundle/1`)"
     }
   },
   "columns": {
     "label": "Target",
     "code": true,
-    "items": ["json", "yaml", "toml", "jsonl", "csv", "commonmark", "asciidoc", "rst", "html", "xhtml", "xml", "sql-pg", "sql-sqlite", "reqif", "rst-needs", "needs-json", "sysml", "sysml-json", "compose", "k8s", "pod", "nixos", "quadlet", "ansible", "terraform", "puppet", "chef", "salt", "inventory", "packet", "plan", "policy", "test-discovery", "assurance-case", "examination", "record"],
+    "items": ["json", "yaml", "toml", "jsonl", "csv", "commonmark", "asciidoc", "rst", "html", "xhtml", "xml", "sql-pg", "sql-sqlite", "reqif", "rst-needs", "needs-json", "sysml", "sysml-json", "compose", "k8s", "pod", "nixos", "quadlet", "ansible", "terraform", "puppet", "chef", "salt", "inventory", "packet", "plan", "policy", "test-discovery", "assurance-case", "examination", "record", "add-bundle"],
     "groups": [
       ["General data", 3],
       ["Records", 2],
@@ -63,7 +64,7 @@
       ["SQL dumps", 2],
       ["Requirements", 5],
       ["Deployment", 10],
-      ["CritX Foundation", 8]
+      ["CritX Foundation", 9]
     ],
     "hints": {
       "json": "Built in (even with `--no-default-features`)",
@@ -101,7 +102,8 @@
       "test-discovery": "Default feature: `foundation`",
       "assurance-case": "Default feature: `foundation`. Node rows omit graph links",
       "examination": "Default feature: `foundation`",
-      "record": "Default feature: `foundation`. Includes ADD handoffs"
+      "record": "Default feature: `foundation`. Includes ADD handoffs",
+      "add-bundle": "Default feature: `foundation`. CritX ADD handoff bundle (`critx.add-bundle/1`)"
     }
   },
   "legend": [
@@ -117,42 +119,43 @@
     "-": "dash"
   },
   "cells": {
-    "json": "NDDDDCCDCCDDDDDCDDDDDDDDDDDDDDDDDDDD",
-    "yaml": "DNDCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDDD",
-    "toml": "DDNDDCCCCCCDDCCCCCDDDDDDDDDDDDDDDDDD",
-    "jsonl": "DCDNDCCCCCCCCCCCCCDCCCCCCCCCDCCCCCCC",
-    "csv": "DCDDNCCCDCCDDCDCCCDCCCCCCCCCDCDDDDDC",
-    "commonmark": "CCCCCNDDDCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-    "asciidoc": "CCCCCDNDDCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-    "rst": "DCCCCDDNDCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-    "html": "CCCCDDDDNDCCCCCCCCCCCCCCCCCCCCCCCCCC",
-    "xhtml": "CCCCCCCCDNDCCCCCCCCCCCCCCCCCCCCCCCCC",
-    "xml": "DCCCCCCCCDNCCCCCCCCCCCCCCCCCCCCCCCCC",
-    "sql-pg": "DCDCDCCCCCCNDCCCCCCCCCCCCCCCCCCCCCCC",
-    "sql-sqlite": "DCDCDCCCCCCDNCCCCCCCCCCCCCCCCCCCCCCC",
-    "reqif": "DCDCCCCCCCCCCNDCDD------------CD-CC-",
-    "rst-needs": "DCCCDCCCCCCCCDNDDD------------CD-CC-",
-    "needs-json": "CCCCCCCCCCCCCCDNCC------------CD-CC-",
-    "sysml": "DCCCCCCCCCCCCDDCND------------CD-CC-",
-    "sysml-json": "DCCCCCCCCCCCCDDCDN------------CD-CC-",
-    "compose": "DDDDDCCCCCCCC-----NDDDDDDDDDDC-D---C",
-    "k8s": "DDDCCCCCCCCCC-----DNDDDDDDDDCC-D---C",
-    "pod": "DDDCCCCCCCCCC-----DDNDDDDDDDCC-D---C",
-    "nixos": "DDDCCCCCCCCCC-----DDDNDDDDDDCC-D---C",
-    "quadlet": "DDDCCCCCCCCCC-----DDDDNDDDDDCC-D---C",
-    "ansible": "DDDCCCCCCCCCC-----DDDDDNDDDDCC-D---C",
-    "terraform": "DDDCCCCCCCCCC-----DDDDDDNDDDCC-D---C",
-    "puppet": "DDDCCCCCCCCCC-----DDDDDDDNDDCC-D---C",
-    "chef": "DDDCCCCCCCCCC-----DDDDDDDDNDCC-D---C",
-    "salt": "DDDCCCCCCCCCC-----DDDDDDDDDNCC-D---C",
-    "inventory": "DDDDDCCCCCCCC---------------ND-----D",
-    "packet": "DDDCCCCCCCCCC---------------DN-----D",
-    "plan": "DDDCCCCCCCCCCCDCCC------------ND---D",
-    "policy": "DDDCDCCCCCCCCCDCCC-------------N---D",
-    "test-discovery": "DDDCDCCCCCCCC-------------------N--D",
-    "assurance-case": "DDDCDCCCCCCCCCDCCC----------DCCD-NCD",
-    "examination": "DDDCDCCCCCCCCCDCCC----------DC----ND",
-    "record": "DDDCCCCCCCCCC---------------DDDDDDDN"
+    "json": "NDDDDCCDCCDDDDDCDDDDDDDDDDDDDDDDDDDDD",
+    "yaml": "DNDCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDDDD",
+    "toml": "DDNDDCCCCCCDDCCCCCDDDDDDDDDDDDDDDDDDD",
+    "jsonl": "DCDNDCCCCCCCCCCCCCDCCCCCCCCCDCCCCCCC-",
+    "csv": "DCDDNCCCDCCDDCDCCCDCCCCCCCCCDCDDDDDC-",
+    "commonmark": "CCCCCNDDDCCCCCCCCCCCCCCCCCCCCCCCCCCC-",
+    "asciidoc": "CCCCCDNDDCCCCCCCCCCCCCCCCCCCCCCCCCCC-",
+    "rst": "DCCCCDDNDCCCCCCCCCCCCCCCCCCCCCCCCCCC-",
+    "html": "CCCCDDDDNDCCCCCCCCCCCCCCCCCCCCCCCCCC-",
+    "xhtml": "CCCCCCCCDNDCCCCCCCCCCCCCCCCCCCCCCCCC-",
+    "xml": "DCCCCCCCCDNCCCCCCCCCCCCCCCCCCCCCCCCC-",
+    "sql-pg": "DCDCDCCCCCCNDCCCCCCCCCCCCCCCCCCCCCCC-",
+    "sql-sqlite": "DCDCDCCCCCCDNCCCCCCCCCCCCCCCCCCCCCCC-",
+    "reqif": "DCDCCCCCCCCCCNDCDD------------CD-CC--",
+    "rst-needs": "DCCCDCCCCCCCCDNDDD------------CD-CC--",
+    "needs-json": "CCCCCCCCCCCCCCDNCC------------CD-CC--",
+    "sysml": "DCCCCCCCCCCCCDDCND------------CD-CC--",
+    "sysml-json": "DCCCCCCCCCCCCDDCDN------------CD-CC--",
+    "compose": "DDDDDCCCCCCCC-----NDDDDDDDDDDC-D---C-",
+    "k8s": "DDDCCCCCCCCCC-----DNDDDDDDDDCC-D---C-",
+    "pod": "DDDCCCCCCCCCC-----DDNDDDDDDDCC-D---C-",
+    "nixos": "DDDCCCCCCCCCC-----DDDNDDDDDDCC-D---C-",
+    "quadlet": "DDDCCCCCCCCCC-----DDDDNDDDDDCC-D---C-",
+    "ansible": "DDDCCCCCCCCCC-----DDDDDNDDDDCC-D---C-",
+    "terraform": "DDDCCCCCCCCCC-----DDDDDDNDDDCC-D---C-",
+    "puppet": "DDDCCCCCCCCCC-----DDDDDDDNDDCC-D---C-",
+    "chef": "DDDCCCCCCCCCC-----DDDDDDDDNDCC-D---C-",
+    "salt": "DDDCCCCCCCCCC-----DDDDDDDDDNCC-D---C-",
+    "inventory": "DDDDDCCCCCCCC---------------ND-----D-",
+    "packet": "DDDCCCCCCCCCC---------------DN-----D-",
+    "plan": "DDDCCCCCCCCCCCDCCC------------ND---D-",
+    "policy": "DDDCDCCCCCCCCCDCCC-------------N---D-",
+    "test-discovery": "DDDCDCCCCCCCC-------------------N--D-",
+    "assurance-case": "DDDCDCCCCCCCCCDCCC----------DCCD-NCD-",
+    "examination": "DDDCDCCCCCCCCCDCCC----------DC----ND-",
+    "record": "DDDCCCCCCCCCC---------------DDDDDDDND",
+    "add-bundle": "DDDCCCCCCCCCC---------------DD-----DN"
   },
   "hints": {
     "json": {
@@ -935,6 +938,18 @@
       "packet": "`--via inventory`"
     },
     "record": {
+      "jsonl": "`--via inventory`",
+      "csv": "`--via inventory`",
+      "commonmark": "`--via inventory,csv,html`. csv, html-convert",
+      "asciidoc": "`--via inventory,csv,html`. csv, html-convert",
+      "rst": "`--via inventory,csv,html`. csv, html-convert",
+      "html": "`--via inventory,csv`. csv",
+      "xhtml": "`--via inventory,csv,html`. csv, html-convert",
+      "xml": "`--via inventory,csv,html,xhtml`. csv, html-convert",
+      "sql-pg": "`--via inventory,csv`. csv",
+      "sql-sqlite": "`--via inventory,csv`. csv"
+    },
+    "add-bundle": {
       "jsonl": "`--via inventory`",
       "csv": "`--via inventory`",
       "commonmark": "`--via inventory,csv,html`. csv, html-convert",

@@ -5,11 +5,6 @@
   const forced = matchMedia('(forced-colors: active)');
   const print = matchMedia('print');
   const documentation = document.documentElement.hasAttribute('data-documentation-reading');
-  // Inspection requires the original elements, including the landing title,
-  // wordmark and card attributes, to remain identical to their native report.
-  const marker = document.lastChild;
-  const inspectSource = marker?.nodeType === Node.COMMENT_NODE && marker.data.startsWith('regen-source-binding/1 ');
-  const decorateProse = documentation && !inspectSource;
   const defaults = { theme: document.documentElement.dataset.theme, spacing: 'standard', focus: false, motion: true };
   const key = 'critx.documentation.reading.v1';
   const loadReading = fallback => {
@@ -69,9 +64,9 @@
   const guideNavigation = document.querySelector('[data-guide-navigation]');
   const narrow = matchMedia('(max-width: 54rem)');
   if (guideNavigation && !narrow.matches) guideNavigation.open = true;
-  // Header sheets (marked data-header-sheet): one at a time, closed by Escape or a press outside.
+  // Header sheets and the assurance menu close on Escape or a press outside.
   // The guide navigation is a sheet on narrow screens only; on wide ones it is simply present.
-  const sheets = [...document.querySelectorAll('[data-header-sheet]')];
+  const sheets = [...document.querySelectorAll('[data-header-sheet], .doc-assurance-menu')];
   const isSheet = element => element !== guideNavigation || narrow.matches;
   if (sheets.length) {
     if (sheets.includes(guideNavigation)) narrow.addEventListener('change', () => { guideNavigation.open = !narrow.matches; });
@@ -92,9 +87,49 @@
     });
     document.addEventListener('pointerdown', event => {
       for (const element of sheets) {
-        if (element.open && isSheet(element) && !element.contains(event.target) && !event.target.closest?.('[data-guide-search]')) element.open = false;
+        if (!element.open || !isSheet(element) || element.contains(event.target)) continue;
+        if (element.matches('.doc-assurance-menu') || !event.target.closest?.('[data-guide-search]')) element.open = false;
       }
     });
+  }
+  // Move the original drawing so definitions stay unique and its text remains selectable.
+  if (documentation && typeof HTMLDialogElement !== 'undefined') {
+    for (const figure of document.querySelectorAll('figure.guide-svg-embed')) {
+      const drawing = figure.querySelector(':scope > svg');
+      if (!(drawing?.viewBox.baseVal.width > 780)) continue;
+      const expand = document.createElement('button');
+      expand.type = 'button';
+      expand.className = 'btn btn-secondary guide-expand';
+      expand.dataset.regenIgnore = '';
+      expand.setAttribute('aria-haspopup', 'dialog');
+      expand.textContent = 'Expand';
+      figure.append(expand);
+      expand.addEventListener('click', () => {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'guide-lightbox';
+        dialog.dataset.regenIgnore = '';
+        dialog.setAttribute('aria-label', drawing.getAttribute('aria-label') || 'Expanded figure');
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'btn btn-secondary';
+        close.textContent = 'Close';
+        close.addEventListener('click', () => dialog.close());
+        dialog.addEventListener('click', event => {
+          if (event.target !== dialog) return;
+          const box = dialog.getBoundingClientRect();
+          if (event.clientX < box.left || event.clientX > box.right ||
+              event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+        });
+        dialog.addEventListener('close', () => {
+          figure.prepend(drawing);
+          dialog.remove();
+          expand.focus({ preventScroll: true });
+        });
+        dialog.append(close, drawing);
+        document.body.append(dialog);
+        dialog.showModal();
+      });
+    }
   }
   // Where the navigation scrolls on its own, the current page starts in view.
   const currentGuide = guideNavigation?.querySelector('a[aria-current="page"]');
@@ -345,14 +380,14 @@
     (document.fonts?.ready ?? Promise.resolve()).then(() => { ready = true; fit(); });
   }
   // A short machine word in prose stays whole: a flag or file name does not break at its hyphen.
-  if (decorateProse) {
+  if (documentation) {
     for (const code of document.querySelectorAll('main article :is(p, li, dd, dt, summary, figcaption) > code')) {
       if (code.textContent.length <= 32) code.dataset.whole = '';
     }
   }
   // Reference tables: short key columns stay on one line, numeric columns align right, and a table
   // that cannot fit a phone becomes labelled rows. Without scripting a table wraps between words and scrolls.
-  const tables = decorateProse ? [...document.querySelectorAll('main .table-scroll > table')].filter(table => table.tHead?.rows.length && table.tBodies.length) : [];
+  const tables = documentation ? [...document.querySelectorAll('main .table-scroll > table')].filter(table => table.tHead?.rows.length && table.tBodies.length) : [];
   if (tables.length) {
     const phone = matchMedia('(max-width: 34rem)');
     const number = /^[+\-−–]?\d[\d.,\u00a0\u202f ]*(?:\s?(?:%|[kMG]i?B|B|ms|s|×))?$/u;
@@ -426,7 +461,7 @@
     addEventListener('resize', () => { if (innerWidth !== fitted) requestAnimationFrame(fit); });
   }
   // Code blocks: a copy control on the block's edge, and a selected or deep-linked line that stays marked.
-  const blocks = decorateProse ? [...document.querySelectorAll('main article pre')].filter(pre =>
+  const blocks = documentation ? [...document.querySelectorAll('main article pre')].filter(pre =>
     !pre.closest('[data-rge-exploration], [data-rgd], [data-regen-showcase]') && pre.querySelector(':scope > code')) : [];
   if (blocks.length) {
     const write = async value => {
@@ -486,6 +521,7 @@
       if (!pre.id) pre.id = `code-${index + 1}`;
       const tools = document.createElement('span');
       tools.className = 'code-tools';
+      tools.setAttribute('data-regen-ignore', '');
       const state = document.createElement('span');
       state.dataset.codeState = '';
       state.setAttribute('role', 'status');

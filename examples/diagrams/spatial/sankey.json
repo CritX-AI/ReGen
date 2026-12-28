@@ -1,5 +1,6 @@
 {
   "format": "regen.diagram/1",
+  "interactive": true,
   "id": "sankey",
   "title": "Telemetry records after filtering",
   "description": "The decoder separates pressure and temperature samples. A freshness filter removes eight pressure records before storage.",

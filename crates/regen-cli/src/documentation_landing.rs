@@ -127,7 +127,7 @@ pub(super) fn render(
         .filter(|page| {
             [
                 "home",
-                "map",
+                "start",
                 "deployment",
                 "deployment-audit",
                 "orchestration",
@@ -148,7 +148,7 @@ pub(super) fn render(
         let (destination, artifact) = mount_guide_product(product)?;
         let fragments = if matches!(
             product.destination.as_str(),
-            "map/index.html"
+            "start/index.html"
                 | "verify/index.html"
                 | "convert/index.html"
                 | "diagrams/index.html"

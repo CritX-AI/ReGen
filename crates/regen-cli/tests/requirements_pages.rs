@@ -3,11 +3,11 @@
 //! one prints is what the page quotes.
 //!
 //! - `docs/requirements.md`, the reader's page: every `sh` block, in order, from the root of a copy of the source
-//!   tree's requirements inputs; the page copies the satellite project and works in the copy.
+//!   tree's requirements inputs; the page copies project set D and works in the copy.
 //! - `docs/agents/formats.md`, section "Requirements formats": every `sh` block, in order, from
 //!   `examples/transformations/inputs/requirements/` of the same kind of copy.
 //! - `docs/model.md`, the model and specification example: every `sh` block, in order, like the reader's page;
-//!   it copies the medical project. `README.md` and the landing template restate its counts, and
+//!   it copies project set C. `README.md` and the landing template restate its counts, and
 //!   `the_model_example_is_stated_with_the_counts_its_page_measures` holds them to what that page quotes.
 //!
 //! A block runs in `sh` with the built `regen` first on `PATH`; a `cd` carries to the next block of the page.
@@ -261,17 +261,12 @@ fn the_page_shell_runs_the_package_it_names() -> Result<(), Box<dyn std::error::
     not(all(feature = "reqif", feature = "rst", feature = "sysml")),
     ignore = "requires the requirements formats"
 )]
-fn satellite_measurement_matches_the_guide_record() -> Result<(), Box<dyn std::error::Error>> {
+fn set_d_measurement_matches_the_guide_record() -> Result<(), Box<dyn std::error::Error>> {
     let project =
-        Path::new(ROOT).join("examples/transformations/inputs/requirements/projects/satellite");
+        Path::new(ROOT).join("examples/transformations/inputs/requirements/projects/set-d");
     let retained = project.join("measure/document/regen-metrics.json");
     let scratch = Scratch::new();
-    for name in [
-        "satellite.reqif",
-        "ubproject.toml",
-        "mapping.json",
-        "loss.json",
-    ] {
+    for name in ["set-d.reqif", "ubproject.toml", "mapping.json", "loss.json"] {
         std::fs::copy(project.join(name), scratch.0.join(name))?;
     }
     let run = Command::new(env!("CARGO_BIN_EXE_regen"))
@@ -282,7 +277,7 @@ fn satellite_measurement_matches_the_guide_record() -> Result<(), Box<dyn std::e
             "--to",
             "rst-needs",
             "--input",
-            "satellite.reqif",
+            "set-d.reqif",
             "--output",
             "document",
             "--destination",
@@ -498,11 +493,8 @@ fn the_guide_showcases_agree_with_the_measurements_and_printed_shares()
 -> Result<(), Box<dyn std::error::Error>> {
     let root = Path::new(ROOT);
     for (project, page) in [
-        ("inputs/requirements/projects/medical", MODEL_PAGE),
-        (
-            "inputs/requirements/projects/satellite",
-            "docs/requirements.md",
-        ),
+        ("inputs/requirements/projects/set-c", MODEL_PAGE),
+        ("inputs/requirements/projects/set-d", "docs/requirements.md"),
         ("showcases/csv", "docs/formats.md"),
         ("showcases/html", "docs/formats.md"),
         ("showcases/xml", "docs/formats.md"),
@@ -770,7 +762,7 @@ fn a_quote_is_matched_line_for_line() {
 fn mapped_sysml_json_project_conversions() -> Result<(), Box<dyn std::error::Error>> {
     let scratch = Scratch::new();
     let project =
-        Path::new(ROOT).join("examples/transformations/inputs/requirements/projects/medical");
+        Path::new(ROOT).join("examples/transformations/inputs/requirements/projects/set-c");
     for file in [
         "ubproject.toml",
         "mapping.json",

@@ -158,6 +158,7 @@
   inline-size: max-content;
   max-inline-size: 8rem;
 }
+.rgm-scroll th[scope="colgroup"] > span { overflow-wrap: normal; word-break: normal; }
 .rgm-scroll th[scope="colgroup"] + th, .rgm-scroll .rgm-start { border-inline-start: 2px solid var(--line-strong, var(--rgm-edge)); }
 .rgm-scroll tbody + tbody tr:first-child > * { border-block-start: 2px solid var(--line-strong, var(--rgm-edge)); }
 @media (max-height: 28rem) {

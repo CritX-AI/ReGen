@@ -4,20 +4,56 @@
   "title": "Calibrating a pressure channel",
   "description": "A bench run maps raw counts to pressure and checks the fit against an independent reference point.",
   "root": "steps",
-  "views": [{
-    "id": "steps",
-    "title": "Calibrating a pressure channel",
-    "description": "A bench run maps raw counts to pressure and checks the fit against an independent reference point.",
-    "size": "fit",
-    "layout": {
-      "kind": "steps",
-      "direction": "down"
-    },
-    "nodes": [
-      {"id": "zero", "label": "Set zero", "description": "Vent the inlet and record the offset.", "data": {"kind": "stage_step", "number": "01"}},
-      {"id": "sample", "label": "Sample the span", "description": "Read counts at five reference pressures.", "data": {"kind": "stage_step", "number": "02"}},
-      {"id": "fit", "label": "Fit the gain", "focal": true, "description": "Estimate the slope with the offset fixed.", "data": {"kind": "stage_step", "number": "03"}},
-      {"id": "check", "label": "Check residuals", "description": "Compare a held-out reading with the gauge.", "data": {"kind": "stage_step", "number": "04"}}
-    ]
-  }]
+  "views": [
+    {
+      "id": "steps",
+      "title": "Calibrating a pressure channel",
+      "description": "A bench run maps raw counts to pressure and checks the fit against an independent reference point.",
+      "size": "fit",
+      "layout": {
+        "kind": "steps",
+        "direction": "down"
+      },
+      "nodes": [
+        {
+          "id": "zero",
+          "label": "Set zero",
+          "description": "Vent the inlet and record the offset.",
+          "data": {
+            "kind": "stage_step",
+            "number": "01"
+          }
+        },
+        {
+          "id": "sample",
+          "label": "Sample the span",
+          "description": "Read counts at five reference pressures.",
+          "data": {
+            "kind": "stage_step",
+            "number": "02"
+          }
+        },
+        {
+          "id": "fit",
+          "label": "Fit the gain",
+          "focal": true,
+          "description": "Estimate the slope with the offset fixed.",
+          "data": {
+            "kind": "stage_step",
+            "number": "03"
+          }
+        },
+        {
+          "id": "check",
+          "label": "Check residuals",
+          "description": "Compare a held-out reading with the gauge.",
+          "data": {
+            "kind": "stage_step",
+            "number": "04"
+          }
+        }
+      ]
+    }
+  ],
+  "interactive": true
 }

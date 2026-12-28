@@ -707,8 +707,8 @@ mod tests {
         ];
         // Only profiles with a different-format partner need an axis. Keep the
         // optional names even in builds without their adapter declarations.
-        // The narrow binder and bundle readers and both front-matter readers
-        // remain available by name beyond the 36 matrix profiles.
+        // The narrow binder reader and both front-matter readers
+        // remain available by name beyond the 37 matrix profiles.
         let all: BTreeSet<_> = regen_formats::route::Route::checked()
             .flat_map(|route| {
                 let (_, from, to) = route.key();
@@ -717,19 +717,14 @@ mod tests {
             .filter_map(format_cli::format_name)
             .chain(optional.keys().copied())
             .chain(deployment)
-            .filter(|name| {
-                !matches!(
-                    *name,
-                    "yaml-frontmatter" | "toml-frontmatter" | "binder" | "add-bundle"
-                )
-            })
+            .filter(|name| !matches!(*name, "yaml-frontmatter" | "toml-frontmatter" | "binder"))
             .collect();
         for axis in [&matrix.rows, &matrix.columns] {
-            assert_eq!(axis.items.len(), 36);
+            assert_eq!(axis.items.len(), 37);
             assert_eq!(axis.groups.len(), 7);
             assert_eq!(
                 axis.groups.last().map(|(name, n)| (name.as_str(), *n)),
-                Some(("CritX Foundation", 8))
+                Some(("CritX Foundation", 9))
             );
             assert!(axis.items.iter().skip(28).map(String::as_str).eq([
                 "inventory",
@@ -739,7 +734,8 @@ mod tests {
                 "test-discovery",
                 "assurance-case",
                 "examination",
-                "record"
+                "record",
+                "add-bundle"
             ]));
             assert!(
                 axis.items
@@ -771,7 +767,7 @@ mod tests {
                 }
                 if matches!(from, "sql-pg" | "sql-sqlite") || matches!(to, "sql-pg" | "sql-sqlite")
                 {
-                    assert_ne!(mark, '-', "{from} to {to}");
+                    assert_eq!(mark == '-', to == "add-bundle", "{from} to {to}");
                 }
                 let supported = actual.contains(&(from, to));
                 let needs_config = (from, to) == ("reqif", "toml");

@@ -1,5 +1,6 @@
 {
   "format": "regen.diagram/1",
+  "interactive": true,
   "id": "requirement-traceability",
   "title": "Pressure monitor coverage",
   "description": "The illustrative trace exposes two open links. The stale-sample check lacks a test, and the reset rule lacks an assigned component.",

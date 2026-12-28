@@ -32,7 +32,7 @@ Each group includes its own intermediates and runs in manifest order. Selecting
 an unavailable feature fails with the CLI diagnostic; the runner never skips a
 case based on feature detection.
 
-The synthetic requirements files supply fixed inputs and measurements for the conversion checks. Follow the [satellite round trip](../../docs/requirements.md) to compare a ReqIF export with the reconstructed document.
+The synthetic conformance fixtures `set-a` through `set-d` exercise different structural mappings, round trips and loss policies. Follow the [`set-d` round trip](../../docs/requirements.md) to compare a ReqIF export with the reconstructed document.
 
 With `--features html-convert`, add `--group html-convert`. The group renders [a short article](inputs/article.md), checks its [HTML bytes](expected/article.html), and reconstructs the article through HTML under the CommonMark value relation.
 

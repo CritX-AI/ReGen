@@ -540,6 +540,7 @@ impl Input<'_> {
             technical: String::new(),
             group: None,
             stage: None,
+            weight: None,
             focal: false,
             child: None,
             notes: Vec::new(),
@@ -606,6 +607,7 @@ fn write_typed(
     if !view.notes.is_empty()
         || view.nodes.iter().any(|n| {
             n.focal
+                || n.weight.is_some()
                 || n.group.is_some()
                 || (!flow && (n.stage.is_some() || n.child.is_some()))
                 || !n.description.is_empty()

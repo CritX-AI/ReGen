@@ -17,7 +17,7 @@ regen roundtrip --from compose --via quadlet --input examples/deployment/source.
 regen trace --from compose --to quadlet --input examples/deployment/source.compose.yaml > compose-quadlet-trace.json
 ```
 
-`regen convert` writes deterministic filenames for downstream Git repositories and `critx-workflow infra setup`. Multi-service stacks targeting `pod` stop with `workload_pod_multi_service` before ReGen creates an output directory. Mutable image tags such as `:latest` stop with `sha256_pin_required`.
+Multi-service stacks targeting `pod` stop with `workload_pod_multi_service` before ReGen creates an output directory. Mutable image tags such as `:latest` stop with `sha256_pin_required`.
 
 Use one container per Pod or Deployment template, including Terraform Kubernetes resources. ReGen refuses sidecars, init containers, and ephemeral containers rather than checking only the first image. Supply Kubernetes `command` and `args` as string arrays.
 
@@ -37,6 +37,11 @@ In JSON, YAML, and TOML, `services` can be a mapping keyed by service ID or an a
 | `puppet` | Puppet 8 manifest (`podman::container`, `docker::run`, `docker::container`, ordering arrows, and notification edges) | `result.pp` / `candidate.pp` |
 | `chef` | Declarative Chef Infra Ruby DSL (`docker_container`, `podman_container`, subscribes, notifies) | `result.rb` / `candidate.rb` |
 | `salt` | SaltStack SLS YAML (`docker_container.running`, `podman.running`, `container_resource.running`, requisites) | `result.sls` / `candidate.sls` |
+
+> [!NOTE]
+> Use `regen convert` for direct format translation. It writes canonical target files such as `result.k8s.yaml` for GitOps repositories and `critx-workflow infra setup`.
+>
+> Use `regen workload` for [deployment review](deployment-audit.md). It writes candidate files alongside a four-tier field disposition ledger (`critx.workload-review/2`). Stack checks produce verdicts (`critx.stack-verdict/1`), and policy derivation produces CritX CERT policies (`critx-cert-policy/1`).
 
 ### Check the generated fixtures
 

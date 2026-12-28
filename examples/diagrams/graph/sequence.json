@@ -1,5 +1,6 @@
 {
   "format": "regen.diagram/1",
+  "interactive": true,
   "id": "sequence",
   "title": "Reading a cached calibration",
   "description": "A technician requests a calibration sample. The gateway reads the device only when the cached value has expired.",

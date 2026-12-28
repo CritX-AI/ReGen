@@ -19,9 +19,9 @@ Keep `input.json` and `out/result.toml` for the examples below. A ReGen round tr
 
 ## Supported conversions
 
-Find the source row and target column across the 36 format profiles in the matrix. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
+Find the source row and target column across the 37 format profiles in the matrix. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
 
-For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. The grid omits the two [front-matter profiles](#markdown-with-front-matter) and the narrower `binder` and `add-bundle` readers.
+For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. The grid omits the two [front-matter profiles](#markdown-with-front-matter) and the `binder` reader.
 
 ```regen-include
 format-matrix
@@ -38,7 +38,7 @@ A listed route can still refuse values the target cannot represent. See the [for
 
 ### Exchange CritX Foundation records
 
-Use `regen convert --from inventory --to csv --input inventory.json --output rows` to review file bindings in a table. To exchange the same rows with a markup format or SQL dump, select the target and add `--via auto`. Use `packet` for disclosure binders and `record` for ADD bundles. The [Foundation profiles](formats.md#critx-foundation) describe what each projection preserves and when an inventory mapping is required.
+Use `regen convert --from inventory --to csv --input inventory.json --output rows` to review file bindings in a table. To exchange the same rows with a markup format or SQL dump, select the target and add `--via auto`. Use `packet` for disclosure binders and `add-bundle` for ADD bundles. The [Foundation profiles](formats.md#critx-foundation) describe what each projection preserves and when an inventory mapping is required.
 
 ### Edit and restore a file
 
@@ -67,7 +67,7 @@ regen source-index --format yaml-frontmatter < post.md
 
 ### Features and named conversions
 
-The default CLI includes all 36 matrix profiles plus `yaml-frontmatter`, `toml-frontmatter`, `binder` and `add-bundle`. For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
+The default CLI includes all 37 matrix profiles plus `yaml-frontmatter`, `toml-frontmatter` and `binder`. For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
 
 Some pairs have several modes. Add `--conversion MODE` to select one:
 
@@ -169,6 +169,7 @@ Add `--evidence complete` to the opening command to write `regen-evidence.zip` b
 
 ```regen-diagram
 {
+  "interactive": false,
   "format": "regen.diagram/1",
   "id": "conversion",
   "title": "What a conversion writes",

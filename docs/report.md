@@ -143,6 +143,7 @@ Send `public/index.html` for reading or printing. To keep the **Rendering record
 
 ```regen-diagram
 {
+  "interactive": false,
   "format": "regen.diagram/1",
   "id": "report-flow",
   "title": "From your data to one file",

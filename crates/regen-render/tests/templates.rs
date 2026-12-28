@@ -2935,11 +2935,8 @@ fn library_shell_groups_chapters_and_keeps_unplanned_pages()
             .contains(r#"data-guide-group="implementation""#)
     );
     assert!(html.contains(r#"<p class="nav-group" id="nav-overview" data-icon="book" data-guide-group="overview">Overview</p>"#));
-    assert!(
-        html.contains(
-            r#"<span class="badge group-place" data-icon="terminal">Implementation</span>"#
-        )
-    );
+    assert!(html.contains(r#"<p class="nav-group" id="nav-implementation" data-icon="terminal" data-guide-group="implementation">Implementation</p>"#));
+    assert!(!html.contains(r#"class="badge group-place""#));
     assert!(html.contains(r#"<a href="sample.html" aria-current="page">Build</a>"#));
     let (groups, more) = html
         .split_once(">More guides</p>")

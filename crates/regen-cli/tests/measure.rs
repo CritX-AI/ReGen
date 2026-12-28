@@ -1453,7 +1453,7 @@ fn sysml_json_tables_agree_with_the_project_conversions() {
         d.write(
             name,
             &file(&format!(
-                "examples/transformations/inputs/requirements/projects/medical/{name}"
+                "examples/transformations/inputs/requirements/projects/set-c/{name}"
             )),
         );
     }
@@ -2567,7 +2567,7 @@ fn yaml_conversion_records_exercised_rules() -> Result<(), Box<dyn std::error::E
 fn a_conversion_named_between_documents_of_one_format_is_measured_as_a_conversion() {
     // The record conversions read and write JSON: named, the step converts and the record names the conversion.
     let directory = Directory::new();
-    let project = "examples/transformations/inputs/requirements/projects/satellite";
+    let project = "examples/transformations/inputs/requirements/projects/set-d";
     for name in ["records.json", "records-mapping.json"] {
         directory.write(name, &fs::read(format!("{ROOT}/{project}/{name}")).unwrap());
     }
@@ -2852,8 +2852,8 @@ fn markup_trace_binds_repeated_labels_to_their_own_tags() -> Result<(), Box<dyn 
 
 #[cfg(all(feature = "reqif", feature = "sysml"))]
 #[test]
-fn medical_verifications_keep_their_reqif_targets_in_sysml()
--> Result<(), Box<dyn std::error::Error>> {
+fn set_c_verifications_keep_their_reqif_targets_in_sysml() -> Result<(), Box<dyn std::error::Error>>
+{
     use std::collections::BTreeSet;
 
     let dir = Directory::new();
@@ -2861,7 +2861,7 @@ fn medical_verifications_keep_their_reqif_targets_in_sysml()
         dir.write(
             name,
             &file(&format!(
-                "examples/transformations/inputs/requirements/projects/medical/{name}"
+                "examples/transformations/inputs/requirements/projects/set-c/{name}"
             )),
         );
     }
@@ -2931,9 +2931,7 @@ fn medical_verifications_keep_their_reqif_targets_in_sysml()
     assert_eq!(links(&model, &verification), expected);
     assert_eq!(
         model.as_bytes(),
-        file(
-            "examples/transformations/inputs/requirements/projects/medical/acquisition-gate.sysml"
-        )
+        file("examples/transformations/inputs/requirements/projects/set-c/acquisition-gate.sysml")
     );
 
     // Exchange just the targets, keeping every case, requirement and link count.
@@ -2952,7 +2950,7 @@ fn configured_domain_mappings_preserve_fields_exclusions_and_directed_verificati
     use std::collections::BTreeSet;
 
     let dir = Directory::new();
-    // Non-medical aerospace/flight-control requirements project with domain-specific types,
+    // Synthetic requirements project with custom types,
     // custom attributes, explicit excluded runtime-telemetry items/links, and directed HIL verifications.
     dir.write(
         "fcs-needs.toml",

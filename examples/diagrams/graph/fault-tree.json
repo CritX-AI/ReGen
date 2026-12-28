@@ -1,5 +1,6 @@
 {
   "format": "regen.diagram/1",
+  "interactive": true,
   "id": "fault-tree",
   "title": "Loss of the pressure alarm",
   "description": "In this illustrative model, an alarm is absent on demand if two of three sensing channels are unavailable or both annunciators fail.",

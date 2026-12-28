@@ -18,17 +18,19 @@ def build(binaries, out):
     def run(program, *args):
         subprocess.run([binaries / (program + suffix), *args], cwd=out, check=True, stdout=subprocess.DEVNULL)
 
-    satellite = repo / 'examples/transformations/inputs/requirements/projects/satellite'
-    model = out / 'satellite-model'
+    set_d = repo / 'examples/transformations/inputs/requirements/projects/set-d'
+    model = out / 'set-d-model'
     model.mkdir()
-    for name in ('satellite.reqif', 'mapping.json', 'loss.json'):
-        shutil.copyfile(satellite / name, model / name)
+    for name in ('set-d.reqif', 'mapping.json', 'loss.json'):
+        shutil.copyfile(set_d / name, model / name)
     subprocess.run([binaries / ('regen' + suffix), 'measure', '--from', 'reqif', '--to', 'sysml',
-                    '--input', 'satellite.reqif', '--output', 'measurement', '--destination', 'satellite.sysml',
+                    '--input', 'set-d.reqif', '--output', 'measurement', '--destination', 'set-d.sysml',
                     '--trace', '--mapping', 'mapping.json', '--loss', 'loss.json'], cwd=model, check=True, stdout=subprocess.DEVNULL)
     result = subprocess.check_output([binaries / 'examples' / ('coverage_scene' + suffix),
                                       'measurement/regen-trace.json', 'measurement/regen-metrics.json'], cwd=model)
-    docs.json_new(out / 'satellite-model.coverage.json', json.loads(result))
+    docs.json_new(out / 'set-d-model.coverage.json', json.loads(result))
+    # The embedded reader's existing browser test opens this legacy output name.
+    shutil.copyfile(out / 'set-d-model.coverage.json', out / 'satellite-model.coverage.json')
 
     book = json.loads((repo / 'crates/regen-state/contracts/architecture.json').read_text(encoding='utf-8'))
     # Follow the renderer's layout component into the authored tree example.

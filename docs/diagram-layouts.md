@@ -5,10 +5,11 @@ Choose among 24 native layouts by the question the diagram needs to answer. A fl
 
 ## Choose a layout
 
-Follow a link to the layout or its example. In an interactive example, select a node or connection to inspect it, then open **Source JSON**. Each `layout.kind` determines which fields the view accepts.
+Follow a link to the layout or its example. In an interactive example, select a node or connection to inspect it, then open **Source JSON**. Each `layout.kind` determines which fields the view accepts; `assurance_case` adds an interactive **Outline** and **Diagram** switcher, **Case key** status and type filtering, dialectical challenge edges, SHA-256 evidence bindings, and multi-case **Map** navigation via `regen gsn`.
 
 | Question | `layout.kind` | Example or method |
 | --- | --- | --- |
+| Which evidence supports a claim, and which objections remain open? | `assurance_case` | [Bilingual guide](#assurance-case) |
 | Which components connect across a boundary? | `architecture` | [Temperature control](#architecture) |
 | Which branch follows a decision? | `flowchart` | [Diagram review](#flowchart) |
 | Which events change a state or end a wait? | `state_machine` | [Heartbeat timeout](#state-machine) |
@@ -23,7 +24,6 @@ Follow a link to the layout or its example. In an interactive example, select a 
 | Which components or connections changed? | `architecture_delta` | [Adding a work queue](#architecture-delta) |
 | What does each cycle contribute to the next? | `loop` | [Shared playbook](#loop) |
 | How do physical parts fit together? | `exploded_axonometric` | [Sensor enclosure](#exploded-assembly) |
-| Which evidence supports a claim? | `assurance_case` | [Bilingual guide](#assurance-case) |
 | Who sends each message and when? | `sequence` | [Request and response](#sequence) |
 | Which operation follows or blocks another? | `steps` | [Ordered steps](#steps) |
 | Which layer owns each responsibility? | `layer_stack` | [Protocol layers](#layer-stack) |
@@ -41,6 +41,20 @@ regen diagram --input examples/diagrams/graph/architecture.json --output target/
 ```
 
 Open `target/architecture/index.html` and [follow the monitor into its detail view](diagrams.md#add-a-detail-view). See [Styling diagrams](diagram-styling.md) for color choices and the [support matrix](diagrams.md#support-matrix) for exchange and export options.
+
+## Assurance case
+
+Unlike single-canvas diagrams, an `assurance_case` book acts as an interactive Goal Structuring Notation (GSN) review instrument:
+
+- Switch between **Outline** (collapsible claim-and-evidence hierarchy) and **Diagram** (GSN geometry with docked statement and SHA-256 citation inspector); when `regen gsn` renders a `critx.assurance-set/1` bundle across multiple case files, a third **Map** mode traces away-goal links across the entire argument.
+- Open **Case key** in the top bar to filter and highlight goals, strategies, contexts, solutions, undeveloped claims, or open and defeated challenges across every presentation.
+- Record dialectical objections (`relation: "challenges"`) against either a claim node or a specific inference edge, and bind each solution to the relative path, kind, and 64-hex SHA-256 digest of the exact inspected bytes.
+
+[Source JSON: assurance case](../examples/diagrams/graph/assurance-case.json). Compare the two route claims with the [site configuration](../examples/site/site.json), [build and challenge a case](assurance-cases.md#argue-a-case), [link separately maintained cases with `regen gsn`](assurance-cases.md#follow-a-claim-into-another-case), or inspect [ReGen’s own release assurance case](qualification.md#read-the-assurance-case).
+
+```regen-include
+assurance-case
+```
 
 ## Architecture
 
@@ -154,34 +168,17 @@ loop
 exploded-axonometric
 ```
 
-## Assurance case
-
-Follow the support arrows in **Diagram** view. Switch to **Outline** to read the claims and evidence as a hierarchy.
-
-[Source JSON: assurance case](../examples/diagrams/graph/assurance-case.json). Compare the two route claims with the [site configuration](../examples/site/site.json), then [challenge the argument](assurance-cases.md#argue-a-case).
-
-```regen-include
-assurance-case
-```
-
 ## Sequence
 
 Read messages from top to bottom. Node order places the lifelines. A `participant` can set `actor` to true. Each edge carries a `message_kind` of `sync`, `return` or `async`. The `activate` and `deactivate` flags refer to the receiver and sender respectively. A fragment groups one or two guarded regions by inclusive, one-based message numbers.
 
-```mermaid
-sequenceDiagram
-actor Operator
-participant Relay
-Operator->>+Relay: reset
-Relay-->>-Operator: ready
-opt subscribed
-Relay-)Operator: status
-end
-```
-
 See [message order and activation](diagrams.md#keep-message-order-and-activation) for the corresponding PlantUML arrows.
 
 [Source JSON for reading a cached calibration](../examples/diagrams/graph/sequence.json)
+
+```regen-include
+sequence
+```
 
 ## Steps
 
@@ -199,11 +196,19 @@ Use one `layer_band` per level. Its `index` identifies the level and its optiona
 
 [Source JSON for the pressure monitoring layers](../examples/diagrams/structured/layer-stack.json)
 
+```regen-include
+layer-stack
+```
+
 ## Packet structure
 
 Set `bits_per_row` to the row width and `source` to the specification reference. Give each `bit_field` an absolute `bit_offset` and a positive `bit_width`. A four-bit version at offset zero occupies bits 0 through 3. The next field starts at offset 4. Include reserved fields explicitly so a reader can account for the full header.
 
 [Source JSON for a pressure telemetry header](../examples/diagrams/structured/packet-structure.json)
+
+```regen-include
+packet-structure
+```
 
 ## Requirement traceability
 
@@ -211,26 +216,31 @@ Read each `trace_row` across the source, requirement, design and verification co
 
 [Source JSON for pressure monitor coverage](../examples/diagrams/structured/requirement-traceability.json)
 
+```regen-include
+requirement-traceability
+```
+
 ## Schedule network
 
 Set one `unit` for the whole view. Give each `schedule_task` a positive decimal `duration` as a string. A directed edge means the predecessor must finish before the successor starts. The forward pass sets earliest starts and finishes. The backward pass starts at project completion and sets latest finishes and starts. Total float equals latest start minus earliest start. Zero float marks a critical task. The [rollout generator](diagrams.md#find-critical-startup-services) uses waves as its unit.
 
 [Source JSON for calibration bench turnaround](../examples/diagrams/spatial/schedule-network.json)
 
+```regen-include
+schedule-network
+```
+
 ## Sankey
 
 A Sankey uses ribbon width to compare quantities. Define ordered `stages`, optionally name a `unit`, and assign every `sankey_node` a `stage`. Each edge carries a positive `quantity` as text. Use `value_text` for throughput. Read all branches against the same source total.
 
-```mermaid
-sankey-beta
-Source,Conversion,12
-Conversion,Carried,10
-Conversion,Excluded,2
-```
-
 [Import CSV flows](diagrams.md#exchange-quantitative-flows) or [generate a view from metrics](diagrams.md#compare-transformation-outcomes).
 
 [Source JSON for telemetry records after filtering](../examples/diagrams/spatial/sankey.json)
+
+```regen-include
+sankey
+```
 
 ## Timing diagram
 
@@ -238,8 +248,16 @@ Set the shared `duration` and `unit`. Each `timing_track` lists successive `segm
 
 [Source JSON for a sensor acquisition window](../examples/diagrams/spatial/timing-diagram.json)
 
+```regen-include
+timing-diagram
+```
+
 ## Fault tree
 
 Set `top_event` to the ID of the failure under analysis. Give each `fault_event` an `event_kind` such as `intermediate` or `basic`. Other event kinds are `undeveloped`, `conditioning` and `external`. Each intermediate event needs an `and`, `or` or `voting` gate. The gate `{"kind":"voting","at_least":2,"of":3}` requires two of three inputs. Keep the native view when the gate logic matters. A topology export preserves the connections alone.
 
 [Source JSON for a pressure alarm failure](../examples/diagrams/graph/fault-tree.json)
+
+```regen-include
+fault-tree
+```

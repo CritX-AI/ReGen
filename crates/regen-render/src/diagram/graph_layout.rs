@@ -1498,6 +1498,7 @@ fn scratch<'a>(
         limits,
         cancel,
         DrawMode {
+            views: &[],
             preview: true,
             colors: None,
             arrangement: 0,

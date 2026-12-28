@@ -199,6 +199,16 @@
     </header>
     <main id="content" class="documentation-landing" tabindex="-1">
       <article class="cx-flow" data-rgs-layout="auto">
+        {% set_global has_assurance_cases = false %}
+        {% set_global has_deployment = false %}
+        {% set_global has_deployment_audit = false %}
+        {% if page.data.guides is defined %}
+          {% for guide in page.data.guides %}
+            {% if guide.href == "guide/architecture/index.html" or guide.href == "guide/assurance-cases/index.html" %}{% set_global has_assurance_cases = true %}{% endif %}
+            {% if guide.href == "guide/deployment/index.html" %}{% set_global has_deployment = true %}{% endif %}
+            {% if guide.href == "guide/deployment-audit/index.html" %}{% set_global has_deployment_audit = true %}{% endif %}
+          {% endfor %}
+        {% endif %}
         <div class="lead-stage">
           <h1 class="lead-title" data-lead-title>
             <span>Document transformation engine</span
@@ -210,11 +220,6 @@
             Reproducible transformations between supported formats, with
             baked-in traceability, coverage, and reversibility assessment.
           </p>
-          <ul class="lead-meta" role="list" aria-label="Distribution and quickstart">
-            <li>Offline CLI &amp; Rust library</li>
-            <li><a href="guide/license/index.html">Apache-2.0 license</a></li>
-            <li><a href="guide/start/index.html">Install &amp; quickstart</a></li>
-          </ul>
         </div>
         {# Three quiet cards on the page's twelve columns, four each. Pictogram
         and title share the first line of every card and the sentences start on
@@ -229,7 +234,7 @@
             ></span>
             <strong>Convert</strong>
             <p>
-              Exchange <a href="guide/formats/index.html">data, document, and deployment formats</a>{% if page.data.format_matrix is defined and page.data.format_matrix %} across <a href="#supported-formats">36 matrix profiles</a>{% endif %}.
+              Exchange <a href="guide/formats/index.html">data, document, and deployment formats</a>{% if page.data.format_matrix is defined and page.data.format_matrix %} across <a href="#supported-formats">37 matrix profiles</a>{% endif %}.
               Add a custom <a href="guide/adapters/index.html">adapter</a>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/integration/index.html" %} or wrap <a href="{{ guide.href }}">external tools</a> in your existing workflow{% endif %}{% endfor %}{% endif %}.
             </p>
           </li>
@@ -260,7 +265,7 @@
               <a href="guide/verify/index.html">Rebuild inputs from outputs</a> and check
               whether values or exact bytes match under your choice of
               <a href="guide/verify/index.html#keep-a-verdict">comparison relations</a>
-              and normalization rules.
+              and normalization rules{% if has_assurance_cases %}, then bind evidence into <a href="guide/assurance-cases/index.html">GSN assurance cases</a>{% endif %}.
             </p>
           </li>
         </ul>
@@ -327,7 +332,7 @@
             >
             <span class="explore-note"
               >Install ReGen for deterministic conversions, multi-hop --via
-              chains, surgical edits, and byte-span traces across 36 profiles.</span
+              chains, surgical edits, and byte-span traces across 37 profiles.</span
             >
           </a>
           <a class="explore-entry" href="guide/verify/index.html">
@@ -381,12 +386,12 @@
           <a class="explore-entry" href="guide/trace/index.html">
             <span class="explore-figure" aria-hidden="true">
               <span class="fig-stack fig-trace">
-                <span class="fig-pane" data-name="REQ-REL-2">
-                  <span class="fig-code">cert-gate.ports[0] = <i class="trace-number">8443:8443/tcp</i></span>
+                <span class="fig-pane" data-name="catalog.yaml, line 3">
+                  <span class="fig-code"><i class="k">label</i>: <i class="trace-number">Café</i> [34, 39)</span>
                 </span>
-                <span class="trace-route">PublishPort</span>
-                <span class="fig-pane" data-name="Podman Quadlet">
-                  <span class="fig-code"><i class="k">PublishPort</i>=<i class="trace-number">8443:8443/tcp</i></span>
+                <span class="trace-route">/catalog/0/label</span>
+                <span class="fig-pane" data-name="Summary table">
+                  <span class="fig-code">&lt;td&gt;<i class="trace-number">Café</i>&lt;/td&gt; [171, 176)</span>
                 </span>
               </span>
             </span>
@@ -397,8 +402,8 @@
               >Trace a result to its source</span
             >
             <span class="explore-note"
-              >Follow a projected port, hardening flag, or report cell back to
-              its exact source span and release requirement.</span
+              >Follow a table cell through JSON to the exact bytes in a YAML
+              catalog and compare the same value in TOML.</span
             >
           </a>
           <a
@@ -480,89 +485,65 @@
               exchange Mermaid or PlantUML, and export SVG or TikZ.</span
             >
           </a>
-          {# The step counts come from docs/model.md, run and checked by
-          tests/requirements_pages.rs. #}
+          {% if has_assurance_cases %}
           <a
             class="explore-entry explore-entry--full"
-            href="guide/model/index.html"
+            href="guide/assurance-cases/index.html"
           >
-            <span class="explore-figure" aria-hidden="true"
-              ><span class="fig-chain">
-                <span class="fig-pane" data-name="software-requirements.rst">
-                  <span class="fig-code">
-                    <i class="q">..</i> <b class="k">req</b><i class="q">::</i
-                    ><br />
-                    &nbsp;&nbsp;&nbsp;<i class="k">:id:</i>
-                    <i class="s">RT-SW-001</i><br />
-                    &nbsp;&nbsp;&nbsp;<i class="k">:scope:</i>
-                    <i class="s">software</i><br />
-                    &nbsp;&nbsp;&nbsp;<i class="k">:status:</i>
-                    <i class="s">proposed</i><br /><br />
-                    <span class="fig-indent"
-                      >Reject frame age above 2000 microseconds and timestamps
-                      in the future.</span
-                    >
+            <span class="explore-figure" aria-hidden="true">
+              <span class="fig-pair fig-pair--diagram">
+                <span class="fig-stack">
+                  <span class="fig-pane" data-name="set.json · critx.assurance-set/1">
+                    <span class="fig-code">
+                      <i class="k">"root"</i>: <i class="s">"system"</i>,<br />
+                      <i class="k">"cases"</i>: [<i class="s">"system"</i>, <i class="s">"sensor"</i>],<br />
+                      <i class="k">"evidence"</i>: <i class="n">sha256:0398…</i>
+                    </span>
                   </span>
+                  <span class="fig-records"><i>Map</i> &middot; <i>Outline</i> &middot; <i>Diagram</i> &middot; <i>Case key</i></span>
                 </span>
-                <span class="fig-step"
-                  ><span class="fig-code"
-                    >117 of 117 values<br />restored: bytes</span
-                  ></span
-                >
-                <span class="fig-pane" data-name="delivery.reqif">
-                  <span class="fig-code">
-                    &lt;<b class="k">SPEC-OBJECT</b>
-                    <i class="k">IDENTIFIER</i>=<i class="s">"RT-SW-001"</i>
-                    …&gt;<br />
-                    <span class="fig-indent"
-                      >…<br />&lt;<b class="k">xhtml:div</b>&gt;Reject frame age
-                      above 2000 microseconds and timestamps in the
-                      future.&lt;/<b class="k">xhtml:div</b>&gt;<br />…</span
-                    >
-                    &lt;/<b class="k">SPEC-OBJECT</b>&gt;
-                  </span>
+                <span class="fig-step">
+                  <span class="fig-code"><b>regen</b> gsn</span>
                 </span>
-                <span class="fig-step"
-                  ><span class="fig-code"
-                    >110 of 392 values<br />848 units not carried</span
-                  ></span
-                >
-                <span class="fig-pane" data-name="acquisition-gate.sysml">
-                  <span class="fig-code">
-                    <b class="k">requirement</b>
-                    <i class="s">&lt;'RT-SW-001'&gt;</i> {<br />
-                    <span class="fig-indent"
-                      ><b class="k">doc</b> <i class="q">/*</i> Reject frame age
-                      above 2000 microseconds and timestamps in the future.
-                      <i class="q">*/</i><br />
-                      <b class="k">attribute</b> <i class="s">'scope'</i> =
-                      <i class="s">"software"</i>;<br />
-                      <b class="k">attribute</b> <i class="s">'status'</i> =
-                      <i class="s">"proposed"</i>;</span
-                    >
-                    }
-                  </span>
-                </span>
-              </span></span
-            >
+                <svg class="fig" viewBox="0 0 388 168" focusable="false">
+                  <path class="e0" d="M214 27H278" />
+                  <path class="a0" d="M282 27l-8-4v8z" />
+                  <path class="e1" d="M162 44V66" />
+                  <path class="a1" d="M162 70l-4.5-8h9z" />
+                  <path class="e2" d="M78 87H112" stroke-dasharray="5 3" />
+                  <path class="a2" d="M116 87l-8-4v8z" />
+                  <path class="e1" d="M140 104L92 126" />
+                  <path class="a1" d="M88 128l9-1-4-7z" />
+                  <path class="e1" d="M184 104L244 126" />
+                  <path class="a1" d="M248 128l-5-7-4 8z" />
+                  <rect class="c sel" x="110" y="10" width="104" height="34" rx="0" />
+                  <text x="162" y="31" text-anchor="middle">G1 · Claim</text>
+                  <rect class="c" x="282" y="10" width="98" height="34" rx="15" />
+                  <text x="331" y="31" text-anchor="middle">C1 · Context</text>
+                  <path class="c" d="M124 70h88l-12 34h-88z" />
+                  <text x="162" y="91" text-anchor="middle">S1 · Strategy</text>
+                  <rect class="c" x="6" y="70" width="72" height="34" rx="0" />
+                  <text class="q" x="42" y="91" text-anchor="middle">G5 · Doubt</text>
+                  <circle class="c" cx="72" cy="145" r="19" />
+                  <text x="72" y="149" text-anchor="middle">Sn1</text>
+                  <rect class="c" x="206" y="126" width="128" height="36" rx="0" />
+                  <path class="e0" d="M206 154H334" />
+                  <text x="270" y="145" text-anchor="middle">AG1 → sensor:G1</text>
+                </svg>
+              </span>
+            </span>
             <span
               class="explore-title"
-              data-guide-group="requirements"
-              data-icon-end="list-checked"
-              >Turn a specification into a model</span
+              data-guide-group="assurance"
+              data-icon-end="checkmark"
+              >Build and link GSN assurance cases</span
             >
             <span class="explore-note"
-              >Carry traced requirements from Sphinx-Needs through ReqIF into
-              SysML v2 while measuring exact loss at each hop.</span
+              >Decompose technical claims in Goal Structuring Notation, switch
+              between linked Map, Outline, and Diagram views, filter open
+              challenges with the Case key, and cite exact bytes by SHA-256.</span
             >
           </a>
-          {% set_global has_deployment = false %}
-          {% set_global has_deployment_audit = false %}
-          {% if page.data.guides is defined %}
-            {% for guide in page.data.guides %}
-              {% if guide.href == "guide/deployment/index.html" %}{% set_global has_deployment = true %}{% endif %}
-              {% if guide.href == "guide/deployment-audit/index.html" %}{% set_global has_deployment_audit = true %}{% endif %}
-            {% endfor %}
           {% endif %}
           <a
             class="explore-entry{% if not has_deployment %} explore-entry--half{% endif %}"
@@ -658,6 +639,82 @@
             >
           </a>
           {% endif %}
+          {# The step counts come from docs/model.md, run and checked by
+          tests/requirements_pages.rs. #}
+          <a
+            class="explore-entry explore-entry--full"
+            href="guide/model/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true"
+              ><span class="fig-chain">
+                <span class="fig-pane" data-name="software-requirements.rst">
+                  <span class="fig-code">
+                    <i class="q">..</i> <b class="k">req</b><i class="q">::</i
+                    ><br />
+                    &nbsp;&nbsp;&nbsp;<i class="k">:id:</i>
+                    <i class="s">RT-SW-001</i><br />
+                    &nbsp;&nbsp;&nbsp;<i class="k">:scope:</i>
+                    <i class="s">software</i><br />
+                    &nbsp;&nbsp;&nbsp;<i class="k">:status:</i>
+                    <i class="s">proposed</i><br /><br />
+                    <span class="fig-indent"
+                      >Reject frame age above 2000 microseconds and timestamps
+                      in the future.</span
+                    >
+                  </span>
+                </span>
+                <span class="fig-step"
+                  ><span class="fig-code"
+                    >117 of 117 values<br />restored: bytes</span
+                  ></span
+                >
+                <span class="fig-pane" data-name="delivery.reqif">
+                  <span class="fig-code">
+                    &lt;<b class="k">SPEC-OBJECT</b>
+                    <i class="k">IDENTIFIER</i>=<i class="s">"RT-SW-001"</i>
+                    …&gt;<br />
+                    <span class="fig-indent"
+                      >…<br />&lt;<b class="k">xhtml:div</b>&gt;Reject frame age
+                      above 2000 microseconds and timestamps in the
+                      future.&lt;/<b class="k">xhtml:div</b>&gt;<br />…</span
+                    >
+                    &lt;/<b class="k">SPEC-OBJECT</b>&gt;
+                  </span>
+                </span>
+                <span class="fig-step"
+                  ><span class="fig-code"
+                    >110 of 392 values<br />848 units not carried</span
+                  ></span
+                >
+                <span class="fig-pane" data-name="acquisition-gate.sysml">
+                  <span class="fig-code">
+                    <b class="k">requirement</b>
+                    <i class="s">&lt;'RT-SW-001'&gt;</i> {<br />
+                    <span class="fig-indent"
+                      ><b class="k">doc</b> <i class="q">/*</i> Reject frame age
+                      above 2000 microseconds and timestamps in the future.
+                      <i class="q">*/</i><br />
+                      <b class="k">attribute</b> <i class="s">'scope'</i> =
+                      <i class="s">"software"</i>;<br />
+                      <b class="k">attribute</b> <i class="s">'status'</i> =
+                      <i class="s">"proposed"</i>;</span
+                    >
+                    }
+                  </span>
+                </span>
+              </span></span
+            >
+            <span
+              class="explore-title"
+              data-guide-group="requirements"
+              data-icon-end="list-checked"
+              >Turn a specification into a model</span
+            >
+            <span class="explore-note"
+              >Carry traced requirements from Sphinx-Needs through ReqIF into
+              SysML v2 while measuring exact loss at each hop.</span
+            >
+          </a>
           <a
             class="explore-entry {% if has_deployment_audit %}explore-entry--wide{% else %}explore-entry--half{% endif %}"
             href="guide/site/index.html"
@@ -735,7 +792,6 @@
           {% endif %}
         </nav>
         {% if page.data.format_matrix is defined and page.data.format_matrix %}
-        <h2 id="supported-formats">ReGen format support</h2>
         <section class="landing-support" aria-labelledby="supported-formats">
           <div class="landing-formats">
             {{ page.data.format_matrix | safe }}

@@ -136,7 +136,8 @@ export async function readCase(page,url,width,theme){
   assert(solution.inside && solution.font>=12,'the whole selected solution at reading size');
   assert(solution.below<=10 || (await node('G2').evaluate(geometry)).visible,'use the remaining height toward the supporting goal');
   const panel=view.locator('.rgd-focus-cue'), close=panel.locator('button[data-rgd-action="clear"]');
-  const neighbour = panel.locator('a[data-rgd-select-id="G2"]');
+  assert.equal(await panel.locator('[data-rgd-direction]').count(),0);
+  const neighbour = view.locator('.rgd-more .rgd-focus-relations a[data-rgd-select-id="G2"]');
   const statement = await view.locator('[data-detail-node="G2"] [data-rgd-statement]').evaluate(n=>n.textContent);
   assert.equal(await neighbour.locator('.rgd-focus-target').evaluate(n=>n.textContent), statement);
   assert.equal(await neighbour.getAttribute('title'), statement);
@@ -164,8 +165,7 @@ export async function readCase(page,url,width,theme){
       const height=await track.evaluate(n=>n.clientHeight);
       if(keyboard)await selected.press('Enter');else await click(selected);
       assert(await panel.evaluate(n=>n.checkVisibility() && n.contains(document.activeElement)));
-      // The details lie over an edge of the track, which keeps its size, and leave the selected solution in sight.
-      assert(await track.evaluate((n,h)=>n.clientHeight===h,height), 'details keep the track\'s size');
+      assert(await track.evaluate((n,h)=>n.clientHeight<h,height), 'details reserve their own track');
       assert(await selected.evaluate(n=>{const r=n.getBoundingClientRect(),d=n.closest('.rgd-view').querySelector('.rgv-context-row').getBoundingClientRect();return r.bottom<=d.top+.5 || r.top>=d.bottom-.5;}),'open details leave the selected solution in sight');
       if(keyboard)await close.press('Enter');else await click(close);
       assert(!await panel.evaluate(n=>n.checkVisibility()));

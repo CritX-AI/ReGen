@@ -105,11 +105,13 @@ Use this interface rather than inspecting, observing or styling the dialog or it
 
 ## Closed producer
 
-- A `regen-showcase` fence selects `deployment-review`, `document-engine`, `supplier-export`, `specification-to-model`, `csv-round-trip`, `xml-round-trip`, `markdown-round-trip`, `mapped-findings` or `specification-import` by its `producer` member and may set `"layout":"auto"` or `"layout":"stack"`. Markdown cannot choose executables, native commands, extra paths or roots.
+- A `regen-showcase` fence selects `deployment-review`, `document-engine`, `value-trace`, `supplier-export`, `specification-to-model`, `csv-round-trip`, `xml-round-trip`, `markdown-round-trip`, `mapped-findings` or `specification-import` by its `producer` member and may set `"layout":"auto"` or `"layout":"stack"`. Markdown cannot choose executables, native commands, extra paths or roots.
 - The Clippy import joins mapped fields to the source index by exact report byte range. Its share counts indexed report elements that supply a field, including the completion marker. The specification import counts declared and undeclared fields without assigning source positions. Neither import declares an inverse.
 - The five conversion chains read retained records: the [requirements projects](../../examples/transformations/inputs/requirements/projects/produce.py), the [CSV table](../../examples/transformations/showcases/csv/showcase.json), the [XML tree](../../examples/transformations/showcases/xml/showcase.json) and the [HTML fragment](../../examples/transformations/showcases/html/showcase.json). Each share counts carried typed values. A held row requires a reconciled source inventory, a named policy for every trace end, no undeclared kind pairs and no failed inverse check. The inverse mark reports the measured grade, or one-way for a conversion without an inverse. Each download must match the byte count and digest in `showcase.json`. The host supplies `showcase-trace.json` separately to `render_fragment_with_trace`; the component checks its binding and embeds the complete explorer without repeating the raw trace in the page.
 
-### Record the nine showcase cases
+- The [catalog producer](../../examples/transformations/showcases/value_trace.py) joins the two conversion steps to a table rendered from the intermediate JSON. Each cell binds one executed template lookup to its output span. The render step counts scalar values.
+
+### Record the ten showcase cases
 
 The guide retains the producer version with each case. The 2.2 reader accepts measurements from 2.1.0, 2.1.1 and its own build version, with the original input and capture digests. A guide that still targets the 2.1.0 reader requires 2.1.0 records.
 
@@ -117,7 +119,7 @@ The guide retains the producer version with each case. The 2.2 reader accepts me
 python3 scripts/record_guide_cases.py --binary "$REGEN_BIN"
 ```
 
-The recorder replays the seven project figures in temporary directories, writes `examples/documentation/showcase/projects.json` only when every selected download matches, and runs the standalone job below. If a transformation differs, update its library records and measurement packet together before recording the guide.
+The recorder replays the eight project figures in temporary directories, writes `examples/documentation/showcase/projects.json` only when every selected download matches, and runs the standalone job below. If a transformation differs, update its library records and measurement packet together before recording the guide.
 
 ### Refresh the two native records
 
@@ -186,11 +188,13 @@ With `--evidence complete`, `native-inputs/landing/` holds the reports and exact
 
 Other fences display escaped code. The syntax highlighter recognizes `powershell`, `pwsh` and `ps1` as PowerShell. It classifies tokens without executing the example. Copying a block preserves the source text, including backticks at line ends.
 
-A page can include up to 16 fragments. The page and its fragments share one limit of 16 diagrams, explorations, showcases and matrices in total. Components receive distinct IDs in reading order. An invalid component or an exceeded limit stops generation.
+A page can include up to 32 fragments. The page and its fragments share one limit of 32 diagrams, explorations, showcases and matrices in total. Components receive distinct IDs in reading order. An invalid component or an exceeded limit stops generation.
 
 ### Component sources, resources and links
 
 ReGen generates the renderer's SVG and semantic HTML before native site planning. The enclosing original Markdown bytes remain the source. Authored raw HTML is not trusted markup.
+
+For a standalone local SVG image, the guide emits static vector elements and selectable text. It scopes identifiers and internal references to the figure, omits embedded scripts and styles, and retains the original attachment separately. Linking the image to itself leaves the reader on the page. A view box wider than 780 units offers **Expand**. The `#gh-light-mode-only` and `#gh-dark-mode-only` suffixes select the matching reading theme.
 
 The shell captures one viewport resource pair and each component's stylesheet and controller once, alongside the CritX.AI 2026 tokens, local IBM Plex Sans, shared token palette `regen-syntax.css` and `regen-fonts.css`. The last loads the Terminess subset (`regen_render::fonts`) from `assets/fonts/<sha256>/` or, with `--font-base-url`, a caller-selected content-addressed HTTPS directory. The library's `SHARED_BASE` is an `example.org` value, not a deployed default.
 
@@ -232,7 +236,7 @@ Omit `symbols` to display the legend marks. To draw icons, assign a different sy
 
 The fence takes one JSON object with the fields described here. Limits are inclusive:
 
-- The fence body fits in 40,960 UTF-8 bytes, including line endings. Each axis has 1 to 36 distinct item names. The title, axis labels, item names and legend descriptions each take 1 to 64 UTF-8 bytes, without control characters or leading or trailing whitespace.
+- The fence body fits in 49,152 UTF-8 bytes, including line endings. Each axis has 1 to 40 distinct item names. The title, axis labels, item names and legend descriptions each take 1 to 64 UTF-8 bytes, without control characters or leading or trailing whitespace.
 - If present, `groups` takes 1 to 32 pairs. Group names follow the same text limits as item names and must be distinct within the axis. Omit `groups` for an ungrouped axis.
 - The legend has 1 to 8 distinct marks and distinct descriptions. Each mark is one ASCII letter, digit or hyphen. Case matters. An empty cell is not a status.
 - Each axis hint takes 1 to 160 UTF-8 bytes and each pair hint takes 1 to 240. Use declared item names only. Control characters and leading or trailing whitespace are invalid.
@@ -544,7 +548,7 @@ These controls, source disclosures, artwork and animation belong to the referenc
 - **Reading options**: dark by default, or choose light; more text spacing; hidden guide navigation; reset. Stored in `sessionStorage` for this tab only. With a glossary also term help (mode, experience, known topics, first use), stored in `localStorage`. These are presentation controls only.
 - Without JavaScript: dark appearance, ordinary links, native contents links, native disclosures.
 - The link beside the header wordmark opens the ReGen repository on GitHub.
-- Navigation: seven groups in [map order](../map.md), current page marked; disclosures **For coding agents and integrators** and **Packages and source notes**; page outline beside the article on wide screens.
+- Navigation: eight groups in [reading order](../../README.md#read-the-guide-in-order), current page marked; disclosures **For coding agents and integrators** and **Packages and source notes**; page outline beside the article on wide screens.
 - Order: within each language, unnumbered pages follow declaration order. Numbered pages come first, lowest `order` first, with ties by `id`. A shell can also select explicit ids to form groups.
 - **On this page** lists section headings below the page title. Each deeper heading level moves one step inward. A page with only its title has no outline. The source path still lists the title and its original byte range.
 - [Search the guide](../documentation.md#search-the-guide) finds passages in the rendered articles, including code and table cells. Opening a result reveals and highlights the match.
@@ -598,7 +602,7 @@ Declared admission and capacity ceilings: not an eager allocation, an OS memory 
 | `bounded` (`regen.site-capacity.bounded/2`) | Accounted working memory 1 GiB; generated outputs 16,384; sources and copies 65,536 each; aggregate encoded reports 16 MiB |
 | Evidence and products | The evidence-memory base is 256 MiB for `bounded` and 1 GiB for `large`. In-memory products share one eighth of that base (32 MiB or 128 MiB), independent of the larger working-memory allowance. Streamed copies do not count as in-memory products. |
 | WASM model | Capacity unchanged |
-| Markdown adapter | Each Markdown source and each attachment may use 1/32 of the product budget; each normalized body and its JSON record may use 1/16. The limits are 1 MiB and 2 MiB under `bounded`, 4 MiB and 8 MiB under `large`. A refusal names the ceiling, the input's size where known and the capacity that admits it. The repository assembly selects up to 96 pages. For a guide project, set `limits.max_pages`. Each page may contain 16 includes and up to 16 rendered components across the page and its includes |
+| Markdown adapter | Each Markdown source and each attachment may use 1/32 of the product budget; each normalized body and its JSON record may use 1/16. The limits are 1 MiB and 2 MiB under `bounded`, 4 MiB and 8 MiB under `large`. A refusal names the ceiling, the input's size where known and the capacity that admits it. The repository assembly selects up to 96 pages. For a guide project, set `limits.max_pages`. Each page may contain 32 includes and up to 32 rendered components across the page and its includes |
 | Static artifact component | Artifacts 32; relations 12 |
 | Glossary | The file at the Markdown source ceiling; entries 2,048 under `bounded`, 8,192 under `large`; the other ceilings in [Glossaries and term help](glossary.md#limits) |
 | Complete assembly | Files 65,536; per file 64 MiB, including the compressed source and observation archives; uncompressed source bytes 256 MiB; total 1 GiB |

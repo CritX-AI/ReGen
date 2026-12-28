@@ -638,3 +638,232 @@ fn rollout_uses_the_whole_dag_to_distinguish_slack_and_critical_services()
     assert_eq!(single_schedule.edges[0].to, "ready");
     Ok(())
 }
+
+fn bubbles(input: &serde_json::Value) -> Result<diagram::Book, Box<dyn std::error::Error>> {
+    let output = transformation::repo_graph_to_bubble_book(
+        &serde_json::to_vec(input)?,
+        transformation::TransformationDepth::Full,
+        &Limits::bounded(),
+        &NeverCancel,
+    )?;
+    assert_eq!(output.detected_profile, "critx.repo-graph/1");
+    assert!(
+        output
+            .book
+            .views
+            .iter()
+            .all(|view| view.layout.kind() == "bubble_graph")
+    );
+    Ok(output.book)
+}
+
+#[test]
+fn repository_bubbles_follow_directories_and_aggregate_only_at_the_divergence()
+-> Result<(), Box<dyn std::error::Error>> {
+    let graph = json!({
+        "format":"critx.repo-graph/1", "include_roots":["engine"],
+        "subsystems":[{"id":"core","members":["engine/crates/core/"]}],
+        "nodes":[
+            {"id":"main","kind":"module","path":"engine/crates/app/src/main.rs","byte_len":300},
+            {"id":"api","kind":"module","path":"engine/crates/core/src/lib.rs","byte_len":100,"symbols":[{"name":"render"}]},
+            {"id":"tests","kind":"file","path":"engine/crates/core/src/tests.rs","byte_len":20},
+            {"id":"guide","kind":"file","path":"engine/docs/guide.md"}
+        ],
+        "edges":[
+            {"from":"main","to":"api","kind":"imports"},
+            {"from":"main","to":"tests","kind":"imports"},
+            {"from":"guide","to":"main","kind":"depends_on"},
+            {"from":"tests","to":"api","kind":"Imports"}
+        ]
+    });
+    let book = bubbles(&graph)?;
+    let root = book.views.first().ok_or("root")?;
+    let [crates, docs] = root.nodes.as_slice() else {
+        return Err("top-level directories".into());
+    };
+    assert_eq!(
+        (crates.label.as_str(), docs.label.as_str()),
+        ("crates", "docs")
+    );
+    assert_eq!(crates.weight, Some(420.0));
+    assert_eq!(docs.weight, Some(1.0));
+    assert!(
+        matches!(root.edges.as_slice(), [edge] if edge.from == docs.id && edge.to == crates.id)
+    );
+    let child = book
+        .views
+        .iter()
+        .find(|view| Some(&view.id) == crates.child.as_ref())
+        .ok_or("crates")?;
+    assert!(matches!(child.edges.as_slice(), [edge] if edge.description == "Imports: 2"));
+    let core = child
+        .nodes
+        .iter()
+        .find(|node| node.label == "core/src")
+        .ok_or("collapsed path")?;
+    let leaves = book
+        .views
+        .iter()
+        .find(|view| Some(&view.id) == core.child.as_ref())
+        .ok_or("core")?;
+    assert_eq!(leaves.edges.len(), 1);
+    assert!(leaves.nodes.iter().any(|node| node.label == "lib.rs"
+        && node.child.is_none()
+        && node.description.contains("in core")
+        && node.technical.contains("1 symbol")));
+    Ok(())
+}
+
+#[test]
+fn umbrella_bubbles_preserve_direction_and_render_the_same_book_in_every_input_order()
+-> Result<(), Box<dyn std::error::Error>> {
+    use diagram::publication::{self, Format, ImageFormat};
+    let mut graph = json!({
+        "format":"critx.repo-graph/1", "workspace_name":"Suite", "include_roots":["abc","ab"],
+        "nodes":[
+            {"id":"a","kind":"package","path":"ab/Cargo.toml","byte_len":1024},
+            {"id":"b","kind":"module","path":"ab/src/lib.rs","byte_len":1024},
+            {"id":"c","kind":"file","path":"abc/src/other.rs","byte_len":512},
+            {"id":"s","kind":"gsn_solution","path":"abc/case.json"},
+            {"id":"g","kind":"gsn_goal","path":"ab/case.json"}
+        ],
+        "edges":[
+            {"from":"a","to":"c","kind":"DependsOn"},
+            {"from":"b","to":"c","kind":"Imports"},
+            {"from":"b","to":"c","kind":"forged_link"},
+            {"from":"s","to":"g","kind":"evidences_goal"}
+        ]
+    });
+    let book = bubbles(&graph)?;
+    let root = book.views.first().ok_or("root")?;
+    let [left, right] = root.nodes.as_slice() else {
+        return Err("repositories".into());
+    };
+    assert_eq!(left.weight, Some(2048.0));
+    assert_eq!(right.weight, Some(512.0));
+    assert!(left.child.is_some() && right.child.is_some());
+    assert_eq!(root.edges.len(), 2);
+    assert!(root.edges.iter().any(|e| e.from == left.id
+        && e.to == right.id
+        && e.description == "DependsOn: 1, ForgedLink: 1, Imports: 1"));
+    assert!(
+        root.edges
+            .iter()
+            .any(|e| e.from == right.id && e.to == left.id && e.label == "EvidencesGoal")
+    );
+    let original = serde_json::to_vec(&book)?;
+    for key in ["nodes", "edges", "include_roots"] {
+        graph
+            .get_mut(key)
+            .and_then(serde_json::Value::as_array_mut)
+            .ok_or("array")?
+            .reverse();
+    }
+    let reordered = serde_json::to_vec(&bubbles(&graph)?)?;
+    assert_eq!(original, reordered);
+    let limits = Limits::bounded();
+    let html = |data| render_fragment(data, "suite", None, &limits, &NeverCancel);
+    let fragment = html(&original)?;
+    assert_eq!(fragment, html(&reordered)?);
+    let markup = std::str::from_utf8(&fragment)?;
+    assert!(markup.contains("data-rgd-child") && markup.contains("rgd-bubble-preview"));
+    let config: diagram::Config = serde_json::from_value(json!({
+        "format":"regen.diagram-config/1","theme":"critx-ai-2026","view":book.root
+    }))?;
+    let image =
+        |data| publication::render_images(data, &config, ImageFormat::Svg, &limits, &NeverCancel);
+    let output = image(&original)?;
+    let svg = &output.first().ok_or("missing SVG")?.source;
+    assert_eq!(
+        svg,
+        &image(&reordered)?.first().ok_or("missing SVG")?.source
+    );
+    let text = std::str::from_utf8(svg)?;
+    assert_eq!(text.matches("<circle ").count(), 5);
+    assert!(text.contains(" Q") && text.contains("marker-end="));
+    for format in [Format::Tikz, Format::Cetz] {
+        let figures = publication::render(&original, &config, format, &limits, &NeverCancel)?;
+        assert_eq!(figures.len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn umbrella_root_labels_use_trailing_segments_and_disambiguate_collisions()
+-> Result<(), Box<dyn std::error::Error>> {
+    let graph = json!({
+        "format":"critx.repo-graph/1",
+        "workspace_name":"White Rabbit",
+        "include_roots":[
+            "CritX/CritX-gh/critx-cert",
+            "CritX/CritX-gh/critx-workflow",
+            "CritX/CritX-gh/ReGen",
+            "alpha/shared",
+            "beta/shared"
+        ],
+        "nodes":[
+            {"id":"f1","kind":"module","path":"CritX/CritX-gh/critx-cert/src/lib.rs","byte_len":200},
+            {"id":"f2","kind":"module","path":"CritX/CritX-gh/critx-workflow/src/lib.rs","byte_len":300},
+            {"id":"f3","kind":"module","path":"CritX/CritX-gh/ReGen/src/lib.rs","byte_len":400},
+            {"id":"f4","kind":"file","path":"alpha/shared/README.md","byte_len":100},
+            {"id":"f5","kind":"file","path":"beta/shared/README.md","byte_len":100},
+            {"id":"s1","kind":"gsn_solution","path":"CritX/CritX-gh/critx-cert/case.json"},
+            {"id":"g1","kind":"gsn_goal","path":"CritX/CritX-gh/critx-workflow/case.json"}
+        ],
+        "edges":[
+            {"from":"s1","to":"g1","kind":"evidences_goal"},
+            {"from":"f2","to":"f3","kind":"depends_on"}
+        ]
+    });
+    let book = bubbles(&graph)?;
+    let root = book.views.first().ok_or("root")?;
+    let by_desc: std::collections::BTreeMap<&str, _> = root
+        .nodes
+        .iter()
+        .map(|node| (node.description.as_str(), node))
+        .collect();
+    assert_eq!(by_desc["CritX/CritX-gh/critx-cert"].label, "critx-cert");
+    assert_eq!(
+        by_desc["CritX/CritX-gh/critx-workflow"].label,
+        "critx-workflow"
+    );
+    assert_eq!(by_desc["CritX/CritX-gh/ReGen"].label, "ReGen");
+    assert_eq!(by_desc["alpha/shared"].label, "alpha/shared");
+    assert_eq!(by_desc["beta/shared"].label, "beta/shared");
+    for full in [
+        "CritX/CritX-gh/critx-cert",
+        "CritX/CritX-gh/critx-workflow",
+        "CritX/CritX-gh/ReGen",
+        "alpha/shared",
+        "beta/shared",
+    ] {
+        let child_id = by_desc[full].child.as_deref().ok_or("child view")?;
+        let child_view = book
+            .views
+            .iter()
+            .find(|view| view.id == child_id)
+            .ok_or("missing child view")?;
+        assert_eq!(child_view.title, full);
+    }
+    assert!(root.edges.iter().any(|edge| {
+        edge.from == by_desc["CritX/CritX-gh/critx-cert"].id
+            && edge.to == by_desc["CritX/CritX-gh/critx-workflow"].id
+            && edge.label == "EvidencesGoal"
+    }));
+    Ok(())
+}
+
+#[test]
+fn bubble_projection_refuses_ambiguous_or_malformed_repository_data() {
+    let item = json!({"id":"a","kind":"module","path":"a/lib.rs"});
+    for graph in [
+        json!({"format":"regen.graph/1","nodes":[item]}),
+        json!({"format":"critx.repo-graph/1","nodes":[item,item]}),
+        json!({"format":"critx.repo-graph/1","include_roots":["ab","abc"],"nodes":[item]}),
+        json!({"format":"critx.repo-graph/1","nodes":[{"id":"x","kind":"file","path":"../x"}]}),
+        json!({"format":"critx.repo-graph/1","nodes":[{"id":"x","kind":"file","path":"x","byte_len":-1}]}),
+        json!({"format":"critx.repo-graph/1","nodes":[item],"edges":[{"from":"a","kind":"Imports"}]}),
+    ] {
+        assert!(bubbles(&graph).is_err());
+    }
+}

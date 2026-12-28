@@ -288,6 +288,7 @@ pub(super) fn fragment(
         let selection = preview.and_then(|(context, _)| context.selection.as_ref());
         let (view_colors, frame) = view_frame(colors, view, selection)?;
         let mode = canvas::DrawMode {
+            views: &book.views,
             preview: preview.is_some(),
             colors: Some((view_colors, frame)),
             arrangement: 0,
@@ -627,6 +628,7 @@ fn static_fragment(
         let prefix = format!("{scope}-view-{}", view.id);
         let (entries, frame) = view_frame(colors, view, None)?;
         let mode = canvas::DrawMode {
+            views: &book.views,
             preview: true,
             colors: Some((entries, frame)),
             arrangement: 0,
@@ -1266,6 +1268,18 @@ fn layout_details(
     let mut details = LayoutDetails::default();
     let mut lines = Vec::new();
     match &view.layout {
+        Layout::BubbleGraph { metric } => {
+            let unit = if metric.is_empty() {
+                "Weight"
+            } else {
+                metric.as_str()
+            };
+            details.nodes = view
+                .nodes
+                .iter()
+                .map(|node| format!("{unit}: {}", bubble_layout::weight(node)))
+                .collect();
+        }
         Layout::Sequence { fragments } => {
             lines.push("Messages run from top to bottom. Dashed vertical lines mark lifelines. A dashed message with a filled arrow is a return, and an open arrow marks an asynchronous message.".into());
             for f in fragments {

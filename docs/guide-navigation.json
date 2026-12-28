@@ -6,7 +6,6 @@
     "track": "guide",
     "pages": [
       "home",
-      "map",
       "assumptions",
       "start",
       "convert"
@@ -53,8 +52,7 @@
     "pages": [
       "requirement-set",
       "requirements",
-      "model",
-      "assurance-cases"
+      "model"
     ]
   },
   {
@@ -70,6 +68,17 @@
     ]
   },
   {
+    "id": "assurance",
+    "label": "Assurance and qualification",
+    "icon": "checkmark",
+    "track": "guide",
+    "pages": [
+      "assurance-cases",
+      "decisions",
+      "qualification"
+    ]
+  },
+  {
     "id": "inside",
     "label": "Inside ReGen",
     "icon": "table-of-contents",
@@ -81,9 +90,7 @@
       "format-profiles",
       "metrics",
       "adapters",
-      "integration",
-      "decisions",
-      "qualification"
+      "integration"
     ]
   },
   {

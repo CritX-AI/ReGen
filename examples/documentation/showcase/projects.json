@@ -1,26 +1,26 @@
 {
   "format": "regen.documentation-project-cases/1",
   "regen_version": "2.2.0",
-  "executable_sha256": "65292a405f240a7f43e5f4a1bcfa6f182ef66330fc9d17f9afdf8ab7bae8ea3d",
+  "executable_sha256": "140ea0f7e9dfcaf20dd60afb08dfa7c4e228ecd88c45635a6e55e60eda27f622",
   "cases": {
-    "transformations/inputs/requirements/projects/satellite": {
-      "model_sha256": "43a1c77ce0e16ee59fe3cde85cb8158bdc5a8a3084375062467583aadffe8af0",
+    "transformations/inputs/requirements/projects/set-d": {
+      "model_sha256": "bb4822b6a34b4efde4e2afc75ee45999d9789192297edc1849b1769ca6ae3e31",
       "inputs": {
-        "examples/transformations/inputs/requirements/projects/satellite/records.json": "66acfdfe3e5f08a9cfc0dcae8dae8290392420ccca25a651044460a1c8a1bfa8",
-        "examples/transformations/inputs/requirements/projects/satellite/records-mapping.json": "2ccd4f6df5d1b4408d685c54b21f68868f436df6f5c6851831b1eda6824e7a54",
-        "examples/transformations/inputs/requirements/projects/satellite/mapping.json": "73c30d7851e14d9e2b6c13d71ccdb547275589406f81da3cf886c0c735aff9c0",
-        "examples/transformations/inputs/requirements/projects/satellite/loss.json": "011320d382a91eeca7e4da0c6e662357437db841c8655c12a7fdc23ab902c599",
-        "examples/transformations/inputs/requirements/projects/satellite/ubproject.toml": "403cb6264ab1e61f369cd02ffcdb221430ac6458eea7ff46fc5a4467b3db75fd"
+        "examples/transformations/inputs/requirements/projects/set-d/records.json": "61d21590d3ca849fa0770715630bcd6ea55354a5fffa0fd6f6d17295d7fbe84e",
+        "examples/transformations/inputs/requirements/projects/set-d/records-mapping.json": "2ccd4f6df5d1b4408d685c54b21f68868f436df6f5c6851831b1eda6824e7a54",
+        "examples/transformations/inputs/requirements/projects/set-d/mapping.json": "73c30d7851e14d9e2b6c13d71ccdb547275589406f81da3cf886c0c735aff9c0",
+        "examples/transformations/inputs/requirements/projects/set-d/loss.json": "011320d382a91eeca7e4da0c6e662357437db841c8655c12a7fdc23ab902c599",
+        "examples/transformations/inputs/requirements/projects/set-d/ubproject.toml": "8c684fe9d8fe43db7674291b80b5f240709590fc8dc414173a214a384bdffa64"
       }
     },
-    "transformations/inputs/requirements/projects/medical": {
+    "transformations/inputs/requirements/projects/set-c": {
       "model_sha256": "7a90d27735f408c65ea81e506db3df8f01263d3e56f83ae1a5e15ad79fe8be26",
       "inputs": {
-        "examples/transformations/inputs/requirements/projects/medical/records.json": "7ce3293655f59cf2a02c2e47f9423c0bf2c31f4eb29c7f2e1f9483b84f3f2146",
-        "examples/transformations/inputs/requirements/projects/medical/records-mapping.json": "8d61161d0f926afced9fd66c83c4544f74cdd75f395b154b45eb27616b31a190",
-        "examples/transformations/inputs/requirements/projects/medical/mapping.json": "b20aa5569dd9c09bd5873a8a8794146c4f100c6e3e1b22720aea52d01232a168",
-        "examples/transformations/inputs/requirements/projects/medical/loss.json": "011320d382a91eeca7e4da0c6e662357437db841c8655c12a7fdc23ab902c599",
-        "examples/transformations/inputs/requirements/projects/medical/ubproject.toml": "596a3a87d81ce8a2649cc459f0de9e2e95f5d47d3c015f914120f48d5a85b3e3"
+        "examples/transformations/inputs/requirements/projects/set-c/records.json": "498efaa25f83ab7ddf499e023a9bd85532ef036990260c5a88190217aebe0cd4",
+        "examples/transformations/inputs/requirements/projects/set-c/records-mapping.json": "8d61161d0f926afced9fd66c83c4544f74cdd75f395b154b45eb27616b31a190",
+        "examples/transformations/inputs/requirements/projects/set-c/mapping.json": "b20aa5569dd9c09bd5873a8a8794146c4f100c6e3e1b22720aea52d01232a168",
+        "examples/transformations/inputs/requirements/projects/set-c/loss.json": "011320d382a91eeca7e4da0c6e662357437db841c8655c12a7fdc23ab902c599",
+        "examples/transformations/inputs/requirements/projects/set-c/ubproject.toml": "596a3a87d81ce8a2649cc459f0de9e2e95f5d47d3c015f914120f48d5a85b3e3"
       }
     },
     "transformations/showcases/csv": {
@@ -43,6 +43,13 @@
       "inputs": {
         "examples/transformations/inputs/article.md": "92632339c7d941b0958c1836ad1b7c2f17c9199f266cd643af907b037512ba36",
         "examples/transformations/expected/article.html": "8bb3cd3ba6f283c9849a1a9e9c22adca9ecc4b34f3d1e914e3c8eb5092c1b22e"
+      }
+    },
+    "documentation/showcase/value-trace": {
+      "model_sha256": "549814b79e2a6c653bb39e4819123affb338965b92e94cc4007773765cbbb42e",
+      "inputs": {
+        "examples/documentation/showcase/value-trace/catalog.yaml": "4877405d335d4f20beaa6de74e36486af4053ed7794ef0f6a71fb173e2aa9847",
+        "examples/documentation/showcase/value-trace/summary.html.tera": "db7e39946b6175fed38097ef7f26a685aab61ffa17c2445948939baf26f4099e"
       }
     },
     "specification": {

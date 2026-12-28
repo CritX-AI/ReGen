@@ -48,6 +48,8 @@ mod search;
 mod skill;
 #[path = "documentation_spans.rs"]
 mod spans;
+#[path = "documentation_svg.rs"]
+mod svg;
 
 const ADAPTER: &str = "regen-docs-markdown/1";
 /// The builder's per-input ceilings under the selected limits. Each is a fixed
@@ -1006,7 +1008,7 @@ struct MarkdownPosition<'a> {
 
 impl MarkdownPosition<'_> {
     fn scope(&mut self, kind: &str) -> Result<String> {
-        if self.components == 16 {
+        if self.components == 32 {
             return Err(Error::limit("documentation components per page"));
         }
         self.components += 1;
@@ -1035,6 +1037,8 @@ struct Adapter<'a> {
     excluded_components: &'a [String],
     included: Vec<Value>,
     components: BTreeSet<&'static str>,
+    // Shared across includes and the separate Markdown bodies of a glossary.
+    embeds: svg::Embeds,
     /// Lay out diagram books. A discovery pass only learns which files the
     /// pages read, which a diagram's layout never changes, so it skips it.
     layout: bool,
@@ -1246,6 +1250,7 @@ impl GuideReport {
 
 enum Link {
     Url(String),
+    Svg { url: String, asset: String },
     Outside,
     Missing,
 }
@@ -1298,7 +1303,7 @@ impl Adapter<'_> {
     fn link(&mut self, page: &Page, target: &str, image: bool) -> Result<Option<String>> {
         Ok(
             match self.link_at(page, target, (!image).then_some(LinkType::Inline), None)? {
-                Link::Url(url) => Some(url),
+                Link::Url(url) | Link::Svg { url, .. } => Some(url),
                 Link::Outside | Link::Missing => None,
             },
         )
@@ -1533,8 +1538,17 @@ impl Adapter<'_> {
         };
         self.closure
             .add(&name, ResourceKind::Asset, media_type, bytes, self.limits)?;
-        self.assets.insert(name, destination.clone());
-        Ok(Link::Url(relative(&route(page), &destination)))
+        let url = relative(&route(page), &destination);
+        let link = if link_type.is_none() && media_type == "image/svg+xml" {
+            Link::Svg {
+                url,
+                asset: name.clone(),
+            }
+        } else {
+            Link::Url(url)
+        };
+        self.assets.insert(name, destination);
+        Ok(link)
     }
     fn exploration_fragment(&mut self, page: &Page, source: &[u8], scope: &str) -> Result<Vec<u8>> {
         // Admit original duplicate-free bytes before derived URL normalization.
@@ -1837,10 +1851,15 @@ impl Adapter<'_> {
         let mut table_names = BTreeSet::new();
         // Headings of included fragments, each after the page heading it follows.
         let mut inserted: Vec<(usize, Value)> = Vec::new();
+        let mut drawings = svg::plan(&events);
         let mut disclosures = disclosures::balanced(source, &events, self.limits.depth);
         let mut through = None;
         for (index, (event, range)) in events.into_iter().enumerate() {
             if through.is_some_and(|end| index <= end) {
+                continue;
+            }
+            let drawing = drawings.remove(&index);
+            if matches!(drawing, Some(svg::Action::Skip)) {
                 continue;
             }
             if let Some(block) = disclosures.remove(&index) {
@@ -1951,7 +1970,7 @@ impl Adapter<'_> {
                                 ));
                             }
                             include_count += 1;
-                            if include_count > 16 {
+                            if include_count > 32 {
                                 return Err(Error::limit("documentation includes per page"));
                             }
                             let name = bytes.trim().to_owned();
@@ -2064,6 +2083,19 @@ impl Adapter<'_> {
                             }
                         } else if *kind == "matrix" {
                             let scope = position.scope(kind)?;
+                            if self.layout
+                                && let Some(target) = position.landing_matrix.take()
+                            {
+                                *target = String::from_utf8(matrix::fragment(
+                                    bytes,
+                                    "landing-matrix",
+                                    self.limits,
+                                    true,
+                                )?)
+                                .map_err(|error| {
+                                    Error::invalid("docs_matrix", error.to_string())
+                                })?;
+                            }
                             matrix::fragment(bytes, &scope, self.limits, self.layout).map_err(
                                 |mut error| {
                                     error.message =
@@ -2090,12 +2122,6 @@ impl Adapter<'_> {
                         };
                         let html = String::from_utf8(fragment)
                             .map_err(|error| Error::invalid("docs_component", error.to_string()))?;
-                        // Both pages use the same validated, self-contained table and hints.
-                        if *kind == "matrix"
-                            && let Some(target) = position.landing_matrix.take()
-                        {
-                            target.push_str(&html);
-                        }
                         output.push(Event::Html(CowStr::from(html)));
                         output.extend(end_host);
                         component_source = None;
@@ -2232,7 +2258,31 @@ impl Adapter<'_> {
                         last_line.set((range.start, number));
                         located.then_some(number)
                     };
-                    let target = self.link_at(page, url, link_type, Some(&line))?;
+                    let target = match self.link_at(page, url, link_type, Some(&line))? {
+                        Link::Svg { url: target, asset } => {
+                            if let Some(svg::Action::Figure { alt, end }) = drawing {
+                                let original = self
+                                    .closure
+                                    .blobs
+                                    .iter()
+                                    .find(|blob| blob.name == asset)
+                                    .ok_or_else(|| Error::missing("captured guide SVG"))?;
+                                let html = self.embeds.render(
+                                    &original.bytes,
+                                    url,
+                                    &alt,
+                                    self.root.inputs().ceilings(self.limits).normalized,
+                                    self.limits,
+                                )?;
+                                mark(output.len(), range);
+                                output.push(Event::Html(html.into()));
+                                through = Some(end);
+                                continue;
+                            }
+                            Link::Url(target)
+                        }
+                        other => other,
+                    };
                     if let Link::Url(target) = target {
                         if let Some(terms) = terms
                             && link_type.is_some()
@@ -2314,7 +2364,7 @@ impl Adapter<'_> {
                         BlockQuoteKind::Caution => "Caution",
                     };
                     output.push(Event::Html(CowStr::from(format!(
-                        "<div class=\"guide-alert\" role=\"note\"><strong>{label}</strong>"
+                        "<div class=\"guide-alert\" data-alert-kind=\"{}\" role=\"note\"><strong>{label}</strong>", label.to_ascii_lowercase()
                     ))));
                 }
                 Event::End(TagEnd::BlockQuote(Some(_))) => {
@@ -3739,6 +3789,7 @@ fn run_memoised(
             excluded_components: &settings.excluded_components,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: !matches!(pass, Pass::Discover { layout: false }),
             limits: &limits,
         };
@@ -4046,7 +4097,9 @@ fn run_memoised(
             format!("embed regen-include {name} on its declared definition page"),
         ));
     }
-    let mut shared = json!({"public_url":settings.public_url,"regen_brand":regen_brand,"reading_outcomes":outcomes,"groups":groups,"font_license":font_license,"crates":pages.iter().filter(|p|p.id.starts_with("crate-")).map(|p|&p.id).collect::<Vec<_>>()});
+    // ReGen opts into stations by explicitly selecting its map chapter.
+    let enable_route_map = regen_brand && pages.iter().any(|page| page.id == "map");
+    let mut shared = json!({"enable_route_map":enable_route_map,"public_url":settings.public_url,"regen_brand":regen_brand,"reading_outcomes":outcomes,"groups":groups,"font_license":font_license,"crates":pages.iter().filter(|p|p.id.starts_with("crate-")).map(|p|&p.id).collect::<Vec<_>>()});
     if !regen_brand {
         let notices = footer_notices(
             project.as_ref().map(|_| &library.head),
@@ -4779,6 +4832,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
         };
@@ -4861,6 +4915,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &Limits::bounded(),
         };
@@ -4984,6 +5039,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -5040,6 +5096,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -5126,6 +5183,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -5147,7 +5205,7 @@ mod tests {
                 )
                 .is_err()
         );
-        assert!(adapter.markdown(&pages[0], &fence.repeat(17)).is_err());
+        assert!(adapter.markdown(&pages[0], &fence.repeat(33)).is_err());
         let mut linked: Value = serde_json::from_str(data).unwrap();
         linked["moments"][0]["technical"] = json!({"label":"Read the guide","href":"guide.md"});
         let (body, _) = adapter
@@ -5209,6 +5267,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
         };
@@ -5284,6 +5343,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
         };
@@ -5436,6 +5496,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -5539,7 +5600,10 @@ mod tests {
                 label.to_ascii_uppercase()
             );
             let body = rendered(&source);
-            assert!(body.contains(&format!("role=\"note\"><strong>{label}</strong>")));
+            assert!(body.contains(&format!(
+                "data-alert-kind=\"{}\" role=\"note\"><strong>{label}</strong>",
+                label.to_ascii_lowercase()
+            )));
             assert!(body.contains("<a href=\"https://regen.critx.ai/\">Install</a>"));
             assert!(body.contains("<blockquote>"));
             assert_eq!(
@@ -5652,6 +5716,49 @@ mod tests {
         (directory, args)
     }
     #[test]
+    fn local_svg_figures_keep_text_and_scope_references_without_active_content()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let image = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 901 80" onload="bad()">
+            <defs><path id="line" d="M1 1L2 2"/><marker id="arrow"/></defs>
+            <use href="#line" marker-end="url(#arrow)"/><text>Cost &amp; count</text>
+            <style>body{display:none}</style><script>bad()</script>
+            <foreignObject><p>hidden payload</p></foreignObject><use href="https://invalid.example/a"/>
+            </svg>"##;
+        let (dir, args) = generic_consumer(
+            "# Guide\n\n[![Light](view.svg#gh-light-mode-only)](view.svg)\n![Dark](view.svg#gh-dark-mode-only)\n",
+            &[("view.svg", image)],
+        );
+        run(&args)?;
+        let guide = dir.0.join("stage/guide");
+        let page = fs::read_to_string(guide.join("index.html"))?;
+        assert_eq!(
+            fs::read(guide.join("assets/source/view.svg"))?,
+            image.as_slice()
+        );
+        assert_eq!(
+            page.matches(r#"<figure class="guide-svg-embed""#).count(),
+            2
+        );
+        for (index, variant) in [(1, "light"), (2, "dark")] {
+            assert!(page.contains(&format!(r#"data-theme-variant="{variant}""#)));
+            assert!(page.contains(&format!(r#"id="guide-svg-{index}-line""#)));
+            assert!(page.contains(&format!(r##"href="#guide-svg-{index}-line""##)));
+            assert!(page.contains(&format!("url(#guide-svg-{index}-arrow)")));
+        }
+        assert_eq!(page.matches("<text>Cost &amp; count</text>").count(), 2);
+        for unsafe_part in [
+            "bad()",
+            "body{display:none}",
+            "hidden payload",
+            "invalid.example",
+            "view.svg\"",
+        ] {
+            assert!(!page.contains(unsafe_part), "{unsafe_part}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn exchanged_diagrams_share_native_scopes_but_plain_code_stays_literal()
     -> Result<(), Box<dyn std::error::Error>> {
         let input = "# View\n\n```regen-mermaid\nflowchart LR\nA --> B\n```\n\n\
@@ -5739,7 +5846,7 @@ mod tests {
             matches!(run(&args), Err(e) if e.code == "limit_exceeded" && e.message.contains("49152"))
         );
         assert!(!dir.0.join("stage/guide").exists());
-        let (dir, args) = generic_consumer(&fence.repeat(17), &[]);
+        let (dir, args) = generic_consumer(&fence.repeat(33), &[]);
         assert!(matches!(run(&args), Err(e) if e.message.contains("components per page")));
         assert!(!dir.0.join("stage/guide").exists());
         Ok(())
@@ -6067,6 +6174,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -6182,7 +6290,6 @@ mod tests {
                     && !nav.contains("aria-current")
                     && !nav.contains("footer-notices")
             );
-            assert!(notice.contains(r#"data-icon="document">Text file</span>"#));
             assert!(notice.contains("<span>Raw text</span>"));
             assert!(notice.contains(&format!(r#"aria-current="page">{title}</a>"#)));
             assert!(notice.contains(&format!(r#"<p class="verbatim-file-hint" data-icon="document"><span>Verbatim rendering of text file <code>{source}</code> (<a href="{raw}">raw text</a>).</span></p>"#)));
@@ -7014,11 +7121,11 @@ mod tests {
             assert_eq!(html.matches(&format!(" id=\"doc-diagram-{n}\"")).count(), 1);
         }
 
-        // Each fragment is below the limit, but the page has 8 + 1 + 8 diagrams.
+        // Each fragment is below the limit, but the page has 16 + 1 + 16 diagrams.
         let (dir, args) = included_guide(&markdown, include_settings());
-        fs::write(dir.0.join("source/build/rules.md"), diagram.repeat(8))?;
+        fs::write(dir.0.join("source/build/rules.md"), diagram.repeat(16))?;
         assert!(matches!(run(&args), Err(error) if error.message.contains("components per page")));
-        let (_dir, args) = included_guide(&include.repeat(17), include_settings());
+        let (_dir, args) = included_guide(&include.repeat(33), include_settings());
         assert!(matches!(run(&args), Err(error) if error.message.contains("includes per page")));
         Ok(())
     }

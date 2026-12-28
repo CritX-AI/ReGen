@@ -388,7 +388,7 @@ The bottom bar holds **Zoom out**, **Zoom in**, **Fit the whole drawing**, **Bac
 
 ### Open a child view or full record
 
-Choose **Open** followed by the child's title in the inspector, or double-click, double-tap or press Shift+Enter on the component. A child view opens in the same frame. On an arrow or a component without a child, the same gestures open the full record. For a double tap, lift your finger and touch the same box or arrow again in less than 400 ms. Another press or a key interrupts the pair.
+Select a component that declares a `child`, or focus it and press Enter or Shift+Enter, or double-click or double-tap it. The child view opens in the same frame. Clicking or double-clicking an arrow or a component without a child keeps the reader on the canvas; full authored records stay under **Text and settings** → **Complete component and relationship source** (and remain addressable by their record fragment IDs). For a double tap on a child-bearing component, lift your finger and touch the same box again in less than 400 ms. Another press or a key interrupts the pair.
 
 Choose the current view's title in the top bar for **All views** and, from the third level down, the **Path**. A single-view assurance case shows its title as plain text.
 

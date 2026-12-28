@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::{Context, Scene, Styles, Target, geometry, name, number, translation};
 use crate::{
-    diagram::NodeData,
+    diagram::{Layout, NodeData},
     html::{DomNode, NodeValue},
 };
 use regen_core::Result;
@@ -131,18 +131,21 @@ impl Scene<'_> {
                 .label
                 .as_str(),
             ),
-            // Narrow flags have a key on the bit grid and their full name in
-            // the key below it. Keep the two lines in their native locations.
-            NodeData::BitField { .. } => Cow::Borrowed(
-                first
-                    .children
-                    .iter()
-                    .find_map(|child| match &child.value {
-                        NodeValue::Text { text } => Some(text.as_str()),
-                        _ => None,
-                    })
-                    .ok_or_else(geometry)?,
-            ),
+            // Preserve the short name that fits the flag or disk.
+            _ if matches!(node.data, NodeData::BitField { .. })
+                || matches!(self.view.layout, Layout::BubbleGraph { .. }) =>
+            {
+                Cow::Borrowed(
+                    first
+                        .children
+                        .iter()
+                        .find_map(|child| match &child.value {
+                            NodeValue::Text { text } => Some(text.as_str()),
+                            _ => None,
+                        })
+                        .ok_or_else(geometry)?,
+                )
+            }
             NodeData::Table { schema, .. } => Cow::Owned(format!("{schema}.{}", node.label)),
             _ => Cow::Borrowed(
                 node.data

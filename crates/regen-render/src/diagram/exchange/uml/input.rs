@@ -190,6 +190,7 @@ impl Classes<'_> {
             label: title.into(),
             description: String::new(),
             technical: String::new(),
+            weight: None,
             focal: false,
             child: None,
             group: None,

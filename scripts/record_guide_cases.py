@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Record all nine kept guide showcase cases with the supplied executable.
+"""Record all ten kept guide showcase cases with the supplied executable.
 
-Replays the seven project figures in temporary directories to bind their inputs
+Replays the eight project figures in temporary directories to bind their inputs
 into `examples/documentation/showcase/projects.json`, and runs
 `regen documentation --record-showcase SOURCE_ROOT` to record `document-engine`
 and `deployment-review` with their captures in `examples/documentation/showcase/`.
@@ -23,6 +23,7 @@ EXAMPLES = ROOT / 'examples'
 LIBRARY = EXAMPLES / 'transformations'
 sys.path.insert(0, str(LIBRARY))
 from inputs.requirements.projects import produce, showcase
+from showcases import value_trace
 
 RECORD = EXAMPLES / 'documentation/showcase/projects.json'
 
@@ -55,7 +56,7 @@ def record(binary, work):
     source = produce.HERE
     produce.HERE = work / 'inputs'
     try:
-        for project in ('satellite', 'medical'):
+        for project in ('set-d', 'set-c'):
             pins = snapshot(source / project, produce.HERE / project, ['records.json', 'records-mapping.json', *produce.RESOURCES])
             produce.produce(binary, work / 'runs', project, produce.PROJECTS[project], None, work / 'projects')
             compare(source / project, work / 'projects' / project, pins)
@@ -69,6 +70,12 @@ def record(binary, work):
         pins.update(snapshot(LIBRARY / 'expected', work / 'library/expected', expected))
         showcase.format_chain(work / 'library', project, binary, work / project, output=work / 'formats')
         compare(LIBRARY / 'showcases' / project, work / 'formats/showcases' / project, pins)
+
+    catalog = EXAMPLES / 'documentation/showcase/value-trace'
+    fresh = work / 'value-trace'
+    pins = snapshot(catalog, fresh, ['catalog.yaml', 'summary.html.tera'])
+    value_trace.record(binary, fresh, work / 'catalog')
+    compare(catalog, fresh, pins)
 
     imports = runpy.run_path(str(LIBRARY / 'showcases/imports.py'))
     for project in ('specification', 'report-mapping'):

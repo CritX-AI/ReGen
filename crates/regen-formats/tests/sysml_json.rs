@@ -102,10 +102,10 @@ fn project_requirements_return_in_textual_notation() -> Test {
     let paths = [
         "sysml-json/relationships.sysml",
         "sysml-json/qualified-names.sysml",
-        "projects/amr/motion-gate.sysml",
-        "projects/medical/acquisition-gate.sysml",
-        "projects/satellite/satellite.sysml",
-        "projects/automotive/supervisor.sysml",
+        "projects/set-a/batch.sysml",
+        "projects/set-c/acquisition-gate.sysml",
+        "projects/set-d/set-d.sysml",
+        "projects/set-b/supervisor.sysml",
     ];
     let l = Limits::bounded();
     let c = Context::default();
@@ -566,7 +566,7 @@ fn item_identity_uses_the_key_not_the_title() -> Test {
 #[cfg(all(feature = "reqif", feature = "rst"))]
 #[test]
 fn mapped_sysml_json_project_conversions() -> Test {
-    let project = Path::new(ROOT).join("projects/medical");
+    let project = Path::new(ROOT).join("projects/set-c");
     let config = fs::read(project.join("ubproject.toml"))?;
     let mapping = fs::read(project.join("mapping.json"))?;
     let loss = fs::read(project.join("loss.json"))?;

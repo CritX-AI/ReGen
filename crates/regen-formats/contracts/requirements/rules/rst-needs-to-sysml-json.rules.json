@@ -769,7 +769,7 @@
   {
    "test": "mapped_sysml_json_project_conversions",
    "file": "crates/regen-formats/tests/sysml_json.rs",
-   "corpus": "examples/transformations/inputs/requirements/projects/medical"
+   "corpus": "examples/transformations/inputs/requirements/projects/set-c"
   }
  ],
  "round_trip": null

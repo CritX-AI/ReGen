@@ -14,7 +14,7 @@ import {guideAppearance,guideMotion,guideSearch} from './guide-appearance.browse
 import {codeCopy} from './code-copy.browser.mjs';
 import {guideBars} from './guide-bars.browser.mjs';
 import {preview} from './preview.browser.mjs';
-import {diagramFrames,caseTitleAtDepth,inspectorShowsTheFirstNeighbour,inspectorAtSmallestDock,bottomBarHitAreas,fullScreenBarHitAreas,openingLandmarks,panelTransitions,pointerDescent,liveInFullScreen,closeStaysPut,dockLeavesTheDrawing,selectionKeepsTheDrawing,sceneKeepsTheDrawing,tapsThatAreNotADoubleTap,slowDoubleClick,recordLinks,assuranceRecordLinks,closeBoxGestures,tapBoundaries,nestedSelection,arrowPair,paneInsetAfterScrolling,escapeAfterPlainChrome,sceneFullRecordWhenCrowded,sceneCardAfterReveal} from './diagram-frame.browser.mjs';
+import {diagramFrames,caseTitleAtDepth,neighboursInDrawer,inspectorAtSmallestDock,bottomBarHitAreas,fullScreenBarHitAreas,openingLandmarks,panelTransitions,pointerDescent,liveInFullScreen,closeStaysPut,dockLeavesTheDrawing,selectionKeepsTheDrawing,sceneKeepsTheDrawing,tapsThatAreNotADoubleTap,slowDoubleClick,recordLinks,assuranceRecordLinks,closeBoxGestures,tapBoundaries,nestedSelection,arrowPair,paneInsetAfterScrolling,escapeAfterPlainChrome,sceneFullRecordWhenCrowded,sceneCardAfterReveal} from './diagram-frame.browser.mjs';
 
 function geometry(root) {
   const rect = e => { const r = e.getBoundingClientRect(); return [r.x + scrollX,r.y + scrollY,r.width,r.height]; };
@@ -218,7 +218,8 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         const framing = ws.querySelector('[data-rgv-option="framing"]'); framing.value='focus'; framing.dispatchEvent(new Event('change'));
         ws.querySelector('[aria-label="Fit the whole drawing"]').click();
         await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-        const nodes = [...view.querySelectorAll('svg.rgd-svg a.rgd-node')].filter(a=>a.checkVisibility()).slice(0,2);
+        const nodes = [...view.querySelectorAll('svg.rgd-svg a.rgd-node')].filter(a=>a.checkVisibility() &&
+          !view.querySelector(`[data-detail-node="${CSS.escape(a.dataset.node)}"] [data-rgd-child]`)).slice(0,2);
         return nodes.map(a=>{
           const before=host.regenViewport.snapshot(), rect=()=>a.querySelector('.rgd-name').getBoundingClientRect().toJSON(), first=rect();
           a.focus({preventScroll:true}); a.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
@@ -230,57 +231,14 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
       for (const s of state) { assert.ok(s.selected); assert.deepEqual(s.after,s.before); assert.deepEqual(s.last,s.first); }
     });
   });
-  await t.test('a tall inline pane keeps its details and Close on screen without scrolling the article', async () => {
-    await withClosed(await browser.newPage({viewport:{width:1440,height:640},reducedMotion:'reduce'}), async page => {
-      await page.goto(framePages[3]); await page.waitForFunction(()=>document.querySelector('.rgd-book[data-rgd-mounted]'));
-      const state=await page.evaluate(async () => {
-        const ws=document.querySelector('.rgd-view:not([hidden]) .rgv-workspace'), pane=ws.querySelector('.rgv-pane');
-        ws.closest('.rgd-book').style.height='1800px'; await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-        pane.scrollIntoView({block:'center'}); await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-        const p=pane.getBoundingClientRect(), a=[...pane.querySelectorAll('svg.rgd-svg a.rgd-node')].find(a=>{
-          const r=a.getBoundingClientRect();return r.width && r.top>=0 && r.bottom<=innerHeight;
-        });
-        if (!a || p.top>=0 || p.bottom<=innerHeight) return null;
-        // Firefox includes the selection outline in the SVG anchor's painted bounds.
-        const label=a.querySelector('.rgd-name'), before=label.getBoundingClientRect(), scroll=scrollY;
-        a.focus({preventScroll:true}); a.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
-        ws.querySelector('.rgv-show-details:not([hidden])')?.click();
-        const close=ws.querySelector('.rgv-close'), c=close.getBoundingClientRect(), d=ws.querySelector('.rgv-context-row').getBoundingClientRect(), now=label.getBoundingClientRect();
-        close.focus({preventScroll:true});
-        return {inside:d.top>=Math.max(p.top,0)-1 && d.bottom<=Math.min(p.bottom,innerHeight)+1 && d.left>=p.left-1 && d.right<=p.right+1,
-          hit:close.contains(document.elementFromPoint(c.x+c.width/2,c.y+c.height/2)), focus:document.activeElement===close,
-          shift:Math.max(Math.abs(now.x-before.x),Math.abs(now.y-before.y),Math.abs(scrollY-scroll))};
+  for (const [width, height, index] of [[1440,640,3],[390,844,3],[390,844,6]]) {
+    await t.test(`${width}px ordinary selection stays on the drawing through a partial page scroll and toolbar focus (${index})`, async () => {
+      await withClosed(await browser.newPage({viewport:{width,height},reducedMotion:'reduce'}), async page => {
+        const result = await paneInsetAfterScrolling(page, framePages[index]);
+        assert.deepEqual(result.problems, []); assert.equal(result.checked, 1);
       });
-      assert.deepEqual(state,{inside:true,hit:true,focus:true,shift:0});
-      await page.keyboard.press('Escape');
-      assert.ok(await page.evaluate(()=>document.querySelector('.rgd-view:not([hidden]) .rgd-focus-cue').hidden));
     });
-  });
-  await t.test('1440px a card placed in a partly scrolled figure returns to the pane edge once the figure is back in view', async () => {
-    await withClosed(await browser.newPage({viewport:{width:1440,height:640},reducedMotion:'reduce'}), async page => {
-      const result = await paneInsetAfterScrolling(page, framePages[3]); assert.deepEqual(result.problems, []); assert.equal(result.checked, 1);
-      assert.equal(result.measured.back.now.offer, null); assert.equal(result.measured.back.now.side, 'top'); assert.equal(result.measured.back.now.cardVisible, true); assert.equal(result.measured.back.now.cueVisible, true); assert.equal(result.measured.back.now.cueInDock, true);
-      assert.equal(result.measured.tools.back.now.offer, null); assert.equal(result.measured.tools.back.now.side, 'top'); assert.equal(result.measured.tools.back.now.cardVisible, true); assert.equal(result.measured.tools.back.now.cueVisible, true); assert.equal(result.measured.tools.back.now.cueInDock, true);
-    });
-  });
-  await t.test('390px a card placed in a partly scrolled figure resets to fallback placement once the figure is back in view', async () => {
-    await withClosed(await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'}), async page => {
-      const result = await paneInsetAfterScrolling(page, framePages[3]); assert.deepEqual(result.problems, []); assert.equal(result.checked, 1);
-      for (const snap of [result.measured.back.now, result.measured.tools.back.now]) {
-        assert.equal(snap.offer, 'edge');
-        assert.ok(Array.isArray(snap.button), `expected visible Show details bounds, got ${JSON.stringify(snap.button)}`);
-        const [left, top, width, height, rightGap, bottomGap] = snap.button;
-        assert.ok(width > 0 && height > 0 && left >= -1 && top >= -1 && rightGap >= -1 && bottomGap >= -1, `Show details outside pane: ${JSON.stringify(snap.button)}`);
-      }
-    });
-  });
-  await t.test('390px kanban: a card placed in a partly scrolled figure returns to the pane edge once the figure is back in view', async () => {
-    await withClosed(await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'}), async page => {
-      const result = await paneInsetAfterScrolling(page, framePages[6]); assert.deepEqual(result.problems, []); assert.equal(result.checked, 1);
-      assert.equal(result.measured.back.now.offer, null); assert.equal(result.measured.back.now.side, 'bottom'); assert.equal(result.measured.back.now.cardVisible, true); assert.equal(result.measured.back.now.cueVisible, true); assert.equal(result.measured.back.now.cueInDock, true);
-      assert.equal(result.measured.tools.back.now.offer, null); assert.equal(result.measured.tools.back.now.side, 'bottom'); assert.equal(result.measured.tools.back.now.cardVisible, true); assert.equal(result.measured.tools.back.now.cueVisible, true); assert.equal(result.measured.tools.back.now.cueInDock, true);
-    });
-  });
+  }
   // Firefox keeps Escape to itself in native full screen; there the window-filling layer is the case.
   for (const scene of [false,true]) for (const layer of gecko ? [true] : [false,true]) await t.test(`${scene?'scene':'diagram'} in ${layer?'window-filling':'native'} full screen: after a press on the bar's plain text, Escape clears the selection, then leaves`, async () => {
     await withClosed(await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'}), async page => {
@@ -300,7 +258,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
       assert.deepEqual(result.problems, []); assert.ok(result.checked > 0);
     });
   });
-  if (!gecko) await t.test('a capped card grows from its current size by touch, then by keyboard', async () => {
+  if (!gecko) await t.test('a docked inspector grows from its current size by touch, then by keyboard', async () => {
     await withClosed(await browser.newPage({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'}), async page => {
       let found;
       for (const url of framePages) {
@@ -312,39 +270,37 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
             const view = book.querySelector('.rgd-view:not([hidden])'), ws = view.querySelector('.rgv-workspace'), grip = ws.querySelector('.rgv-separator');
             ws.scrollIntoView({block:'center'}); await next();
             for (const anchor of view.querySelectorAll('svg.rgd-svg a.rgd-node')) {
-              if (!anchor.checkVisibility()) continue;
+              if (!anchor.checkVisibility() || view.querySelector(`[data-detail-node="${CSS.escape(anchor.dataset.node)}"] [data-rgd-child]`)) continue;
               anchor.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
               ws.querySelector('.rgv-show-details:not([hidden])')?.click();
               if (!grip.checkVisibility() || ws.dataset.rgvDockShape!=='row') continue;
               const now = +grip.getAttribute('aria-valuenow');
-              if (now+16 >= +grip.dataset.rgvMin) continue;
-              const neighbour = ws.querySelector('.rgd-focus-relations section:not([hidden]) li a');
-              if (!neighbour) continue;
+              if (now+32 >= +grip.getAttribute('aria-valuemax')) continue;
               const r=grip.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
               if (!grip.contains(document.elementFromPoint(x,y))) continue;
               window.testGrip = grip;
-              window.testNeighbour = neighbour; ws.querySelector('.rgv-close').focus({preventScroll:true});
+              ws.querySelector('.rgv-close').focus({preventScroll:true});
               return {now,x,y,sign:ws.dataset.rgvDockSide==='top'?1:-1,min:+grip.getAttribute('aria-valuemin')};
             }
           }
         });
         if (found) break;
       }
-      assert.ok(found,'no capped row with a reachable grip'); assert.ok(found.min<=found.now);
-      const focused = () => page.evaluate(()=>document.activeElement===window.testNeighbour);
+      assert.ok(found,'no resizable inspector with a reachable grip'); assert.ok(found.min<=found.now);
+      const focused = () => page.evaluate(()=>document.activeElement===window.testGrip);
       for (let i=0;i<8 && !await focused();i++) await page.keyboard.press('Tab');
-      assert.ok(await focused(),'Tab did not reach the first neighbour in the capped card');
+      assert.ok(await focused(),'Tab did not reach the resize grip');
       assert.ok(await page.evaluate(()=>{
-        const a=window.testNeighbour, r=a.getBoundingClientRect();
+        const a=window.testGrip, r=a.getBoundingClientRect();
         return a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
-      }),'the first neighbour in the capped card could not be hit');
+      }),'the resize grip could not be hit');
       const session=await page.context().newCDPSession(page);
       try {
         const touch=(type,dy)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:dy===null?[]:[{id:1,x:found.x,y:found.y+dy}]});
         await touch('touchStart',0); await touch('touchMove',16*found.sign); await touch('touchEnd',null);
       } finally { await session.detach(); }
       const size=()=>page.evaluate(()=>+window.testGrip.getAttribute('aria-valuenow'));
-      assert.ok(Math.abs(await size()-found.now-16)<=1,'touch drag did not grow the capped card by 16px');
+      assert.ok(Math.abs(await size()-found.now-16)<=1,'touch drag did not grow the inspector by 16px');
       await page.keyboard.press(found.sign>0?'ArrowDown':'ArrowUp');
       assert.ok(await size()>found.now+16,'keyboard did not grow the card');
     });
@@ -380,9 +336,9 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         for (const {shown, length} of await caseTitleAtDepth(page, framePages[2])) assert.ok(shown >= Math.min(12, length), `case title shows ${shown} characters`);
       });
     });
-  for (const width of [1440,390]) await t.test(`${width}px selecting a box shows its first neighbour in the inspector without resizing`, async () => {
+  for (const width of [1440,390]) await t.test(`${width}px relationships stay in Text and settings`, async () => {
     for (const url of framePages.slice(0,4)) await withClosed(await browser.newPage({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'}), async page => {
-      const {checked,problems}=await inspectorShowsTheFirstNeighbour(page,url);
+      const {checked,problems}=await neighboursInDrawer(page,url);
       assert.ok(checked>0,`${url}: no box with a neighbour`); assert.deepEqual(problems,[],url);
     });
   });
@@ -398,8 +354,8 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
     });
     for (const kind of ['top bar','assurance','one view with key','one view']) assert.ok(kinds.has(kind),`no ${kind} figure checked`);
   });
-  // Only the Chromium transport can deliver two real taps inside 400 ms.
-  for (const touch of gecko ? [false] : [false,true]) await t.test(`a real double ${touch?'tap':'click'} leaves the view message last`, async st => {
+  // Only the Chromium transport exposes touch injection.
+  for (const touch of gecko ? [false] : [false,true]) await t.test(`a single ${touch?'tap':'click'} leaves the view message last`, async st => {
     for (const url of framePages.slice(0,4)) await st.test(new URL(url).pathname.split('/').slice(-2,-1)[0], async fixture =>
       withClosed(await browser.newPage({viewport:touch?{width:390,height:844}:{width:1440,height:900},hasTouch:touch,reducedMotion:'reduce'}), async page => {
         const result = await pointerDescent(page,url,{touch});
@@ -420,7 +376,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
     ['touch pairing uses the release-to-press deadline and consecutive input',tapBoundaries],
     ['closing details inside the selection event leaves only the newer status',nestedSelection],
   ]) await t.test(name,async () => withClosed(await browser.newPage({viewport:{width:1440,height:900},hasTouch:true,reducedMotion:'reduce'}),p=>check(p,framePages[3])));
-  for (const width of [1440,390]) await t.test(`${width}px an arrow caption and the inspector link select the same relationship`, async () =>
+  for (const width of [1440,390]) await t.test(`${width}px an arrow caption and the text alternative select the same relationship`, async () =>
     withClosed(await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce',hasTouch:true}),async page=>{
       await page.goto(framePages[3]);
       await page.waitForFunction(()=>document.querySelector('.rgd-book[data-rgd-mounted]'));
@@ -439,19 +395,18 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
       assert.equal(await selected(),null);
       await page.locator(`${view} svg a[data-node="book"]`).filter({visible:true}).first().press('Enter');
       assert.equal(await selected(),null);
-      const show=page.locator(`${view} .rgv-show-details:not([hidden])`);
-      if (await show.count()) await show.click();
+      await page.locator(`${view} .rgd-more > summary`).click();
       const visited=[];
       for(let i=0;i<16;i++){
         await page.keyboard.press('Tab');
-        const id=await page.evaluate(()=>document.activeElement.closest('.rgd-focus-cue') && document.activeElement.dataset.rgdSelectId);
+        const id=await page.evaluate(()=>document.activeElement.closest('.rgd-more .rgd-focus-relations') && document.activeElement.dataset.rgdSelectId);
         if(id)visited.push(id);
         if(id==='book-renderer')break;
       }
       assert.deepEqual(visited,['renderer','book-renderer']);
       await page.keyboard.press('Enter');
       assert.equal(await selected(),'book-renderer');
-      assert.equal(await page.evaluate(()=>document.activeElement.textContent),'SOURCE JSON');
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.rgdSelectId),'book-renderer');
       await page.keyboard.press('Escape');
       assert.equal(await selected(),null);
       if(!gecko){
@@ -505,17 +460,15 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
     });
     assert.ok(checked>0,'no inspector was checked');
   });
-  await t.test('the dock leaves the drawing 120px at the default size and at End, and a column keeps 16rem', async () => {
-    let checked = 0, columns = 0;
+  await t.test('the dock leaves the drawing 120px at the default size and at End', async () => {
+    let checked = 0;
     for (const url of framePages) await withClosed(await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'}), async page => {
-      const result = await dockLeavesTheDrawing(page,url); checked += result.checked; columns += Number(result.column); assert.deepEqual(result.problems,[],url);
+      const result = await dockLeavesTheDrawing(page,url); checked += result.checked; assert.deepEqual(result.problems,[],url);
     });
     assert.ok(checked>0,'no dock was checked');
-    assert.ok(columns>0,'no column was resized at the 20px root font');
   });
-  // Selecting a box and opening or closing its inspector move nothing: in every frame page and the exploration
-  // scene, inline and in full screen, at 1440, 390 and 320 px. A shift of more than one CSS pixel fails.
-  for (const width of [1440,390,320]) for (const full of [false,true]) await t.test(`${width}px ${full?'full screen':'inline'}: selecting a box and closing its inspector keep the drawing in place`, async () => {
+  // Ordinary selection preserves the camera. The case and part dock preserves the frame.
+  for (const width of [1440,390,320]) for (const full of [false,true]) await t.test(`${width}px ${full?'full screen':'inline'}: selection and dismissal keep the frame in place`, async () => {
     let checked = 0;
     for (const url of framePages) await withClosed(await browser.newPage({viewport:{width,height:width===1440?900:width===390?844:640},reducedMotion:'reduce'}), async page => {
       const result = await selectionKeepsTheDrawing(page,url,{full}); checked += result.checked; assert.deepEqual(result.problems,[],url);
@@ -533,7 +486,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
     });
     assert.ok(checked>0,'no inspector was checked');
   });
-  await t.test('at the smallest dock the inspector keeps Open whole and Tab reaches the first neighbour', async () => {
+  await t.test('at its minimum the dock stays below the drawing and Close is reachable', async () => {
     let checked = 0;
     for (const url of framePages.slice(0,4)) await withClosed(await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'}), async page => {
       const result = await inspectorAtSmallestDock(page,url); checked += result.checked; assert.deepEqual(result.problems,[],url);
@@ -2114,9 +2067,8 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
             },offset);
             await settled(); positions.push(await page.evaluate(()=>scrollY));
             await page.keyboard.down('Enter'); await page.keyboard.up('Enter'); await settled();
-            // The detail lies over the drawing's bottom or top edge, across its width, and leaves the selected box in view.
-            const pane=await first('.rgv-context-row').boundingBox(), track=await first(host).boundingBox(), chosen=await first(`${node}[data-selected]`).boundingBox();
-            assert.ok(Math.abs(pane.width-track.width)<=1 && (pane.y>=chosen.y+chosen.height-1 || pane.y+pane.height<=chosen.y+1),'Phone detail must lie over an edge of the drawing beside the selected box');
+            assert.equal(await first('.rgv-context-row').count(),0);
+            assert.ok(await first(`${node}[data-selected]`).count());
             assert.equal(await page.evaluate(()=>scrollY),positions.at(-1),'Selection moved the page');
             await capture(offset>0?'detail-upper':'detail-lower',null);
             await page.keyboard.down('Escape'); await page.keyboard.up('Escape'); await settled();
@@ -2124,8 +2076,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           assert.ok(Math.abs(positions[1]-positions[0])>100,'Expected distinct article positions');
         }
         await key(node,'Enter');
-        const offered = first('.rgv-show-details'); if (await offered.count()) await offered.click();
-        assert.ok(await first('.rgd-focus-cue').count());
+        assert.equal(await first('.rgd-focus-cue').count(),0);
         await capture('detail');
         await fullScreen('book',host,()=>first(`${node}[data-selected]`).getAttribute('data-node'));
         const inside=()=>first(`${node}[data-selected]`).evaluate(e=>{
@@ -2134,7 +2085,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         });
         if(width===390) {
           assert.ok(await inside(),'Selected component outside resized pane');
-          await pageGestures(page,first('.rgd-focus-cue'),'detail');
+          assert.ok(await first('svg [data-relation-focus]').count());
         }
         await key(node,'ArrowDown');
         if(width===390) {

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Opt in on the document or a wrapper. Keep the reader's layout, hit areas,
    native palette assignments and separate text view. */
-:is([data-diagram-style="cobalt-oxide"], :root[data-identity="regen"]) {
+:is([data-diagram-style="cobalt-oxide"], :root[data-identity="regen"]:not([data-diagram-style="argent"])) {
   /* A custom shell can load this component without the ReGen page theme.
      Keep its colors local to the instrument, including the detached key. */
   &:not(:root.cx-brand[data-identity="regen"]) :is(.rgd-slot, .rgd-book, .rgd-static, .rgv-workspace,
@@ -131,11 +131,28 @@
   .rgd-book .rgv-workspace[data-rgv-frame] > .rg-full-control,
   .rgd-book .rgv-workspace[data-rgv-frame] > .rgd-more > summary,
   .rgv-workspace .rgv-tools :is(button, select, .rgv-icon, .rgd-about),
-  .rgd-focus-actions button, .rgd-source-records > button, .rgd-case-branches > button,
-  .rgd-map-bar select, .rgd-map-find input, .rgd-map-bar .rgd-map-up, .rgv-minimap {
+  .rgd-focus-actions button,
+  .rgd-map-bar select, .rgd-map-find input, .rgv-minimap {
     border: 1px solid var(--rgd-rule-solid);
-    border-radius: 0;
-    &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) { border-color: var(--rgd-accent); }
+    border-radius: 4px;
+    &:is(button, summary, .rgd-about, .rgv-icon) {
+      border-color: transparent; background-color: transparent; background-clip: content-box;
+      &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) {
+        color: var(--rgd-accent);
+        background-color: color-mix(in srgb, var(--rgd-accent) 16%, var(--rgd-accent-tint));
+      }
+    }
+  }
+  .rgd-source-records > button, .rgd-case-branches > button, .rgd-map-bar .rgd-map-up {
+    border: 1px solid var(--rgd-rule-solid);
+    border-radius: 2px;
+    background: var(--rgd-paper);
+    color: var(--rgd-ink);
+    &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) {
+      border-color: var(--rgd-accent);
+      background: var(--rgd-accent-tint);
+      color: var(--rgd-ink);
+    }
   }
 
   /* Keep tabular counts in prose and reserve monospace for pointers, digests and code. */

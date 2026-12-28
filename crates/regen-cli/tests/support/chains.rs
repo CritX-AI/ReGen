@@ -2344,6 +2344,13 @@ fn every_direct_matrix_cell_has_a_cli_witness() -> Test {
         "id,pillar,language,strength\nTIME17,test,rust,V2\n",
         &[],
     )?;
+    let add_bundle = include_str!("../../../regen-formats/tests/fixtures/foundation.jsonl")
+        .lines()
+        .find(|line| {
+            serde_json::from_str::<Value>(line)
+                .is_ok_and(|v| v.get("format").is_some_and(|id| id == "critx.add-bundle/1"))
+        })
+        .ok_or("missing critx.add-bundle/1 fixture")?;
     for (a, input) in [
         ("inventory", inv.as_str()),
         ("packet", &packet),
@@ -2352,6 +2359,7 @@ fn every_direct_matrix_cell_has_a_cli_witness() -> Test {
         ("test-discovery", &discovery),
         ("assurance-case", &case.to_string()),
         ("examination", &exam.to_string()),
+        ("add-bundle", add_bundle),
         ("record", &inv),
     ] {
         for b in ["json", "yaml", "toml", "record"] {
@@ -2360,6 +2368,10 @@ fn every_direct_matrix_cell_has_a_cli_witness() -> Test {
             }
             let out = direct(a, b, input, &[])?;
             direct(b, a, &out, &[])?;
+        }
+        if a == "add-bundle" {
+            direct(a, "inventory", input, &[])?;
+            direct(a, "packet", input, &[])?;
         }
         if matches!(
             a,

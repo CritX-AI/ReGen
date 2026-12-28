@@ -7,8 +7,8 @@
     @media (forced-colors: active),print{.motion,.settled{display:none}.ink{display:inline;color:CanvasText}}
     @media print{.ink{color:black}}
   </style>
-  <defs><path id="v3-orbit" pathLength="1000" d="M87,-32L98,-21L98,21L74,45L45,45L-45,-45L-74,-45L-87,-32L-98,-21L-98,21L-74,45L-45,45L45,-45L74,-45Z"/>
-    <path id="v3-over" pathLength="500" d="M87,-32L98,-21L98,21L74,45L45,45L-45,-45L-74,-45L-87,-32"/>
+  <defs><path id="v3-orbit" d="M87,-32L98,-21L98,21L74,45L45,45L-45,-45L-74,-45L-87,-32L-98,-21L-98,21L-74,45L-45,45L45,-45L74,-45Z"/>
+    <path id="v3-over" d="M87,-32L98,-21L98,21L74,45L45,45L-45,-45L-74,-45L-87,-32"/>
     <clipPath id="v3-clasp"><path transform="rotate(45)" d="M-33-28H33V28H-33Z"/></clipPath>
     <radialGradient id="v3-lens0" cx=".39" cy=".35" r=".65">
       <stop stop-color="#fff"/><stop offset=".31" stop-color="#f3fff9"/>
@@ -40,38 +40,38 @@
       <g transform="scale(1)">
         <use href="#v3-orbit" stroke="#0e1621" stroke-width="44"/><use href="#v3-orbit" stroke="#eef5fb" stroke-width="32"/><use href="#v3-orbit" stroke="#59738c" stroke-width="19"/>
       <g data-wake="0" stroke-dashoffset="0" stroke-linecap="butt">
-        <use href="#v3-orbit" data-reach="1" stroke-dasharray="0 580 420 0" stroke="rgb(43,78,162)" stroke-width="3.92" stroke-opacity="0.06"/>
-        <use href="#v3-orbit" data-reach="0.9166666666666666" stroke-dasharray="0 615 385 0" stroke="rgb(46,85,170)" stroke-width="7.424" stroke-opacity="0.066"/>
-        <use href="#v3-orbit" data-reach="0.8333333333333334" stroke-dasharray="0 650 350 0" stroke="rgb(49,93,178)" stroke-width="10.707" stroke-opacity="0.072"/>
-        <use href="#v3-orbit" data-reach="0.75" stroke-dasharray="0 685 315 0" stroke="rgb(53,100,186)" stroke-width="13.762" stroke-opacity="0.08"/>
-        <use href="#v3-orbit" data-reach="0.6666666666666666" stroke-dasharray="0 720 280 0" stroke="rgb(56,107,194)" stroke-width="16.577" stroke-opacity="0.091"/>
-        <use href="#v3-orbit" data-reach="0.5833333333333334" stroke-dasharray="0 755 245 0" stroke="rgb(59,115,202)" stroke-width="19.143" stroke-opacity="0.104"/>
-        <use href="#v3-orbit" data-reach="0.5" stroke-dasharray="0 790 210 0" stroke="rgb(62,122,211)" stroke-width="21.444" stroke-opacity="0.122"/>
-        <use href="#v3-orbit" data-reach="0.4166666666666667" stroke-dasharray="0 825 175 0" stroke="rgb(65,130,219)" stroke-width="23.463" stroke-opacity="0.147"/>
-        <use href="#v3-orbit" data-reach="0.3333333333333333" stroke-dasharray="0 860 140 0" stroke="rgb(68,137,227)" stroke-width="25.178" stroke-opacity="0.185"/>
-        <use href="#v3-orbit" data-reach="0.25" stroke-dasharray="0 895 105 0" stroke="rgb(72,144,235)" stroke-width="26.554" stroke-opacity="0.25"/>
-        <use href="#v3-orbit" data-reach="0.16666666666666666" stroke-dasharray="0 930 70 0" stroke="rgb(75,152,243)" stroke-width="27.539" stroke-opacity="0.389"/>
-        <use href="#v3-orbit" data-reach="0.08333333333333333" stroke-dasharray="0 965 35 0" stroke="rgb(78,159,251)" stroke-width="28" stroke-opacity="1"/>
-        <use href="#v3-orbit" data-reach="0.39" stroke-dasharray="0 836.2 163.8 0" stroke="#76ddff" stroke-width="14.28" opacity="0.37"/>
-        <use href="#v3-orbit" data-reach="0.22" stroke-dasharray="0 907.6 92.4 0" stroke="#76ddff" stroke-width="16.24" opacity="0.75"/>
-        <use href="#v3-orbit" data-reach="0.11" stroke-dasharray="0 953.8 46.2 0" stroke="#f3fff9" stroke-width="9.24" opacity="1"/>
+        <use href="#v3-orbit" data-reach="1" stroke-dasharray="0 342.387 247.936 0" stroke="rgb(43,78,162)" stroke-width="3.92" stroke-opacity="0.06"/>
+        <use href="#v3-orbit" data-reach="0.9166666666666666" stroke-dasharray="0 363.049 227.274 0" stroke="rgb(46,85,170)" stroke-width="7.424" stroke-opacity="0.066"/>
+        <use href="#v3-orbit" data-reach="0.8333333333333334" stroke-dasharray="0 383.71 206.613 0" stroke="rgb(49,93,178)" stroke-width="10.707" stroke-opacity="0.072"/>
+        <use href="#v3-orbit" data-reach="0.75" stroke-dasharray="0 404.371 185.952 0" stroke="rgb(53,100,186)" stroke-width="13.762" stroke-opacity="0.08"/>
+        <use href="#v3-orbit" data-reach="0.6666666666666666" stroke-dasharray="0 425.033 165.29 0" stroke="rgb(56,107,194)" stroke-width="16.577" stroke-opacity="0.091"/>
+        <use href="#v3-orbit" data-reach="0.5833333333333334" stroke-dasharray="0 445.694 144.629 0" stroke="rgb(59,115,202)" stroke-width="19.143" stroke-opacity="0.104"/>
+        <use href="#v3-orbit" data-reach="0.5" stroke-dasharray="0 466.355 123.968 0" stroke="rgb(62,122,211)" stroke-width="21.444" stroke-opacity="0.122"/>
+        <use href="#v3-orbit" data-reach="0.4166666666666667" stroke-dasharray="0 487.016 103.307 0" stroke="rgb(65,130,219)" stroke-width="23.463" stroke-opacity="0.147"/>
+        <use href="#v3-orbit" data-reach="0.3333333333333333" stroke-dasharray="0 507.678 82.645 0" stroke="rgb(68,137,227)" stroke-width="25.178" stroke-opacity="0.185"/>
+        <use href="#v3-orbit" data-reach="0.25" stroke-dasharray="0 528.339 61.984 0" stroke="rgb(72,144,235)" stroke-width="26.554" stroke-opacity="0.25"/>
+        <use href="#v3-orbit" data-reach="0.16666666666666666" stroke-dasharray="0 549 41.323 0" stroke="rgb(75,152,243)" stroke-width="27.539" stroke-opacity="0.389"/>
+        <use href="#v3-orbit" data-reach="0.08333333333333333" stroke-dasharray="0 569.662 20.661 0" stroke="rgb(78,159,251)" stroke-width="28" stroke-opacity="1"/>
+        <use href="#v3-orbit" data-reach="0.39" stroke-dasharray="0 493.628 96.695 0" stroke="#76ddff" stroke-width="14.28" opacity="0.37"/>
+        <use href="#v3-orbit" data-reach="0.22" stroke-dasharray="0 535.777 54.546 0" stroke="#76ddff" stroke-width="16.24" opacity="0.75"/>
+        <use href="#v3-orbit" data-reach="0.11" stroke-dasharray="0 563.05 27.273 0" stroke="#f3fff9" stroke-width="9.24" opacity="1"/>
       </g>
-      <g data-wake="1" stroke-dashoffset="-500" stroke-linecap="butt">
-        <use href="#v3-orbit" data-reach="1" stroke-dasharray="0 580 420 0" stroke="rgb(138,60,46)" stroke-width="3.92" stroke-opacity="0.06"/>
-        <use href="#v3-orbit" data-reach="0.9166666666666666" stroke-dasharray="0 615 385 0" stroke="rgb(146,66,50)" stroke-width="7.424" stroke-opacity="0.066"/>
-        <use href="#v3-orbit" data-reach="0.8333333333333334" stroke-dasharray="0 650 350 0" stroke="rgb(154,72,54)" stroke-width="10.707" stroke-opacity="0.072"/>
-        <use href="#v3-orbit" data-reach="0.75" stroke-dasharray="0 685 315 0" stroke="rgb(162,78,59)" stroke-width="13.762" stroke-opacity="0.08"/>
-        <use href="#v3-orbit" data-reach="0.6666666666666666" stroke-dasharray="0 720 280 0" stroke="rgb(170,84,63)" stroke-width="16.577" stroke-opacity="0.091"/>
-        <use href="#v3-orbit" data-reach="0.5833333333333334" stroke-dasharray="0 755 245 0" stroke="rgb(178,90,67)" stroke-width="19.143" stroke-opacity="0.104"/>
-        <use href="#v3-orbit" data-reach="0.5" stroke-dasharray="0 790 210 0" stroke="rgb(185,95,71)" stroke-width="21.444" stroke-opacity="0.122"/>
-        <use href="#v3-orbit" data-reach="0.4166666666666667" stroke-dasharray="0 825 175 0" stroke="rgb(193,101,75)" stroke-width="23.463" stroke-opacity="0.147"/>
-        <use href="#v3-orbit" data-reach="0.3333333333333333" stroke-dasharray="0 860 140 0" stroke="rgb(201,107,79)" stroke-width="25.178" stroke-opacity="0.185"/>
-        <use href="#v3-orbit" data-reach="0.25" stroke-dasharray="0 895 105 0" stroke="rgb(209,113,84)" stroke-width="26.554" stroke-opacity="0.25"/>
-        <use href="#v3-orbit" data-reach="0.16666666666666666" stroke-dasharray="0 930 70 0" stroke="rgb(217,119,88)" stroke-width="27.539" stroke-opacity="0.389"/>
-        <use href="#v3-orbit" data-reach="0.08333333333333333" stroke-dasharray="0 965 35 0" stroke="rgb(225,125,92)" stroke-width="28" stroke-opacity="1"/>
-        <use href="#v3-orbit" data-reach="0.39" stroke-dasharray="0 836.2 163.8 0" stroke="#f8cfc2" stroke-width="14.28" opacity="0.37"/>
-        <use href="#v3-orbit" data-reach="0.22" stroke-dasharray="0 907.6 92.4 0" stroke="#f8cfc2" stroke-width="16.24" opacity="0.75"/>
-        <use href="#v3-orbit" data-reach="0.11" stroke-dasharray="0 953.8 46.2 0" stroke="#fff4ee" stroke-width="9.24" opacity="1"/>
+      <g data-wake="1" stroke-dashoffset="-295.161" stroke-linecap="butt">
+        <use href="#v3-orbit" data-reach="1" stroke-dasharray="0 342.387 247.936 0" stroke="rgb(138,60,46)" stroke-width="3.92" stroke-opacity="0.06"/>
+        <use href="#v3-orbit" data-reach="0.9166666666666666" stroke-dasharray="0 363.049 227.274 0" stroke="rgb(146,66,50)" stroke-width="7.424" stroke-opacity="0.066"/>
+        <use href="#v3-orbit" data-reach="0.8333333333333334" stroke-dasharray="0 383.71 206.613 0" stroke="rgb(154,72,54)" stroke-width="10.707" stroke-opacity="0.072"/>
+        <use href="#v3-orbit" data-reach="0.75" stroke-dasharray="0 404.371 185.952 0" stroke="rgb(162,78,59)" stroke-width="13.762" stroke-opacity="0.08"/>
+        <use href="#v3-orbit" data-reach="0.6666666666666666" stroke-dasharray="0 425.033 165.29 0" stroke="rgb(170,84,63)" stroke-width="16.577" stroke-opacity="0.091"/>
+        <use href="#v3-orbit" data-reach="0.5833333333333334" stroke-dasharray="0 445.694 144.629 0" stroke="rgb(178,90,67)" stroke-width="19.143" stroke-opacity="0.104"/>
+        <use href="#v3-orbit" data-reach="0.5" stroke-dasharray="0 466.355 123.968 0" stroke="rgb(185,95,71)" stroke-width="21.444" stroke-opacity="0.122"/>
+        <use href="#v3-orbit" data-reach="0.4166666666666667" stroke-dasharray="0 487.016 103.307 0" stroke="rgb(193,101,75)" stroke-width="23.463" stroke-opacity="0.147"/>
+        <use href="#v3-orbit" data-reach="0.3333333333333333" stroke-dasharray="0 507.678 82.645 0" stroke="rgb(201,107,79)" stroke-width="25.178" stroke-opacity="0.185"/>
+        <use href="#v3-orbit" data-reach="0.25" stroke-dasharray="0 528.339 61.984 0" stroke="rgb(209,113,84)" stroke-width="26.554" stroke-opacity="0.25"/>
+        <use href="#v3-orbit" data-reach="0.16666666666666666" stroke-dasharray="0 549 41.323 0" stroke="rgb(217,119,88)" stroke-width="27.539" stroke-opacity="0.389"/>
+        <use href="#v3-orbit" data-reach="0.08333333333333333" stroke-dasharray="0 569.662 20.661 0" stroke="rgb(225,125,92)" stroke-width="28" stroke-opacity="1"/>
+        <use href="#v3-orbit" data-reach="0.39" stroke-dasharray="0 493.628 96.695 0" stroke="#f8cfc2" stroke-width="14.28" opacity="0.37"/>
+        <use href="#v3-orbit" data-reach="0.22" stroke-dasharray="0 535.777 54.546 0" stroke="#f8cfc2" stroke-width="16.24" opacity="0.75"/>
+        <use href="#v3-orbit" data-reach="0.11" stroke-dasharray="0 563.05 27.273 0" stroke="#fff4ee" stroke-width="9.24" opacity="1"/>
       </g>
       <g data-head="0" opacity="1" transform="translate(87 -32)">
         <use href="#v3-orb0"/>
@@ -83,38 +83,38 @@
           <use href="#v3-over" stroke="#0e1621" stroke-width="53"/>
           <use href="#v3-over" stroke="#0e1621" stroke-width="44"/><use href="#v3-over" stroke="#eef5fb" stroke-width="32"/><use href="#v3-over" stroke="#59738c" stroke-width="19"/>
       <g data-wake="0" stroke-dashoffset="0" stroke-linecap="butt">
-        <use href="#v3-over" data-reach="1" stroke-dasharray="0 580 420 0" stroke="rgb(43,78,162)" stroke-width="3.92" stroke-opacity="0.06"/>
-        <use href="#v3-over" data-reach="0.9166666666666666" stroke-dasharray="0 615 385 0" stroke="rgb(46,85,170)" stroke-width="7.424" stroke-opacity="0.066"/>
-        <use href="#v3-over" data-reach="0.8333333333333334" stroke-dasharray="0 650 350 0" stroke="rgb(49,93,178)" stroke-width="10.707" stroke-opacity="0.072"/>
-        <use href="#v3-over" data-reach="0.75" stroke-dasharray="0 685 315 0" stroke="rgb(53,100,186)" stroke-width="13.762" stroke-opacity="0.08"/>
-        <use href="#v3-over" data-reach="0.6666666666666666" stroke-dasharray="0 720 280 0" stroke="rgb(56,107,194)" stroke-width="16.577" stroke-opacity="0.091"/>
-        <use href="#v3-over" data-reach="0.5833333333333334" stroke-dasharray="0 755 245 0" stroke="rgb(59,115,202)" stroke-width="19.143" stroke-opacity="0.104"/>
-        <use href="#v3-over" data-reach="0.5" stroke-dasharray="0 790 210 0" stroke="rgb(62,122,211)" stroke-width="21.444" stroke-opacity="0.122"/>
-        <use href="#v3-over" data-reach="0.4166666666666667" stroke-dasharray="0 825 175 0" stroke="rgb(65,130,219)" stroke-width="23.463" stroke-opacity="0.147"/>
-        <use href="#v3-over" data-reach="0.3333333333333333" stroke-dasharray="0 860 140 0" stroke="rgb(68,137,227)" stroke-width="25.178" stroke-opacity="0.185"/>
-        <use href="#v3-over" data-reach="0.25" stroke-dasharray="0 895 105 0" stroke="rgb(72,144,235)" stroke-width="26.554" stroke-opacity="0.25"/>
-        <use href="#v3-over" data-reach="0.16666666666666666" stroke-dasharray="0 930 70 0" stroke="rgb(75,152,243)" stroke-width="27.539" stroke-opacity="0.389"/>
-        <use href="#v3-over" data-reach="0.08333333333333333" stroke-dasharray="0 965 35 0" stroke="rgb(78,159,251)" stroke-width="28" stroke-opacity="1"/>
-        <use href="#v3-over" data-reach="0.39" stroke-dasharray="0 836.2 163.8 0" stroke="#76ddff" stroke-width="14.28" opacity="0.37"/>
-        <use href="#v3-over" data-reach="0.22" stroke-dasharray="0 907.6 92.4 0" stroke="#76ddff" stroke-width="16.24" opacity="0.75"/>
-        <use href="#v3-over" data-reach="0.11" stroke-dasharray="0 953.8 46.2 0" stroke="#f3fff9" stroke-width="9.24" opacity="1"/>
+        <use href="#v3-over" data-reach="1" stroke-dasharray="0 342.387 247.936 0" stroke="rgb(43,78,162)" stroke-width="3.92" stroke-opacity="0.06"/>
+        <use href="#v3-over" data-reach="0.9166666666666666" stroke-dasharray="0 363.049 227.274 0" stroke="rgb(46,85,170)" stroke-width="7.424" stroke-opacity="0.066"/>
+        <use href="#v3-over" data-reach="0.8333333333333334" stroke-dasharray="0 383.71 206.613 0" stroke="rgb(49,93,178)" stroke-width="10.707" stroke-opacity="0.072"/>
+        <use href="#v3-over" data-reach="0.75" stroke-dasharray="0 404.371 185.952 0" stroke="rgb(53,100,186)" stroke-width="13.762" stroke-opacity="0.08"/>
+        <use href="#v3-over" data-reach="0.6666666666666666" stroke-dasharray="0 425.033 165.29 0" stroke="rgb(56,107,194)" stroke-width="16.577" stroke-opacity="0.091"/>
+        <use href="#v3-over" data-reach="0.5833333333333334" stroke-dasharray="0 445.694 144.629 0" stroke="rgb(59,115,202)" stroke-width="19.143" stroke-opacity="0.104"/>
+        <use href="#v3-over" data-reach="0.5" stroke-dasharray="0 466.355 123.968 0" stroke="rgb(62,122,211)" stroke-width="21.444" stroke-opacity="0.122"/>
+        <use href="#v3-over" data-reach="0.4166666666666667" stroke-dasharray="0 487.016 103.307 0" stroke="rgb(65,130,219)" stroke-width="23.463" stroke-opacity="0.147"/>
+        <use href="#v3-over" data-reach="0.3333333333333333" stroke-dasharray="0 507.678 82.645 0" stroke="rgb(68,137,227)" stroke-width="25.178" stroke-opacity="0.185"/>
+        <use href="#v3-over" data-reach="0.25" stroke-dasharray="0 528.339 61.984 0" stroke="rgb(72,144,235)" stroke-width="26.554" stroke-opacity="0.25"/>
+        <use href="#v3-over" data-reach="0.16666666666666666" stroke-dasharray="0 549 41.323 0" stroke="rgb(75,152,243)" stroke-width="27.539" stroke-opacity="0.389"/>
+        <use href="#v3-over" data-reach="0.08333333333333333" stroke-dasharray="0 569.662 20.661 0" stroke="rgb(78,159,251)" stroke-width="28" stroke-opacity="1"/>
+        <use href="#v3-over" data-reach="0.39" stroke-dasharray="0 493.628 96.695 0" stroke="#76ddff" stroke-width="14.28" opacity="0.37"/>
+        <use href="#v3-over" data-reach="0.22" stroke-dasharray="0 535.777 54.546 0" stroke="#76ddff" stroke-width="16.24" opacity="0.75"/>
+        <use href="#v3-over" data-reach="0.11" stroke-dasharray="0 563.05 27.273 0" stroke="#f3fff9" stroke-width="9.24" opacity="1"/>
       </g>
-      <g data-wake="1" stroke-dashoffset="-500" stroke-linecap="butt">
-        <use href="#v3-over" data-reach="1" stroke-dasharray="0 580 420 0" stroke="rgb(138,60,46)" stroke-width="3.92" stroke-opacity="0.06"/>
-        <use href="#v3-over" data-reach="0.9166666666666666" stroke-dasharray="0 615 385 0" stroke="rgb(146,66,50)" stroke-width="7.424" stroke-opacity="0.066"/>
-        <use href="#v3-over" data-reach="0.8333333333333334" stroke-dasharray="0 650 350 0" stroke="rgb(154,72,54)" stroke-width="10.707" stroke-opacity="0.072"/>
-        <use href="#v3-over" data-reach="0.75" stroke-dasharray="0 685 315 0" stroke="rgb(162,78,59)" stroke-width="13.762" stroke-opacity="0.08"/>
-        <use href="#v3-over" data-reach="0.6666666666666666" stroke-dasharray="0 720 280 0" stroke="rgb(170,84,63)" stroke-width="16.577" stroke-opacity="0.091"/>
-        <use href="#v3-over" data-reach="0.5833333333333334" stroke-dasharray="0 755 245 0" stroke="rgb(178,90,67)" stroke-width="19.143" stroke-opacity="0.104"/>
-        <use href="#v3-over" data-reach="0.5" stroke-dasharray="0 790 210 0" stroke="rgb(185,95,71)" stroke-width="21.444" stroke-opacity="0.122"/>
-        <use href="#v3-over" data-reach="0.4166666666666667" stroke-dasharray="0 825 175 0" stroke="rgb(193,101,75)" stroke-width="23.463" stroke-opacity="0.147"/>
-        <use href="#v3-over" data-reach="0.3333333333333333" stroke-dasharray="0 860 140 0" stroke="rgb(201,107,79)" stroke-width="25.178" stroke-opacity="0.185"/>
-        <use href="#v3-over" data-reach="0.25" stroke-dasharray="0 895 105 0" stroke="rgb(209,113,84)" stroke-width="26.554" stroke-opacity="0.25"/>
-        <use href="#v3-over" data-reach="0.16666666666666666" stroke-dasharray="0 930 70 0" stroke="rgb(217,119,88)" stroke-width="27.539" stroke-opacity="0.389"/>
-        <use href="#v3-over" data-reach="0.08333333333333333" stroke-dasharray="0 965 35 0" stroke="rgb(225,125,92)" stroke-width="28" stroke-opacity="1"/>
-        <use href="#v3-over" data-reach="0.39" stroke-dasharray="0 836.2 163.8 0" stroke="#f8cfc2" stroke-width="14.28" opacity="0.37"/>
-        <use href="#v3-over" data-reach="0.22" stroke-dasharray="0 907.6 92.4 0" stroke="#f8cfc2" stroke-width="16.24" opacity="0.75"/>
-        <use href="#v3-over" data-reach="0.11" stroke-dasharray="0 953.8 46.2 0" stroke="#fff4ee" stroke-width="9.24" opacity="1"/>
+      <g data-wake="1" stroke-dashoffset="-295.161" stroke-linecap="butt">
+        <use href="#v3-over" data-reach="1" stroke-dasharray="0 342.387 247.936 0" stroke="rgb(138,60,46)" stroke-width="3.92" stroke-opacity="0.06"/>
+        <use href="#v3-over" data-reach="0.9166666666666666" stroke-dasharray="0 363.049 227.274 0" stroke="rgb(146,66,50)" stroke-width="7.424" stroke-opacity="0.066"/>
+        <use href="#v3-over" data-reach="0.8333333333333334" stroke-dasharray="0 383.71 206.613 0" stroke="rgb(154,72,54)" stroke-width="10.707" stroke-opacity="0.072"/>
+        <use href="#v3-over" data-reach="0.75" stroke-dasharray="0 404.371 185.952 0" stroke="rgb(162,78,59)" stroke-width="13.762" stroke-opacity="0.08"/>
+        <use href="#v3-over" data-reach="0.6666666666666666" stroke-dasharray="0 425.033 165.29 0" stroke="rgb(170,84,63)" stroke-width="16.577" stroke-opacity="0.091"/>
+        <use href="#v3-over" data-reach="0.5833333333333334" stroke-dasharray="0 445.694 144.629 0" stroke="rgb(178,90,67)" stroke-width="19.143" stroke-opacity="0.104"/>
+        <use href="#v3-over" data-reach="0.5" stroke-dasharray="0 466.355 123.968 0" stroke="rgb(185,95,71)" stroke-width="21.444" stroke-opacity="0.122"/>
+        <use href="#v3-over" data-reach="0.4166666666666667" stroke-dasharray="0 487.016 103.307 0" stroke="rgb(193,101,75)" stroke-width="23.463" stroke-opacity="0.147"/>
+        <use href="#v3-over" data-reach="0.3333333333333333" stroke-dasharray="0 507.678 82.645 0" stroke="rgb(201,107,79)" stroke-width="25.178" stroke-opacity="0.185"/>
+        <use href="#v3-over" data-reach="0.25" stroke-dasharray="0 528.339 61.984 0" stroke="rgb(209,113,84)" stroke-width="26.554" stroke-opacity="0.25"/>
+        <use href="#v3-over" data-reach="0.16666666666666666" stroke-dasharray="0 549 41.323 0" stroke="rgb(217,119,88)" stroke-width="27.539" stroke-opacity="0.389"/>
+        <use href="#v3-over" data-reach="0.08333333333333333" stroke-dasharray="0 569.662 20.661 0" stroke="rgb(225,125,92)" stroke-width="28" stroke-opacity="1"/>
+        <use href="#v3-over" data-reach="0.39" stroke-dasharray="0 493.628 96.695 0" stroke="#f8cfc2" stroke-width="14.28" opacity="0.37"/>
+        <use href="#v3-over" data-reach="0.22" stroke-dasharray="0 535.777 54.546 0" stroke="#f8cfc2" stroke-width="16.24" opacity="0.75"/>
+        <use href="#v3-over" data-reach="0.11" stroke-dasharray="0 563.05 27.273 0" stroke="#fff4ee" stroke-width="9.24" opacity="1"/>
       </g>
       <g data-head="0" opacity="1" transform="translate(87 -32)">
         <use href="#v3-orb0"/>

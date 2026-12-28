@@ -938,19 +938,19 @@ mod carried {
         records,
         rules::{Adapter, Effect},
     };
-    const SATELLITE: &str = "examples/transformations/inputs/requirements/projects/satellite";
+    const SET_D: &str = "examples/transformations/inputs/requirements/projects/set-d";
     const PARAGRAPH: &str = "<THE-VALUE><xhtml:div>Reject repeated or backward acquisition sequences despite a valid packet CRC.</xhtml:div></THE-VALUE>";
-    /// The fixture: the satellite's first requirement with its text in two paragraphs held by one `div`, as a
+    /// The fixture: set D’s first requirement with its text in two paragraphs held by one `div`, as a
     /// tool's ReqIF export writes them. Both target formats write the two paragraphs as two blocks of the text.
     fn two_paragraphs() -> Vec<u8> {
-        let text = String::from_utf8(file(&format!("{SATELLITE}/satellite.reqif"))).unwrap();
+        let text = String::from_utf8(file(&format!("{SET_D}/set-d.reqif"))).unwrap();
         assert_eq!(text.matches(PARAGRAPH).count(), 1);
         text.replace(PARAGRAPH, "<THE-VALUE><xhtml:div><xhtml:p>Reject repeated or backward acquisition sequences.</xhtml:p><xhtml:p>A valid packet CRC does not admit a sequence.</xhtml:p></xhtml:div></THE-VALUE>").into_bytes()
     }
     fn limits() -> Limits {
         regen_core::capacity::SiteCapacity::LargeV1.limits()
     }
-    /// One conversion of the satellite's resources, its records read row by row; a compact run's expansion is
+    /// One conversion of set D’s resources, its records read row by row; a compact run's expansion is
     /// checked against the per-unit run of the same input, byte for byte.
     fn run(
         input: &[u8],
@@ -959,9 +959,9 @@ mod carried {
         moves: Option<&[(&str, &str, usize)]>,
     ) -> (Stage, Vec<records::Disposed>) {
         let (mapping, loss, needs) = (
-            file(&format!("{SATELLITE}/mapping.json")),
-            file(&format!("{SATELLITE}/loss.json")),
-            file(&format!("{SATELLITE}/ubproject.toml")),
+            file(&format!("{SET_D}/mapping.json")),
+            file(&format!("{SET_D}/loss.json")),
+            file(&format!("{SET_D}/ubproject.toml")),
         );
         let bound = regen_formats::Context {
             needs_configuration: (target == RstNeeds).then_some(&needs[..]),
@@ -1041,9 +1041,9 @@ mod carried {
     ) -> Measured {
         let (limits, mapping, loss, needs) = (
             limits(),
-            file(&format!("{SATELLITE}/mapping.json")),
-            file(&format!("{SATELLITE}/loss.json")),
-            file(&format!("{SATELLITE}/ubproject.toml")),
+            file(&format!("{SET_D}/mapping.json")),
+            file(&format!("{SET_D}/loss.json")),
+            file(&format!("{SET_D}/ubproject.toml")),
         );
         let bound = regen_formats::Context {
             needs_configuration: (target == RstNeeds).then_some(&needs[..]),
@@ -1126,7 +1126,7 @@ mod carried {
                 ..*real
             }))
         };
-        let input = file(&format!("{SATELLITE}/satellite.reqif"));
+        let input = file(&format!("{SET_D}/set-d.reqif"));
         let ((_, plain), (stage, marked)) = (
             run(&input, Sysml, Some(table(false)), None),
             run(&input, Sysml, Some(table(true)), None),
@@ -1185,10 +1185,10 @@ mod carried {
     #[test]
     fn a_requirements_format_and_toml_are_compared_by_what_the_conversion_carries() {
         use Profile::Toml;
-        // The Sphinx-Needs configuration of the satellite's definitions: each type moves to a table of its own, and the
+        // The Sphinx-Needs configuration of set D’s definitions: each type moves to a table of its own, and the
         // two are compared, where before ReqIF and TOML had no comparison and every moved value stood unknown.
-        let input = file(&format!("{SATELLITE}/satellite.reqif"));
-        let mapping = file(&format!("{SATELLITE}/mapping.json"));
+        let input = file(&format!("{SET_D}/set-d.reqif"));
+        let mapping = file(&format!("{SET_D}/mapping.json"));
         let (_, rows) = run_as(
             &input,
             (Reqif, Toml, Some("reqif-to-needs-config")),
@@ -1245,8 +1245,8 @@ mod carried {
     #[test]
     fn a_name_moved_to_a_value_and_a_value_moved_to_a_name_are_compared_by_their_text() {
         let (records, mapping) = (
-            file(&format!("{SATELLITE}/records.json")),
-            file(&format!("{SATELLITE}/records-mapping.json")),
+            file(&format!("{SET_D}/records.json")),
+            file(&format!("{SET_D}/records-mapping.json")),
         );
         let bound = regen_formats::Context {
             mapping: Some(&mapping),
@@ -1308,15 +1308,15 @@ mod carried {
 
     #[test]
     fn a_value_excluded_with_its_container_states_the_excluding_row_of_its_own_kind() {
-        let input = file(&format!("{SATELLITE}/satellite.reqif"));
+        let input = file(&format!("{SET_D}/set-d.reqif"));
         let ((_, rows), table) = (
             run(&input, Sysml, None, None),
             rules::adapter("reqif-to-sysml", Reqif, Sysml).unwrap(),
         );
         // The rules the conversion's statements name, each for a container or a value of its own.
         let (mapping, loss) = (
-            file(&format!("{SATELLITE}/mapping.json")),
-            file(&format!("{SATELLITE}/loss.json")),
+            file(&format!("{SET_D}/mapping.json")),
+            file(&format!("{SET_D}/loss.json")),
         );
         let sink = regen_formats::Exclusions::default();
         regen_formats::requirements::conversion(

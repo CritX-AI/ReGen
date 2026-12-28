@@ -1,27 +1,29 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Trace a result to its source
 
-A [trace](glossary.md#trace) resolves two distinct links: which requirement accounts for an output value, and which source bytes supplied it.
+A [trace](glossary.md#trace) links each output occurrence to the input occurrences and transformation rule that produced it. Follow the links backward to find a source value, then read its half-open byte range in the exact file identified by the trace.
 
-In the [verification-cell review](deployment.md#from-legacy-ansible-to-multi-target-deployment), open **Explore** and search for `cert-gate.ports`. Follow `services.cert-gate.ports[0]` to `PublishPort=8443:8443/tcp` in Podman Quadlet, into Kubernetes YAML and the CSV service table, and back to **Rebuilt Compose**. The target audit links these values to the `REQ-REL-2` report row; select a report range to inspect its UTF-8 byte offsets.
+## Trace a table cell through two conversions
 
-`regen-mcp` and `cert-gate` each carry a `256M` memory limit. Search by service name to distinguish their source ranges, then follow each value to the budget check in `REQ-REL-5`. The refusal branch locates `cert-gate`'s mutable `:latest` tag in a separate input.
-
-For a byte-level trace, start with the title in the routing example:
+The [catalog](../examples/documentation/showcase/value-trace/catalog.yaml) lists two entries with the same count. ReGen converts the YAML to JSON. One branch writes TOML, and the other renders an HTML table from the same JSON. The [table template](../examples/documentation/showcase/value-trace/summary.html.tera) reads each entry in order.
 
 ```regen-showcase
-{"producer":"document-engine","layout":"stack"}
+{"producer":"value-trace","layout":"stack"}
 ```
 
-1. Open [Reconstruct](#doc-showcase-1~level-reconstruct), then **Explore** and **Element trace**. In **Find an element**, search for `title` and select the string in Original JSON.
-2. Follow its path through formatted JSON, TOML and rebuilt JSON to the report’s byte ranges. Lines name rules; step headings give verdicts. In a narrow frame, open **Details** below the board. Escape leaves full screen without clearing the selection.
-3. Select a container to include its members. A path stops at a counted group until you select the group. Search covers recorded names, addresses, text and identifiers, not individual members known only by count.
+1. Open [Render](#doc-showcase-1~level-render) and inspect the source line and byte ranges for each cell under **Stage information**. Choose **Explore**, then **Element trace**. In **Find an element**, search for `catalog[1].count`. Select the cell in **Summary table** for entry `B24`.
+2. Follow the `{{ item.count }}` lookup back to `/catalog/1/count` in **Catalog JSON**. The integer on line 7 of the YAML supplied this value. The other `12` came from line 4.
+3. At the JSON branch, follow the same occurrence into **Catalog TOML**. **Rule use** identifies the conversion from integer to number on input and from number to integer on output.
 
-**Rule use** shows how often each rule ran and counts units at both ends of the listed links. Open a rule for its condition and site, or expand folded rules to find unused ones. **Step coverage** compares counts; **Text view** lists the drawing in reading order.
+The [element trace](../examples/documentation/showcase/value-trace/showcase-trace.json) records these UTF-8 byte ranges. Each range starts at zero-based offset `start` and ends just before `end`.
 
-For the deployment branch, follow `service.port` through TOML to **Rebuilt JSON**. Choose [Prepare Pod](#doc-showcase-1~level-prepare-pod) and compare `--port=8443` in the NixOS `cmd` list and Quadlet `Exec` line.
+| Occurrence | YAML | JSON | TOML | HTML table |
+| --- | --- | --- | --- | --- |
+| `A17` label, `Café` | `[34, 39)` | `[34, 41)` | `[40, 47)` | `[171, 176)` |
+| `A17` count, `12` | `[51, 53)` | `[50, 52)` | `[59, 61)` | `[185, 187)` |
+| `B24` count, `12` | `[95, 97)` | `[91, 93)` | `[109, 111)` | `[231, 233)` |
 
-The example’s shared schema record identifies the [frozen profile catalog](../crates/regen-core/contracts/profiles-v1.json) by path and SHA-256 digest.
+On line 3, `Café` occupies five bytes because `é` takes two. The JSON and TOML spans include both quotation marks. In the [render observations](../examples/documentation/showcase/value-trace/render.json), the lookup names the JSON pointer and the emission records the bytes written into the cell.
 
 ## See every element
 
@@ -60,7 +62,7 @@ Run the same measurement on the [multiline input.json](../examples/documentation
 
 ### Change the view
 
-A one-step chain opens on its comparison. Longer chains open unfolded. Hover or use the arrow keys to visit a file cover and read the measured breakdown. Check the unit before comparing counts: in the routing example, Rebuilt JSON contains typed values, but Render measures scalars.
+A one-step chain opens on its comparison. Longer chains open unfolded. Hover or use the arrow keys to visit a file cover and read the measured breakdown. Check the unit before comparing counts. The catalog conversions count typed values, including names and containers. Render measures the six scalar values that supply the table cells.
 
 | Control | Action |
 | --- | --- |
@@ -95,6 +97,7 @@ To work back from output bytes, repeat the measurement with `--evidence complete
 ```regen-diagram
 {
   "format": "regen.diagram/1",
+  "interactive": false,
   "id": "provenance",
   "title": "From an output byte back to its source",
   "description": "One record joins the two files and names the step between them.",

@@ -696,17 +696,37 @@ class _LandingEntries(HTMLParser):
             raise RuntimeError("index.html: supply complete exploration links to the guide")
 
 
+def page_tools_match(page, claims=None):
+    """Check the reader toolbar and, when selected, the ordered assurance links."""
+    tools = re.search(r'<nav\s+class="page-tools"[^>]*>(.*?)</nav>', page, re.S)
+    if (not tools or 'group-place' in tools[1] or 'class="badge"' in tools[1]
+            or 'class="doc-assurance-links"' in page):
+        return False
+    source = tools[1].partition('<span class="source-tools">')[2].partition('</a></span>')[0]
+    links = re.findall(r'<a\b[^>]*\bhref="[^"]+"[^>]*>\s*<span>([^<]+)</span>', source)
+    if links != ['Source file', 'Source path']:
+        return False
+    menu = re.search(r'<details class="doc-assurance-menu"[^>]*>(.*?)</details>', tools[1], re.S)
+    if claims == []:
+        return not menu and 'data-assurance-claim=' not in page
+    if not menu or '>Assurance</span>' not in menu[1] or 'class="doc-assurance-menu__list"' not in menu[1]:
+        return False
+    tags = re.findall(r'<a class="doc-assurance-chip" data-assurance-claim="([^"]+)" href="[^"]+"', menu[1])
+    return bool(tags) and (claims is None or tags == [c if ':' in c else 'regen:' + c for c in claims])
+
+
 def check_reading_order(stage, page_rows):
-    """Match the selected reader pages, sidebar, reading table and destination badges."""
+    """Match the selected reader pages, sidebar, reading table and page tools."""
     home = "guide/index.html"
     html = (stage / home).read_text(encoding="utf-8")
-    readers, agents = {}, []
+    readers, agents, claims = {}, [], {}
     for row in page_rows:
         route = posixpath.join("guide", row["slug"], "index.html")
         if row["id"] == "agent" or row["id"].startswith(("agent-", "crate-", "source-")):
             agents.append(route)
         else:
             readers[route] = row["title"]
+            claims[route] = row.get("assurance", [])
 
     navigation = html.partition('<nav aria-label="Documentation">')[2].partition("</nav>")[0]
     guide, _, contracts = navigation.partition('<details class="guide-agents"')
@@ -748,10 +768,8 @@ def check_reading_order(stage, page_rows):
         root = re.search(r"<html\b[^>]*>", page)
         if not root or re.findall(r'\sdata-guide-group="([^"]*)"', root[0]) != [groups[route]]:
             raise RuntimeError(f"{route}: set the page's guide group to {groups[route]!r}, as listed in the sidebar")
-        badge = re.search(r'<a\s+class="badge group-place"\s+[^>]*href="([^"]+)"[^>]*>([^<]+)</a\s*>', page)
-        if (not badge or _guide_text(badge[2]) != label or urlsplit(unescape(badge[1])).fragment != "map-" + groups[route]
-                or _guide_links(badge[0], route) != ["guide/map/index.html"]):
-            raise RuntimeError(f"{route}: link the {label} badge to its map station")
+        if not page_tools_match(page, claims[route]):
+            raise RuntimeError(f"{route}: keep the source links and selected Assurance menu in page tools")
         if '<nav class="page-pager"' in page or '<h2 id="next">Next</h2>' in page:
             raise RuntimeError(f"{route}: remove the redundant pager or Next section")
     return rows
@@ -1356,7 +1374,9 @@ def build(output, case_sensitive_output=False, profile="full", regen_binary=None
         if cache is not None:
             outcomes.append(json.loads(guide.stdout))
         check_case_copies(stage / "guide/assets/source", case_copies)
-        check_map_order(stage, check_reading_order(stage, page_rows))
+        reading_order = check_reading_order(stage, page_rows)
+        if any(page["id"] == "map" for page in page_rows):
+            check_map_order(stage, reading_order)
         shutil.copyfile(stage / "guide/assets/newbrand/favicon.ico", stage / "favicon.ico")
         for name in ("LICENSE", "NOTICE"):
             shutil.copyfile(ROOT / name, stage / name)

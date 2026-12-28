@@ -14,23 +14,119 @@
         "kind": "assurance_case"
       },
       "nodes": [
-        {"id": "G1", "label": "Equivalent guides", "data": {"kind": "goal", "statement": "Readers can follow the same guide in either language.", "status": "in_progress"}},
-        {"id": "C1", "label": "Two languages", "data": {"kind": "context", "statement": "The example site has German and English editions."}},
-        {"id": "S1", "label": "Routes and text", "data": {"kind": "strategy", "statement": "Check the routes for each page and compare the instructions."}},
-        {"id": "G2", "label": "Home pages", "data": {"kind": "goal", "statement": "Both languages declare a page with translation ID home.", "status": "supported"}},
-        {"id": "G3", "label": "Editing guides", "data": {"kind": "goal", "statement": "Both languages declare a page with translation ID edit.", "status": "supported"}},
-        {"id": "G4", "label": "Matching text", "data": {"kind": "goal", "statement": "Both editions give the same instructions.", "status": "planned", "undeveloped": true}},
-        {"id": "Sn1", "label": "Site configuration", "data": {"kind": "solution", "statement": "The pages array lists home and edit for both de and en.", "status": "supported", "evidence": {"path": "examples/site/site.json", "sha256": "03983d788e76ae3a1491114d822ae4ebd26187f1bc457e7af67a1433b5de3d2b", "kind": "configuration"}}}
+        {
+          "id": "G1",
+          "label": "Equivalent guides",
+          "data": {
+            "kind": "goal",
+            "statement": "Readers can follow the same guide in either language.",
+            "status": "in_progress"
+          }
+        },
+        {
+          "id": "C1",
+          "label": "Two languages",
+          "data": {
+            "kind": "context",
+            "statement": "The example site has German and English editions."
+          }
+        },
+        {
+          "id": "S1",
+          "label": "Routes and text",
+          "data": {
+            "kind": "strategy",
+            "statement": "Check the routes for each page and compare the instructions."
+          }
+        },
+        {
+          "id": "G2",
+          "label": "Home pages",
+          "data": {
+            "kind": "goal",
+            "statement": "Both languages declare a page with translation ID home.",
+            "status": "supported"
+          }
+        },
+        {
+          "id": "G3",
+          "label": "Editing guides",
+          "data": {
+            "kind": "goal",
+            "statement": "Both languages declare a page with translation ID edit.",
+            "status": "supported"
+          }
+        },
+        {
+          "id": "G4",
+          "label": "Matching text",
+          "data": {
+            "kind": "goal",
+            "statement": "Both editions give the same instructions.",
+            "status": "planned",
+            "undeveloped": true
+          }
+        },
+        {
+          "id": "Sn1",
+          "label": "Site configuration",
+          "data": {
+            "kind": "solution",
+            "statement": "The pages array lists home and edit for both de and en.",
+            "status": "supported",
+            "evidence": {
+              "path": "examples/site/site.json",
+              "sha256": "03983d788e76ae3a1491114d822ae4ebd26187f1bc457e7af67a1433b5de3d2b",
+              "kind": "configuration"
+            }
+          }
+        }
       ],
       "edges": [
-        {"id": "G1-C1", "from": "G1", "to": "C1", "relation": "in_context_of"},
-        {"id": "G1-S1", "from": "G1", "to": "S1", "relation": "supported_by"},
-        {"id": "S1-G2", "from": "S1", "to": "G2", "relation": "supported_by"},
-        {"id": "S1-G3", "from": "S1", "to": "G3", "relation": "supported_by"},
-        {"id": "S1-G4", "from": "S1", "to": "G4", "relation": "supported_by"},
-        {"id": "G2-Sn1", "from": "G2", "to": "Sn1", "relation": "supported_by"},
-        {"id": "G3-Sn1", "from": "G3", "to": "Sn1", "relation": "supported_by"}
+        {
+          "id": "G1-C1",
+          "from": "G1",
+          "to": "C1",
+          "relation": "in_context_of"
+        },
+        {
+          "id": "G1-S1",
+          "from": "G1",
+          "to": "S1",
+          "relation": "supported_by"
+        },
+        {
+          "id": "S1-G2",
+          "from": "S1",
+          "to": "G2",
+          "relation": "supported_by"
+        },
+        {
+          "id": "S1-G3",
+          "from": "S1",
+          "to": "G3",
+          "relation": "supported_by"
+        },
+        {
+          "id": "S1-G4",
+          "from": "S1",
+          "to": "G4",
+          "relation": "supported_by"
+        },
+        {
+          "id": "G2-Sn1",
+          "from": "G2",
+          "to": "Sn1",
+          "relation": "supported_by"
+        },
+        {
+          "id": "G3-Sn1",
+          "from": "G3",
+          "to": "Sn1",
+          "relation": "supported_by"
+        }
       ]
     }
-  ]
+  ],
+  "interactive": true
 }

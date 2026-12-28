@@ -421,7 +421,7 @@
     const bindings = new Map();
     for (const view of views) {
       const palette = colors.views.find(item => item.id === view.dataset.rgdView);
-      if (!palette || !Array.isArray(palette.elements) || palette.elements.length > 28 || !Array.isArray(palette.frames)
+      if (!palette || !Array.isArray(palette.elements) || palette.elements.length > 96 || !Array.isArray(palette.frames)
         || palette.frames.length !== palette.elements.length + 1) throw new Error('Incomplete native selection frames.');
       const frames = new Map(), elements = new Set(palette.elements.map(element => key(element)));
       if (elements.size !== palette.elements.length || palette.elements.some(element => !['node', 'edge'].includes(element.kind))) throw new Error('Invalid native element table.');
@@ -493,10 +493,12 @@
     function selectionHref(view, selection) {
       return `#${graphAnchor(view, bindings.get(view).objects.get(key(selection)))?.id || view.id}`;
     }
+    let lastTraversal = -Infinity, wheelDirection = 0;
     function enterView(destination, direction = 'jump', index = null) {
       saveNavigation(location.href, true);
       trail = direction === 'back' ? trail.slice(0, index + 1) : direction === 'forward' ? [...trail, destination] : [destination];
       show(destination, true, direction);
+      if (shown(destination)?.dataset.diagram === 'bubble_graph') cameras.get(destination).reset();
       if (picker) picker.open = false;
       saveNavigation(`#${destination.id}`);
     }
@@ -571,6 +573,7 @@
     function show(view, focus = false, direction = 'jump') {
       const since = revision;
       active = view;
+      view.querySelectorAll('[data-rgd-dim]').forEach(edge => edge.removeAttribute('data-rgd-dim'));
       views.forEach(candidate => { candidate.hidden = caseMode !== 'diagram' || candidate !== view; candidate.inert = candidate.hidden; });
       for (const list of roleKeys) list.toggleAttribute('data-current', list.dataset.rgdKeyView === view.dataset.rgdView);
       book.querySelectorAll('[data-rgd-view-link]').forEach(anchor => {
@@ -674,11 +677,44 @@
       for (const [label, path] of styles) { const row = text('li', ''); row.append(lineSample(path), text('span', label)); list.append(row); }
       return list;
     }
+    function childOf(view, selection) {
+      if (selection?.kind !== 'node') return null;
+      const link = bindings.get(view).details.get(key(selection))?.querySelector('[data-rgd-child]');
+      return link && byId.get(link.getAttribute('href').slice(1));
+    }
+    function traverse(view, scale, event) {
+      if (view !== active || caseMode !== 'diagram') return false;
+      // Let the rest of a wheel gesture settle at the newly opened level.
+      const direction = Math.sign(event.deltaY);
+      if (direction === wheelDirection && performance.now() - lastTraversal < 300) return true;
+      if (scale < .75 && trail.length > 1) {
+        lastTraversal = performance.now(); wheelDirection = direction;
+        enterView(trail.at(-2), 'back', trail.length - 2);
+        return true;
+      }
+      if (scale <= 2.25 || event.deltaY >= 0) return false;
+      const pane = view.querySelector('.rgd-scroll').getBoundingClientRect();
+      const circles = shown(view).querySelectorAll('a[data-node] > circle[data-role="bounds"]');
+      for (const [x, y] of [[event.clientX, event.clientY], [pane.left + pane.width/2, pane.top + pane.height/2]]) {
+        for (const circle of circles) {
+          const box = circle.getBoundingClientRect();
+          if (Math.hypot(x - box.left - box.width/2, y - box.top - box.height/2) > box.width/2) continue;
+          const selection = {kind:'node', id:circle.parentElement.dataset.node};
+          if (childOf(view, selection)) {
+            lastTraversal = performance.now(); wheelDirection = direction;
+            return deepDetail({view, selection});
+          }
+        }
+      }
+      return false;
+    }
     function makeTools(view) {
       let beforeMore = null;
       const binding = bindings.get(view), sub = `h${Math.min(6, Number(viewHeading(view)?.tagName.slice(1) || 3) + 1)}`;
-      // Each detail panel is a landmark named after its own view, so names stay unique on a page.
-      // It holds the name and kind, the short description, the one authored link, then the neighbours by name.
+      // Case statements and part descriptions have a permanent place below the drawing.
+      const world = shown(view), layout = world.dataset.diagram, bubbles = layout === 'bubble_graph';
+      const docked = layout === 'assurance_case' || layout === 'exploded_axonometric' || !!world.querySelector('[data-part]');
+      const inspectable = () => docked && selections.has(view) && !childOf(view, selections.get(view));
       const cue = document.createElement('section'); cue.className = 'rgd-focus-cue'; cue.setAttribute('aria-label', `${title(view)} inspector`);
       const heading = document.createElement('div'); heading.className = 'rgd-focus-heading';
       const name = text('strong', ''); name.tabIndex = -1; const actions = document.createElement('div'); actions.className = 'rgd-focus-actions';
@@ -692,7 +728,7 @@
         const group = document.createElement('section'); group.dataset.rgdDirection = direction;
         const list = document.createElement('ul'); group.append(text(sub, label), list); relations.append(group); lists[direction] = { group, list };
       }
-      const explore = text('p', '', 'rgd-focus-next');
+      relations.hidden = true;
       // Text, source and settings remain available independently of the line key.
       const more = document.createElement('details'); more.className = 'rgd-more';
       const summary = text('summary', ''); icon(summary, 'Text and settings', 'document');
@@ -700,43 +736,18 @@
       // Keep the full notation descriptions available in the text alternative.
       const lines = view.querySelector(':scope > .rgd-line-key'); if (lines) more.append(lines);
       heading.append(name, meta, actions);
-      // The name, the description and the way into a detail view stay in place; the neighbours scroll below them.
-      const bodyText=text('div','','rgd-focus-copy'), related=text('div','','rgd-focus-links'), columns=text('div','','rgd-focus-columns');
-      bodyText.append(statement,description,explore); related.append(evidence,relations); columns.append(bodyText,related);
-      cue.append(heading, columns); view.querySelector('figure').after(more);
-      // The room below the heading and the Open action's height (a long title wraps), measured, so Open and
-      // one neighbour row are set aside first. A row dock may not shrink below the heading, Open and that row.
-      const openHeight = () => explore.hidden || !explore.firstChild ? 0 : explore.offsetHeight + parseFloat(getComputedStyle(explore).marginTop || '0');
-      const firstRow = () => {
-        const row = relations.querySelector('section:not([hidden]) li');
-        if (!row) return 0;
-        // Only a second action can stack. Don't reserve the evidence panel
-        // above a single-link row as part of the row's minimum height.
-        if (!row.querySelector('a.rgd-focus-relation')) return 84;
-        // The heading margin can collapse through the relations group. Count
-        // from the scroll area's content origin, independent of its position.
-        return Math.max(84, Math.ceil(row.getBoundingClientRect().bottom - related.getBoundingClientRect().top + related.scrollTop));
-      };
-      const minimum = () => Math.ceil(cue.offsetHeight - columns.clientHeight + openHeight() + firstRow());
-      const syncRoom = () => {
-        const height = columns.clientHeight, action = openHeight(), row = firstRow();
-        columns.style.setProperty('--rgd-focus-room', `${height}px`);
-        columns.style.setProperty('--rgd-focus-open', `${action}px`);
-        columns.style.setProperty('--rgd-focus-row', `${row}px`);
-      };
-      const room = new ResizeObserver(syncRoom);
-      room.observe(columns); room.observe(explore); room.observe(relations); signal.addEventListener('abort', () => room.disconnect(), {once:true});
-      // A neighbour reached by Tab is brought whole into the list and the panel, in every engine.
-      related.addEventListener('focusin', event => event.target.scrollIntoView?.({block:'nearest', inline:'nearest'}), {signal});
+      const copy = text('div', '', 'rgd-focus-copy');
+      copy.append(statement, description, evidence);
+      cue.append(heading, copy); view.querySelector('figure').after(more);
       cue.hidden = true;
-      cues.set(view, { cue, name, meta, statement, description, evidence, relations, lists, explore, more });
+      cues.set(view, { cue, name, meta, statement, description, evidence, relations, lists, copy, more, inspectable });
       // Every drawing of the view gets its own anchor identities; the first keeps the plain ones.
-      const childTitle = id => { const link = binding.details.get(`node:${id}`)?.querySelector('[data-rgd-child]'); const target = link && byId.get(link.getAttribute('href').slice(1)); return target ? title(target) : ''; };
+      const childTitle = id => { const target = childOf(view, {kind:'node',id}); return target ? title(target) : ''; };
       const nodeName = id => binding.labels.get(`node:${id}`) || binding.labels.get(`edge:${id}`) || id;
       drawings(view).forEach((drawing, index) => {
         const stem = index ? `${view.id}-a${index}` : view.id; drawing.id = `${stem}-world`;
         for (const title of drawing.querySelectorAll('a > title,g > title:not([id])')) {
-          title.parentElement.setAttribute('aria-label',title.textContent); title.remove();
+          title.parentElement.setAttribute('aria-label',title.textContent); if (!bubbles) title.remove();
         }
         for (const [identity, objects] of binding.objects) {
           const anchor = objects.find(object => drawing.contains(object))?.closest('a'); if (anchor) anchor.id = `${stem}-select-${identity.replace(':', '-')}`;
@@ -750,17 +761,34 @@
         for (const anchor of drawing.querySelectorAll('a.rgd-node[data-node]')) {
           const child = childTitle(anchor.dataset.node), named = anchor.getAttribute('aria-label') || nodeName(anchor.dataset.node);
           if (child && !named.endsWith(`, opens ${child}`)) anchor.setAttribute('aria-label', `${named}, opens ${child}`);
+          if (bubbles) {
+            const dim = hovering => {
+              for (const [id, edge] of binding.edges) {
+                const unrelated = hovering && !endpoints(edge).includes(anchor.dataset.node);
+                for (const item of binding.objects.get(`edge:${id}`) || []) item.toggleAttribute('data-rgd-dim', unrelated);
+              }
+            };
+            anchor.addEventListener('pointerenter', () => dim(true), {signal});
+            anchor.addEventListener('pointerleave', () => dim(false), {signal});
+          }
         }
       });
-      for (const anchor of view.querySelectorAll('svg.rgd-svg a.rgd-node')) anchor.setAttribute('aria-keyshortcuts', 'ArrowRight ArrowLeft ArrowDown ArrowUp Enter Shift+Enter');
+      for (const anchor of view.querySelectorAll('svg.rgd-svg a.rgd-node')) {
+        const shortcuts = childOf(view, {kind:'node', id:anchor.dataset.node})
+          ? 'ArrowRight ArrowLeft ArrowDown ArrowUp Enter Shift+Enter'
+          : 'ArrowRight ArrowLeft ArrowDown ArrowUp Enter';
+        anchor.setAttribute('aria-keyshortcuts', shortcuts);
+      }
       rove(view, entry(view));
-      const world = shown(view), box = drawing => drawing.getAttribute('viewBox').split(/\s+/).map(Number);
+      const box = drawing => drawing.getAttribute('viewBox').split(/\s+/).map(Number);
       const fitted = () => shown(view).hasAttribute('data-rgd-fitted');
       const options = JSON.parse(view.dataset.rgvOptions || '{}');
       const scroll = view.querySelector('.rgd-scroll'); scroll.setAttribute('aria-label', `${title(view)}, drawing`);
       cameras.set(view, window.RegenViewport.mount(scroll, {
-        surface: world, world: box(world), options, controls: {glyph},
+        surface: world, world: box(world), options, controls: {glyph, inspector:docked},
         reading: {
+          traverse: bubbles ? (scale, event) => traverse(view, scale, event) : null,
+          canGoUp: () => view === active && trail.length > 1,
           frame: () => contentFrame(view),
           anchor: () => outline ? caseAnchor(view) : fromCorner.has(world.dataset.diagram) ? corner(view) : nodeBoxes(view, entries(view)[0])[0] || null,
           landmarks: () => nodeIds(view).flatMap(id => nodeBoxes(view, id)),
@@ -775,7 +803,7 @@
           rove(view, entry(view)); if (focused) entry(view)?.focus({ preventScroll: true });
           requestAnimationFrame(() => refreshSelection(view));
         },
-        onOptions: options => { cue.hidden = !options.inspector || !selections.has(view); },
+        onOptions: options => { cue.hidden = !options.inspector || !inspectable(); },
         onReset: () => {
           const since = revision;
           if (!selections.has(view)) { announce('Opening view.'); return; }
@@ -785,7 +813,10 @@
           for (const objects of binding.objects.values()) {
             const node = objects.find(object=>object.hasAttribute('data-node')); if (!node) continue;
             if (!boxes(view,objects).some(([left,top,width,height])=>x>=left && x<=left+width && y>=top && y<=top+height)) continue;
-            const selection = {kind:'node',id:node.dataset.node}; select(view,selection,{animate:false});
+            const selection = {kind:'node',id:node.dataset.node};
+            if (bubbles && !boxes(view,objects).some(([left,top,w,h])=>Math.hypot(x-left-w/2,y-top-h/2)<=w/2)) continue;
+            if (childOf(view, selection)) return deepDetail({view, selection});
+            select(view,selection,{animate:false});
             saveNavigation(selectionHref(view, selection)); return true;
           }
           return false;
@@ -800,7 +831,6 @@
       const stage = world.parentElement; for (const drawing of drawings(view)) stage.append(drawing);
       const workspace = view.querySelector('.rgv-workspace');
       const styles = new Map();
-      const layout = world.dataset.diagram;
       // Families with a key on the canvas need no second one. Fitted views
       // use the actual connector stroke and the native relationship record.
       if (world.hasAttribute('data-rgd-fitted')) for (const path of world.querySelectorAll('path.rgd-connector')) {
@@ -830,7 +860,7 @@
         watchKey(panel, about, open);
         view.querySelector('.rgv-tools').append(about); cameras.get(view).overlay(panel);
       }
-      cameras.get(view).inspect(cue, clearButton, null, minimum); idle(view); icon(clearButton, 'Close details', 'close');
+      cameras.get(view).inspect(cue, clearButton); idle(view); icon(clearButton, 'Close details', 'close');
       // The text alternative follows the bottom bar's controls, last in reading order.
       workspace.append(more);
       const records = document.createElement('details'); records.className = 'rgd-source-records';
@@ -839,7 +869,7 @@
       for (const source of view.querySelectorAll(':scope > .rgd-details,:scope > .rgd-relations')) records.append(source);
       const colorKey = view.querySelector(':scope > .rgd-color-key'), rows = new Map();
       if (!colorKey) throw new Error('Native color key is absent.');
-      more.append(colorKey, view.querySelector('.rgv-options'), records);
+      more.append(relations, colorKey, view.querySelector('.rgv-options'), records);
       const boundary = book.querySelector(':scope > .rgd-boundary-note'); if (boundary) { more.append(text('p', boundary.textContent, 'rgd-boundary-note')); boundary.hidden = true; }
       const body = document.createElement('div'); body.className = 'rgd-more-body'; body.setAttribute('role', 'region'); body.setAttribute('aria-label', 'Text and settings');
       // Opening the panel puts focus on its first heading.
@@ -865,7 +895,7 @@
         camera.focus(selected ? boxes(view, binding.objects.get(key(selected))) : [[...before.center,0,0]]);
         beforeMore = before;
       };
-      Object.assign(cues.get(view), {closeMore, openMore, syncRoom});
+      Object.assign(cues.get(view), {closeMore, openMore});
       // An outline has no drawing disclosure, even if fragment reveal opens one.
       const moreToggled = () => {
         if (more.open && outline && caseMode === 'outline') { closeMore(); return; }
@@ -980,7 +1010,7 @@
       related.delete(identity);
       const opening = inspect === undefined && uprightCase(view) && !cameras.get(view).options().inspector;
       if (opening || inspect !== undefined) cameras.get(view).showInspector(opening || inspect);
-      cue.cue.hidden = !cameras.get(view).options().inspector; cue.cue.dataset.rgdSelected = selection.kind; cue.name.textContent = binding.labels.get(identity);
+      cue.cue.hidden = !cue.inspectable() || !cameras.get(view).options().inspector; cue.cue.dataset.rgdSelected = selection.kind; cue.name.textContent = binding.labels.get(identity);
       const technical = detail.querySelector(':scope > [data-rgd-technical]')?.textContent || '';
       const marks = detail.querySelector(':scope > [data-rgd-case-marks]')?.textContent || '';
       cue.meta.textContent = [detail.dataset.rgdType, marks, technical].filter(Boolean).join(', '); cue.meta.hidden = !cue.meta.textContent;
@@ -1013,28 +1043,18 @@
       const description = detail.querySelector(':scope > [data-rgd-description]')?.textContent || '';
       cue.description.textContent = description; cue.description.hidden = !description || (!!outline && description === said);
       if (description) window.RegenTerms?.annotate?.(cue.description);
-      // The one authored link is the panel's call to action.
-      cue.explore.replaceChildren(); const child = detail.querySelector('[data-rgd-child]');
-      const opens = child && byId.get(child.getAttribute('href').slice(1));
-      cue.explore.hidden = !child;
-      if (child) {
-        const link = child.cloneNode(false); link.append(text('span', `Open ${opens ? title(opens) : child.textContent}`), glyph('arrow--right', 16));
-        cue.explore.append(link);
-      }
+      const opens = childOf(view, selection);
       for (const { group, list } of Object.values(cue.lists)) group.hidden = !list.children.length;
       cue.relations.hidden = !related.size;
       view.querySelectorAll('[data-rgd-action="clear"]').forEach(button => { button.disabled = false; button.hidden = false; });
       if (selection.kind === 'node') rove(view, graphAnchor(view, binding.objects.get(identity)));
       const near = [...related].filter(item => item.startsWith('node:')).flatMap(item => boxes(view, binding.objects.get(item)));
-      cameras.get(view).context(true);
-      // A new selection reads from its top: the panel, its text and its neighbour list (once laid out).
-      for (const pane of [cue.cue, cue.description, cue.statement, cue.relations.parentElement]) pane.scrollTop = 0;
-      cameras.get(view).selection(boxes(view, binding.objects.get(identity)), {reframe, around: near});
-      cue.syncRoom();
+      cameras.get(view).context(cue.inspectable());
+      cue.cue.scrollTop = cue.copy.scrollTop = 0;
+      cameras.get(view).selection(boxes(view, binding.objects.get(identity)), {reframe: reframe || !cue.cue.hidden, around: near});
       emitSelection(view);
       if (revision !== since) return;
-      // The inspector takes the edge of the drawing that leaves the box in view; the drawing does not move.
-      if (opening) cue.name.focus({preventScroll:true});
+      if (opening && !cue.cue.hidden) cue.name.focus({preventScroll:true});
       if (details) {
         const request = new CustomEvent('regen:diagram-detail', {bubbles:true, cancelable:true,
           detail:{view:view.dataset.rgdView,node:selection.kind==='node'?selection.id:null,edge:selection.kind==='edge'?selection.id:null}});
@@ -1044,7 +1064,7 @@
         const drawer = summary.closest('.rgd-more-body');
         drawer.scrollTop += summary.getBoundingClientRect().top - drawer.getBoundingClientRect().top;
       }
-      if (animate) transition(details ? detail : cue.cue, details ? 'record' : 'focus');
+      if (animate && (details || !cue.cue.hidden)) transition(details ? detail : cue.cue, details ? 'record' : 'focus');
       if (!silent) announce(`${binding.labels.get(identity)} selected. Leads to ${cue.lists.to.list.children.length}, comes from ${cue.lists.from.list.children.length}.${opens ? ` Opens ${title(opens)}.` : ''}`, since);
     }
     function reset(view) { cameras.get(view)?.reset(); }
@@ -1058,7 +1078,7 @@
     function idle(view) {
       const cue = cues.get(view); delete cue.cue.dataset.rgdSelected; cue.cue.hidden = true; cameras.get(view).context(false);
       cue.name.textContent = ''; cue.meta.hidden = true; cue.description.textContent = ''; cue.description.hidden = true;
-      cue.relations.hidden = true; cue.explore.replaceChildren(); cue.explore.hidden = true;
+      cue.relations.hidden = true;
       view.querySelectorAll('[data-rgd-action="clear"]').forEach(button => { button.disabled = true; button.hidden = true; });
     }
     // Arrow keys follow a declared relationship in that direction first, then
@@ -1233,22 +1253,18 @@
         tip.hidden = false;
         const area = container.getBoundingClientRect(), place = control.getBoundingClientRect(), below = !!control.closest('.rgd-location');
         let left = Math.max(4, Math.min(place.left - area.left + place.width / 2 - tip.offsetWidth / 2, area.width - tip.offsetWidth - 4));
-        // Close details names itself just above an inspector below the drawing, or beside the control,
-        // over the drawing, for an inspector in a column, so the name is never cut by the frame.
-        const own = control.closest('.rgv-context-row'), column = own && own.closest('.rgv-workspace')?.dataset.rgvNarrow === 'false';
+        // A bottom drawer leaves room for its tooltips above its top edge.
+        const own = control.closest('.rgv-context-row');
         let top = own ? own.getBoundingClientRect().top - area.top - tip.offsetHeight - 4 : below ? place.bottom - area.top + 4 : place.top - area.top - tip.offsetHeight - 4;
-        if (own) left = Math.max(4, Math.min(place.right - area.left - tip.offsetWidth, area.width - tip.offsetWidth - 4));
-        if (column) { top = place.top - area.top + (place.height - tip.offsetHeight) / 2; left = Math.max(4, own.getBoundingClientRect().left - area.left - tip.offsetWidth - 4); }
-        // An inspector at the frame's top (one that covers the drawing) has no room above it: the name goes
-        // beside the control, inside the inspector's heading row.
-        else if (own && top < 0) { top = place.top - area.top + (place.height - tip.offsetHeight) / 2; left = Math.max(4, place.left - area.left - tip.offsetWidth - 4); }
-        // Never over an inspector or text panel beside the drawing; one below the drawing sits right above
-        // the bottom bar, where a bottom-bar control's name may cover its lower edge.
         for (const dock of own ? [] : container.querySelectorAll('.rgv-context-row,.rgd-more[open] .rgd-more-body')) {
           const d = dock.getBoundingClientRect();
-          // The panel lies over the drawing's left or right edge: the name moves to the drawing's side of it.
-          if (d.width && d.height && left + area.left + tip.offsetWidth > d.left && left + area.left < d.right && top + area.top < d.bottom && top + area.top + tip.offsetHeight > d.top)
-            left = d.left - area.left > area.right - d.right ? Math.max(4, d.left - area.left - tip.offsetWidth - 4) : Math.min(area.width - tip.offsetWidth - 4, d.right - area.left + 4);
+          if (!d.width || !d.height || left + area.left + tip.offsetWidth <= d.left || left + area.left >= d.right ||
+              top + area.top >= d.bottom || top + area.top + tip.offsetHeight <= d.top) continue;
+          if (dock.matches('.rgv-context-row') || d.width >= area.width - 4) {
+            top = Math.max(4, d.top - area.top - tip.offsetHeight - 4);
+          } else {
+            left = Math.max(4, d.left - area.left - tip.offsetWidth - 4);
+          }
         }
         tip.style.inset = `${top}px auto auto ${left}px`;
       };
@@ -1476,8 +1492,12 @@
       if (event.detail === 1 && book.contains(event.target)) {
         const hit = graphSelection(event.target);
         if (hit) firstClick = {...hit,x:event.clientX,y:event.clientY};
-      } else if (event.detail === 2 && first?.view === active && Math.hypot(event.clientX-first.x,event.clientY-first.y) < 24) {
-        event.preventDefault(); event.stopPropagation(); deepDetail(first);
+      } else if (event.detail === 2 && first && Math.hypot(event.clientX-first.x,event.clientY-first.y) < 24) {
+        event.preventDefault(); event.stopPropagation();
+        if (first.view === active) {
+          if (!deepDetail(first) && cues.get(first.view).inspectable() && !cameras.get(first.view).options().inspector)
+            select(first.view, first.selection, {reframe:false, inspect:true});
+        }
       }
     };
     document.addEventListener('click', countClick, {signal, capture:true});
@@ -1500,14 +1520,14 @@
             : node ? { kind: 'node', id: node.dataset.node } : edge ? { kind: 'edge', id: edge.dataset.edge || edge.dataset.edgeLabel } : null;
           if (selection) {
             event.preventDefault(); const view = anchor.closest('.rgd-view');
-            // Selecting rebuilds the inspector lists, so note where the link was first.
-            const inspecting = !!anchor.closest('.rgd-focus-cue');
+            if (node && childOf(view, selection)) {
+              deepDetail({view, selection});
+              return;
+            }
             if (anchor.closest('.rgd-more')) cues.get(view).closeMore();
-            // A press on the drawing keeps the drawing where it is: the box stays under the pointer.
+            // Ordinary selections keep their position under the pointer.
             select(view, selection, {reframe: !anchor.closest('svg')});
-            // Following a relationship keeps reading in the panel; other links return to the canvas.
-            if (inspecting) cues.get(view).name.focus({ preventScroll: true });
-            else if (!direct) anchor.focus({ preventScroll: true });
+            if (!direct) anchor.focus({ preventScroll: true });
             else if (!anchor.closest('svg')) graphAnchor(view, bindings.get(view).objects.get(key(selection)))?.focus({ preventScroll: true });
             if (selections.get(view) === selection) saveNavigation(selectionHref(view, selection));
             return;
@@ -1547,19 +1567,14 @@
     }
     function deepDetail(selected) {
       if (!selected) return false;
-      const detail = bindings.get(selected.view).details.get(key(selected.selection));
-      const child = detail.querySelector('[data-rgd-child]');
-      if (child) {
-        if (key(selections.get(selected.view)) !== key(selected.selection)) {
-          const since = revision;
-          select(selected.view, selected.selection, {animate:false, reframe:false, silent:true});
-          if (revision !== since) return false;
-        }
-        enterView(byId.get(child.getAttribute('href').slice(1)), 'forward');
-      } else {
-        select(selected.view, selected.selection, {details:true, reframe:false});
-        saveNavigation(`#${detail.id}`);
+      const child = childOf(selected.view, selected.selection);
+      if (!child) return false;
+      if (key(selections.get(selected.view)) !== key(selected.selection)) {
+        const since = revision;
+        select(selected.view, selected.selection, {animate:false, reframe:false, silent:true});
+        if (revision !== since) return false;
       }
+      enterView(child, 'forward');
       return true;
     }
     book.addEventListener('focusin', event => {
@@ -1570,7 +1585,7 @@
       const selected = graphSelection(event.target);
       if (event.key === 'Enter' && selected && !event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault();
-        if (event.shiftKey) deepDetail(selected);
+        if (childOf(selected.view, selected.selection)) deepDetail(selected);
         else { select(selected.view, selected.selection); saveNavigation(selectionHref(selected.view, selected.selection)); }
       } else if (selected && event.key.startsWith('Arrow') && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
         const next = step(selected.view, selected.selection, event.key); event.preventDefault();
@@ -1634,7 +1649,8 @@
       if (tap.second) {
         // Some browsers deliver the ensuing click without the touch pointer's identity.
         suppressTap = {id:event.pointerId,x:event.clientX,y:event.clientY,time:event.timeStamp};
-        deepDetail(tap);
+        if (tap.view === active && !deepDetail(tap) && cues.get(tap.view).inspectable() && !cameras.get(tap.view).options().inspector)
+          select(tap.view, tap.selection, {reframe:false, inspect:true});
       } else lastTap = {object:tap.object,time:event.timeStamp};
     }, {signal});
     book.addEventListener('pointercancel',cancelTap,{signal});

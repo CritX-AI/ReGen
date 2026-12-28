@@ -16,7 +16,8 @@ Choose a Foundation profile by the information you need to keep. The `foundation
 | `test-discovery` | Test suites, case names, discovery status and ignored flags |
 | `assurance-case` | GSN nodes as `id,kind,status,statement,evidence,sha256` rows or Sphinx-Needs items. Reimporting rows starts a new case without support links. |
 | `examination` | Obligations as rows or Sphinx-Needs items, and cited artifacts as inventory entries |
-| `record` | Lifecycle, review, handoff, measurement, equivalence and other [supported records](agents/formats.md#critx-foundation). An ADD bundle projects its bound artifacts to an inventory or packet. |
+| `record` | Lifecycle, review, handoff, measurement, equivalence and other [supported records](agents/formats.md#critx-foundation). |
+| `add-bundle` | CritX ADD handoff bundles (`critx.add-bundle/1`). Project their bound artifacts to an inventory or packet. |
 
 To export an assurance case to `inventory` or `packet`, pass `--mapping inventory.json`. A citation specifies a path and digest. ReGen checks both against the supplied inventory to obtain the byte length. It refuses missing or conflicting bindings and never opens a path from the argument.
 
@@ -24,7 +25,7 @@ The CLI and MCP also accept `cert-policy` and `critx-cert-policy` for `policy`. 
 
 ## Find a checked conversion
 
-The [36 × 36 matrix](convert.md#supported-conversions) covers seven groups, with 332 direct pairs, 636 checked chains and 36 normalizations. The default build exposes 40 profiles, including `binder`, `add-bundle`, `yaml-frontmatter` and `toml-frontmatter` outside the grid. For a smaller build, check the [required features](features.md).
+The [37 × 37 matrix](convert.md#supported-conversions) covers seven groups, with 342 direct pairs, 646 checked chains and 37 normalizations. The default build exposes 40 profiles, including `binder`, `yaml-frontmatter` and `toml-frontmatter` outside the grid. For a smaller build, check the [required features](features.md).
 
 ```sh
 regen capabilities --select formats
@@ -240,7 +241,7 @@ regen convert --from csv --to sql-sqlite --input readings.csv --output dump
 regen convert --from sql-sqlite --via auto --to commonmark --input dump/result.sql --output table
 ```
 
-Both dump profiles have routes to and from all 36 matrix profiles. A destination still requires its own columns. For example, a Compose service table cannot supply Sphinx-Needs requirements.
+Both dump profiles accept data from all 37 matrix profiles. An ADD bundle can supply inventory rows for a dump, but those rows alone cannot reconstruct the bundle. A destination still requires its own columns. For example, a Compose service table cannot supply Sphinx-Needs requirements.
 
 ### The typed form
 

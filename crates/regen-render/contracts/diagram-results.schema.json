@@ -59,6 +59,7 @@
               "kanban",
               "deployment",
               "dependency_graph",
+              "bubble_graph",
               "uml_class",
               "database_schema",
               "architecture_delta",

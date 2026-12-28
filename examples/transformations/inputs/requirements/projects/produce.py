@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The requirement documents of the four synthetic example projects.
 
-Start with the records.json shipped for each project: a satellite, a motorway driving
-function, a medical scanner and a factory robot.
+Each set starts with synthetic records.json inputs and an explicit structural mapping.
+The chains exercise distinct combinations of reconstruction and loss policies.
 
   run   --binary REGEN --work-dir DIR --output DIR [--traces DIR]
         write the documents, records and named files to a separate directory
@@ -44,14 +44,14 @@ RUN_EXCLUDED = ("command", "working_directory", "source_hashes", "source_changed
 RESOURCES = ("mapping.json", "loss.json", "ubproject.toml")
 # A project: the document its production ends in, then its chain as (label, title, from file, format, to file, format, read back).
 PROJECTS = {
-    "satellite": {
+    "set-d": {
         "title": "Requirements into a model",
-        "first": ("satellite.reqif", "reqif"),
-        "steps": [("Model", "ReqIF into a SysML v2 model", "satellite.reqif", "reqif", "satellite.sysml", "sysml", True),
-                  ("Document", "ReqIF into Sphinx-Needs RST", "satellite.reqif", "reqif", "requirements.rst", "rst-needs", False)],
-        "records": ("satellite.reqif", "reqif"),
+        "first": ("set-d.reqif", "reqif"),
+        "steps": [("Model", "ReqIF into a SysML v2 model", "set-d.reqif", "reqif", "set-d.sysml", "sysml", True),
+                  ("Document", "ReqIF into Sphinx-Needs RST", "set-d.reqif", "reqif", "requirements.rst", "rst-needs", False)],
+        "records": ("set-d.reqif", "reqif"),
     },
-    "automotive": {
+    "set-b": {
         "title": "The exchange round trip",
         "first": ("exchange.reqif", "reqif"),
         "steps": [("Import", "ReqIF into Sphinx-Needs RST", "exchange.reqif", "reqif", "requirements.rst", "rst-needs", False),
@@ -59,19 +59,19 @@ PROJECTS = {
                   ("Model", "ReqIF into a SysML v2 model", "exchange.reqif", "reqif", "supervisor.sysml", "sysml", False)],
         "records": ("response.reqif", "reqif"),
     },
-    "medical": {
+    "set-c": {
         "title": "Documents into a delivery",
         "first": ("software-requirements.rst", "rst-needs"),
         "steps": [("Export", "Sphinx-Needs RST into ReqIF", "software-requirements.rst", "rst-needs", "delivery.reqif", "reqif", True),
                   ("Model", "ReqIF into a SysML v2 model", "delivery.reqif", "reqif", "acquisition-gate.sysml", "sysml", False)],
         "records": ("delivery.reqif", "reqif"),
     },
-    "amr": {
+    "set-a": {
         "title": "Out to an exchange file and back",
         "first": ("requirements.rst", "rst-needs"),
-        "steps": [("Export", "Sphinx-Needs RST into ReqIF", "requirements.rst", "rst-needs", "amr.reqif", "reqif", False),
-                  ("Import", "ReqIF back into Sphinx-Needs RST", "amr.reqif", "reqif", "requirements.returned.rst", "rst-needs", True),
-                  ("Model", "ReqIF into a SysML v2 model", "amr.reqif", "reqif", "motion-gate.sysml", "sysml", False)],
+        "steps": [("Export", "Sphinx-Needs RST into ReqIF", "requirements.rst", "rst-needs", "set-a.reqif", "reqif", False),
+                  ("Import", "ReqIF back into Sphinx-Needs RST", "set-a.reqif", "reqif", "requirements.returned.rst", "rst-needs", True),
+                  ("Model", "ReqIF into a SysML v2 model", "set-a.reqif", "reqif", "batch.sysml", "sysml", False)],
         "records": ("requirements.returned.rst", "rst-needs"),
     },
 }

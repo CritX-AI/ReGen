@@ -268,6 +268,7 @@ pub struct Drawing {
 }
 #[derive(Clone, Copy)]
 pub(super) struct DrawMode<'a> {
+    pub views: &'a [View],
     pub preview: bool,
     pub colors: Option<(&'a super::palette::ViewColors, &'a super::palette::Frame)>,
     /// Zero is the widest arrangement of a view; narrower ones follow. Each
@@ -279,6 +280,7 @@ pub(super) struct DrawMode<'a> {
 impl DrawMode<'_> {
     #[cfg(test)]
     pub const INTERACTIVE: Self = Self {
+        views: &[],
         preview: false,
         colors: None,
         arrangement: 0,
@@ -438,6 +440,7 @@ impl<'a> Canvas<'a> {
             .first()
             .ok_or_else(|| invalid("missing case paint"))?;
         let mode = DrawMode {
+            views: &[],
             preview: false,
             colors: Some((colors, frame)),
             arrangement: 0,
@@ -479,9 +482,10 @@ impl<'a> Canvas<'a> {
         self.out.number(value)
     }
     pub fn text(&mut self, x: f64, y: f64, text: &str, role: &str, anchor: &str) -> Result<()> {
-        self.positioned_text(x, y, text, role, anchor, None)
+        self.positioned_text(x, y, text, role, anchor, None, None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn positioned_text(
         &mut self,
         x: f64,
@@ -490,6 +494,7 @@ impl<'a> Canvas<'a> {
         role: &str,
         anchor: &str,
         measure: Option<f64>,
+        size: Option<&str>,
     ) -> Result<()> {
         if !matches!(role, "name" | "technical" | "group" | "label" | "prose")
             || !matches!(anchor, "start" | "middle" | "end")
@@ -511,6 +516,10 @@ impl<'a> Canvas<'a> {
         if let Some(width) = measure {
             self.raw("\" data-title-width=\"")?;
             self.number(width)?;
+        }
+        if let Some(size) = size {
+            self.raw("\" data-rgd-size=\"")?;
+            self.raw(size)?;
         }
         if anchor != "start" {
             self.raw("\" text-anchor=\"")?;
@@ -767,7 +776,18 @@ impl<'a> Canvas<'a> {
         width: f64,
         anchor: &str,
     ) -> Result<()> {
-        self.positioned_text(x, y, value, "name", anchor, Some(width))
+        self.positioned_text(x, y, value, "name", anchor, Some(width), None)
+    }
+    pub(super) fn name_sized(
+        &mut self,
+        x: f64,
+        y: f64,
+        value: &str,
+        width: f64,
+        anchor: &str,
+        size: Option<&str>,
+    ) -> Result<()> {
+        self.positioned_text(x, y, value, "name", anchor, Some(width), size)
     }
     /// Native geometry only. All path coordinates are computed by the layout.
     pub(super) fn shape_path(

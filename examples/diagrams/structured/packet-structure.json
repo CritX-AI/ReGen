@@ -1,5 +1,6 @@
 {
   "format": "regen.diagram/1",
+  "interactive": true,
   "id": "packet-structure",
   "title": "Pressure telemetry header",
   "description": "This illustrative 96-bit header carries channel identity, sample quality and acquisition time. The ruler counts bit boundaries from the left.",
