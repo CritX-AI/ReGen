@@ -13,6 +13,7 @@ Start with the features for your inputs and outputs:
 | Feature | Selected route |
 | --- | --- |
 | `json` | Unique-key UTF-8 JSON with exact numeric tokens and borrowed source views |
+| `foundation` | CritX record shapes and projections, using [Apache-2.0 constraints](NOTICE) and JSON without a Foundation dependency |
 | `jsonl` | Ordered physical-line JSON records; selects JSON |
 | `yaml` | Selected YAML core/string-key profile; selects JSON and explicit pinned YAML dependencies |
 | `toml` | Selected TOML 1.1 operations; selects JSON and pinned TOML dependencies |

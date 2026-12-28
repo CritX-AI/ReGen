@@ -1600,8 +1600,6 @@ mod first_use {
                 "components.html=components.html",
                 "--source",
                 "reader.js=reader.js",
-                "--source",
-                "presentation.js.html=presentation.js",
             ]);
             assert!(!refused.status.success());
             let failure = json(&refused);
@@ -1652,8 +1650,6 @@ mod first_use {
             "components.html=components.html",
             "--source",
             "reader.js=reader.js",
-            "--source",
-            "presentation.js.html=presentation.js",
         ]);
         let selected = starter.run(&args);
         assert!(selected.status.success(), "{}", json(&selected));
@@ -1665,7 +1661,7 @@ mod first_use {
         for file in [
             "home.json",
             "page.html",
-            "presentation.js",
+            "reader.js",
             "components.html",
             "site.json",
         ] {

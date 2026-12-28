@@ -52,7 +52,7 @@ Use only [trusted sources and templates](assumptions.md#ID-RG-AoU-2). Open the p
 ```sh
 regen editor-session --root . --report-root public --report regen-site.json \
   --config site.json --source components.html=components.html \
-  --source presentation.js.html=presentation.js --source reader.js=reader.js \
+  --source reader.js=reader.js \
   --json > editor-session.json
 ```
 
@@ -154,7 +154,7 @@ A live guide refreshes after a successful rebuild in the same session with uncha
 The landing template owns its title, links and example cards. Use Alt+click or select **Open in VSCodium** after Ctrl+click to open the corresponding tag in `libraries/regen-docs/templates/landing.html`. For the generated **From deployment requirements to a design review** figure, Ctrl+click a box or label in the drawing, then choose **Open in VSCodium** to select `page.data.showcase` and choose a source. Alt+click selects the same expression without opening the picker. In VSCodium, click **ReGen: Trace showcase sources** above the expression or run **ReGen: Trace Showcase Sources** there. Use the drawing rather than a result button or an open panel: the reader creates or moves those controls after loading the page.
 
 - To change an acceptance value, choose **Deployment requirements**. **Design and readback** shows how each ID selects a design field. **Report template** opens `deployment-report.html`.
-- For the routing check, open **Pod template**, **Launch settings** or **Launch plan**. The **Workload projections** entry leads to the NixOS and Quadlet readers.
+- **Workload projections** opens the code for the Kubernetes and Podman Quadlet projections. Compare the reconstructed Compose stack with the original service definitions.
 - To change the example’s title or stages, follow **Title and stages** to the Rust producer. For box layout, styling or interaction, choose the corresponding renderer source. These are entry points in your checkout, not a byte map from each drawn glyph. Rebuild the CLI after changing compiled code.
 - **Measured record** opens the generated model for inspection. After changing a measured input or the producer, run `regen documentation --record-showcase .` from the checkout using the matching executable. This rewrites the model and captures. Review the changes before committing. A normal preview rebuild checks the input digests and keeps the last good page until they match.
 

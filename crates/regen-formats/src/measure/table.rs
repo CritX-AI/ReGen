@@ -123,9 +123,10 @@ pub(crate) fn status(table: &Table, kind: &str) -> &'static str {
 pub(crate) fn sources_of(table: &Table, target: &[String]) -> Vec<String> {
     let mut sources: Vec<String> = Vec::new();
     for rule in &table.rules {
-        if let (TableEffect::Mapped { target: declared }, Some(source)) =
-            (&rule.effect, source_kind(rule))
+        if rule.universe == "typed_values"
+            && let TableEffect::Mapped { target: declared } = &rule.effect
             && declared == target
+            && let Some(source) = source_kind(rule)
             && !sources.contains(&source)
         {
             sources.push(source);
@@ -301,13 +302,25 @@ pub fn table_metrics(
             )
         }
     }));
+    // A wildcard names a target, but supplies no named source kind for a collapse.
     let mut written: Vec<(String, Vec<String>)> = Vec::new();
-    for rule in &table.rules {
-        if let (Some(target), Some(source)) = (target_kind(rule), source_kind(rule)) {
-            match written.iter_mut().find(|(known, _)| *known == target) {
-                Some((_, sources)) => sources.push(source),
-                None => written.push((target, vec![source])),
+    for rule in table
+        .rules
+        .iter()
+        .filter(|rule| rule.universe == "typed_values")
+    {
+        let Some(target) = target_kind(rule) else {
+            continue;
+        };
+        match written.iter_mut().find(|(known, _)| *known == target) {
+            Some((_, sources)) => {
+                if let Some(source) = source_kind(rule)
+                    && !sources.contains(&source)
+                {
+                    sources.push(source);
+                }
             }
+            None => written.push((target, source_kind(rule).into_iter().collect())),
         }
     }
     metrics.push(declared(match target_model {
@@ -368,7 +381,7 @@ pub fn table_metrics(
     }));
     let collapses: Vec<&(String, Vec<String>)> = written
         .iter()
-        .filter(|(_, sources)| sources.iter().any(|source| *source != sources[0]))
+        .filter(|(_, sources)| sources.len() > 1)
         .collect();
     metrics.push(declared(
         Metric::count(

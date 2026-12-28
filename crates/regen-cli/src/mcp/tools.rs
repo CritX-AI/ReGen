@@ -201,7 +201,7 @@ Artifact: {{\"content\": text}} or {{\"content_base64\": RFC 4648}}, <={artifact
 Views default to summary with digest. Use detail full or select. max_result_bytes defaults to {DEFAULT_RESULT}. \
 regen_convert returns <={inline_kib} KiB inline; more: `regen convert`. evidence summary/complete adds regen-summary.json or regen-evidence.zip as a resource. \
 A refusal (isError) gives the command's failure and next action. No caller file is written{}. \
-No composite score. Metrics are development signals: not qualification, Domain Acceptance or permission to publish.",
+No composite score. Metrics are development signals: not qualification, domain acceptance or permission to publish.",
         if rooted {
             ", or {\"file\": path under fixed root}"
         } else {

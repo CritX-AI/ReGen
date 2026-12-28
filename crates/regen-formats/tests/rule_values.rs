@@ -52,6 +52,38 @@ const REWRITING: Adapter = Adapter {
 };
 
 #[test]
+fn round_trip_and_witness_metadata_obey_the_published_character_limits() {
+    let schema: Value = serde_json::from_slice(rules::SCHEMA_BYTES).unwrap();
+    let mut doc = serde_json::to_value(Table::of(&REWRITING)).unwrap();
+    doc["held_by"] = json!([{"test":"check","file":"test.rs","corpus":""}]);
+    doc["round_trip"] = json!({"inverse":"back","preformatted":"","otherwise":"","except":""});
+    for (field, minimum, limit) in [
+        ("/round_trip/inverse", 0, 64),
+        ("/round_trip/preformatted", 0, 32),
+        ("/round_trip/otherwise", 0, 32),
+        ("/round_trip/except", 0, 96),
+        ("/held_by/0/test", 1, 96),
+        ("/held_by/0/file", 1, 128),
+        ("/held_by/0/corpus", 0, 128),
+    ] {
+        let original = doc.pointer_mut(field).unwrap().take();
+        for size in [0, 1, limit - 1, limit, limit + 1] {
+            *doc.pointer_mut(field).unwrap() = json!("é".repeat(size));
+            let native = Table::parse(&serde_json::to_vec(&doc).unwrap());
+            let schema_check = check::conforms(&schema, &doc);
+            let accepted = (minimum..=limit).contains(&size);
+            assert_eq!(native.is_ok(), accepted, "{field} at {size}: {native:?}");
+            assert_eq!(
+                schema_check.is_ok(),
+                accepted,
+                "{field} at {size}: {schema_check:?}"
+            );
+        }
+        *doc.pointer_mut(field).unwrap() = original;
+    }
+}
+
+#[test]
 fn a_rule_that_rewrites_its_value_is_a_mapped_rule() {
     // The lookup of an observed pair finds it as it finds a carrying rule; nothing excluded is it.
     assert_eq!(

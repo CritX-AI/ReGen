@@ -159,6 +159,20 @@ class GuidePageCheck(unittest.TestCase):
                 self.put("guide/extra/index.html", f'<a id="local" href="{href}">Broken</a>')
                 self.assertEqual(self.missing(), {"internal links and fragments"})
 
+    def test_vector_figure_preferred_over_bitmap_without_banning_screen_captures(self):
+        base = 'guide/assets/source/assets/readme'
+        self.put(f'{base}/chain.svg', '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0H2"/></svg>')
+        self.put(f'{base}/chain.png', 'raster alternative')
+        self.put('guide/assets/screenshot.png', 'screen capture')
+        self.put('guide/extra/index.html', '<img src="../assets/screenshot.png">'
+                 '<img src="../assets/source/assets/readme/chain.svg">'
+                 '<a href="../assets/source/assets/readme/chain.png">PNG</a>')
+        self.assertEqual(self.missing(), set())
+        self.put(f'{base}/chain.svg', '<svg xmlns="http://www.w3.org/2000/svg"><image href="chain.png"/></svg>')
+        self.assertEqual(self.missing(), {'vector illustrations'})
+        self.put('guide/extra/index.html', '<img src="../assets/source/assets/readme/chain.png">')
+        self.assertEqual(self.missing(), {'vector illustrations'})
+
     def test_matrix_requires_all_thirty_six_formats_on_both_axes_and_in_every_row(self):
         matrix = json.loads((agent_index.ROOT / pages.MATRIX).read_bytes())
         for key in ("columns", "rows", "cells"):

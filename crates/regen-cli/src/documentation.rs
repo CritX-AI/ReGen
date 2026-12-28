@@ -7064,8 +7064,10 @@ mod tests {
                     r#"<a class="site-title" href=".&#x2F;index.html">Source documentation</a>"#
                 )
         );
-        let (directory, args) =
-            generic_consumer("# Routes\n\nVerify [C++](nobr) and [C++20 ABI](nobr:) spans.\n", &[]);
+        let (directory, args) = generic_consumer(
+            "# Routes\n\nVerify [C++](nobr) and [C++20 ABI](nobr:) spans.\n",
+            &[],
+        );
         run(&args).unwrap();
         let html = fs::read_to_string(directory.0.join("stage/guide/index.html")).unwrap();
         assert!(html.contains(r#"<span class="cx-nobr">C++</span>"#));

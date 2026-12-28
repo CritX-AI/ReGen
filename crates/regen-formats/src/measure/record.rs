@@ -35,6 +35,9 @@ pub struct Part {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
 }
+/// The listing cap does not restrict the population counted by a metric.
+pub(super) const MAX_PARTS: usize = 64;
+
 /// At most 96 characters of a breakdown key.
 fn key(text: impl Into<String>) -> String {
     super::clip(&text.into(), 96)
@@ -266,7 +269,7 @@ impl Metric {
     }
     /// At most 64 breakdown rows are kept; the value above them stays exact.
     pub fn parts(mut self, parts: impl IntoIterator<Item = Part>) -> Self {
-        self.parts = parts.into_iter().take(64).collect();
+        self.parts = parts.into_iter().take(MAX_PARTS).collect();
         self
     }
     pub fn passed(&self) -> bool {

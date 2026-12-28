@@ -556,7 +556,11 @@ pub(super) fn emit_salt(spec: &WorkloadSpec) -> Vec<u8> {
         let _ = writeln!(out, "    - name: {}", yaml_scalar(&svc.id));
         let _ = writeln!(out, "    - image: {}", yaml_scalar(&svc.image));
         if let Some(ep) = &svc.entrypoint {
-            out.push_str("    - entrypoint:\n");
+            out.push_str(if ep.is_empty() {
+                "    - entrypoint: []\n"
+            } else {
+                "    - entrypoint:\n"
+            });
             for item in ep {
                 let _ = writeln!(out, "        - {}", yaml_scalar(item));
             }

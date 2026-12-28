@@ -110,28 +110,38 @@ pub(super) fn check_size(raw: &[u8], limits: &MapLimits) -> Result<()> {
     Ok(())
 }
 
-fn bind_optional_source(
-    path: &str,
-    sources: &BTreeMap<String, Vec<u8>>,
-    used: &mut BTreeMap<String, Source>,
+// Several test runs can cite the same source. Count lines lazily: a summary
+// without coordinates can bind arbitrary bytes, but a later line must still resolve.
+fn bind_optional_source<'s, 'm>(
+    eval: &'m mut super::Eval<'s>,
+    lines: &mut BTreeMap<&'s str, usize>,
+    file: &FileCoverage,
     max_line: Option<usize>,
-) -> Result<Option<String>> {
-    let Some(bytes) = sources.get(path) else {
+) -> Result<Option<&'m str>> {
+    let sources = eval.sources;
+    let Some((uri, _)) = sources.get_key_value(&file.path) else {
         return Ok(None);
     };
-    if let Some(line_num) = max_line
-        && line_num > 0
-    {
-        let text = std::str::from_utf8(bytes).map_err(|_err| {
-            fault(
-                "mapping_source_encoding",
-                1,
-                None,
-                "bound coverage source must be UTF-8",
-            )
-            .in_phase(DiagnosticPhase::Input)
-        })?;
-        let line_count = text.lines().count();
+    let bytes = eval
+        .bind(uri, 1, Some(file.span.start))
+        .map_err(|error| error.in_phase(DiagnosticPhase::Input))?;
+    if let Some(line_num) = max_line.filter(|&n| n > 0) {
+        let line_count = if let Some(&count) = lines.get(uri.as_str()) {
+            count
+        } else {
+            let text = std::str::from_utf8(bytes).map_err(|_err| {
+                fault(
+                    "mapping_source_encoding",
+                    1,
+                    None,
+                    "bound coverage source must be UTF-8",
+                )
+                .in_phase(DiagnosticPhase::Input)
+            })?;
+            let count = text.lines().count();
+            lines.insert(uri.as_str(), count);
+            count
+        };
         if line_num > line_count {
             return Err(fault(
                 "coverage_line_out_of_bounds",
@@ -142,24 +152,15 @@ fn bind_optional_source(
             .in_phase(DiagnosticPhase::Input));
         }
     }
-    let digest = sha256(bytes);
-    used.entry(path.to_owned()).or_insert_with(|| Source {
-        uri: path.to_owned(),
-        sha256: digest.clone(),
-        length: bytes.len(),
-    });
-    Ok(Some(digest))
+    Ok(eval.used.get(uri).map(|source| source.sha256.as_str()))
 }
 
 #[expect(
     clippy::too_many_lines,
     reason = "J-INTERFACE: single-pass LCOV record parser keeps record state machine cohesive"
 )]
-fn parse_lcov(
-    raw: &[u8],
-    limits: &MapLimits,
-    cancel: &dyn Cancellation,
-) -> Result<Vec<FileCoverage>> {
+fn parse_lcov(raw: &[u8], eval: &super::Eval<'_>) -> Result<Vec<FileCoverage>> {
+    let limits = eval.limits;
     check_size(raw, limits)?;
     let text = std::str::from_utf8(raw).map_err(|_err| {
         fault("lcov_utf8", 1, None, "LCOV input must be valid UTF-8")
@@ -168,12 +169,11 @@ fn parse_lcov(
     let mut files = Vec::new();
     let mut current: Option<FileCoverage> = None;
     let mut offset = 0usize;
-    let mut work = limits.work;
     for raw_line in text.split_inclusive('\n') {
-        crate::source::check_cancel(cancel)?;
-        work = work.checked_sub(1).ok_or_else(|| {
+        crate::source::check_cancel(eval.cancel)?;
+        eval.work.set(eval.work.get().checked_sub(1).ok_or_else(|| {
             limit(1, Some(offset), MapLimit::Work).in_phase(DiagnosticPhase::Input)
-        })?;
+        })?);
         let line_start = offset;
         let line_end = offset + raw_line.len();
         offset = line_end;
@@ -240,8 +240,8 @@ fn parse_lcov(
                     fault("lcov_syntax", 1, Some(line_start), "DA outside SF record")
                         .in_phase(DiagnosticPhase::Input)
                 })?;
-                let parts: Vec<&str> = body.split(',').collect();
-                let (Some(ln_s), Some(hits_s)) = (parts.first(), parts.get(1)) else {
+                let mut parts = body.split(',');
+                let (Some(ln_s), Some(hits_s)) = (parts.next(), parts.next()) else {
                     return Err(
                         fault("lcov_syntax", 1, Some(line_start), "DA requires line,hits")
                             .in_phase(DiagnosticPhase::Input),
@@ -272,9 +272,9 @@ fn parse_lcov(
                     fault("lcov_syntax", 1, Some(line_start), "BRDA outside SF record")
                         .in_phase(DiagnosticPhase::Input)
                 })?;
-                let parts: Vec<&str> = body.split(',').collect();
+                let mut parts = body.split(',');
                 let (Some(ln_s), Some(blk), Some(br), Some(taken_s)) =
-                    (parts.first(), parts.get(1), parts.get(2), parts.get(3))
+                    (parts.next(), parts.next(), parts.next(), parts.next())
                 else {
                     return Err(fault(
                         "lcov_syntax",
@@ -292,7 +292,7 @@ fn parse_lcov(
                         fault("lcov_syntax", 1, Some(line_start), "BRDA line must be >= 1")
                             .in_phase(DiagnosticPhase::Input)
                     })?;
-                let taken = if *taken_s == "-" {
+                let taken = if taken_s == "-" {
                     0
                 } else {
                     taken_s.parse::<u64>().map_err(|_err| {
@@ -306,7 +306,7 @@ fn parse_lcov(
                     })?
                 };
                 rec.branches
-                    .push((ln, (*blk).to_owned(), (*br).to_owned(), taken));
+                    .push((ln, blk.to_owned(), br.to_owned(), taken));
             }
             "LF" | "LH" | "BRF" | "BRH" => {
                 let rec = current.as_mut().ok_or_else(|| {
@@ -444,7 +444,7 @@ fn parse_cobertura(
         )
         .in_phase(DiagnosticPhase::Input));
     }
-    let mut by_file: BTreeMap<String, FileCoverage> = BTreeMap::new();
+    let mut by_file: BTreeMap<&str, FileCoverage> = BTreeMap::new();
     for idx in 0..doc.elements() {
         crate::source::check_cancel(cancel)?;
         let el = doc.element(idx);
@@ -466,13 +466,16 @@ fn parse_cobertura(
                 )
                 .in_phase(DiagnosticPhase::Input)
             })?;
-        let entry = by_file
-            .entry(filename.to_owned())
-            .or_insert_with(|| FileCoverage {
-                path: filename.to_owned(),
-                span: el.span.clone(),
-                ..FileCoverage::default()
-            });
+        if by_file.len() >= limits.rows && !by_file.contains_key(filename) {
+            return Err(
+                limit(1, Some(el.span.start), MapLimit::Rows).in_phase(DiagnosticPhase::Input)
+            );
+        }
+        let entry = by_file.entry(filename).or_insert_with(|| FileCoverage {
+            path: filename.to_owned(),
+            span: el.span.clone(),
+            ..FileCoverage::default()
+        });
         // Inspect direct <lines>/<line> descendants under this <class>.
         for child in &el.children {
             let crate::xml::Child::Element(ci) = child else {
@@ -690,26 +693,67 @@ fn parse_llvm_cov(
     Ok(out)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "J-INTERFACE: builds both mapped-report rows and critx.coverage-report/1 summary in one pass"
-)]
-fn build_coverage_outputs(
+#[derive(Default)]
+struct Counts {
+    lf: usize,
+    lh: usize,
+    brf: usize,
+    brh: usize,
+}
+
+struct CheckedFile<'a> {
+    file: FileCoverage,
+    digest: Option<&'a str>,
+    counts: Counts,
+    detail: Option<&'static str>,
+    missed: bool,
+}
+
+struct Coverage<T> {
+    sources: Vec<Source>,
+    rows: Vec<T>,
+    total: Counts,
+}
+
+// Validate all totals for both products, but materialize only the requested one.
+fn checked_coverage<T>(
     producer: BuiltinFormat,
     raw: &[u8],
-    files: Vec<FileCoverage>,
     sources: &BTreeMap<String, Vec<u8>>,
     limits: &MapLimits,
-) -> Result<(Report, Value)> {
-    let mut used = BTreeMap::new();
-    let mut lines_total = 0usize;
-    let mut lines_covered = 0usize;
-    let mut branches_total = 0usize;
-    let mut branches_covered = 0usize;
-    let mut file_summaries = Vec::with_capacity(files.len());
+    cancel: &dyn Cancellation,
+    mut project: impl FnMut(CheckedFile<'_>) -> T,
+) -> Result<Coverage<T>> {
+    let mut eval = super::Eval::new(limits, sources, cancel);
+    let files = match producer {
+        BuiltinFormat::Lcov => parse_lcov(raw, &eval)?,
+        BuiltinFormat::Cobertura => {
+            #[cfg(feature = "xml")]
+            {
+                parse_cobertura(raw, limits, cancel)?
+            }
+            #[cfg(not(feature = "xml"))]
+            {
+                return Err(Error::new(
+                    regen_core::contracts::Disposition::Unsupported,
+                    "xml_unavailable",
+                    "enable the xml feature to read Cobertura XML",
+                ));
+            }
+        }
+        BuiltinFormat::LlvmCov => parse_llvm_cov(raw, limits, cancel)?,
+        _ => {
+            return Err(Error::invalid(
+                "coverage_format",
+                "critx.coverage-report/1 requires lcov, cobertura, or llvm-cov",
+            ));
+        }
+    };
+    let mut lines = BTreeMap::new();
     let mut rows = Vec::with_capacity(files.len());
-
+    let mut total = Counts::default();
     for fc in files {
+        crate::source::check_cancel(cancel)?;
         let max_line = fc
             .lines
             .keys()
@@ -717,7 +761,7 @@ fn build_coverage_outputs(
             .copied()
             .max(fc.branches.iter().map(|b| b.0).max())
             .max(fc.last_branch_line);
-        let src_digest = bind_optional_source(&fc.path, sources, &mut used, max_line)?;
+        let digest = bind_optional_source(&mut eval, &mut lines, &fc, max_line)?;
         let lf = fc.declared_lf.unwrap_or(fc.lines.len());
         let line_hits = fc.lines.values().filter(|&&h| h > 0).count();
         let branch_hits = fc.branches.iter().filter(|b| b.3 > 0).count();
@@ -743,33 +787,40 @@ fn build_coverage_outputs(
             )
             .in_phase(DiagnosticPhase::Input));
         }
-        lines_total = coverage_sum(lines_total, lf)?;
-        lines_covered = coverage_sum(lines_covered, lh)?;
-        branches_total = coverage_sum(branches_total, brf)?;
-        branches_covered = coverage_sum(branches_covered, brh)?;
-
-        let uncovered_lines: Vec<usize> = fc
-            .lines
-            .iter()
-            .filter_map(|(&ln, &hits)| (hits == 0).then_some(ln))
-            .collect();
-        let mut uncovered_branches = fc.branch_misses;
-        uncovered_branches.extend(
-            fc.branches
-                .iter()
-                .filter(|b| b.3 == 0)
-                .map(|(ln, blk, br, _)| json!({"line": ln, "block": blk, "branch": br})),
-        );
+        total.lf = coverage_sum(total.lf, lf)?;
+        total.lh = coverage_sum(total.lh, lh)?;
+        total.brf = coverage_sum(total.brf, brf)?;
+        total.brh = coverage_sum(total.brh, brh)?;
+        let branch_miss = !fc.branch_misses.is_empty() || branch_hits < fc.branches.len();
         let detail = if producer == BuiltinFormat::Cobertura && brf > 0 {
             Some("aggregate_only")
-        } else if brh < brf && uncovered_branches.is_empty() {
+        } else if brh < brf && !branch_miss {
             Some("unavailable")
         } else {
             None
         };
+        let missed = branch_miss || line_hits < fc.lines.len() || lh < lf || brh < brf;
+        rows.push(project(CheckedFile {
+            file: fc,
+            digest,
+            counts: Counts { lf, lh, brf, brh },
+            detail,
+            missed,
+        }));
+    }
+    Ok(Coverage {
+        sources: eval.used.into_values().collect(),
+        rows,
+        total,
+    })
+}
 
+impl CheckedFile<'_> {
+    fn mapped(self, producer: BuiltinFormat) -> Row {
+        let fc = self.file;
+        let Counts { lf, lh, brf, brh } = self.counts;
         let mut fields = Fields::new();
-        if let Some(label) = detail {
+        if let Some(label) = self.detail {
             fields.insert(
                 "branch_detail".into(),
                 selected(json!(label), fc.span.clone()),
@@ -786,15 +837,7 @@ fn build_coverage_outputs(
         fields.insert(
             "level".into(),
             selected(
-                json!(if uncovered_lines.is_empty()
-                    && uncovered_branches.is_empty()
-                    && lh == lf
-                    && brh == brf
-                {
-                    "note"
-                } else {
-                    "warning"
-                }),
+                json!(if self.missed { "warning" } else { "note" }),
                 fc.span.clone(),
             ),
         );
@@ -815,70 +858,51 @@ fn build_coverage_outputs(
                 fc.span.clone(),
             ),
         );
-        rows.push(Row {
+        Row {
             sarif: true,
             #[cfg(feature = "xml")]
             implicit: None,
             run_index: None,
-            non_file_locations: usize::from(src_digest.is_none()),
-            bytes: fc.span.clone(),
+            non_file_locations: usize::from(self.digest.is_none()),
+            bytes: fc.span,
             fields,
             locations: Vec::new(),
-        });
-
-        let mut summary = json!({
-            "path": fc.path,
-            "source_sha256": src_digest,
-            "lines_found": lf,
-            "lines_hit": lh,
-            "branches_found": brf,
-            "branches_hit": brh,
-            "uncovered_lines": uncovered_lines,
-            "uncovered_branches": uncovered_branches,
-        });
-        if let Some(label) = detail
-            && let Some(obj) = summary.as_object_mut()
-        {
-            obj.insert("branch_detail".into(), json!(label));
         }
-        file_summaries.push(summary);
     }
 
-    let used_vec: Vec<Source> = used.into_values().collect();
-    let coverage_doc = json!({
-        "format": COVERAGE_REPORT_FORMAT,
-        "producer_format": producer.as_str(),
-        "input": { "bytes": raw.len(), "sha256": sha256(raw) },
-        "sources": used_vec,
-        "summary": {
-            "files": file_summaries.len(),
-            "lines_found": lines_total,
-            "lines_hit": lines_covered,
-            "branches_found": branches_total,
-            "branches_hit": branches_covered,
-        },
-        "files": file_summaries,
-        "scope": "Offline parsed coverage inventory. No test execution or certification authority.",
-    });
-
-    let report = Report {
-        format: "regen.mapped-report/1",
-        limits: *limits,
-        sources: used_vec,
-        column_units: Vec::new(),
-        newline_rules: Vec::new(),
-        failed_invocations: Vec::new(),
-        junit_line_base: None,
-        junit_implicit_pass: None,
-        ignored_case_children: BTreeMap::new(),
-        dialect: "sarif@2.1.0".to_owned(),
-        rows,
-        completion: None,
-        completed_subjects: None,
-        omissions: None,
-    };
-
-    Ok((report, coverage_doc))
+    fn summary(self) -> Value {
+        let fc = self.file;
+        let uncovered_lines = fc
+            .lines
+            .into_iter()
+            .filter(|(_, hits)| *hits == 0)
+            .map(|(ln, _)| Value::from(ln))
+            .collect();
+        let mut uncovered_branches = fc.branch_misses;
+        uncovered_branches.extend(
+            fc.branches
+                .into_iter()
+                .filter(|b| b.3 == 0)
+                .map(|(ln, blk, br, _)| json!({"line": ln, "block": blk, "branch": br})),
+        );
+        let mut summary = serde_json::Map::from_iter([
+            ("path".to_owned(), Value::String(fc.path)),
+            ("source_sha256".to_owned(), json!(self.digest)),
+            ("lines_found".to_owned(), self.counts.lf.into()),
+            ("lines_hit".to_owned(), self.counts.lh.into()),
+            ("branches_found".to_owned(), self.counts.brf.into()),
+            ("branches_hit".to_owned(), self.counts.brh.into()),
+            ("uncovered_lines".to_owned(), Value::Array(uncovered_lines)),
+            (
+                "uncovered_branches".to_owned(),
+                Value::Array(uncovered_branches),
+            ),
+        ]);
+        if let Some(label) = self.detail {
+            summary.insert("branch_detail".into(), json!(label));
+        }
+        Value::Object(summary)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -1863,28 +1887,15 @@ pub fn map_builtin(
     cancel: &dyn Cancellation,
 ) -> Result<Report> {
     let report = match format {
-        BuiltinFormat::Lcov => {
-            let files = parse_lcov(raw, limits, cancel)?;
-            build_coverage_outputs(format, raw, files, sources, limits)?.0
-        }
-        BuiltinFormat::Cobertura => {
-            #[cfg(feature = "xml")]
-            {
-                let files = parse_cobertura(raw, limits, cancel)?;
-                build_coverage_outputs(format, raw, files, sources, limits)?.0
+        BuiltinFormat::Lcov | BuiltinFormat::Cobertura | BuiltinFormat::LlvmCov => {
+            let coverage = checked_coverage(format, raw, sources, limits, cancel, |file| {
+                file.mapped(format)
+            })?;
+            Report {
+                sources: coverage.sources,
+                rows: coverage.rows,
+                ..Report::empty("sarif@2.1.0".to_owned(), *limits)
             }
-            #[cfg(not(feature = "xml"))]
-            {
-                return Err(Error::new(
-                    regen_core::contracts::Disposition::Unsupported,
-                    "xml_unavailable",
-                    "enable the xml feature to read Cobertura XML",
-                ));
-            }
-        }
-        BuiltinFormat::LlvmCov => {
-            let files = parse_llvm_cov(raw, limits, cancel)?;
-            build_coverage_outputs(format, raw, files, sources, limits)?.0
         }
         BuiltinFormat::GccJson => map_gcc_json(raw, sources, limits, cancel)?,
         BuiltinFormat::CbmcJson => {
@@ -1954,29 +1965,35 @@ pub fn coverage_report(
     limits: &MapLimits,
     cancel: &dyn Cancellation,
 ) -> Result<Value> {
-    let files = match format {
-        BuiltinFormat::Lcov => parse_lcov(raw, limits, cancel)?,
-        BuiltinFormat::Cobertura => {
-            #[cfg(feature = "xml")]
-            {
-                parse_cobertura(raw, limits, cancel)?
-            }
-            #[cfg(not(feature = "xml"))]
-            {
-                return Err(Error::new(
-                    regen_core::contracts::Disposition::Unsupported,
-                    "xml_unavailable",
-                    "enable the xml feature to read Cobertura XML",
-                ));
-            }
-        }
-        BuiltinFormat::LlvmCov => parse_llvm_cov(raw, limits, cancel)?,
-        _ => {
-            return Err(Error::invalid(
-                "coverage_format",
-                "critx.coverage-report/1 requires lcov, cobertura, or llvm-cov",
-            ));
-        }
-    };
-    Ok(build_coverage_outputs(format, raw, files, sources, limits)?.1)
+    let Coverage {
+        sources: bound,
+        rows: summaries,
+        total,
+    } = checked_coverage(format, raw, sources, limits, cancel, |file| file.summary())?;
+    let summary = json!({
+        "files": summaries.len(),
+        "lines_found": total.lf,
+        "lines_hit": total.lh,
+        "branches_found": total.brf,
+        "branches_hit": total.brh,
+    });
+    let report = Value::Object(serde_json::Map::from_iter([
+        ("format".to_owned(), json!(COVERAGE_REPORT_FORMAT)),
+        ("producer_format".to_owned(), json!(format.as_str())),
+        (
+            "input".to_owned(),
+            json!({"bytes":raw.len(),"sha256":sha256(raw)}),
+        ),
+        ("sources".to_owned(), json!(bound)),
+        ("summary".to_owned(), summary),
+        ("files".to_owned(), Value::Array(summaries)),
+        (
+            "scope".to_owned(),
+            json!(
+                "Offline parsed coverage inventory. No test execution or certification authority."
+            ),
+        ),
+    ]));
+    super::check_encoded_size(1, limits, cancel, &report)?;
+    Ok(report)
 }

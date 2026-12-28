@@ -86,4 +86,4 @@ and reports no completion; there is no blanket cleanup or durability claim.
 The grammar and comparator cover this finite fixture only. Keep the native
 unknown, unsupported and not-run dispositions distinct. Admitting the supplied
 receipt neither repeats the experiment nor establishes independent assurance,
-Domain Acceptance or external-action authority.
+domain acceptance or external-action authority.

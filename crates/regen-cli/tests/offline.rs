@@ -82,6 +82,7 @@ fn output_failure_never_reports_success_or_appends_a_second_result() -> std::io:
         &["--version"],
         &["--help-expert"],
         &["convert", "--help"],
+        &["measure", "--help"],
         &["capabilities"],
         &["unknown", "--json"],
         &["normalize", "--json"],
@@ -153,6 +154,16 @@ fn help_and_version_are_normal_executable_interfaces() {
             .unwrap()
             .contains("verify-inventory")
     );
+    for command in ["rules", "model", "measure", "trace", "capabilities"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_regen"))
+            .args([command, "--help"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{command}: {:?}", out.stderr);
+        let text = String::from_utf8(out.stdout).unwrap();
+        assert!(text.contains(&format!("regen {command}")));
+        assert!(text.contains("--input-elements") && text.contains("--candidate-elements"));
+    }
     let output = Command::new(env!("CARGO_BIN_EXE_regen"))
         .arg("--version")
         .output()

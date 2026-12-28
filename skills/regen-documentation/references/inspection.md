@@ -16,7 +16,7 @@ On Linux, if the ReGen checkout includes `serve.sh`, run `./serve.sh --open` fro
 ```sh
 regen editor-session --root . --report-root public --report regen-site.json \
   --config site.json --source components.html=components.html \
-  --source presentation.js.html=presentation.js --source reader.js=reader.js \
+  --source reader.js=reader.js \
   --json > editor-session.json
 ```
 

@@ -17,7 +17,13 @@ regen roundtrip --from compose --via quadlet --input examples/deployment/source.
 regen trace --from compose --to quadlet --input examples/deployment/source.compose.yaml > compose-quadlet-trace.json
 ```
 
-`regen convert` writes deterministic filenames suited to downstream git repositories and `critx-workflow infra setup`. Multi-service stacks targeting single-container `pod` fail closed with `workload_multi_service_pod` before creating an output directory, and mutable image tags such as `:latest` stop with `sha256_pin_required` at the offending byte offset.
+`regen convert` writes deterministic filenames for downstream Git repositories and `critx-workflow infra setup`. Multi-service stacks targeting `pod` stop with `workload_pod_multi_service` before ReGen creates an output directory. Mutable image tags such as `:latest` stop with `sha256_pin_required`.
+
+Use one container per Pod or Deployment template, including Terraform Kubernetes resources. ReGen refuses sidecars, init containers, and ephemeral containers rather than checking only the first image. Supply Kubernetes `command` and `args` as string arrays.
+
+A host binding such as `127.0.0.1:55432:5432/tcp` stays on the Pod as `hostIP` and `hostPort`. ReGen does not invent a Kubernetes Service for it. If the source also declares a Service on that port, it remains a separate listener. Check both listeners before deployment.
+
+In JSON, YAML, and TOML, `services` can be a mapping keyed by service ID or an array of objects with unique `id` fields. The canonical model sorts services by ID. Use `depends_on` for startup order. In NixOS, `dependsOn` orders startup; an `io.critx.depends-on` label retains health and completion requirements for review. The label does not make systemd enforce them.
 
 | Format | Scope | Output (`convert` / `workload`) |
 | --- | --- | --- |
@@ -31,6 +37,17 @@ regen trace --from compose --to quadlet --input examples/deployment/source.compo
 | `puppet` | Puppet 8 manifest (`podman::container`, `docker::run`, `docker::container`, ordering arrows, and notification edges) | `result.pp` / `candidate.pp` |
 | `chef` | Declarative Chef Infra Ruby DSL (`docker_container`, `podman_container`, subscribes, notifies) | `result.rb` / `candidate.rb` |
 | `salt` | SaltStack SLS YAML (`docker_container.running`, `podman.running`, `container_resource.running`, requisites) | `result.sls` / `candidate.sls` |
+
+### Check the generated fixtures
+
+The [validator test](../crates/regen-formats/tests/workload_external_validators.rs) checks values on 19 projections, including two returns to Compose. It also runs the installed validator bundle. To require the external checks, run this command on a network-isolated host with the pinned tools, schemas, and provider cache:
+
+```sh
+REGEN_EXTERNAL_VALIDATORS_BIN="$HOME/.local/share/critx/test-envs/bin" \
+  cargo test --locked --offline -p regen-formats --features workload --test workload_external_validators
+```
+
+An explicit directory must exist and supply every required wrapper. With no override, the test looks in the same default directory and checks only the projected values if the directory is absent. The wrappers check different properties: for example, `nixfmt` parses the unevaluated module, and the Chef wrapper evaluates the generated fixture in a Ruby resource recorder. Run them only on these trusted fixtures. A pass does not establish runtime equivalence.
 
 ## From legacy Ansible to multi-target deployment
 

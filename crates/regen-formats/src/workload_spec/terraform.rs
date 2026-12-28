@@ -870,16 +870,25 @@ fn parse_tf_k8s_deployment(block: &HclBlock, resource_label: &str) -> Result<Ser
         .find(|b| b.kind == "template")
         .and_then(|t| t.blocks.iter().find(|b| b.kind == "spec"))
         .ok_or_else(|| invalid("k8s_spec", "kubernetes_deployment requires template.spec"))?;
-    let container = pod_spec
-        .blocks
-        .iter()
-        .find(|b| b.kind == "container")
-        .ok_or_else(|| {
-            invalid(
-                "k8s_container",
-                "kubernetes_deployment requires container block",
-            )
-        })?;
+    let mut containers = pod_spec.blocks.iter().filter(|b| b.kind == "container");
+    let container = containers.next().ok_or_else(|| {
+        invalid(
+            "k8s_container",
+            "kubernetes_deployment requires container block",
+        )
+    })?;
+    require(
+        containers.next().is_none()
+            && !pod_spec
+                .blocks
+                .iter()
+                .any(|b| matches!(b.kind.as_str(), "init_container" | "ephemeral_container"))
+            && !["init_container", "ephemeral_container", "container"]
+                .iter()
+                .any(|key| pod_spec.attrs.contains_key(*key)),
+        "k8s_containers",
+        "Supply one container without init or ephemeral containers per Deployment template",
+    )?;
     let image = container
         .attrs
         .get("image")
@@ -1056,6 +1065,8 @@ fn json_obj_to_hcl_block(
         "spec",
         "template",
         "container",
+        "init_container",
+        "ephemeral_container",
         "port",
         "env",
         "security_context",

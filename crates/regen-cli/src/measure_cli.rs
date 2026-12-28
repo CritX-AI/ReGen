@@ -201,14 +201,7 @@ impl Format {
         match format_cli::profile(name) {
             Ok(profile) => Ok(Self::Known(profile)),
             Err(error) if paired && error.code == "usage" => {
-                let bytes = name.as_bytes();
-                if bytes.is_empty()
-                    || bytes.len() > 32
-                    || bytes[0] == b'-'
-                    || !bytes.iter().all(|byte| {
-                        byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-'
-                    })
-                {
+                if !measure::elements::valid_profile(name) {
                     return Err(Error::invalid(
                         "usage",
                         "a format this build cannot read is named by [a-z0-9][a-z0-9-]{0,31}",
@@ -357,13 +350,24 @@ fn rules_command(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> R
         let root = Reader::open(args, served)?;
         let maximum = limits.control_bytes.min(limits.input_resource_bytes);
         let table = rules::Table::parse(&root.capture(path, maximum)?)?;
-        let supplied = |flag: &str| {
-            args.values
-                .get(flag)
-                .map(|path| model::Model::parse(&root.capture(path, maximum)?))
-                .transpose()
+        let supplied = |flag: &str, profile: &str| {
+            let Some(path) = args.values.get(flag) else {
+                return Ok(None);
+            };
+            let model = model::Model::parse(&root.capture(path, maximum)?)?;
+            if model.profile != profile {
+                return Err(Error::invalid(
+                    "format_model",
+                    format!(
+                        "{flag} describes {:?}; supply a model for the table's profile {profile:?}",
+                        model.profile
+                    ),
+                ));
+            }
+            Ok(Some(model))
         };
-        let (source, target) = (supplied("--source-model")?, supplied("--target-model")?);
+        let source = supplied("--source-model", &table.source)?;
+        let target = supplied("--target-model", &table.target)?;
         let report = measure::table_report(
             &table,
             source
@@ -495,26 +499,40 @@ fn model_check(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> Res
             ));
         }
         // Kinds in the order the model declares them, then what the list uses beyond it, in the list's order.
-        let mut seen: Vec<(String, String, u64)> = Vec::new();
+        let mut counts = BTreeMap::new();
+        let mut seen = Vec::new();
         for element in &list.elements {
-            match seen
-                .iter_mut()
-                .find(|(kind, class, _)| *kind == element.kind && *class == element.class)
-            {
-                Some((.., count)) => *count += 1,
-                None => seen.push((element.kind.clone(), element.class.clone(), 1)),
+            let key = (element.kind.as_str(), element.class.as_str());
+            *counts.entry(key).or_insert_with(|| {
+                seen.push(key);
+                0u64
+            }) += 1;
+        }
+        let mut witnessed = Vec::with_capacity(supplied.kinds.len());
+        let mut unwitnessed = Vec::new();
+        for kind in &supplied.kinds {
+            let key = (kind.kind.as_str(), kind.class.as_str());
+            let count = counts.get(&key).copied().unwrap_or_default();
+            if count == 0 {
+                unwitnessed.push(&kind.kind);
+            }
+            witnessed.push(json!({"kind":kind.kind,"class":kind.class,"elements":count}));
+        }
+        let mut undeclared = Vec::new();
+        let mut other_class = Vec::new();
+        for (kind, class) in seen {
+            let count = counts.get(&(kind, class));
+            match supplied.class(kind) {
+                None => undeclared.push(json!({"kind":kind,"class":class,"elements":count})),
+                Some(declared) if declared != class => other_class.push(
+                    json!({"kind":kind,"listed_class":class,"model_class":declared,"elements":count}),
+                ),
+                Some(_) => {}
             }
         }
-        let witnessed: Vec<Value> = supplied.kinds.iter().map(|kind| json!({"kind":kind.kind,"class":kind.class,"elements":seen.iter().filter(|(found, class, _)| *found == kind.kind && *class == kind.class).map(|(.., count)| count).sum::<u64>()})).collect();
-        let undeclared: Vec<Value> = seen
-            .iter()
-            .filter(|(kind, ..)| supplied.class(kind).is_none())
-            .map(|(kind, class, count)| json!({"kind":kind,"class":class,"elements":count}))
-            .collect();
-        let other_class: Vec<Value> = seen.iter().filter(|(kind, class, _)| supplied.class(kind).is_some_and(|declared| declared != class)).map(|(kind, class, count)| json!({"kind":kind,"listed_class":class,"model_class":supplied.class(kind),"elements":count})).collect();
         report["accepted"] = json!(undeclared.is_empty() && other_class.is_empty());
         report["elements"] = json!({"listed":list.elements.len(),"supplied_by":list.supplied_by,"list_sha256":sha256(&listing),"artifact_sha256":list.artifact_sha256,
-            "kinds":witnessed,"unwitnessed":supplied.kinds.iter().filter(|kind| !seen.iter().any(|(found, ..)| *found == kind.kind)).map(|kind| kind.kind.clone()).collect::<Vec<_>>(),"undeclared":undeclared,"class_differs":other_class});
+            "kinds":witnessed,"unwitnessed":unwitnessed,"undeclared":undeclared,"class_differs":other_class});
     }
     let code = if report["accepted"] == json!(true) {
         0

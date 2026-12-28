@@ -474,6 +474,203 @@ fn refuses_unpinned_tags_inline_secrets_and_k8s_secret_data_without_echoing() {
 }
 
 #[test]
+fn pod_and_deployment_readers_never_drop_other_containers() -> Result<(), Box<dyn std::error::Error>>
+{
+    let base: Value = serde_json::from_slice(include_bytes!(
+        "../../../examples/deployment/source.pod.json"
+    ))?;
+    let extra = serde_json::json!({"name":"extra","image":"registry.example.invalid/extra:latest"});
+    for key in ["containers", "initContainers", "ephemeralContainers"] {
+        let mut pod = base.clone();
+        let spec = &mut pod["spec"];
+        if key == "containers" {
+            spec[key].as_array_mut().unwrap().push(extra.clone());
+        } else {
+            spec[key] = serde_json::json!([extra]);
+        }
+        let deployment = serde_json::json!({
+            "apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"api"},
+            "spec":{"template":{"spec":spec}}
+        });
+        for (format, doc) in [
+            (SpecFormat::Pod, &pod),
+            (SpecFormat::K8s, &pod),
+            (SpecFormat::K8s, &deployment),
+        ] {
+            let error = workload_spec::parse_spec(format, &serde_json::to_vec(doc)?).unwrap_err();
+            assert_eq!(error.code, "k8s_containers", "{format:?} {key}");
+            assert!(!error.message.contains("extra:latest"));
+        }
+    }
+
+    for field in ["command", "args"] {
+        let mut pod = base.clone();
+        pod["spec"]["containers"][0][field] = Value::from("a b");
+        let err =
+            workload_spec::parse_spec(SpecFormat::Pod, &serde_json::to_vec(&pod)?).unwrap_err();
+        assert_eq!(
+            err.code,
+            if field == "command" {
+                "invalid_entrypoint"
+            } else {
+                "arguments_shape"
+            }
+        );
+    }
+
+    let hcl = format!(
+        r#"resource "kubernetes_deployment_v1" "api" {{
+  spec {{
+    template {{
+      spec {{
+        container {{ image = "{PINNED_APP}" }}
+        container {{ image = "{PINNED_DB}" }}
+      }}
+    }}
+  }}
+}}"#
+    );
+    let tf_json = serde_json::json!({
+        "resource":{"kubernetes_deployment_v1":{"api":{"spec":[{"template":[{"spec":[{
+            "container":[{"image":PINNED_APP}], "init_container":[{"image":PINNED_DB}]
+        }]}]}]}}}
+    });
+    for bytes in [hcl.into_bytes(), serde_json::to_vec(&tf_json)?] {
+        let error = workload_spec::parse_spec(SpecFormat::Terraform, &bytes).unwrap_err();
+        assert_eq!(error.code, "k8s_containers");
+    }
+    Ok(())
+}
+
+#[test]
+fn service_array_positions_follow_ids_not_output_order() -> Result<(), Box<dyn std::error::Error>> {
+    use regen_formats::{Context, Exclusions, Profile, workload_spec::profile};
+
+    let input = serde_json::json!({"services":[
+        {"id":"worker","image":PINNED_DB,"args":["start","db"],"entrypoint":[]},
+        {"id":"client","image":PINNED_APP,"args":["connect","worker"],
+         "depends_on":[{"service":"worker","condition":"service_started"}]}
+    ]});
+    let records = Exclusions::default();
+    let compose = profile::convert(
+        "json-to-compose-checked",
+        Profile::Json,
+        Profile::Compose,
+        &serde_json::to_vec(&input)?,
+        &Context {
+            excluded: Some(&records),
+            ..Context::default()
+        },
+        &Limits::bounded(),
+        &NeverCancel,
+    )?;
+    let model = workload_spec::parse_spec(SpecFormat::Compose, &compose)?;
+    let output = profile::spec_to_json_value(&model);
+    let moves = records.take_moved();
+    for (index, id) in [(0, "worker"), (1, "client")] {
+        let item = format!("/services/{index}");
+        for pointer in [&item, &format!("{item}/id")] {
+            let destination = moves
+                .get(pointer)
+                .and_then(|v| v.first())
+                .ok_or("lost service")?
+                .0
+                .pointer();
+            assert_eq!(destination, format!("/services/{id}"));
+            let observed = output.pointer(&destination).ok_or("invalid service link")?;
+            assert_eq!(observed["image"], input["services"][index]["image"]);
+            assert_eq!(observed["args"], input["services"][index]["args"]);
+        }
+    }
+    assert_eq!(
+        output["services"]["worker"]["entrypoint"],
+        serde_json::json!([])
+    );
+    let salt = workload_spec::project_spec(
+        SpecFormat::Compose,
+        SpecFormat::Salt,
+        &compose,
+        ProjectOptions {
+            public_data: true,
+            projection_only: true,
+            allow_loss: false,
+        },
+    )?;
+    let text = std::str::from_utf8(salt.candidate.as_deref().ok_or("missing SLS")?)?;
+    assert!(text.starts_with("worker:\n"));
+    assert!(text.contains("\nclient:\n"));
+    let restored = workload_spec::parse_spec(SpecFormat::Salt, text.as_bytes())?;
+    assert_eq!(restored, model);
+    Ok(())
+}
+
+#[test]
+fn nixos_keeps_argv_boundaries_files_and_declared_gates() -> Result<(), Box<dyn std::error::Error>>
+{
+    let source = format!(
+        r#"services:
+  client:
+    image: "{PINNED_APP}"
+    entrypoint: ["/bin/launch", "pre flight", "", "a\"b", "c\\d"]
+    command: ["run", "--region=west coast"]
+    env_file: ["/etc/client.env"]
+    depends_on:
+      worker:
+        condition: service_completed_successfully
+  worker:
+    image: "{PINNED_DB}"
+"#
+    );
+    let projected = workload_spec::project_spec(
+        SpecFormat::Compose,
+        SpecFormat::Nixos,
+        source.as_bytes(),
+        ProjectOptions {
+            public_data: true,
+            projection_only: true,
+            allow_loss: false,
+        },
+    )?;
+    let bytes = projected
+        .candidate
+        .as_deref()
+        .ok_or("missing container options")?;
+    let model = workload_spec::parse_spec(SpecFormat::Nixos, bytes)?;
+    let client = &model.services[0];
+    assert_eq!(client.id, "client");
+    assert_eq!(
+        client.entrypoint.as_deref().ok_or("missing entrypoint")?,
+        ["/bin/launch", "pre flight", "", "a\"b", "c\\d"]
+    );
+    assert_eq!(client.args, ["run", "--region=west coast"]);
+    assert_eq!(client.env_files, ["/etc/client.env"]);
+    assert_eq!(client.depends_on.len(), 1);
+    assert_eq!(client.depends_on[0].service, "worker");
+    assert_eq!(
+        client.depends_on[0].condition,
+        workload_spec::DependencyCondition::ServiceCompletedSuccessfully
+    );
+    let module = std::str::from_utf8(projected.supplement.as_deref().ok_or("missing module")?)?;
+    assert!(module.contains(r#"environmentFiles = [ "/etc/client.env" ];"#));
+    assert!(module.contains(r#"entrypoint = "/bin/launch \"pre flight\" \"\""#));
+    assert!(module.contains("--label=io.critx.depends-on=worker:service_completed_successfully"));
+    let dispositions = &projected.receipt["dispositions"];
+    assert!(
+        dispositions["reconstructed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| { d["field"] == "depends_on" && d["service"] == "client" })
+    );
+    let mut broken: Value = serde_json::from_slice(bytes)?;
+    broken["containers"]["client"]["dependsOn"] = serde_json::json!([]);
+    let error =
+        workload_spec::parse_spec(SpecFormat::Nixos, &serde_json::to_vec(&broken)?).unwrap_err();
+    assert_eq!(error.code, "invalid_depends_on");
+    Ok(())
+}
+
+#[test]
 fn blocks_multi_replica_on_single_host_unless_allow_loss_is_supplied() {
     let multi_replica = format!(
         r#"services:
@@ -809,6 +1006,61 @@ fn cluster_services_share_ports_without_publishing_them() -> Result<(), Box<dyn 
             2
         );
     }
+    Ok(())
+}
+
+#[test]
+fn a_loopback_binding_does_not_authorize_a_cluster_listener()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = format!(
+        "services:\n  db:\n    image: \"{PINNED_APP}\"\n    ports: [\"127.0.0.1:55432:5432/tcp\"]\n"
+    );
+    let projection = workload_spec::project_spec(
+        SpecFormat::Compose,
+        SpecFormat::K8s,
+        source.as_bytes(),
+        ProjectOptions {
+            public_data: true,
+            projection_only: true,
+            allow_loss: false,
+        },
+    )?;
+    let candidate = projection.candidate.ok_or("no Kubernetes candidate")?;
+    let docs = yaml::parse_documents(&candidate, &Limits::bounded(), &NeverCancel)?
+        .to_json_values(&Limits::bounded(), &NeverCancel)?;
+    assert_eq!(docs.len(), 1);
+    let deployment = docs.first().ok_or("no Deployment")?;
+    assert_eq!(deployment["kind"], "Deployment");
+    let listener = deployment
+        .pointer("/spec/template/spec/containers/0/ports/0")
+        .ok_or("no listener")?;
+    assert_eq!(listener["hostIP"], "127.0.0.1");
+    assert_eq!(listener["hostPort"], 55432);
+    assert_eq!(listener["containerPort"], 5432);
+    let parsed = workload_spec::parse_spec(SpecFormat::K8s, &candidate)?;
+    assert_eq!(
+        parsed.services[0].ports,
+        workload_spec::parse_spec(SpecFormat::Compose, source.as_bytes())?.services[0].ports
+    );
+
+    // An independently declared Service at the same port must not disappear, either.
+    let mut input = kubernetes_listeners();
+    input[0]["spec"]["containers"][0]["ports"][0]["hostIP"] = Value::from("127.0.0.1");
+    input[0]["spec"]["containers"][0]["ports"][0]["hostPort"] = Value::from(80);
+    let both = workload_spec::parse_spec(SpecFormat::K8s, &serde_json::to_vec(&input)?)?;
+    assert_eq!(both.services[0].ports.len(), 2);
+    assert!(
+        both.services[0]
+            .ports
+            .iter()
+            .any(|p| p.service_port == Some(80))
+    );
+    assert!(
+        both.services[0]
+            .ports
+            .iter()
+            .any(|p| p.host_ip.as_deref() == Some("127.0.0.1"))
+    );
     Ok(())
 }
 

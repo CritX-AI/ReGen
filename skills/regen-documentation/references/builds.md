@@ -26,6 +26,8 @@ For `site` or `run` of a site or guide, select `--evidence none|summary|complete
 
 ## Assets and rebuilds
 
+Prefer native diagrams or the original SVG over a screenshot of a drawing. Check light, dark and print rendering, including text and thin edges at high zoom. Keep an actual bitmap for screenshots and consumers that require one. A bitmap inside an SVG wrapper is still a bitmap.
+
 ReGen clones or streams opaque assets and exact copies. Budget disk space and file slots separately from the memory needed for processing styles, scripts and pages. With `"asset_addresses":"content"`, use `assets['name']` or `asset_base` in templates instead of hard-coded paths. A change to one asset can change the group's address.
 
 On Linux Btrfs, an ordinary rebuild can reuse unchanged inputs by signature and installed copies by identity. This can miss damage that leaves metadata intact. Inspect `trust` in `--json`. Use `--verify`, `--evidence summary` or `--evidence complete` for byte checks; `--evidence none` alone does not request them.

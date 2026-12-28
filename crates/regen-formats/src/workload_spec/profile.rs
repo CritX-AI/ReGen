@@ -163,7 +163,7 @@ fn emit_for(target: SpecFormat, spec: &WorkloadSpec) -> Result<Vec<u8>> {
         SpecFormat::Compose => emit_compose(spec),
         SpecFormat::K8s => emit_k8s(spec),
         SpecFormat::Pod => emit_pod_extended(spec)?,
-        SpecFormat::Nixos => emit_nixos_extended(spec)?.0,
+        SpecFormat::Nixos => emit_nixos_extended(spec, None)?,
         SpecFormat::Quadlet => emit_quadlet_extended(spec),
         SpecFormat::Ansible => ansible::emit_ansible(spec),
         SpecFormat::Terraform => terraform::emit_terraform(spec),
@@ -324,9 +324,7 @@ fn build_tree(
             )?;
 
             // entrypoint
-            if let Some(ep) = &svc.entrypoint
-                && !ep.is_empty()
-            {
+            if let Some(ep) = &svc.entrypoint {
                 let ep_at = b.member(s_node, "entrypoint", "member")?;
                 let list = b.push(Some(s_node), ep_at, "list", None, None, None)?;
                 for (i, item) in ep.iter().enumerate() {
@@ -1016,9 +1014,7 @@ pub fn spec_to_json_value(spec: &WorkloadSpec) -> Value {
     for svc in &spec.services {
         let mut s = Map::new();
         s.insert("image".to_owned(), json!(svc.image));
-        if let Some(ep) = &svc.entrypoint
-            && !ep.is_empty()
-        {
+        if let Some(ep) = &svc.entrypoint {
             s.insert("entrypoint".to_owned(), json!(ep));
         }
         if !svc.args.is_empty() {
@@ -1393,57 +1389,56 @@ pub fn spec_from_json_value(val: &Value) -> Result<WorkloadSpec> {
     let raw_services = root.get("services").ok_or_else(|| {
         unsupported(
             "workload_spec_services",
-            "critx.workload-spec/2 requires a non-empty services mapping",
+            "critx.workload-spec/2 requires a services mapping or array",
             0,
         )
     })?;
 
-    let mut pairs: Vec<(String, &Map<String, Value>, bool)> = Vec::new();
-    match raw_services {
-        Value::Object(map) => {
-            for (id, sval) in map {
-                let sobj = sval.as_object().ok_or_else(|| {
-                    invalid(
-                        "expected_object",
-                        "Each service declaration must be an object",
-                    )
-                })?;
-                pairs.push((id.clone(), sobj, false));
-            }
-        }
-        Value::Array(arr) => {
-            for sval in arr {
-                let sobj = sval.as_object().ok_or_else(|| {
-                    invalid(
-                        "expected_object",
-                        "Each service declaration must be an object",
-                    )
-                })?;
-                let id = sobj
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| invalid("logical_id", "Service object requires id"))?;
-                pairs.push((id.to_owned(), sobj, true));
-            }
-        }
+    let count = match raw_services {
+        Value::Object(map) => map.len(),
+        Value::Array(arr) => arr.len(),
         _ => {
             return Err(unsupported(
                 "workload_spec_services",
-                "services must be a map keyed by service id",
+                "Supply a map keyed by service id or an array of services with id fields",
                 0,
             ));
         }
-    }
+    };
     require(
-        !pairs.is_empty() && pairs.len() <= MAX_SERVICES,
+        (1..=MAX_SERVICES).contains(&count),
         "services_count",
         "Supply between 1 and 64 services",
     )?;
 
+    let keyed = raw_services.as_object().into_iter().flatten();
+    let indexed = raw_services.as_array().into_iter().flatten();
     let mut services_map = BTreeMap::new();
-    for (svc_id, sobj, allow_id_key) in pairs {
-        screen.validate_service_id(&svc_id)?;
-        let allowed_keys: &[&str] = if allow_id_key {
+    for (key, value) in keyed
+        .map(|(id, value)| (Some(id), value))
+        .chain(indexed.map(|value| (None, value)))
+    {
+        let sobj = value.as_object().ok_or_else(|| {
+            invalid(
+                "expected_object",
+                "Each service declaration must be an object",
+            )
+        })?;
+        let svc_id = if let Some(id) = key {
+            require(
+                !sobj.contains_key("id"),
+                "workload_spec_field",
+                "Supply the service id as the mapping key only",
+            )?;
+            id.as_str()
+        } else {
+            sobj.get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| invalid("logical_id", "Service object requires id"))?
+        };
+        screen.validate_service_id(svc_id)?;
+        ensure_closed_keys(
+            sobj,
             &[
                 "id",
                 "image",
@@ -1466,33 +1461,10 @@ pub fn spec_from_json_value(val: &Value) -> Result<WorkloadSpec> {
                 "update",
                 "depends_on",
                 "secret_handles",
-            ]
-        } else {
-            &[
-                "image",
-                "entrypoint",
-                "args",
-                "working_dir",
-                "user",
-                "env",
-                "env_files",
-                "ports",
-                "mounts",
-                "healthcheck",
-                "liveness",
-                "restart",
-                "read_only_rootfs",
-                "no_new_privileges",
-                "cap_drop",
-                "replicas",
-                "limits",
-                "update",
-                "depends_on",
-                "secret_handles",
-            ]
-        };
-        ensure_closed_keys(sobj, allowed_keys, "workload_spec_field")?;
-        if services_map.contains_key(&svc_id) {
+            ],
+            "workload_spec_field",
+        )?;
+        if services_map.contains_key(svc_id) {
             return Err(invalid("duplicate_service", "Duplicate service identifier"));
         }
         let image = sobj
@@ -1707,7 +1679,8 @@ pub fn spec_from_json_value(val: &Value) -> Result<WorkloadSpec> {
                 let scope = PortScope::for_ports(published, service_port);
                 require(
                     pobj.get("scope").is_none_or(|v| v == scope.as_str())
-                        && (scope == PortScope::Host || host_ip.is_none()),
+                        && (host_ip.is_none()
+                            || (scope == PortScope::Host && service_port.is_none())),
                     "invalid_port",
                     "Port scope disagrees with host or Service fields",
                 )?;
@@ -1941,9 +1914,9 @@ pub fn spec_from_json_value(val: &Value) -> Result<WorkloadSpec> {
         };
 
         services_map.insert(
-            svc_id.clone(),
+            svc_id,
             ServiceSpec {
-                id: svc_id,
+                id: svc_id.to_owned(),
                 image: image.to_owned(),
                 entrypoint,
                 args,
@@ -2036,6 +2009,7 @@ fn record_omitted_exclusions(
     target_tree: &Tree,
     excluded_rule: usize,
     context: &Context<'_>,
+    service_indices: &BTreeMap<String, usize>,
 ) {
     let mut target_addresses = BTreeSet::new();
     for idx in 0..target_tree.nodes.len() {
@@ -2043,10 +2017,93 @@ fn record_omitted_exclusions(
     }
     for idx in 0..source_tree.nodes.len() {
         let addr = source_tree.address(idx);
-        if !addr.is_empty() && !target_addresses.contains(&addr) {
+        if addr.is_empty() || target_addresses.contains(&addr) {
+            continue;
+        }
+        if let Some((id, field)) = addr
+            .strip_prefix("/services/")
+            .and_then(|s| s.split_once('/'))
+            && let Some(index) = service_indices.get(id)
+        {
+            context.exclude_by(
+                &format!("/services/{index}/{field}"),
+                "normalization-loss",
+                excluded_rule,
+            );
+        } else {
             context.exclude_by(&addr, "normalization-loss", excluded_rule);
         }
     }
+}
+
+fn parse_structured(
+    source: Profile,
+    bytes: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Value> {
+    let converted;
+    let json_bytes: &[u8] = match source {
+        Profile::Json => {
+            crate::json::check(bytes, limits, cancel)?;
+            bytes
+        }
+        Profile::Yaml => {
+            converted = crate::yaml::Document::parse_with_cancel(bytes, limits, cancel)?
+                .to_json_checked(limits, cancel)?;
+            &converted
+        }
+        #[cfg(feature = "toml")]
+        Profile::Toml => {
+            converted = crate::toml::Document::parse_with_cancel(bytes, limits, cancel)?
+                .to_json_checked(limits, cancel)?;
+            &converted
+        }
+        _ => {
+            return Err(unsupported(
+                "conversion_profile",
+                "unsupported structured workload source",
+                0,
+            ));
+        }
+    };
+    serde_json::from_slice(json_bytes)
+        .map_err(|_e| Error::invalid("json_syntax", "invalid structured workload document"))
+}
+
+fn record_service_moves(
+    adapter: &Adapter,
+    indices: &BTreeMap<String, usize>,
+    context: &Context<'_>,
+    exclusion: usize,
+) -> Result<()> {
+    let (language, object) = match adapter.source {
+        Profile::Json => ("json", "object"),
+        Profile::Yaml => ("yaml", "mapping"),
+        Profile::Toml => ("toml", "table"),
+        _ => return Err(Error::missing("structured workload source")),
+    };
+    let rule = |kind, target| {
+        adapter
+            .observed_at(
+                "typed_values",
+                &[language, kind],
+                Some(&["workload", target]),
+            )
+            .ok_or_else(|| Error::missing("workload service mapping rule"))
+    };
+    let item_rule = rule(object, "service")?;
+    let id_rule = rule("string", "service-id")?;
+    for (id, index) in indices {
+        let from = format!("/services/{index}");
+        let to = format!("/services/{id}");
+        context.moved(&from, &to, item_rule);
+        let id_field = format!("{from}/id");
+        context.moved(&id_field, &to, id_rule);
+        // Only the member name `id` disappears; its value becomes the key.
+        context.exclude_by(&id_field, "normalization-loss", exclusion);
+    }
+    Ok(())
 }
 
 pub fn convert(
@@ -2068,8 +2125,9 @@ pub fn convert(
         ));
     }
 
-    // 1. Parse source into WorkloadSpec (and record whether structured input carried `/format`).
+    // Array positions belong to the original input, not the ID-sorted service model.
     let mut structured_had_format = false;
+    let mut service_indices = BTreeMap::new();
     let tabular_source = matches!(source, Profile::Csv | Profile::Jsonl);
     let spec = if let Some(src_fmt) = spec_format_of(source) {
         parse_spec(src_fmt, bytes)?
@@ -2100,28 +2158,19 @@ pub fn convert(
             ));
         }
     } else {
-        let json_bytes = match source {
-            Profile::Json => {
-                crate::json::check(bytes, limits, cancel)?;
-                bytes.to_vec()
+        let mut structured = parse_structured(source, bytes, limits, cancel)?;
+        let spec = spec_from_json_value(&structured)?;
+        structured_had_format = structured.get("format").is_some();
+        if context.excluded.is_some()
+            && let Some(Value::Array(items)) = structured.get_mut("services")
+        {
+            for (index, item) in items.iter_mut().enumerate() {
+                if let Some(Value::String(id)) = item.get_mut("id").map(Value::take) {
+                    service_indices.insert(id, index);
+                }
             }
-            Profile::Yaml => crate::yaml::Document::parse_with_cancel(bytes, limits, cancel)?
-                .to_json_checked(limits, cancel)?,
-            #[cfg(feature = "toml")]
-            Profile::Toml => crate::toml::Document::parse_with_cancel(bytes, limits, cancel)?
-                .to_json_checked(limits, cancel)?,
-            _ => {
-                return Err(unsupported(
-                    "conversion_profile",
-                    "unsupported structured workload source",
-                    0,
-                ));
-            }
-        };
-        let val: Value = serde_json::from_slice(&json_bytes)
-            .map_err(|_e| Error::invalid("json_syntax", "invalid structured workload document"))?;
-        structured_had_format = val.get("format").is_some();
-        spec_from_json_value(&val)?
+        }
+        spec
     };
 
     // 2. Emit target representation.
@@ -2131,13 +2180,18 @@ pub fn convert(
             let src_tree = build_tree(None, &spec, limits.units)?;
             let readback = parse_spec(tgt_fmt, &candidate)?;
             let tgt_tree = build_tree(None, &readback, limits.units)?;
-            let rule_idx = crate::rules::adapter(mode, source, target)
-                .and_then(|a| a.observed_at("typed_values", &[], None))
-                .unwrap_or(0);
+            let adapter = crate::rules::adapter(mode, source, target)
+                .ok_or_else(|| Error::missing("workload adapter"))?;
+            let rule_idx = adapter
+                .observed_at("typed_values", &[], None)
+                .ok_or_else(|| Error::missing("workload exclusion rule"))?;
+            if !service_indices.is_empty() {
+                record_service_moves(adapter, &service_indices, context, rule_idx)?;
+            }
             if structured_had_format {
                 context.exclude_by("/format", "normalization-loss", rule_idx);
             }
-            record_omitted_exclusions(&src_tree, &tgt_tree, rule_idx, context);
+            record_omitted_exclusions(&src_tree, &tgt_tree, rule_idx, context, &service_indices);
         }
         candidate
     } else if target == Profile::Csv {
@@ -2307,7 +2361,7 @@ const JSON_TO_WORKLOAD_RULES: &[Rule] = &[
         "service entry",
     ),
     mapped_when(&["json", "object"], &["workload", "map"], "nested object"),
-    value(&["json", "array"], &["workload", "list"]),
+    mapped_when(&["json", "array"], &["workload", "list"], "ordered field"),
     mapped_when(
         &["json", "string-key"],
         &["workload", "member"],
@@ -2326,6 +2380,12 @@ const JSON_TO_WORKLOAD_RULES: &[Rule] = &[
         "numeric field",
     ),
     value(&["json", "boolean"], &["workload", "boolean"]),
+    rewritten(&["json", "array"], &["workload", "map"], "indexed services"),
+    mapped_when(
+        &["json", "string"],
+        &["workload", "service-id"],
+        "array service id",
+    ),
     EXCLUDE_RESIDUE,
     refuse_code("workload_*", "invalid spec or target refusal"),
     SPELLING[0],
@@ -2359,7 +2419,11 @@ const YAML_TO_WORKLOAD_RULES: &[Rule] = &[
         "service entry",
     ),
     mapped_when(&["yaml", "mapping"], &["workload", "map"], "nested mapping"),
-    value(&["yaml", "sequence"], &["workload", "list"]),
+    mapped_when(
+        &["yaml", "sequence"],
+        &["workload", "list"],
+        "ordered field",
+    ),
     mapped_when(&["yaml", "string"], &["workload", "member"], "field key"),
     mapped_when(
         &["yaml", "string"],
@@ -2374,6 +2438,11 @@ const YAML_TO_WORKLOAD_RULES: &[Rule] = &[
         "integer field",
     ),
     value(&["yaml", "boolean"], &["workload", "boolean"]),
+    rewritten(
+        &["yaml", "sequence"],
+        &["workload", "map"],
+        "indexed services",
+    ),
     EXCLUDE_RESIDUE,
     refuse_code("workload_*", "invalid spec or target refusal"),
     refuse_code("yaml_json_*", "non-JSON YAML construct"),
@@ -2420,7 +2489,7 @@ const TOML_TO_WORKLOAD_RULES: &[Rule] = &[
         &["workload", "map"],
         "inline map",
     ),
-    value(&["toml", "array"], &["workload", "list"]),
+    mapped_when(&["toml", "array"], &["workload", "list"], "ordered field"),
     mapped_when(
         &["toml", "string-key"],
         &["workload", "member"],
@@ -2439,6 +2508,12 @@ const TOML_TO_WORKLOAD_RULES: &[Rule] = &[
         "integer field",
     ),
     value(&["toml", "boolean"], &["workload", "boolean"]),
+    rewritten(&["toml", "array"], &["workload", "map"], "indexed services"),
+    mapped_when(
+        &["toml", "string"],
+        &["workload", "service-id"],
+        "array service id",
+    ),
     EXCLUDE_RESIDUE,
     refuse_code("workload_*", "invalid spec or target refusal"),
     refuse_code("toml_json_*", "TOML datetime or nonfinite"),

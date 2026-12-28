@@ -348,7 +348,7 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 | Compose with CSV or JSON Lines, and Compose to `inventory` | `compose-to-csv-checked`, `csv-to-compose-checked`, `compose-to-jsonl-checked`, `jsonl-to-compose-checked`, `compose-to-critx-inventory-checked` | Exchanges 10-column service rows (`service,image,ports,user,read_only,restart,cpus,memory,depends_on,spec`), refusing scalar/spec contradictions (`workload_row_mismatch`), or emits canonical `critx.inventory/1` digests for `compose.yaml` and `services/<id>.container`. |
 | Sphinx-Needs RST with CSV, and `plan` to Sphinx-Needs RST | `rst-needs-to-csv-checked`, `csv-to-rst-needs-checked`, `critx-plan-to-rst-needs-checked` | Exchanges `id,kind,title,status,links,statement` requirement rows under `--needs-config` or the built-in Sphinx-Needs defaults (excluding outer document outline headers by default unless `--loss` selects `residue="refuse"`, and refusing non-need prose with `req_residue_refused` unless `residue="exclude"`), and projects `critx.plan/1` criteria into `req` directives. |
 | Foundation review tables and policy derivation | `critx-assurance-case-to-csv-checked`, `csv-to-critx-assurance-case-checked`, `critx-assurance-case-to-critx-inventory-checked` and related modes in `regen capabilities` | [Foundation record profiles](#critx-foundation) describe each table and the fields that survive. |
-| Deployment profiles, among themselves and with JSON, YAML, or TOML | `<from>-to-<to>-checked` | Bidirectional transformations across all 10 deployment profiles and `critx.workload-spec/2` JSON, YAML, and TOML; refuses mutable tags (`sha256_pin_required`), inline secrets, imperative host hooks, and multi-service stacks targeting `pod` (`workload_multi_service_pod`). |
+| Deployment profiles, among themselves and with JSON, YAML, or TOML | `<from>-to-<to>-checked` | Bidirectional transformations across all 10 deployment profiles and `critx.workload-spec/2` JSON, YAML, and TOML; refuses mutable tags (`sha256_pin_required`), inline secrets, imperative host hooks, and multi-service stacks targeting `pod` (`workload_pod_multi_service`). |
 | XML to JSON, JSON to XML | `xml-to-json-checked`, `json-to-xml-checked` | [Document and tree refusals](#xml-and-xhtml) |
 | XML to XHTML, XHTML to XML | `xml-to-xhtml-checked`, `xhtml-to-xml-checked` | Document refusals and `xhtml_root` |
 | HTML to XHTML, XHTML to HTML | `html-to-xhtml-checked`, `xhtml-to-html-checked` | [Body and document constraints](#html-fragments-and-xhtml-documents) |
@@ -446,7 +446,9 @@ The `html-convert` feature selects `html5ever` through the HTML reader of `regen
 
 The reader's input, storage, depth, unit and cancellation limits apply. `normalize --format html` supports canonical serialization of a body fragment. It writes the explicit elements and decoded text, escapes character data and checks the parsed tree on readback. It preserves terminal whitespace and refuses implied tags or a changed tree.
 
-The reader differs from the pinned html5lib suite in 14 runs. With scripting off, `selectedcontent` cloning differs in webkit02 cases 45 to 48. See the [divergence list](../../crates/regen-render/tests/upstream/html5lib/divergences.json).
+The [html5lib tree check](../../crates/regen-render/tests/upstream_html.rs) covers documents and other fragment contexts as well as `body`. It requires 3,549 matching trees in 3,553 mode runs. The [four differences](../../crates/regen-render/tests/upstream/html5lib/divergences.json) require a script to change attributes or write markup into the document. Enabling the scripting flag changes parsing rules but never runs script code.
+
+In a `select` fragment, the [in-body rule](https://html.spec.whatwg.org/multipage/parsing.html#parsing-main-inbody) diagnoses and ignores an `input` start tag. ReGen retains its source token. The check covers this rule in `tests_innerHTML_1.dat` case 76, not input handling inside tables, templates or foreign content. In `webkit02.dat` cases 45–48, the selected option's children appear in `selectedcontent` even when another option or end of input closes the option. These [clones](https://html.spec.whatwg.org/multipage/form-elements.html#the-selectedcontent-element) have no authored source range.
 
 #### Render CommonMark and locate raw HTML
 
@@ -1179,13 +1181,13 @@ Expected completions:
 
 ### Held YAML oracle conflicts
 
-Two pinned oracles conflict with the physical-break contract and the normative productions; unresolved.
+Both pinned inputs end in three spaces. The suite expects the same value as for each corresponding LF-terminated input. ReGen distinguishes them: [YAML 1.2.2, productions 165–168](https://yaml.org/spec/1.2.2/#8112-block-chomping-indicator) preserve physical breaks under keep chomping and allow end of input instead of a final break under clip or keep.
 
 - JEF9/02, exact input bytes `b"- |+\n   "`: pinned upstream value `["\n"]`; physical-break contract `[""]` (the unterminated indentation is not a production-70 empty line; the header LF is not content).
 - L24T/01, exact input bytes `b"foo: |\n  x\n   "`: pinned upstream value `{"foo":"x\n \n"}`; physical-break contract `{"foo":"x\n "}` (one space exceeds the two-column content indent, but production 165's EOF alternative adds no final LF).
 
-- Origin: pinned [JEF9](https://github.com/yaml/yaml-test-suite/blob/da267a5c4782e7361e82889e76c0dc7df0e1e870/src/JEF9.yaml) and [L24T](https://github.com/yaml/yaml-test-suite/blob/da267a5c4782e7361e82889e76c0dc7df0e1e870/src/L24T.yaml) authoring sources reuse the terminated variant's oracle for the EOF variant.
-- Not evidence to revert the `regen-yaml-eof.2` correction; both upstream expectations stay unchanged and compared.
+The [JEF9 source](https://github.com/yaml/yaml-test-suite/blob/da267a5c4782e7361e82889e76c0dc7df0e1e870/src/JEF9.yaml) inherits the previous variant's JSON expectation. The [L24T source](https://github.com/yaml/yaml-test-suite/blob/da267a5c4782e7361e82889e76c0dc7df0e1e870/src/L24T.yaml) explicitly repeats it. The [PyYAML scanner](https://github.com/yaml/pyyaml/blob/main/lib/yaml/scanner.py#L975-L1049) and [LibYAML scanner](https://github.com/yaml/libyaml/blob/master/src/scanner.c#L2865-L3029) also distinguish physical breaks from end of input. This source comparison is independent of ReGen's two YAML readers, which share a scanner.
+
 - The default run classifies only these two exact input and oracle byte bindings as **held upstream-oracle conflicts** and prints each mismatch with its explanation.
 - Required result: **400 matched / 2 held / 402 selected**, never "402 passed".
 - Fails, needs explicit review: any other mismatch; a parser or conversion error in a held case; changed bindings; unexpected conflict ids; a held oracle that now matches.

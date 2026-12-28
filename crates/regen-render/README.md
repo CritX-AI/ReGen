@@ -600,10 +600,19 @@ in both scripting modes. It covers HTML, SVG and MathML contexts, attributes,
 template contents, tables, adoption-agency formatting, doctypes, entities and
 script-data parsing. The test formats the real normalized DOM into upstream
 tree notation and compares every tree, while also checking original-byte
-preservation. The committed divergence list identifies every expected
-html5ever feature gap by file, one-based case and scripting mode; any run
-entering or leaving that list fails the test. It does **not** assert tokenizer
-diagnostic wording/coordinates, script execution, layout or browser behavior.
+preservation. The test requires 3,549 matching trees and [four differences](tests/upstream/html5lib/divergences.json)
+by file, one-based case and scripting mode. Two expected trees depend on scripts
+changing attributes; two depend on `document.write`. The parser executes none
+of them. Any run entering or leaving the list fails the test. The comparison
+does not cover diagnostic wording or coordinates, layout or browser behavior.
+
+`tests_innerHTML_1.dat` case 76 checks an ignored `input` start tag in a
+`select` fragment. The token stays in the source ledger. The in-body correction
+leaves table, template and foreign dispatch to the pinned builder. In
+`webkit02.dat` cases 45–48, the sink clones the selected option's children
+on implied closure or end of input. The builder does not notify the sink of
+[every stack truncation](https://github.com/servo/html5ever/issues/712);
+these cases do not establish all malformed-tree or live form behavior.
 
 ### Check Tera expressions and CommonMark output
 
@@ -1539,7 +1548,7 @@ missing resources, native templates, cancellation, limits, source correspondence
 offline behavior, complete inventories and last-good retention by the ordinary
 host. `regen-cli/tests/site.rs` checks feature availability and byte-bound
 descriptor output. These tests alone do not qualify the full grammar, runtime,
-browser or editor, establish a Claim or Domain Acceptance, or authorize an
+browser or editor, establish a claim or domain acceptance, or authorize an
 external action.
 
 ## Workspace dependencies

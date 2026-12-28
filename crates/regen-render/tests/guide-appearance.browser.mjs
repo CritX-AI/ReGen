@@ -235,17 +235,24 @@ export async function guideMotion(browser, guide) {
     assert.equal(await plate(), 'paused');
     assert.equal(await stream.evaluate(n => getComputedStyle(n).animationPlayState), 'paused');
     const cards = page.locator('.explore-entry');
-    const row = () => cards.evaluateAll(entries => entries.slice(-3).map(a => {
-      const {top, bottom, left} = a.getBoundingClientRect();
-      return {path: a.pathname, top, bottom, left};
+    const grid = () => cards.evaluateAll(entries => entries.map(a => {
+      const {top, bottom, left, right} = a.getBoundingClientRect();
+      return {chapter: a.pathname.split('/').at(-2), top, bottom, left, right};
     }));
-    const [model, site, editor] = await row();
-    assert.ok(model.path.endsWith('/guide/model/index.html') && site.path.endsWith('/guide/site/index.html') &&
-      editor.path.endsWith('/guide/edit-from-browser/index.html'));
-    assert.ok(site.top >= model.bottom && site.top === editor.top && site.left < editor.left);
+    const desktop = await grid();
+    assert.deepEqual(desktop.map(card => card.chapter), [
+      'start', 'verify', 'trace', 'diagrams', 'model', 'edit-from-browser', 'deployment', 'site', 'deployment-audit',
+    ]);
+    const [model, editor, deployment, site, audit] = desktop.slice(4);
+    assert.ok(editor.top >= model.bottom && deployment.top === editor.top && editor.right <= deployment.left);
+    assert.ok(site.top >= Math.max(editor.bottom, deployment.bottom) && site.top === audit.top && site.right <= audit.left);
     await page.setViewportSize({width:390,height:844});
-    const [, first, second] = await row();
-    assert.ok(second.top >= first.bottom && first.left === second.left);
+    const mobile = await grid();
+    for (const [i, card] of mobile.entries()) {
+      assert.equal(card.chapter, desktop[i].chapter);
+      assert.equal(card.left, mobile[0].left);
+      if (i) assert.ok(card.top >= mobile[i-1].bottom);
+    }
     assert.deepEqual(await page.evaluate(() => window.changedTargets), []);
   } finally { await page.close(); }
 }

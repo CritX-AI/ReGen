@@ -189,6 +189,26 @@ class Plan(unittest.TestCase):
             with patch.object(release, 'LIMIT', limit), self.assertRaisesRegex(ValueError, reason):
                 release.inspect_archive(crate, archive, self.tmp)
 
+    def test_packaged_interop_table_requires_its_own_grant(self):
+        root = release.ROOT / 'crates/regen-formats'
+        crate = release.Crate('regen-formats', '2.2.0', root, ['contracts', 'NOTICE'], False, set())
+        table = 'contracts/foundation-shapes.json'
+        originals = {name: (root / name).read_bytes() for name in (table, 'NOTICE')}
+        archive = self.tmp / 'formats.crate'
+        for changed in [None, table, 'NOTICE']:
+            with tarfile.open(archive, 'w:gz') as out:
+                for name, body in originals.items():
+                    if changed == name:
+                        body = body.replace(b'"records"', b'"changed"') if name == table else b'Apache-2.0'
+                    entry = tarfile.TarInfo(f'{crate.label}/{name}')
+                    entry.size = len(body)
+                    out.addfile(entry, io.BytesIO(body))
+            if changed is None:
+                release.inspect_archive(crate, archive, self.tmp / 'admitted')
+            else:
+                with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, 'grant notice'):
+                    release.inspect_archive(crate, archive, self.tmp / 'refused')
+
     def test_the_overlay_holds_crates_io_lines_verbatim_and_sealed_crates_in_index_form(self):
         import release_seal
         sha = support.sha256(b'bytes')

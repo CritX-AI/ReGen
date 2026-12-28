@@ -93,18 +93,13 @@ impl Fragments {
                 }
             }
             check(cancel)?;
-            let mut parser_limits = *limits;
-            parser_limits.memory_bytes = site_accounting::fragment_parse_bytes(limits);
             let validate = |bytes: &[u8], fragments: &mut BTreeSet<Cow<'_, str>>| {
-                let document =
-                    html::page_parse(bytes, &artifact_id(destination), &parser_limits, cancel)?;
-                find_ids(document.tree(), fragments, cancel)
+                html::match_fragments(bytes, &artifact_id(destination), limits, cancel, fragments)
             };
             let result = match markup {
                 Markup::Captured(source) => validate(source.bytes, &mut fragments),
                 Markup::Staged(file) => {
-                    let maximum = parser_limits
-                        .memory_bytes
+                    let maximum = site_accounting::fragment_parse_bytes(limits)
                         .min(limits.stream_bytes)
                         .min(limits.input_resource_bytes);
                     read_markup(file, maximum, reader)
@@ -551,33 +546,6 @@ fn insert_id(
                 fragments.retain(id.len() + 128, limits)?;
                 ids.insert(id.clone());
             }
-        }
-    }
-    Ok(())
-}
-fn find_ids(
-    node: &DomNode,
-    fragments: &mut BTreeSet<Cow<'_, str>>,
-    cancel: &dyn Cancellation,
-) -> Result<()> {
-    if fragments.is_empty() {
-        return Ok(());
-    }
-    check(cancel)?;
-    if let NodeValue::Element {
-        local, attributes, ..
-    } = &node.value
-    {
-        for (_, key, id) in attributes {
-            if key.eq_ignore_ascii_case("id") || (local == "a" && key.eq_ignore_ascii_case("name"))
-            {
-                fragments.remove(id.as_str());
-            }
-        }
-    }
-    if !fragments.is_empty() {
-        for child in &node.children {
-            find_ids(child, fragments, cancel)?;
         }
     }
     Ok(())

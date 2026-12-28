@@ -334,6 +334,16 @@ impl<'a, 'b, W: std::io::Write> SqlSink<'a, 'b, W> {
         if schema.profile()? != engine.profile() {
             return Err(bad("dump writer requires its native schema profile"));
         }
+        if engine.profile() != PG {
+            let mut names = BTreeSet::new();
+            for table in schema.tables()? {
+                budget.check()?;
+                if !names.insert(text(table, "table_name")?.to_ascii_lowercase()) {
+                    return Err(bad("duplicate SQLite table name"));
+                }
+                ddl::sqlite_columns(table.get("columns")?.as_array()?)?;
+            }
+        }
         Ok(Self {
             out: Out {
                 writer,

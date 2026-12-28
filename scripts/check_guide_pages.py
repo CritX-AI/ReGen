@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tarfile
 from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
 import agent_index
 import documentation
@@ -136,6 +137,7 @@ class Links(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.hrefs = []
+        self.images = []
         self.anchors = set()
         self.navigation = []
         self.agent_navigation = []
@@ -151,6 +153,8 @@ class Links(HTMLParser):
                             if value and (name == "id" or (tag == "a" and name == "name")))
         if tag == "span":
             self.missing_targets.extend(value for name, value in attributes if name == "data-regen-missing")
+        if tag in {"img", "image"}:
+            self.images.extend(value for name, value in attributes if name in {"src", "href", "xlink:href"} and value)
         if tag == "meta":
             attrs = dict(attributes)
             self.meta[attrs.get("property", attrs.get("name"))] = attrs.get("content")
@@ -226,6 +230,45 @@ def check_links(root, documents, record):
                     problems.append(f"{page} -> {href} (missing fragment)")
     record("internal links and fragments", not problems,
            f"{count} local links, {len(problems)} unresolved" + ("; " + "; ".join(problems[:12]) if problems else ""))
+
+
+def check_illustrations(root, documents, record):
+    """Check displayed illustrations, not social previews or explicit bitmap downloads."""
+    problems = []
+    checked = set()
+    base = root.resolve()
+    for page, doc in documents.items():
+        for src in doc.images:
+            target = resolve(page, src)
+            if target is None:
+                if src.lower().startswith(('data:image/png', 'data:image/jpeg', 'data:image/webp')):
+                    problems.append(f"{page}: embedded bitmap")
+                continue
+            if target in checked:
+                continue
+            checked.add(target)
+            if target.startswith('../') or '\\' in target or '\x00' in target:
+                problems.append(f"{page}: invalid image path")
+                continue
+            path = root / target
+            if not path.resolve().is_relative_to(base) or not path.is_file():
+                problems.append(f"{page}: missing {target}")
+                continue
+            diagram = '/assets/readme/' in target or '/examples/diagrams/' in target
+            if path.suffix.lower() != '.svg':
+                if diagram or path.with_suffix('.svg').is_file():
+                    problems.append(f"{page}: use the SVG for {target}")
+                continue
+            if diagram:
+                try:
+                    svg = ElementTree.parse(path).getroot()
+                except ElementTree.ParseError:
+                    problems.append(f"{page}: malformed SVG in {target}")
+                    continue
+                if (svg.tag != '{http://www.w3.org/2000/svg}svg'
+                        or any(e.tag.rsplit('}', 1)[-1] in {'image', 'foreignObject'} for e in svg.iter())):
+                    problems.append(f"{page}: expected native vector geometry in {target}")
+    record("vector illustrations", not problems, "; ".join(problems[:12]) or f"{len(checked)} local images")
 
 
 def check_matrix(matrix, capabilities, record):
@@ -391,6 +434,7 @@ def check(root, capabilities=None):
         for target in document.missing_targets:
             record("complete guide", False, f"{page.relative_to(root).as_posix()}: supply {target}")
     check_links(root, documents, record)
+    check_illustrations(root, documents, record)
     home = "guide/index.html"
     index_page = root / home
     index_links = documents.get(home, Links())

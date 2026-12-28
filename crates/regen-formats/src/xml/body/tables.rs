@@ -56,7 +56,7 @@ macro_rules! names {
             ],
             round_trip: Some(RoundTrip {
                 inverse: "xhtml-to-html-checked", preformatted: "document-values", otherwise: "document-values",
-                except: "The relation compares the parsed fragment, including whitespace. Tag, attribute and entity spelling may change.",
+                except: "Parsed whitespace matters. Tag, attribute and entity spelling may change.",
             }),
         };
         pub(crate) const TO_HTML: Adapter = Adapter {

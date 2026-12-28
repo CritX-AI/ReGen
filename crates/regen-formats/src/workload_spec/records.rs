@@ -261,6 +261,11 @@ fn parse_ports_cell(text: &str) -> Result<Vec<PortMapping>> {
             (None, trimmed)
         };
         let mut port = super::super::parse_port_short(short)?;
+        require(
+            port.host_ip.is_none() || service_port.is_none(),
+            "invalid_port",
+            "A Service cannot restrict its listener to one host IP",
+        )?;
         port.service_port = service_port;
         port.scope = super::PortScope::for_ports(port.published, service_port);
         ports.push(port);

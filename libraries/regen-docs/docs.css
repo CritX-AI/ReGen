@@ -183,10 +183,22 @@ article > p:has(> a[href$="/releases/latest"] > strong) {
   & a:is(:hover, :focus-visible) { border-color: currentColor; }
   & a:is(:hover, :focus-visible) strong { text-decoration: underline; }
 }
-/* README screenshots follow the reader's theme, as set in reading options. */
-article img[src*="/assets/readme/"][src$="-light.png"] { display: none; }
-:root[data-theme="light"] article img[src*="/assets/readme/"][src$="-light.png"] { display: inline; }
-:root[data-theme="light"] article img[src*="/assets/readme/"][src$="-dark.png"] { display: none; }
+/* The same SVG opens at its natural size. Hide the link with its image so
+   only one theme variant enters the reading and tab order. */
+article a:has(> img[src*="/assets/readme/"]),
+article a:has(> img[src$="/diagrams/publication/review.svg"]) {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  cursor: zoom-in;
+  & img { display: block; }
+}
+article a:has(> img[src*="/assets/readme/"][src$="-dark.svg"]) { display: none; }
+@media screen and (forced-colors: none) {
+  :root[data-theme="dark"] article a:has(> img[src*="/assets/readme/"][src$="-dark.svg"]) { display: block; }
+  :root[data-theme="dark"] article a:has(> img[src*="/assets/readme/"][src$="-light.svg"]) { display: none; }
+}
 /* A quotation in a guide is a quiet note: plane and fine edge, no side stripe. */
 blockquote, .guide-alert { margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid var(--context-rule); border-radius: var(--radius-panel); background: var(--context-plane); }
 blockquote > :last-child, .guide-alert > :last-child { margin-bottom: 0; }
@@ -635,7 +647,7 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
 }
 .feature-badge[data-feature="graph"] { --feature-ink: var(--verdigris-ink); }
 .feature-badge[data-feature="executable"] { --feature-ink: var(--oxide); }
-.feature-badge:hover { text-decoration: underline; }
+a.feature-badge:hover { text-decoration: underline; }
 .feature-badge:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .page-tools .resource-link { padding: .5rem .25rem; gap: .5rem; font-weight: 500; }
 .page-tools .resource-link:hover { color: var(--link-hover); }
@@ -823,6 +835,11 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
 @keyframes lead-seam-pass { 0%, 100% { --seam-at: 100%; } 44%, 56% { --seam-at: 0%; } }
 /* Fit the supporting line to the stage; balance it when the minimum size requires a wrap. */
 .cx-type .documentation-landing .type-lead { max-width: none; margin: 1rem 0 0; color: var(--half-ink); font-size: clamp(1.25rem, 100cqi / 54, 1.875rem); line-height: 1.35; letter-spacing: -.012em; text-wrap: balance; }
+.documentation-landing .lead-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem 0; margin: 1.125rem 0 0; padding: 0; list-style: none; color: var(--cx-muted-ink); font-size: .9375rem; line-height: 1.45; }
+.documentation-landing .lead-meta > li { margin: 0; padding: 0; }
+.documentation-landing .lead-meta > li + li { margin-inline-start: .875rem; padding-inline-start: .875rem; border-inline-start: 1px solid var(--line-strong); }
+.documentation-landing .lead-meta a { color: var(--ink); text-underline-offset: .18em; }
+.documentation-landing .lead-meta a:hover { color: var(--context-ink); }
 /* Three quiet cards, each on four of the page's twelve columns: the quiet
    plane and a fine edge, the material of the figures further down. A card has
    two lines that the row shares: pictogram with title, then the sentence. So
@@ -1044,13 +1061,6 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
 
 @media (max-width: 22.5rem) {
   .site-header:not(.lead-plate) .brand-lockup { --mark-size: 7rem; }
-}
-
-/* The transparent print figure keeps its color roles on a dark page. */
-@media screen and (forced-colors: none) {
-  :root[data-theme="dark"] article img[src$="/diagrams/publication/review.png"] {
-    filter: invert(1) hue-rotate(180deg);
-  }
 }
 
 /* 12. Motion, transparency, print and forced colours ------------------------ */

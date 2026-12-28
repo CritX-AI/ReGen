@@ -3094,14 +3094,27 @@ fn skill_shell_escapes_metadata_and_keeps_the_article_for_markdown()
 #[test]
 fn guide_shell_escapes_feature_names_in_badge_text_and_attributes()
 -> Result<(), Box<dyn std::error::Error>> {
-    let (source, context) = guide_shell(false)?;
-    let html = tera::Tera::one_off(&source, &context, true)?;
-    for escaped in [
-        "data-feature=\"a&quot;&lt;b\"",
-        "-node-a&quot;&lt;b\"",
-        ">a&quot;&lt;b</a>",
-    ] {
-        assert!(html.contains(escaped), "{escaped}");
+    let (source, mut context) = guide_shell(false)?;
+    let skill = include_str!("../../../libraries/regen-docs/templates/skill.html");
+    for template in [source.as_str(), skill] {
+        let partial = tera::Tera::one_off(template, &context, true)?;
+        assert!(partial.contains(r#"<span class="feature-badge" data-feature="a&quot;&lt;b""#));
+        assert!(partial.contains(">a&quot;&lt;b</span>"));
+        assert!(!partial.contains("#doc-diagram-1-view-"));
+    }
+    context.insert(
+        "navigation",
+        &serde_json::json!([{"id":"features","path":"../matrix/index.html","title":"Features"}]),
+    );
+    for template in [source.as_str(), skill] {
+        let html = tera::Tera::one_off(template, &context, true)?.replace("&#x2F;", "/");
+        for escaped in [
+            "data-feature=\"a&quot;&lt;b\"",
+            "../matrix/index.html#doc-diagram-1-view-more-node-a&quot;&lt;b\"",
+            ">a&quot;&lt;b</a>",
+        ] {
+            assert!(html.contains(escaped), "{escaped}");
+        }
     }
     Ok(())
 }

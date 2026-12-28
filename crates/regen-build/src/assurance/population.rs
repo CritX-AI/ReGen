@@ -745,7 +745,7 @@ pub fn execute_case_manifest_with_activities(
         } else {
             Verdict::Unknown
         },
-        scope: "corpus expectation matching only; grammar witness completeness, formal implementation linkage, platform qualification and Domain Acceptance are separate",
+        scope: "corpus expectation matching only; grammar witness completeness, formal implementation linkage, platform qualification and domain acceptance are separate",
     };
     Ok(CaseExecution {
         summary,

@@ -2,7 +2,7 @@
 
 ## Completion rules
 
-Return the bounded claim, exact source/runtime/operation/policy bindings, selected and total denominators, matched/failed/held/missing counts, oracle provenance/correlations, intended loss/errors, and retained actual evidence. List checks actually exercised separately from proposed/unexecuted commands and remaining cells. Do not silently drop cases, retry into a pass, rebaseline expected output, or substitute another implementation. No finite corpus, generated report, source hash, cross-compilation or green regression grants whole-release qualification, Domain Acceptance, or publish/deploy authority.
+Return the bounded claim, exact source/runtime/operation/policy bindings, selected and total denominators, matched/failed/held/missing counts, oracle provenance/correlations, intended loss/errors, and retained actual evidence. List checks actually exercised separately from proposed/unexecuted commands and remaining cells. Do not silently drop cases, retry into a pass, rebaseline expected output, or substitute another implementation. No finite corpus, generated report, source hash, cross-compilation or green regression grants whole-release qualification, domain acceptance, or publish/deploy authority.
 
 ## Verified-source reference map
 

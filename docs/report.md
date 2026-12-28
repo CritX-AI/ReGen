@@ -2,7 +2,7 @@
 
 # Rendering standalone reports
 
-Send a review as one HTML page that opens and prints offline. The report starter embeds its styles, fonts and artwork. For several pages with shared navigation and translations, [build a site](site.md).
+Send a review as one HTML page that opens and prints offline. The report starter embeds its styles and uses the reader's system fonts. For several pages with shared navigation and translations, [build a site](site.md).
 
 The [verification-cell showcase](deployment.md#from-legacy-ansible-to-multi-target-deployment) audits an existing legacy Ansible playbook against six frozen release requirements, catches an unpinned `cert-gate:latest` image fail-closed, hardens the stack in Compose, and projects it to Kubernetes cluster manifests and Podman Quadlet systemd units. Follow `REQ-REL-2` from `cert-gate`'s `8443:8443/tcp` listener across Kubernetes, Podman Quadlet, the CSV service table, and the generated `critx-cert-policy/1` rules, then open [Rebuild](#doc-showcase-1~level-reconstruct) to compare the hardened Compose values with the reconstruction from Quadlet.
 
@@ -39,14 +39,15 @@ my-report/
   report.css.html      styles, included by the layout
   components.html      three-step graph and table
   reader.js            opens a step inside the graph
-  brand.html           header mark, included by the layout
-  licenses.html        notices, included by the layout
+  licenses.html        template license and source notice
   public/
     index.html         the report
     regen-render.json  rendering observations linked from the report
 ```
 
 Preview writes to `public/current/`. Press Enter to stop, then run `regen run --root my-report` to replace `public/` with the finished report.
+
+Set `owner` in `report.json` to change the name in the header. For an older project, [migrate in a new directory](license.md#what-you-generate).
 
 ## Put your own data in
 
@@ -138,7 +139,7 @@ For each dependency, pass `--source NAME=FILE` using the exact template name and
 
 ## Share it
 
-Send `public/index.html` for reading or printing. To keep the starter's link under **Source and rendering details** working, include `regen-render.json` beside it. A report build always writes this record and takes no `--evidence` option.
+Send `public/index.html` for reading or printing. To keep the **Rendering record** link in the header working, include `regen-render.json` beside it. A report build always writes this record and takes no `--evidence` option.
 
 ```regen-diagram
 {
@@ -157,7 +158,7 @@ Send `public/index.html` for reading or printing. To keep the starter's link und
       "nodes": [
         {"id":"sources","label":"Write data and layout","technical":"report.json + report.html","description":"Every top-level key of report.json is a value in the template. Included parts are listed in regen.project.json.","group":"you","stage":"write","data":{"kind":"component","role":"input"}},
         {"id":"render","label":"Render the report","technical":"regen run","description":"Text is HTML-escaped when it is inserted. A missing include stops the build and keeps the previous report.","group":"regen","stage":"render","focal":true},
-        {"id":"products","label":"One file and its record","technical":"index.html + regen-render.json","description":"index.html carries its styles and fonts. regen-render.json records what the template read.","group":"regen","stage":"keep","data":{"kind":"component","role":"store"}},
+        {"id":"products","label":"One file and its record","technical":"index.html + regen-render.json","description":"index.html carries its styles and uses system fonts. regen-render.json records what the template read.","group":"regen","stage":"keep","data":{"kind":"component","role":"store"}},
         {"id":"review","label":"Read offline or print","technical":"no network, no server","group":"reader","stage":"read","data":{"kind":"component","role":"external"}}
       ],
       "edges": [

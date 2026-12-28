@@ -2,11 +2,10 @@
 //! Agreement with a supplied reference. The measuring host never produces a
 //! reference; it refuses one whose stated origin is the candidate, and it says
 //! when a reference that equals the output came without any stated origin.
+use super::Bound;
 use super::layer;
 use super::record::*;
-use super::{Bound, clip};
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
-use std::collections::BTreeMap;
 
 /// What a record says of a reference that the reader of the adapter's own build judged: `independence` and `oracle`.
 pub const CORRELATED: &str = "correlated";
@@ -79,6 +78,15 @@ impl Origin {
         }
     }
 }
+/// Only matched values participate in sibling order, even when their kinds
+/// or values differ. Missing members do not reset the previous position.
+#[derive(Clone, Copy)]
+enum Order {
+    Empty,
+    Last(usize),
+    Different,
+}
+
 /// Compare one output with its reference and attach the agreement metrics to the record.
 pub fn agreement(
     record: &mut Record,
@@ -130,9 +138,11 @@ pub fn agreement_in(
         cancel,
         |expected| {
             layer::read(output, context, false, true, limits, cancel, |actual| {
-                let (mut found, mut parts, mut matched): (u64, Vec<Part>, BTreeMap<usize, usize>) =
-                    (0, Vec::new(), BTreeMap::new());
+                let mut found = 0u64;
+                let mut parts = Vec::new();
+                let mut matched = vec![false; actual.layer.elements.len()];
                 let mut counted = vec![false; expected.layer.elements.len()];
+                let mut orders = vec![Order::Empty; expected.layer.groups.len()];
                 let unread = || {
                     Error::invalid(
                         "measure_reference",
@@ -143,33 +153,40 @@ pub fn agreement_in(
                     expected.index.as_ref().ok_or_else(unread)?,
                     actual.index.as_ref().ok_or_else(unread)?,
                 );
-                let mut differ = |what: &str, side: &layer::Side<'_>, element: usize| {
-                    let entry = &side.layer.elements[element];
+                let mut differ = |what: &str, entry: &super::trace::Element| {
+                    if parts.len() == MAX_PARTS {
+                        return;
+                    }
+                    let address = if entry.address.is_empty() {
+                        "(root)"
+                    } else {
+                        entry.address.as_str()
+                    };
                     parts.push(Part::state(
-                        clip(
-                            &format!(
-                                "{what}: {} {}",
-                                entry.role,
-                                if entry.address.is_empty() {
-                                    "(root)"
-                                } else {
-                                    entry.address.as_str()
-                                }
-                            ),
-                            96,
-                        ),
+                        format!("{what}: {} {address}", entry.role),
                         "fail",
                     ));
                 };
-                for element in 0..expected.layer.elements.len() {
+                for (element, entry) in expected.layer.elements.iter().enumerate() {
                     crate::source::check_cancel(cancel)?;
                     let Some(other) = expected_index.corresponding(element, actual_index) else {
-                        differ("missing", expected, element);
+                        differ("missing", entry);
                         continue;
                     };
-                    matched.insert(other, element);
+                    *matched.get_mut(other).ok_or_else(unread)? = true;
+                    if entry.role == "value"
+                        && let Some(group) = entry.group
+                    {
+                        let group = usize::try_from(group).map_err(|_overflow| unread())?;
+                        let order = orders.get_mut(group).ok_or_else(unread)?;
+                        *order = match *order {
+                            Order::Last(previous) if previous >= other => Order::Different,
+                            Order::Different => Order::Different,
+                            _ => Order::Last(other),
+                        };
+                    }
                     if expected.paths[element] != actual.paths[other] {
-                        differ("kind differs", expected, element);
+                        differ("kind differs", entry);
                         continue;
                     }
                     if expected.leaf(element)
@@ -182,7 +199,7 @@ pub fn agreement_in(
                             cancel,
                         )?
                     {
-                        differ("value differs", expected, element);
+                        differ("value differs", entry);
                         continue;
                     }
                     if let Some(slot) = counted.get_mut(element) {
@@ -190,23 +207,10 @@ pub fn agreement_in(
                     }
                     found += 1;
                 }
-                // A container whose members come in another order fails element agreement and is listed apart.
-                for (group, entry) in expected.layer.groups.iter().enumerate() {
-                    let places: Vec<usize> = expected
-                        .layer
-                        .elements
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, element)| {
-                            element.group == Some(group as u64) && element.role == "value"
-                        })
-                        .filter_map(|(element, _)| {
-                            expected_index.corresponding(element, actual_index)
-                        })
-                        .collect();
-                    if !places.windows(2).all(|pair| pair[0] < pair[1])
-                        && let Some(container) = entry.element
-                    {
+                // Emit order failures once per container, in reference group order,
+                // after element differences and before candidate-only elements.
+                for (order, group) in orders.into_iter().zip(&expected.layer.groups) {
+                    if let (Order::Different, Some(container)) = (order, group.element) {
                         let idx = container as usize;
                         if let Some(slot) = counted.get_mut(idx)
                             && *slot
@@ -214,14 +218,14 @@ pub fn agreement_in(
                             *slot = false;
                             found = found.saturating_sub(1);
                         }
-                        differ("order differs", expected, idx);
+                        differ("order differs", &expected.layer.elements[idx]);
                     }
                 }
                 let mut extra_count: u64 = 0;
-                for element in 0..actual.layer.elements.len() {
-                    if !matched.contains_key(&element) {
+                for (seen, entry) in matched.into_iter().zip(&actual.layer.elements) {
+                    if !seen {
                         extra_count += 1;
-                        differ("extra", actual, element);
+                        differ("extra", entry);
                     }
                 }
                 Ok((
@@ -249,7 +253,7 @@ pub fn agreement_in(
     ]);
     record.inputs.push(Artifact {
         id: reference.artifact.to_owned(),
-        label: Some(clip(reference.label, 80)),
+        label: Some(super::clip(reference.label, 80)),
         role: "reference".to_owned(),
         profile: Some(reference.profile.id().to_owned()),
         media_type: reference.media_type.to_owned(),

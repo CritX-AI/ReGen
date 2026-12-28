@@ -276,7 +276,7 @@ fn cert_tables(base: &[&'static Adapter]) -> &'static [Adapter] {
                     inverse,
                     preformatted: "bytes",
                     otherwise: crate::measure::laws::value_relation(source),
-                    except: "only flat non-metric criteria and canonical obligations survive tabular projections; narrowing checks the format",
+                    except: "Tables keep flat non-metric criteria and canonical obligations; narrowing checks the format.",
                 });
                 Adapter {
                     id,
@@ -406,11 +406,21 @@ pub enum TableEffect {
     Excluded,
     Refused { code: String },
 }
+/// An optional declaration may be absent, but if present must have its declared type, not null.
+pub(crate) fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
 /// A rule row as its bytes state it: the value member inside the mapped effect.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RuleForm {
     universe: String,
+    // Only an explicit null means every unit. An omitted source must not become a wildcard.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     source: Option<Vec<String>>,
     #[serde(default)]
     when: String,
@@ -421,7 +431,11 @@ struct RuleForm {
 enum EffectForm {
     Mapped {
         target: Vec<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
         value: Option<RuleValue>,
     },
     // A struct variant, so that a member beside `kind` is refused as for the others (a unit variant of an internally
@@ -577,8 +591,36 @@ impl Table {
                 "a table names its id, source and target and holds 1 to 64 rules".to_owned(),
             ));
         }
+        if let Some(trip) = &table.round_trip
+            && (trip.inverse.chars().count() > 64
+                || trip.preformatted.chars().count() > 32
+                || trip.otherwise.chars().count() > 32
+                || trip.except.chars().count() > 96)
+        {
+            return Err(bad(
+                "round_trip limits: inverse 64, preformatted and otherwise 32, except 96 characters".into(),
+            ));
+        }
+        for (index, held) in table.held_by.iter().enumerate() {
+            if !short(&held.test, 96)
+                || !short(&held.file, 128)
+                || held.corpus.chars().count() > 128
+            {
+                return Err(bad(format!(
+                    "held_by {index} limits: test 1 to 96, file 1 to 128, corpus up to 128 characters"
+                )));
+            }
+        }
         for (index, rule) in table.rules.iter().enumerate() {
-            let path = |path: &[String]| path.len() <= 8 && path.iter().all(|part| short(part, 32));
+            // Paths must name the same kind for table coverage and for exact trace matching.
+            let path = |path: &[String]| {
+                path.len() <= 8
+                    && path.iter().all(|part| short(part, 32))
+                    && (rule.universe != "typed_values"
+                        || (!matches!(path, [part] if part == "document")
+                            && path.iter().all(|part| !part.contains('/'))
+                            && crate::model::type_path(path).len() == path.len()))
+            };
             let effect = match &rule.effect {
                 TableEffect::Mapped { target } => path(target),
                 TableEffect::Excluded => true,
@@ -590,7 +632,7 @@ impl Table {
                 || !effect
             {
                 return Err(bad(format!(
-                    "rule {index} needs a known universe, type paths of at most 8 short parts, a condition of at most 32 characters and a named refusal code"
+                    "rule {index} needs a known universe, paths of at most 8 parts of 1 to 32 characters ([] for document, separate parts at /, omit YAML ordinals), a condition of at most 32 characters and a named refusal code"
                 )));
             }
         }

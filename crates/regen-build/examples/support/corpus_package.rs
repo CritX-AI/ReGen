@@ -668,7 +668,7 @@ pub fn prepare(args: &[String]) -> Result<()> {
             activity_ids,
         });
     }
-    let package=Package {format:"regen.example.transport-package/1".into(),limits,cases,observer,selections,entries:writer.entries,review_scope:"All six AD02 negotiation stimuli plus partial AD04/AD10 expansion. Complete clause evidence, including forbidden-effect observations, remains incomplete. No ActivityAdmission is supplied even after increment review; all named matches stay held/Unknown. Original35 unchanged. No qualification, Domain Acceptance, authenticated review, authority, RSS/loaded-byte/descendant/effect-absence claim.".into()};
+    let package=Package {format:"regen.example.transport-package/1".into(),limits,cases,observer,selections,entries:writer.entries,review_scope:"All six AD02 negotiation stimuli plus partial AD04/AD10 expansion. Complete clause evidence, including forbidden-effect observations, remains incomplete. No ActivityAdmission is supplied even after increment review; all named matches stay held/Unknown. Original35 unchanged. No qualification, domain acceptance, authenticated review, authority, RSS/loaded-byte/descendant/effect-absence claim.".into()};
     let package_bytes = serde_json::to_vec_pretty(&package).map_err(encoding)?;
     if package_bytes.len() as u64 > limits.control_bytes {
         return Err(Error::limit("consumer package metadata"));

@@ -292,10 +292,10 @@ regen preview --root my-report
 
 ### Locate starter and generated files
 
-The following layouts were *observed*:
+Both starters use system fonts and text headers.
 
-- `init --kind site`: `artwork-notice.txt`, `brand/logo.svg`, `brand/mono.svg`, `brand/motion.svg`, `components.html`, `font-notices.txt`, `fonts.css`, `guide.json`, `home.json`, `language.json`, `LICENSE`, `page.html`, `presentation.js`, `reader.js`, `regen.project.json`, `shared.json`, `site.css`, `site.json`
-- `init --kind report`: `brand.html`, `components.html`, `fonts.css.html`, `licenses.html`, `presentation.js.html`, `reader.js`, `regen.project.json`, `report.css.html`, `report.html`, `report.json`
+- `init --kind site`: `components.html`, `guide.json`, `home.json`, `language.json`, `LICENSE`, `NOTICE`, `page.html`, `reader.js`, `regen.project.json`, `shared.json`, `site.css`, `site.json`
+- `init --kind report`: `components.html`, `licenses.html`, `reader.js`, `regen.project.json`, `report.css.html`, `report.html`, `report.json`
 - `run`, site, under `public/`: `index.html`, `editing/index.html`, `assets/*` and `sitemap.xml`. `--evidence complete` writes its index, page reports, `site-processing.json` and (for offline URLs) `offline-packet.json` inside `.regen/runs/public/regen-evidence.zip`.
 - `run`, report, under `public/`: `index.html`, `regen-render.json`
 - `run`, guide, under `output`: `index.html`, `<slug>/index.html` for each selected chapter, `agents/all.txt`, the shell stylesheet and only the component assets the pages select
@@ -598,6 +598,8 @@ Read `request_id` from the command result. Use `--evidence complete` to retain t
 
 ## Measure, rules and model
 
+`regen measure --help` lists the options for checking a customer converter, including both element lists. `rules`, `model`, `trace` and `capabilities` also accept `--help` or `-h` alone. See the [worked example](../adapters.md#measure-a-candidate).
+
 ```text
 regen rules [--from FORMAT --to FORMAT]
     [--check TABLE.json [--source-model FILE] [--target-model FILE] [--root DIR]]
@@ -698,10 +700,7 @@ cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --template crates/regen-cli/starters/report/report.html \
   --source components.html=crates/regen-cli/starters/shared/components.html \
   --source report.css.html=crates/regen-cli/starters/shared/theme.css \
-  --source fonts.css.html=crates/regen-cli/starters/shared/fonts.css \
-  --source brand.html=crates/regen-cli/starters/shared/brand.html \
   --source licenses.html=crates/regen-cli/starters/shared/licenses.html \
-  --source presentation.js.html=crates/regen-cli/starters/shared/presentation.js \
   --source reader.js=crates/regen-cli/starters/shared/reader.js \
   --output target/build-report-workflow --json
 ```
@@ -770,10 +769,7 @@ cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
   --template crates/regen-cli/starters/report/report.html \
   --source components.html=crates/regen-cli/starters/shared/components.html \
   --source report.css.html=crates/regen-cli/starters/shared/theme.css \
-  --source fonts.css.html=crates/regen-cli/starters/shared/fonts.css \
-  --source brand.html=crates/regen-cli/starters/shared/brand.html \
   --source licenses.html=crates/regen-cli/starters/shared/licenses.html \
-  --source presentation.js.html=crates/regen-cli/starters/shared/presentation.js \
   --source reader.js=crates/regen-cli/starters/shared/reader.js \
   --output target/build-report-watch
 ```

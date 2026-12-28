@@ -221,26 +221,25 @@ impl Model {
         if !matches!(self.format.as_str(), FORMAT | "regen.format-model/1") {
             return bad(format!("format must be {FORMAT}"));
         }
-        if self.profile.is_empty()
-            || self.profile.len() > 64
-            || self.kinds.is_empty()
-            || self.kinds.len() > 64
-        {
-            return bad("a model names its profile and 1 to 64 kinds".to_owned());
+        if self.profile.is_empty() || self.profile.chars().count() > 64 {
+            return bad("a model needs a profile of 1 to 64 characters".to_owned());
+        }
+        if self.kinds.is_empty() || self.kinds.len() > 64 {
+            return bad("a model declares 1 to 64 kinds".to_owned());
         }
         for (index, kind) in self.kinds.iter().enumerate() {
-            if kind.kind.is_empty()
-                || kind.kind.len() > 64
-                || !CLASSES.contains(&kind.class.as_str())
-                || kind.universe != "typed_values"
-            {
+            if kind.kind.is_empty() || kind.kind.chars().count() > 64 {
+                return bad(format!("kind {index} needs a name of 1 to 64 characters"));
+            }
+            if !CLASSES.contains(&kind.class.as_str()) || kind.universe != "typed_values" {
                 return bad(format!(
-                    "kind {:?} needs a name, a known class and the typed_values universe",
-                    kind.kind
+                    "kind {index} needs a known class and the typed_values universe"
                 ));
             }
-            if self.kinds[..index]
+            if self
+                .kinds
                 .iter()
+                .take(index)
                 .any(|other| other.kind == kind.kind)
             {
                 return bad(format!("kind {} is declared twice", kind.kind));

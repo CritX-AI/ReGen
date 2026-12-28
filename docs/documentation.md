@@ -93,6 +93,8 @@ Use Markdown with tables, ~~strikethrough~~ and task lists:
 
 From `README.md`, link to `[the guide](docs/guide.md)`. ReGen rewrites links to selected pages and checks targets and `#heading` fragments. If a link points to any other local file, including unselected Markdown, ReGen includes its exact bytes as an attachment. Review what you link before sharing.
 
+For diagrams, use a [native diagram block](diagrams.md#put-it-in-a-guide) when readers need interactive views. For a static illustration, link the SVG export. Use a bitmap for a screen capture or when the destination requires it. ReGen retains the file you select.
+
 Use `mailto:` for email and `./` to require a file. A reference such as `[hi]: diagram@2x.png` resolves locally first. See the [Markdown profile](agents/documentation.md#markdown-adapter-profile) for supported media and missing-file rules.
 
 Select an agent’s [`SKILL.md`](agents/documentation.md#render-a-skill-page) like any other chapter. The ReGen reader displays the name, license and description above the article and keeps the frontmatter out of the page outline.

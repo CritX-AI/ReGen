@@ -146,7 +146,7 @@ fn validate_head(head: &Head<'_>) -> Result<()> {
     }
     wire::Identity::from_view(head.model)?.validate()
 }
-/// Checks revision/recipe/model/byte dependency validity only. Selection is not Domain Acceptance,
+/// Checks revision/recipe/model/byte dependency validity only. Selection is not domain acceptance,
 /// permission, engine admission or action authority. Payload schema validation remains the selected
 /// PureModel's job (the example validates its closed payload in every call).
 pub fn validate_snapshot_binding(

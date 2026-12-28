@@ -25,7 +25,7 @@
           "x": 564,
           "name": "Build",
           "note": "regen run",
-          "detail": "ReGen reads the routes from site.json and writes the home page to public/index.html."
+          "detail": "Run regen run in the project directory. The route in site.json puts this page at public/index.html."
         }
       ],
       "headers": ["Page", "Data file", "Output in public"],
@@ -38,7 +38,7 @@
       {
         "heading": "Try an edit",
         "paragraphs": [
-          "Open the editing guide for the preview command. Change the heading in home.json, save it and return here to see your edit."
+          "Run regen preview in the project directory. Open the printed address, change data.heading in home.json and save. Reload this page, then check that the heading in the editing guide stayed the same."
         ]
       }
     ]

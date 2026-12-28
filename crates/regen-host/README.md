@@ -448,4 +448,4 @@ configuration; those configuration bytes do not claim a compiler command ran.
 Record JSON/YAML/SQLite observations separately for each actual target.
 Linux, Windows, macOS, power-loss and hostile-writer cells are **unobserved until
 actually exercised**; one local run does not qualify another cell. Execution
-evidence, Domain Acceptance and external authorization remain separate.
+evidence, domain acceptance and external authorization remain separate.

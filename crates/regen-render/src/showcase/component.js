@@ -325,12 +325,50 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const order = [...store.children], records = new Map(order.map(record => [record.dataset.rgsRecord, record]));
     const trace = root.querySelector('[data-rgs-trace]');
     let tracing = false, focused = null, selected = null, origin = null, trail = [], step = null;
+    // A constrained column can fit the diagram's action but not its full
+    // claim. Keep the claim in the accessible name, tooltip and detail view.
+    const labels = new Map();
+    const fitLabels = entries => {
+      const changes = [];
+      for (const {target} of entries) {
+        const label = labels.get(target);
+        const width = target.clientWidth;
+        if (!width) continue;
+        if (label.required) {
+          if (width >= label.required || getComputedStyle(target).whiteSpace !== 'nowrap') {
+            label.required = 0;
+            changes.push([target, label.full]);
+          }
+        } else if (target.scrollWidth > width) {
+          label.required = target.scrollWidth;
+          changes.push([target, label.action]);
+        }
+      }
+      for (const [target, text] of changes) {
+        const button = target.parentElement;
+        target.textContent = text;
+        if (text === labels.get(target).full) button.removeAttribute('aria-label');
+        else button.setAttribute('aria-label', `${text}: ${button.title}`);
+      }
+    };
     // Result rows are links without script and buttons with it.
     for (const link of root.querySelectorAll('a.rgs-result')) {
       const button = document.createElement('button'); button.type = 'button'; button.className = link.className;
       for (const { name, value } of [...link.attributes]) if (name.startsWith('data-') || name.startsWith('aria-')) button.setAttribute(name, value);
-      button.title = link.textContent.trim();
+      const title = link.querySelector('.rgs-result-title');
+      const said = link.querySelector('.rgs-said').textContent;
+      // Only standalone counts add information. A visual fraction repeats the spoken measure.
+      const count = link.querySelector('.rgs-count:not([aria-hidden])');
+      button.title = `${title.textContent}${count ? `: ${count.textContent}` : ''}${said ? ` — ${said}` : ''}`;
+      const action = records.get(link.dataset.rgsSelect).dataset.rgsVerb;
+      if (!count && action && action.length < title.textContent.length) {
+        labels.set(title, {full:title.textContent, action, required:0});
+      }
       button.append(...link.childNodes); link.replaceWith(button);
+    }
+    if (labels.size) {
+      const observer = new ResizeObserver(fitLabels);
+      for (const label of labels.keys()) observer.observe(label);
     }
     // One detail sheet above the page, used only while raw bytes are traced.
     const paths={close:'M6 6l12 12M18 6 6 18',back:'M20 12H4m7-7-7 7 7 7',info:'M12 10v7m0-10v1M22 12a10 10 0 1 0-20 0 10 10 0 1 0 20 0',rules:'M4 4h16v16H4zM4 9h16M9 9v11'};
@@ -433,10 +471,10 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       overBar.querySelector('.rgs-into')?.remove();
       const jump=top?.querySelector('.rgs-level-bar>.rgs-into');
       if(jump){const link=jump.cloneNode(false);symbol(link,jump.textContent,'rules');stageInfo.before(link);}
-      const result=root.querySelector(`.rgs-result[data-rgs-select="${step}"]`);
-      const counted = root.querySelectorAll(`.rgs-result[data-rgs-select="${step}"]`).length > 1;
-      verdict.title = counted ? title.textContent : result?.textContent.trim() || title.textContent;
-      verdict.replaceChildren(...[title.querySelector('svg'),!counted && result?.querySelector('.rgs-count')].filter(Boolean).map(n=>n.cloneNode(true)));
+      const rows = root.querySelectorAll(`.rgs-result[data-rgs-select="${step}"]`);
+      const result = rows.length === 1 ? rows[0] : null;
+      verdict.title = result?.title || title.textContent;
+      verdict.replaceChildren(...[title.querySelector('svg'),result?.querySelector('.rgs-count')].filter(Boolean).map(n=>n.cloneNode(true)));
       verdict.setAttribute('aria-label',verdict.title);verdict.setAttribute('role','img');
       // The step's sentence: outcome, claim, what the producer found, the words its row leaves out, then what was left out.
       const name = document.createElement('strong'), text = document.createElement('span'); name.textContent = title.textContent;

@@ -2,10 +2,15 @@ ReGen 2.2
 ReGen code and documentation are licensed under Apache-2.0.
 The licensor and sole copyright owner of the first-party work is Jan Toennemann <jt@critx.ai>.
 
+The rights holder licenses the generated field and constraint table
+`crates/regen-formats/contracts/foundation-shapes.json` under Apache-2.0 (SHA-256:
+bfa23491e6d273bb3fb92954b6bfbb219229d20dabea5d61bc35a9a601294e8e).
+This grant covers that table only. It does not extend to the CritX Foundation
+implementation, source schemas, fixtures, marks or fonts.
+
 Jan Toennemann <jt@critx.ai> holds the rights to the seven ReGen wordmarks
 in assets/brand/ and authorizes their use in ReGen documentation and packages.
-The starters include the dark, motion and monochrome variants. Jan Toennemann
-<jt@critx.ai> also holds the rights to the start-page plate artwork
+Jan Toennemann <jt@critx.ai> also holds the rights to the start-page plate artwork
 (libraries/regen-docs/templates/landing.html) and the following site artwork and icons
 in examples/documentation/newbrand/ (SHA-256 | file):
 bb3343f6ed1421e337c1817ff0c3b5a89f374e4847e39578a6bac590290ee207 | r1.svg
@@ -54,14 +59,13 @@ Space Grotesk, Copyright 2020 The Space Grotesk Project Authors
 Manrope, Copyright 2018 The Manrope Project Authors
 (https://github.com/googlefonts/manrope);
 IBM Plex Mono, Copyright 2017 IBM Corp., Reserved Font Name "Plex".
-The starters embed IBM Plex Sans under the same license, Copyright 2017
-IBM Corp., Reserved Font Name "Plex".
 The complete copyright notices and OFL 1.1 text accompany the embedded fonts in
-examples/site/font-notices.txt and crates/regen-cli/starters/shared/font-notices.txt,
-and in the corresponding fonts.css files. Generated site starters copy these
-notices and the Apache LICENSE; self-contained report starters embed both full
-license texts and the artwork and font notices above. The Apache grant does not
-relicense these fonts.
+examples/site/font-notices.txt and examples/site/fonts.css. The Apache grant
+does not relicense these fonts.
+
+The site and report starters use system fonts and include no brand artwork.
+The site copies the Apache LICENSE and the regen-cli NOTICE. The report
+embeds both texts in the HTML.
 
 The documentation shell lists the digests of its local resources in
 examples/documentation/newbrand/NOTICE.txt.

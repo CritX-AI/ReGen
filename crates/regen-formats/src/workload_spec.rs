@@ -393,6 +393,13 @@ impl DependencyCondition {
         }
     }
 
+    fn is_gate(self) -> bool {
+        matches!(
+            self,
+            Self::ServiceHealthy | Self::ServiceCompletedSuccessfully
+        )
+    }
+
     fn membership_only(self) -> bool {
         matches!(self, Self::UnitRequires | Self::UnitWants)
     }
@@ -692,14 +699,7 @@ impl Screens {
                 "Sensitive environment variable name paired with a literal value; use a secret handle instead",
             ));
         }
-        self.screen_payload(value)?;
-        if self.sensitive_key.is_match(value) {
-            return Err(invalid(
-                "sensitive_name",
-                "Sensitive literal value refused by the public-data screen",
-            ));
-        }
-        Ok(())
+        self.screen_literal_value(value)
     }
 
     fn screen_literal_value(&self, text: &str) -> Result<()> {
@@ -793,7 +793,10 @@ pub fn is_extended_input(format: &str, input: &[u8]) -> bool {
             let Some(spec) = val.get("spec").and_then(Value::as_object) else {
                 return false;
             };
-            if spec.contains_key("volumes") || spec.contains_key("initContainers") {
+            if spec.contains_key("volumes")
+                || spec.contains_key("initContainers")
+                || spec.contains_key("ephemeralContainers")
+            {
                 return true;
             }
             let Some(containers) = spec.get("containers").and_then(Value::as_array) else {
@@ -860,6 +863,7 @@ pub fn is_extended_input(format: &str, input: &[u8]) -> bool {
             containers.values().any(|c| {
                 c.as_object().is_some_and(|map| {
                     extended_keys.iter().any(|k| map.contains_key(*k))
+                        || map.get("entrypoint").is_some_and(|v| !v.is_null())
                         || map
                             .get("environment")
                             .and_then(Value::as_object)
@@ -1014,6 +1018,17 @@ fn quote_shell_word(word: &str) -> String {
         let escaped = word.replace('\\', "\\\\").replace('"', "\\\"");
         format!("\"{escaped}\"")
     }
+}
+
+fn join_shell_words(words: &[String]) -> String {
+    let mut out = String::new();
+    for (i, word) in words.iter().enumerate() {
+        if i != 0 {
+            out.push(' ');
+        }
+        out.push_str(&quote_shell_word(word));
+    }
+    out
 }
 
 fn parse_string_or_list(value: &Value, code: &'static str) -> Result<Vec<String>> {
@@ -1968,36 +1983,43 @@ fn parse_k8s_pod_spec(
         .get("containers")
         .and_then(Value::as_array)
         .ok_or_else(|| invalid("k8s_containers", "Pod spec must declare containers"))?;
-    let container = containers
-        .first()
-        .and_then(Value::as_object)
-        .ok_or_else(|| invalid("k8s_containers", "Pod spec requires at least one container"))?;
+    let [Value::Object(container)] = containers.as_slice() else {
+        return Err(invalid(
+            "k8s_containers",
+            "Supply exactly one container per Pod or Deployment template",
+        ));
+    };
+    for key in ["initContainers", "ephemeralContainers"] {
+        require(
+            pod_spec
+                .get(key)
+                .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty)),
+            "k8s_containers",
+            "Pod init and ephemeral containers cannot be represented in a service",
+        )?;
+    }
     let image = container
         .get("image")
         .and_then(Value::as_str)
         .ok_or_else(|| invalid("image_type_or_length", "Container must declare image"))?;
     screen.validate_image(image)?;
 
-    let entrypoint = match container.get("command") {
-        Some(v) if !v.is_null() => {
-            let list = parse_string_or_list(v, "invalid_entrypoint")?;
-            for item in &list {
-                screen.screen_literal_value(item)?;
-            }
-            Some(list)
-        }
-        _ => None,
+    let parse_words = |key: &str, code: &'static str| -> Result<Option<Vec<String>>> {
+        container
+            .get(key)
+            .filter(|v| !v.is_null())
+            .map(|v| {
+                require(v.is_array(), code, "Supply a Kubernetes string array")?;
+                let list = parse_string_or_list(v, code)?;
+                for item in &list {
+                    screen.screen_literal_value(item)?;
+                }
+                Ok(list)
+            })
+            .transpose()
     };
-    let args = match container.get("args") {
-        Some(v) if !v.is_null() => {
-            let list = parse_string_or_list(v, "arguments_shape")?;
-            for item in &list {
-                screen.screen_literal_value(item)?;
-            }
-            list
-        }
-        _ => Vec::new(),
-    };
+    let entrypoint = parse_words("command", "invalid_entrypoint")?;
+    let args = parse_words("args", "arguments_shape")?.unwrap_or_default();
     let working_dir = match container.get("workingDir") {
         Some(Value::String(s)) => {
             require(
@@ -2387,7 +2409,7 @@ fn k8s_port(value: &Value) -> Result<u16> {
     clippy::too_many_lines,
     reason = "J-INTERFACE: multi-document Kubernetes stream reader dispatches Secret, ConfigMap, Deployment, Pod, and Service"
 )]
-fn parse_k8s(input: &[u8]) -> Result<WorkloadSpec> {
+fn parse_k8s(input: &[u8], standalone_pod: bool) -> Result<WorkloadSpec> {
     let screen = screens()?;
     let trimmed = std::str::from_utf8(input)
         .map_err(|_err| {
@@ -2397,13 +2419,25 @@ fn parse_k8s(input: &[u8]) -> Result<WorkloadSpec> {
             )
         })?
         .trim_start();
-    let docs: Vec<Value> = if trimmed.starts_with('{') || trimmed.starts_with('[') {
-        let val = parse_json_strict(input)?;
-        if val.get("kind").and_then(Value::as_str) == Some("List") {
-            val.get("items")
-                .and_then(Value::as_array)
-                .cloned()
-                .ok_or_else(|| invalid("k8s_list", "Kubernetes List requires items array"))?
+    let docs: Vec<Value> = if standalone_pod || trimmed.starts_with('{') || trimmed.starts_with('[')
+    {
+        let mut val = parse_json_strict(input)?;
+        if standalone_pod {
+            let obj = val
+                .as_object()
+                .ok_or_else(|| invalid("expected_object", "Pod source must be a JSON object"))?;
+            require(
+                obj.get("apiVersion").and_then(Value::as_str) == Some("v1")
+                    && obj.get("kind").and_then(Value::as_str) == Some("Pod"),
+                "pod_identity",
+                "Select a v1 Pod",
+            )?;
+            vec![val]
+        } else if val.get("kind").and_then(Value::as_str) == Some("List") {
+            let Some(Value::Array(items)) = val.get_mut("items").map(Value::take) else {
+                return Err(invalid("k8s_list", "Kubernetes List requires items array"));
+            };
+            items
         } else if let Value::Array(arr) = val {
             arr
         } else {
@@ -2681,6 +2715,7 @@ fn parse_k8s(input: &[u8]) -> Result<WorkloadSpec> {
                 } else if !svc.ports.iter().any(|p| {
                     matches_target(p)
                         && p.scope == PortScope::Host
+                        && p.host_ip.is_none()
                         && p.service_port.is_none()
                         && sp.scope == PortScope::ClusterService
                         && p.published == sp.service_port
@@ -2709,20 +2744,6 @@ fn parse_k8s(input: &[u8]) -> Result<WorkloadSpec> {
         config_handles,
         secret_handles,
     })
-}
-
-fn parse_pod_extended(input: &[u8]) -> Result<WorkloadSpec> {
-    let val = parse_json_strict(input)?;
-    let obj = val
-        .as_object()
-        .ok_or_else(|| invalid("expected_object", "Pod source must be a JSON object"))?;
-    require(
-        obj.get("apiVersion").and_then(Value::as_str) == Some("v1")
-            && obj.get("kind").and_then(Value::as_str) == Some("Pod"),
-        "pod_identity",
-        "Select a v1 Pod",
-    )?;
-    parse_k8s(input)
 }
 
 const NIXOS_RELATIONS: [(&str, DependencyCondition); 3] = [
@@ -2935,7 +2956,7 @@ fn parse_nixos_extended(input: &[u8]) -> Result<WorkloadSpec> {
             }
         }
         let unit = systemd_services.and_then(|services| services.get(&format!("podman-{svc_id}")));
-        let depends_on = parse_nixos_dependencies(c.get("dependsOn"), unit, screen)?;
+        let mut depends_on = parse_nixos_dependencies(c.get("dependsOn"), unit, screen)?;
 
         let mut read_only_rootfs = false;
         let mut no_new_privileges = false;
@@ -2961,6 +2982,20 @@ fn parse_nixos_extended(input: &[u8]) -> Result<WorkloadSpec> {
                     || s == "--security-opt=no-new-privileges:true"
                 {
                     no_new_privileges = true;
+                } else if let Some(label) = s.strip_prefix("--label=io.critx.depends-on=") {
+                    for gate in parse_depends_on_label(label, screen)? {
+                        let dep = depends_on.iter_mut().find(|d| d.service == gate.service);
+                        let Some(dep) = dep.filter(|d| {
+                            d.condition == DependencyCondition::ServiceStarted
+                                && gate.condition.is_gate()
+                        }) else {
+                            return Err(invalid(
+                                "invalid_depends_on",
+                                "Each labeled startup gate must refine one dependsOn entry",
+                            ));
+                        };
+                        dep.condition = gate.condition;
+                    }
                 } else if let Some(cap) = s.strip_prefix("--cap-drop=") {
                     cap_drop.push(cap.to_owned());
                 } else if let Some(mem) = s.strip_prefix("--memory=") {
@@ -3419,8 +3454,8 @@ pub fn parse_spec(format: SpecFormat, input: &[u8]) -> Result<WorkloadSpec> {
     check_size(input)?;
     match format {
         SpecFormat::Compose => parse_compose(input),
-        SpecFormat::K8s => parse_k8s(input),
-        SpecFormat::Pod => parse_pod_extended(input),
+        SpecFormat::K8s => parse_k8s(input, false),
+        SpecFormat::Pod => parse_k8s(input, true),
         SpecFormat::Nixos => parse_nixos_extended(input),
         SpecFormat::Quadlet => parse_quadlet_extended(input),
         SpecFormat::Ansible => ansible::parse_ansible(input),
@@ -3616,7 +3651,11 @@ fn emit_compose(spec: &WorkloadSpec) -> Vec<u8> {
         let _ = writeln!(out, "  {}:", svc.id);
         let _ = writeln!(out, "    image: {}", yaml_scalar(&svc.image));
         if let Some(ep) = &svc.entrypoint {
-            out.push_str("    entrypoint:\n");
+            out.push_str(if ep.is_empty() {
+                "    entrypoint: []\n"
+            } else {
+                "    entrypoint:\n"
+            });
             for item in ep {
                 let _ = writeln!(out, "      - {}", yaml_scalar(item));
             }
@@ -4093,6 +4132,11 @@ fn k8s_services(
     let mut cluster = Vec::new();
     let mut nodes = Vec::new();
     for p in &svc.ports {
+        // A host-IP restriction lives on the Pod. A synthesized Service
+        // would create a second listener not subject to that restriction.
+        if p.host_ip.is_some() {
+            continue;
+        }
         let mut mapping = json!({
             "port": p.service_port.or(p.published).unwrap_or(p.target),
             "targetPort": p.target,
@@ -4230,6 +4274,20 @@ fn emit_pod_extended(spec: &WorkloadSpec) -> Result<Vec<u8>> {
 
 fn nixos_extra_options(svc: &ServiceSpec) -> Vec<String> {
     let mut opts = Vec::new();
+    // dependsOn expresses startup order, not health or completion. Retain the
+    // stronger source obligation for review without inventing a systemd gate.
+    let mut label = String::new();
+    for dep in svc.depends_on.iter().filter(|d| d.condition.is_gate()) {
+        if label.is_empty() {
+            label.push_str("--label=io.critx.depends-on=");
+        } else {
+            label.push(',');
+        }
+        let _ = write!(label, "{}:{}", dep.service, dep.condition.as_str());
+    }
+    if !label.is_empty() {
+        opts.push(label);
+    }
     for p in svc.ports.iter().filter(|p| p.published.is_none()) {
         opts.push(format!("--expose={}", format_port_short(p)));
     }
@@ -4314,11 +4372,66 @@ fn nixos_unit_relations(svc: &ServiceSpec) -> impl Iterator<Item = (&'static str
         })
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "J-INTERFACE: emits both candidate.nixos.json and unevaluated candidate.nix consistently"
-)]
-fn emit_nixos_extended(spec: &WorkloadSpec) -> Result<(Vec<u8>, Vec<u8>)> {
+// Only generated options reach this writer. Attribute names in environment
+// maps are data; quote them and keep literal interpolation markers inert.
+fn write_nix_option(out: &mut String, value: &Value) {
+    match value {
+        Value::Array(values) => {
+            out.push_str("[ ");
+            for item in values {
+                write_nix_option(out, item);
+                out.push(' ');
+            }
+            out.push(']');
+        }
+        Value::Object(entries) => {
+            out.push_str("{\n");
+            for (key, item) in entries {
+                let _ = write!(out, "          {} = ", yaml_scalar(key));
+                write_nix_option(out, item);
+                out.push_str(";\n");
+            }
+            out.push_str("        }");
+        }
+        Value::String(s) => {
+            let quoted = yaml_scalar(s);
+            if quoted.contains("${") {
+                out.push_str(&quoted.replace("${", "\\${"));
+            } else {
+                out.push_str(&quoted);
+            }
+        }
+        _ => {
+            let _ = write!(out, "{value}");
+        }
+    }
+}
+
+fn finish_nix_module(nix: &mut String, services: &Map<String, Value>) {
+    nix.push_str("    };\n  };\n");
+    if !services.is_empty() {
+        nix.push_str("  systemd.services = {\n");
+        for (unit, service) in services {
+            if let Some(options) = service.as_object() {
+                for (key, value) in options {
+                    let _ = write!(nix, "    {}.{key} = ", yaml_scalar(unit));
+                    write_nix_option(nix, value);
+                    nix.push_str(";\n");
+                }
+            }
+        }
+        nix.push_str("  };\n");
+    }
+    nix.push_str("}\n");
+}
+
+fn emit_nixos_extended(spec: &WorkloadSpec, mut module: Option<&mut String>) -> Result<Vec<u8>> {
+    if let Some(nix) = &mut module {
+        nix.push_str(concat!(
+            "# Review candidate only. No Nix evaluation performed.\n",
+            "{\n  virtualisation.oci-containers = {\n    backend = \"podman\";\n    containers = {\n"
+        ));
+    }
     let mut containers = Map::new();
     let mut systemd_services = Map::new();
     for svc in &spec.services {
@@ -4326,7 +4439,7 @@ fn emit_nixos_extended(spec: &WorkloadSpec) -> Result<(Vec<u8>, Vec<u8>)> {
         obj.insert("autoStart".to_owned(), json!(svc.restart.auto_starts()));
         obj.insert("image".to_owned(), json!(svc.image));
         if let Some(ep) = &svc.entrypoint {
-            obj.insert("entrypoint".to_owned(), json!(ep.join(" ")));
+            obj.insert("entrypoint".to_owned(), Value::String(join_shell_words(ep)));
         }
         if !svc.args.is_empty() {
             obj.insert("cmd".to_owned(), json!(svc.args));
@@ -4334,14 +4447,8 @@ fn emit_nixos_extended(spec: &WorkloadSpec) -> Result<(Vec<u8>, Vec<u8>)> {
         if let Some(wd) = &svc.working_dir {
             obj.insert("workdir".to_owned(), json!(wd));
         }
-        if let Some(u) = &svc.user
-            && let Some(usr) = &u.user
-        {
-            let combined = match &u.group {
-                Some(g) => format!("{usr}:{g}"),
-                None => usr.clone(),
-            };
-            obj.insert("user".to_owned(), json!(combined));
+        if let Some(user) = svc.user.as_ref().and_then(format_user_spec) {
+            obj.insert("user".to_owned(), Value::String(user));
         }
         let mut env_map = Map::new();
         for (k, v) in &svc.env {
@@ -4385,6 +4492,15 @@ fn emit_nixos_extended(spec: &WorkloadSpec) -> Result<(Vec<u8>, Vec<u8>)> {
         if !extra.is_empty() {
             obj.insert("extraOptions".to_owned(), json!(extra));
         }
+        if let Some(nix) = &mut module {
+            let _ = writeln!(nix, "      {} = {{", yaml_scalar(&svc.id));
+            for (key, value) in &obj {
+                let _ = write!(nix, "        {key} = ");
+                write_nix_option(nix, value);
+                nix.push_str(";\n");
+            }
+            nix.push_str("      };\n");
+        }
         containers.insert(svc.id.clone(), Value::Object(obj));
         if svc.restart != RestartPolicy::No || !svc.depends_on.is_empty() {
             let mut service = Map::new();
@@ -4400,136 +4516,21 @@ fn emit_nixos_extended(spec: &WorkloadSpec) -> Result<(Vec<u8>, Vec<u8>)> {
             systemd_services.insert(format!("podman-{}", svc.id), Value::Object(service));
         }
     }
+    if let Some(nix) = module {
+        finish_nix_module(nix, &systemd_services);
+    }
     let mut root = Map::new();
     root.insert("backend".to_owned(), json!("podman"));
     root.insert("containers".to_owned(), Value::Object(containers));
     if !systemd_services.is_empty() {
-        root.insert("systemd".to_owned(), json!({"services": systemd_services}));
+        let mut systemd = Map::new();
+        systemd.insert("services".to_owned(), Value::Object(systemd_services));
+        root.insert("systemd".to_owned(), Value::Object(systemd));
     }
     let mut json_bytes = serde_json::to_vec_pretty(&Value::Object(root))
         .map_err(|_err| defect("serialize", "Cannot serialize NixOS JSON"))?;
     json_bytes.push(b'\n');
-
-    // Emit unevaluated candidate.nix supplement.
-    let mut nix = String::from(concat!(
-        "# Review candidate only. No Nix evaluation performed.\n",
-        "{\n  virtualisation.oci-containers = {\n    backend = \"podman\";\n    containers = {\n"
-    ));
-    for svc in &spec.services {
-        let _ = writeln!(nix, "      {} = {{", yaml_scalar(&svc.id));
-        let _ = writeln!(nix, "        autoStart = {};", svc.restart.auto_starts());
-        let _ = writeln!(nix, "        image = {};", yaml_scalar(&svc.image));
-        if let Some(ep) = &svc.entrypoint {
-            let _ = writeln!(nix, "        entrypoint = {};", yaml_scalar(&ep.join(" ")));
-        }
-        if !svc.args.is_empty() {
-            let joined = svc
-                .args
-                .iter()
-                .map(|a| yaml_scalar(a))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let _ = writeln!(nix, "        cmd = [ {joined} ];");
-        }
-        if let Some(wd) = &svc.working_dir {
-            let _ = writeln!(nix, "        workdir = {};", yaml_scalar(wd));
-        }
-        if let Some(u) = &svc.user
-            && let Some(usr) = &u.user
-        {
-            let combined = match &u.group {
-                Some(g) => format!("{usr}:{g}"),
-                None => usr.clone(),
-            };
-            let _ = writeln!(nix, "        user = {};", yaml_scalar(&combined));
-        }
-        let lit_env: Vec<(&String, &String)> = svc
-            .env
-            .iter()
-            .filter_map(|(k, v)| match v {
-                EnvSource::Literal { value } => Some((k, value)),
-                _ => None,
-            })
-            .collect();
-        if !lit_env.is_empty() {
-            nix.push_str("        environment = {\n");
-            for (k, v) in lit_env {
-                let _ = writeln!(nix, "          {} = {};", yaml_scalar(k), yaml_scalar(v));
-            }
-            nix.push_str("        };\n");
-        }
-        if svc.ports.iter().any(|p| p.published.is_some()) {
-            let joined = svc
-                .ports
-                .iter()
-                .filter(|p| p.published.is_some())
-                .map(|p| yaml_scalar(&format_port_short(p)))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let _ = writeln!(nix, "        ports = [ {joined} ];");
-        }
-        let vlist: Vec<String> = svc
-            .mounts
-            .iter()
-            .filter(|m| m.kind != MountKind::Tmpfs)
-            .map(|m| {
-                let src = m.source.as_deref().unwrap_or("data");
-                let ro = if m.read_only { ":ro" } else { "" };
-                yaml_scalar(&format!("{src}:{}{ro}", m.target))
-            })
-            .collect();
-        if !vlist.is_empty() {
-            let _ = writeln!(nix, "        volumes = [ {} ];", vlist.join(" "));
-        }
-        let deps = nixos_providers(svc, None);
-        if !deps.is_empty() {
-            let deps = deps
-                .into_iter()
-                .map(yaml_scalar)
-                .collect::<Vec<_>>()
-                .join(" ");
-            let _ = writeln!(nix, "        dependsOn = [ {deps} ];");
-        }
-        let extra = nixos_extra_options(svc);
-        if !extra.is_empty() {
-            let joined = extra
-                .iter()
-                .map(|o| yaml_scalar(o))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let _ = writeln!(nix, "        extraOptions = [ {joined} ];");
-        }
-        nix.push_str("      };\n");
-    }
-    nix.push_str("    };\n  };\n");
-    if spec
-        .services
-        .iter()
-        .any(|s| s.restart != RestartPolicy::No || !s.depends_on.is_empty())
-    {
-        nix.push_str("  systemd.services = {\n");
-        for svc in &spec.services {
-            for (key, units) in nixos_unit_relations(svc) {
-                let units = units
-                    .iter()
-                    .map(|unit| yaml_scalar(unit))
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                let _ = writeln!(nix, "    \"podman-{}\".{key} = [ {units} ];", svc.id);
-            }
-            if svc.restart != RestartPolicy::No {
-                let _ = writeln!(
-                    nix,
-                    "    \"podman-{}\".serviceConfig.Restart = {};",
-                    svc.id,
-                    yaml_scalar(svc.restart.as_systemd())
-                );
-            }
-        }
-        nix.push_str("  };\n");
-    }
-    nix.push_str("}\n");
-    Ok((json_bytes, nix.into_bytes()))
+    Ok(json_bytes)
 }
 
 #[expect(
@@ -4571,21 +4572,10 @@ fn emit_quadlet_extended(spec: &WorkloadSpec) -> Vec<u8> {
         let _ = writeln!(out, "Image={}", svc.image);
         let _ = writeln!(out, "Label=io.critx.workload={}", svc.id);
         if let Some(ep) = &svc.entrypoint {
-            let joined = ep
-                .iter()
-                .map(|w| quote_shell_word(w))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let _ = writeln!(out, "Entrypoint={joined}");
+            let _ = writeln!(out, "Entrypoint={}", join_shell_words(ep));
         }
         if !svc.args.is_empty() {
-            let joined = svc
-                .args
-                .iter()
-                .map(|w| quote_shell_word(w))
-                .collect::<Vec<_>>()
-                .join(" ");
-            let _ = writeln!(out, "Exec={joined}");
+            let _ = writeln!(out, "Exec={}", join_shell_words(&svc.args));
         }
         if let Some(wd) = &svc.working_dir {
             let _ = writeln!(out, "WorkingDir={wd}");
@@ -5040,6 +5030,14 @@ fn build_dispositions(
                         "Compose service_started selects and orders the provider, combining systemd unit relations"
                     }
                 }));
+            } else if to == SpecFormat::Nixos
+                && svc.depends_on.iter().any(|d| d.condition.is_gate())
+            {
+                reconstructed.push(json!({
+                    "service": svc.id,
+                    "field": "depends_on",
+                    "condition": "dependsOn orders startup; the io.critx.depends-on label records health or completion gates but systemd does not enforce them"
+                }));
             } else if to == SpecFormat::Quadlet {
                 reconstructed.push(json!({
                     "service": svc.id,
@@ -5253,8 +5251,9 @@ pub fn project_spec(
         SpecFormat::K8s => (emit_k8s(&spec), None),
         SpecFormat::Pod => (emit_pod_extended(&spec)?, None),
         SpecFormat::Nixos => {
-            let (json_bytes, nix_bytes) = emit_nixos_extended(&spec)?;
-            (json_bytes, Some(nix_bytes))
+            let mut module = String::new();
+            let json_bytes = emit_nixos_extended(&spec, Some(&mut module))?;
+            (json_bytes, Some(module.into_bytes()))
         }
         SpecFormat::Quadlet => (emit_quadlet_extended(&spec), None),
         SpecFormat::Ansible => (ansible::emit_ansible(&spec), None),
@@ -5284,7 +5283,12 @@ pub fn project_spec(
             .all(|(got, want)| {
                 got.id == want.id
                     && got.image == want.image
+                    && got.entrypoint == want.entrypoint
                     && got.args == want.args
+                    && want.env.iter().all(|(key, value)| {
+                        !matches!(value, EnvSource::Literal { .. })
+                            || got.env.get(key) == Some(value)
+                    })
                     && got.read_only_rootfs == want.read_only_rootfs
             });
     if !readback_equal {

@@ -15,7 +15,7 @@
     <section class="map-group{% if reference %} map-reference{% endif %}" data-guide-group="{{ key }}">
       <h2 id="map-{{ key }}" data-icon="{{ icon }}">{{ labels[i] }}</h2>
       {% if reference %}<ul{% else %}<ol{% endif %} aria-labelledby="map-{{ key }}">
-        {% for id in clusters[i] %}{% for item in navigation | filter(attribute="id", value=id) %}
+        {% for id in clusters[i] %}{% for item in nav_by_id | get(key=id, default=[]) %}
           {% set outcome = shared.reading_outcomes is defined and shared.reading_outcomes and item.title in shared.reading_outcomes %}
           {% set description = page.data.map_descriptions is defined and id in page.data.map_descriptions %}
           <li><a href="{{ item.path }}"{% if outcome or description %} aria-describedby="outcome-{{ id }}"{% endif %}{% if id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a>

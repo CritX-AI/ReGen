@@ -25,7 +25,7 @@
           "x": 564,
           "name": "Read",
           "note": "public/",
-          "detail": "Open public/index.html. Share the output folder with the artwork and font notices."
+          "detail": "Open public/index.html and follow the link to the editing guide. Check that you can get back to the home page."
         }
       ],
       "headers": [
@@ -63,7 +63,7 @@
       {
         "heading": "Keep the site portable",
         "paragraphs": [
-          "Name each asset in site.json. Declare new template includes in regen.project.json and restart preview after changing the manifest. Run regen run and copy public with its license and artwork notices."
+          "List local files in the assets array in site.json. Declare new template includes in regen.project.json and restart preview after changing it. Stop preview before building with regen run. Copy public with its license and notice."
         ]
       }
     ]

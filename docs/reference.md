@@ -209,7 +209,6 @@ The project file names what to build:
   "input": null,
   "template": null,
   "resources": {
-    "presentation.js.html": "presentation.js",
     "components.html": "components.html",
     "reader.js": "reader.js"
   },

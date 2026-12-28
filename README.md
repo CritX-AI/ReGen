@@ -95,19 +95,19 @@ Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same val
 
 All three values reached TOML. The JSON reader passes every digit of `9007199254740993` to the TOML writer. Check how the receiving application reads it: a 64-bit float would round that integer to `9007199254740992`.
 
-Why did the [byte check](https://regen.critx.ai/guide/verify/) pass when the measurement says `restored: values`? The measurement started from the original JSON and counted 76 units of punctuation and spacing that did not carry over. The byte check used `--preformat native`, so it compared the reconstruction with the same compact JSON the writer produces.
+The [byte check](https://regen.critx.ai/guide/verify/) passed while the measurement reported `restored: values` because the measurement started from the original JSON and counted 76 units of punctuation and spacing that did not carry over. The byte check used `--preformat native`, so it compared the reconstruction with the same compact JSON the writer produces.
 
 In the [guide’s larger example](https://regen.critx.ai/guide/start/#see-a-transformation), all 12 values come back from TOML, but only 11 reach the HTML report. Select **Render** to see why: neither template reads `owner`. Select **Refuse null** to see why TOML refuses a separate input.
 
 The [deployment showcase](docs/deployment.md#from-legacy-ansible-to-multi-target-deployment) audits an existing legacy Ansible playbook against six release requirements, catches an unpinned `cert-gate:latest` image fail-closed, hardens the stack in Compose, redacts operator PII surgically in `gate-policy.toml`, and projects the cell to Kubernetes and Podman Quadlet alongside a deterministic `critx-cert-policy/1` policy and `critx.inventory/1` bundle. The standalone HTML report connects every requirement cell to the exact projected fields and file digests offline.
 
-![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-light.png#gh-light-mode-only)
-![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-dark.png#gh-dark-mode-only)
+[![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-light.svg#gh-light-mode-only)](assets/readme/round-trip-light.svg)
+[![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-dark.svg#gh-dark-mode-only)](assets/readme/round-trip-dark.svg)
 
 Choose **Explore** in the [guide’s example](https://regen.critx.ai/guide/start/#see-a-transformation). In **Chain overview**, open a file to browse its contents or select a joint to compare a step. **Element trace** follows one value across files. **Step coverage** compares counts; **Exclusions and omissions** shows where a path stops.
 
-![Chain overview links the JSON and TOML files to the report and its templates. A separate JSON input containing null ends in a refusal.](assets/readme/chain-light.png#gh-light-mode-only)
-![Chain overview links the JSON and TOML files to the report and its templates. A separate JSON input containing null ends in a refusal.](assets/readme/chain-dark.png#gh-dark-mode-only)
+[![Chain overview links the JSON and TOML files to the report and its templates. A separate JSON input containing null ends in a refusal.](assets/readme/chain-light.svg#gh-light-mode-only)](assets/readme/chain-light.svg)
+[![Chain overview links the JSON and TOML files to the report and its templates. A separate JSON input containing null ends in a refusal.](assets/readme/chain-dark.svg#gh-dark-mode-only)](assets/readme/chain-dark.svg)
 
 ## Trace a result to its source
 
@@ -123,8 +123,8 @@ Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same val
 
 Open `explored/explore.html` offline. Choose **Element trace**, then **Find an element** (under **More tools** if hidden). Search for `9007199254740993` and select `number` under **Input**. In **Details**, follow the rules **number → integer** into TOML and **integer → number** back to JSON. **Reconstruct** checks that the values returned. Converting the rebuilt JSON again reproduces the TOML byte for byte. [Follow the path to its source bytes](https://regen.critx.ai/guide/trace/).
 
-![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-light.png#gh-light-mode-only)
-![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-dark.png#gh-dark-mode-only)
+[![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-light.svg#gh-light-mode-only)](assets/readme/number-trace-light.svg)
+[![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-dark.svg#gh-dark-mode-only)](assets/readme/number-trace-dark.svg)
 
 ## Choose a format and a build
 
@@ -158,7 +158,7 @@ This example exports a Sphinx-Needs specification to ReqIF for a supplier, build
 
 [Follow one requirement into the model](https://regen.critx.ai/guide/model/) to see why its type changes at each step while its text stays the same.
 
-Which claims do those measurements support? [Build an assurance case](https://regen.critx.ai/guide/assurance-cases/) in Goal Structuring Notation (GSN) with `regen diagram`. Cite the evidence, record open challenges and use `regen gsn` to trace a claim into another case.
+To tie those measurements to explicit release claims, [build an assurance case](https://regen.critx.ai/guide/assurance-cases/) in Goal Structuring Notation (GSN) with `regen diagram`. Cite the evidence, record open challenges and use `regen gsn` to trace a claim into another case.
 
 ## Build a site or report
 
@@ -240,6 +240,10 @@ The workspace contains ten product packages (nine publishable crates plus the st
 ## Status and license
 
 Use the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) and check `regen --version`. The [installation guide](https://regen.critx.ai/guide/start/#install) lists the targets for ReGen 2.2. See [supported workflows](https://regen.critx.ai/guide/agent-qualification/#supported-user-paths) and the [assurance case](https://regen.critx.ai/guide/qualification/#read-the-assurance-case) for the checks that apply to your build.
+
+The default CLI reads CritX Foundation records without linking Foundation. The [generated constraints](crates/regen-formats/NOTICE) are Apache-2.0; the separate Foundation implementation is not part of ReGen. For a smaller conversion-only build, use `cargo build --locked -p regen-cli --no-default-features --features yaml,toml,jsonl`.
+
+`regen init --kind site` and `regen init --kind report` start with system fonts and editable text, without brand images or font files. Keep the starter license and notice when redistributing the templates.
 
 Code and documentation are [Apache-2.0](LICENSE) with a [NOTICE](NOTICE). The ReGen artwork, fonts and third-party material keep their own terms: see [Licenses and notices](https://regen.critx.ai/guide/license/).
 

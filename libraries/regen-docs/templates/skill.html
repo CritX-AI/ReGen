@@ -2,6 +2,8 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 {% set_global page_group = "" %}
 {% set_global planned = [] %}
+{# Index selected routes once instead of filtering the entire guide for every link. #}
+{% set nav_by_id = navigation | group_by(attribute="id") %}
 {% if shared.regen_brand is defined and shared.regen_brand %}
 {# Navigation data #}
 {% set reader = shared.groups | filter(attribute="track", value="guide") %}
@@ -142,13 +144,13 @@
       {% set g_icon = "book" %}{% if group.icon is defined and group.icon != "" %}{% set g_icon = group.icon %}{% endif %}
       <p class="nav-group" id="nav-{{ group.id }}" data-icon="{{ g_icon }}" data-guide-group="{{ group.id }}">{{ group.label }}</p>
       <ul aria-labelledby="nav-{{ group.id }}" data-guide-group="{{ group.id }}">
-      {% for id in group.pages %}{% for item in navigation | filter(attribute="id", value=id) %}
+      {% for id in group.pages %}{% for item in nav_by_id | get(key=id, default=[]) %}
         <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
       {% endfor %}{% endfor %}
       </ul>
       {% endfor %}
       {% set_global other_guides = false %}
-      {% for item in navigation %}{% if item.id not in planned and item.id != "agent-text" and not item.id is starting_with("footer-notice-") %}{% set_global other_guides = true %}{% endif %}{% endfor %}
+      {% for item in navigation %}{% if item.id not in planned and item.id != "agent-text" and not item.id is starting_with("footer-notice-") %}{% set_global other_guides = true %}{% break %}{% endif %}{% endfor %}
       {% if other_guides %}
       <p class="nav-group" id="nav-guides" data-icon="book">More guides</p>
       <ul aria-labelledby="nav-guides">
@@ -169,23 +171,39 @@
       {% for key in keys %}{% set i = loop.index0 %}
       <p class="nav-group" id="nav-{{ key }}" data-icon="{{ icons[i] }}" data-guide-group="{{ key }}">{{ labels[i] }}</p>
       <ul aria-labelledby="nav-{{ key }}" data-guide-group="{{ key }}">
-      {% for id in clusters[i] %}{% for item in navigation | filter(attribute="id", value=id) %}
+      {% for id in clusters[i] %}{% for item in nav_by_id | get(key=id, default=[]) %}
         <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
       {% endfor %}{% endfor %}
       </ul>
       {% endfor %}
-      {% set_global agents = false %}{% set_global packages = false %}{% set_global other_guides = false %}
-      {% for item in navigation %}
-        {% if item.id == "agent" or item.id is starting_with("agent-") %}{% set_global agents = true %}
-        {% elif item.id in shared.crates or item.id is starting_with("source-") %}{% set_global packages = true %}
-        {% elif item.id not in planned %}{% set_global other_guides = true %}{% endif %}
+      {# Classify only the remaining links, in route order. A live guide may
+         contain only a subset of the declared groups. #}
+      {% set_global agent_ids = [] %}
+      {% for cluster in agent_clusters %}{% set_global agent_ids = agent_ids | concat(with=cluster) %}{% endfor %}
+      {% set_global agents = false %}{% set_global packages = false %}
+      {% set_global other_guides = [] %}{% set_global other_agents = [] %}
+      {% set_global other_packages = [] %}{% set_global other_notes = [] %}
+      {% for item in navigation -%}
+        {% if item.id in planned %}{% continue %}{% endif -%}
+        {% if item.id == "agent" or item.id is starting_with("agent-") -%}
+          {% set_global agents = true -%}
+          {% if item.id != "agent" and item.id not in agent_ids %}{% set_global other_agents = other_agents | concat(with=item) %}{% endif -%}
+        {% elif item.id in shared.crates -%}
+          {% set_global packages = true -%}
+          {% if item.id not in package_ids %}{% set_global other_packages = other_packages | concat(with=item) %}{% endif -%}
+        {% elif item.id is starting_with("source-") -%}
+          {% set_global packages = true -%}
+          {% if item.id not in note_ids %}{% set_global other_notes = other_notes | concat(with=item) %}{% endif -%}
+        {% else -%}
+          {% set_global other_guides = other_guides | concat(with=item) -%}
+        {% endif -%}
       {% endfor %}
-      {% if other_guides %}
+      {% if other_guides | length > 0 %}
       <p class="nav-group" id="nav-guides" data-icon="book">More guides</p>
       <ul aria-labelledby="nav-guides">
-      {% for item in navigation %}{% if item.id not in planned and item.id not in shared.crates and not item.id is starting_with("source-") and item.id != "agent" and not item.id is starting_with("agent-") %}
+      {% for item in other_guides %}
         <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
-      {% endif %}{% endfor %}
+      {% endfor %}
       </ul>
       {% endif %}
       {% set on_agent = translation_id == "agent" or translation_id is starting_with("agent-") %}
@@ -194,21 +212,19 @@
       <details class="guide-agents"{% if on_agent or on_package %} open{% endif %}>
         <summary data-icon="terminal">For coding agents and integrators</summary>
         {% if agents %}
-        {% set_global agent_ids = [] %}
         {% for label in agent_labels %}
         {% set i = loop.index0 %}{% set cluster = agent_clusters[i] %}
-        {% set_global agent_ids = agent_ids | concat(with=cluster) %}
         <p class="nav-group" id="agent-group-{{ loop.index }}" data-icon="{{ agent_icons[i] }}">{{ label }}</p>
         <ul aria-labelledby="agent-group-{{ loop.index }}">
-        {% for id in cluster %}{% for item in navigation | filter(attribute="id", value=id) %}
+        {% for id in cluster %}{% for item in nav_by_id | get(key=id, default=[]) %}
           <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title | replace(from="Agents: ", to="") }}</a></li>
         {% endfor %}{% endfor %}
         </ul>
         {% endfor %}
         <ul>
-        {% for item in navigation %}{% if item.id is starting_with("agent-") and item.id not in agent_ids %}
+        {% for item in other_agents %}
           <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title | replace(from="Agents: ", to="") }}</a></li>
-        {% endif %}{% endfor %}
+        {% endfor %}
         </ul>
         {% endif %}
         {% if packages %}
@@ -216,21 +232,21 @@
           <summary>Packages and source notes</summary>
           <p class="nav-group" id="agent-packages" data-icon="{{ package_icons | first }}">Packages</p>
           <ul aria-labelledby="agent-packages">
-          {% for id in package_ids %}{% for item in navigation | filter(attribute="id", value=id) %}
+          {% for id in package_ids %}{% for item in nav_by_id | get(key=id, default=[]) %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
           {% endfor %}{% endfor %}
-          {% for item in navigation %}{% if item.id in shared.crates and item.id not in package_ids %}
+          {% for item in other_packages %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
-          {% endif %}{% endfor %}
+          {% endfor %}
           </ul>
           <p class="nav-group" id="agent-notes" data-icon="{{ note_icons | first }}">Source notes</p>
           <ul class="guide-notes" aria-labelledby="agent-notes">
-          {% for id in note_ids %}{% for item in navigation | filter(attribute="id", value=id) %}
+          {% for id in note_ids %}{% for item in nav_by_id | get(key=id, default=[]) %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
           {% endfor %}{% endfor %}
-          {% for item in navigation %}{% if item.id is starting_with("source-") and item.id not in note_ids %}
+          {% for item in other_notes %}
             <li><a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
-          {% endif %}{% endfor %}
+          {% endfor %}
           </ul>
         </details>
         {% endif %}
@@ -259,11 +275,17 @@
         {% if page.data.skill.name is defined and page.data.skill.name %}<code class="skill-id">{{ page.data.skill.name }}</code>{% endif %}
         {% if page.data.skill.license is defined and page.data.skill.license %}<span class="badge skill-license">{{ page.data.skill.license }}</span>{% endif %}
         <a class="resource-link" data-icon="download" title="Original source" href="{{ page.data.source_url }}"><span>Source file</span></a><a class="resource-link" data-icon="flow-data" title="Explore source path" href="#regen-documentation-source-path"><span>Source path</span></a></span>
-        {% if shared.regen_brand is defined and shared.regen_brand %}<span class="feature-tools">{% for feature in page.data.features %}
-          {% set view = "more" %}{% if feature in ["reqif", "rst", "sysml", "sysml-json"] %}{% set view = "requirements" %}{% endif %}
+        {% if shared.regen_brand is defined and shared.regen_brand %}<span class="feature-tools">
+          {% set feature_page = nav_by_id | get(key="features", default=[]) | first %}
+          {% for feature in page.data.features %}
+          {% if feature_page %}
+          {% set view = "more" %}{% if feature in ["reqif", "rst", "sysml", "sysml-json"] %}{% set view = "requirements" %}{% elif feature == "workload" %}{% set view = "builds" %}{% endif %}
           {% set node = feature %}{% if feature == "xhtml" %}{% set node = "xml" %}{% endif %}
-          <a class="feature-badge" data-feature="{{ feature }}" href="{{ site_root }}features/index.html#doc-diagram-1-view-{{ view }}-node-{{ node }}" aria-label="{{ feature }}: build feature outside the default build">{{ feature }}</a>
-        {% endfor %}</span>{% endif %}
+          <a class="feature-badge" data-feature="{{ feature }}" href="{{ feature_page.path }}#doc-diagram-1-view-{{ view }}-node-{{ node }}" aria-label="{{ feature }}: build feature outside the default build">{{ feature }}</a>
+          {% else %}
+          <span class="feature-badge" data-feature="{{ feature }}" title="Build feature outside the default build">{{ feature }}</span>
+          {% endif %}
+          {% endfor %}</span>{% endif %}
       </nav>
       {% if page.data.skill.description is defined and page.data.skill.description %}
       <section class="skill-spec" aria-label="Skill summary">
@@ -305,7 +327,7 @@
     <p class="footer-notices">
       {% if shared.footer_notices is defined and shared.footer_notices %}
       {% for notice in shared.footer_notices %}
-        {% set targets = navigation | filter(attribute="id", value=notice.id) %}
+        {% set targets = nav_by_id | get(key=notice.id, default=[]) %}
         {% if targets %}{% set target = targets | first %}<a href="{{ target.path }}"{% if notice.id == translation_id %} aria-current="page"{% endif %}>{{ notice.title }}</a>{% endif %}
       {% endfor %}
       {% else %}

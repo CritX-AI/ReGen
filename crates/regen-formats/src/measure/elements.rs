@@ -24,7 +24,7 @@ use crate::model::CLASSES;
 use crate::model::Model;
 use regen_core::{Error, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const FORMAT: &str = "regen.element-list/1";
 pub const SCHEMA_BYTES: &[u8] = include_bytes!("../../contracts/element-list.schema.json");
@@ -45,9 +45,17 @@ pub struct Listed {
     pub class: String,
     /// A leaf's value in canonical text: a string's or name's decoded text; the lexeme of a number,
     /// boolean, null or datetime. Absent for the document and for containers.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::rules::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub value: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "crate::rules::present",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub span: Option<Span>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +74,37 @@ pub struct ElementList {
 fn bad(message: impl Into<String>) -> Error {
     Error::invalid("element_list", message)
 }
+/// The name a caller may give a format this build cannot read.
+#[must_use]
+pub fn valid_profile(name: &str) -> bool {
+    (1..=32).contains(&name.len())
+        && !name.starts_with('-')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+fn pointer(address: &str) -> bool {
+    address.chars().count() <= 256
+        && (address.is_empty() || address.starts_with('/'))
+        && address
+            .split('~')
+            .skip(1)
+            .all(|part| part.starts_with(['0', '1']))
+}
+fn bytes_at(artifact: &[u8], span: Span) -> Option<&[u8]> {
+    artifact.get(usize::try_from(span.start).ok()?..usize::try_from(span.end).ok()?)
+}
+// A UTF-8 value can only occur inside one valid run, even in a binary artifact.
+// Use substring search rather than comparing every overlapping window to the entire value.
+fn verbatim(bytes: &[u8], value: &str) -> bool {
+    value.is_empty()
+        || bytes == value.as_bytes()
+        || (bytes.len() > value.len()
+            && bytes.utf8_chunks().any(|chunk| {
+                let text = chunk.valid();
+                text.len() >= value.len() && text.contains(value)
+            }))
+}
 fn parent(address: &str) -> &str {
     address.rfind('/').map_or("", |at| &address[..at])
 }
@@ -76,10 +115,13 @@ impl ElementList {
             .map_err(|error| bad(format!("not a closed {FORMAT} document: {error}")))?;
         let short =
             |text: &str, maximum: usize| !text.is_empty() && text.chars().count() <= maximum;
-        if list.format != FORMAT || !short(&list.profile, 64) || !short(&list.supplied_by, 96) {
+        if list.format != FORMAT || !short(&list.supplied_by, 96) {
             return Err(bad(format!(
-                "a list has format {FORMAT}, a profile name and who supplied it"
+                "a list has format {FORMAT} and a supplied_by of 1 to 96 characters"
             )));
+        }
+        if !valid_profile(&list.profile) {
+            return Err(bad("profile must match [a-z0-9][a-z0-9-]{0,31}"));
         }
         if list.artifact_sha256 != regen_core::sha256(artifact) {
             return Err(bad(
@@ -90,21 +132,24 @@ impl ElementList {
             return Err(bad(format!("a list holds 1 to {MAX_ELEMENTS} elements")));
         }
         // Containers seen so far, by address: an element sits under a listed container.
-        let (mut seen, mut holders, mut owned) = (BTreeMap::new(), BTreeMap::new(), Vec::new());
+        let (mut seen, mut holders, mut owned) = (BTreeSet::new(), BTreeSet::new(), Vec::new());
         for (index, element) in list.elements.iter().enumerate() {
-            let at = format!("element {index} ({} {:?})", element.role, element.address);
+            let problem = |why: &str| bad(format!("element {index}: {why}"));
             let leaf = !matches!(element.class.as_str(), "document" | "map" | "sequence");
-            let parts = element.kind.split('/').count() <= 8
-                && element.kind.split('/').all(|part| short(part, 32));
+            if !pointer(&element.address) {
+                return Err(problem(
+                    "use a JSON pointer of at most 256 characters; escape ~ as ~0 and / as ~1",
+                ));
+            }
             if !CLASSES.contains(&element.class.as_str())
                 || !short(&element.kind, 64)
-                || !parts
-                || element.address.chars().count() > 256
-                || !(element.address.is_empty() || element.address.starts_with('/'))
+                || element.kind.split('/').count() > 8
+                || !element.kind.split('/').all(|part| short(part, 32))
+                || (index != 0 && element.kind == "document")
             {
-                return Err(bad(format!(
-                    "{at}: needs a JSON pointer address of at most 256 characters, a kind of at most 8 short parts and a known class"
-                )));
+                return Err(problem(
+                    "use a known class and a kind of at most 64 characters in 1 to 8 parts of at most 32 characters; document is reserved for the first element",
+                ));
             }
             let placed = match (index, element.role.as_str()) {
                 (0, "document") => {
@@ -117,58 +162,53 @@ impl ElementList {
                     !matches!(element.class.as_str(), "document" | "name")
                 }
                 (_, "value" | "name") => {
-                    holders.contains_key(parent(&element.address))
+                    holders.contains(parent(&element.address))
                         && (element.role == "name") == (element.class == "name")
                         && element.class != "document"
                 }
                 _ => false,
             };
             if !placed {
-                return Err(bad(format!(
-                    "{at}: the first element is the document, and every other element is a value or a name under a container listed before it"
-                )));
+                return Err(problem(
+                    "list the document first, then the root value, then each value or name after its container",
+                ));
             }
-            if seen
-                .insert((element.address.as_str(), element.role.as_str()), index)
-                .is_some()
-            {
-                return Err(bad(format!("{at}: listed twice")));
+            if !seen.insert((element.address.as_str(), element.role.as_str())) {
+                return Err(problem("this address and role are listed twice"));
             }
-            if leaf != element.value.is_some()
-                || element
-                    .value
-                    .as_ref()
-                    .is_some_and(|value| value.len() > 65_536)
+            if leaf != element.value.is_some() {
+                return Err(problem(
+                    "a leaf states its canonical value, a container and the document state none",
+                ));
+            }
+            if element
+                .value
+                .as_ref()
+                .is_some_and(|value| value.chars().count() > 65_536)
             {
-                return Err(bad(format!(
-                    "{at}: a leaf states its canonical value, a container and the document state none"
-                )));
+                return Err(problem("a value holds at most 65536 characters"));
             }
             // A boolean and a null are stated in their canonical word, however the format spells them.
             match (element.class.as_str(), element.value.as_deref()) {
                 ("boolean", Some(value)) if value != "true" && value != "false" => {
-                    return Err(bad(format!("{at}: a boolean is stated as true or false")));
+                    return Err(problem("a boolean is stated as true or false"));
                 }
                 ("null", Some(value)) if value != "null" => {
-                    return Err(bad(format!("{at}: a null is stated as null")));
+                    return Err(problem("a null is stated as null"));
                 }
                 _ => {}
             }
             if !leaf && element.role == "value" {
-                holders.insert(element.address.as_str(), index);
+                holders.insert(element.address.as_str());
             }
             if let Some(span) = element.span {
-                let text = artifact
-                    .get(span.start as usize..span.end as usize)
-                    .filter(|_| span.start <= span.end)
-                    .ok_or_else(|| bad(format!("{at}: its span lies outside the artifact")))?;
+                let text = bytes_at(artifact, span)
+                    .ok_or_else(|| problem("its span lies outside the artifact"))?;
                 // The host can read a lexeme: the bytes of a number or a datetime are its canonical value.
                 if matches!(element.class.as_str(), "number" | "datetime")
                     && element.value.as_deref().map(str::as_bytes) != Some(text)
                 {
-                    return Err(bad(format!(
-                        "{at}: the bytes at its span are not its stated value"
-                    )));
+                    return Err(problem("the bytes at its span are not its stated value"));
                 }
                 if leaf && span.end > span.start {
                     owned.push((span.start, span.end, index));
@@ -202,18 +242,13 @@ impl ElementList {
             } += 1;
             let Some(span) = element.span else { continue };
             checked.spans += 1;
+            let Some(bytes) = bytes_at(artifact, span) else {
+                continue;
+            };
             spans.push((span.start, span.end));
-            let bytes = artifact
-                .get(span.start as usize..span.end as usize)
-                .unwrap_or_default();
-            // `parse` held a lexeme to its bytes; a text is found where its stated value occurs in its span as it is.
             if lexeme {
-                checked.lexemes.0 += 1;
-            } else if value.is_empty()
-                || bytes
-                    .windows(value.len())
-                    .any(|window| window == value.as_bytes())
-            {
+                checked.lexemes.0 += u64::from(bytes == value.as_bytes());
+            } else if verbatim(bytes, value) {
                 checked.texts.0 += 1;
             }
         }
@@ -221,7 +256,11 @@ impl ElementList {
         // What lies between the listed leaves, without the white space around it: a reader sees there what a list leaves out.
         let mut last = 0;
         let gap = |from: u64, to: u64, unlisted: &mut Vec<(u64, u64)>| {
-            let bytes = artifact.get(from as usize..to as usize).unwrap_or_default();
+            let span = Span {
+                start: from,
+                end: to,
+            };
+            let bytes = bytes_at(artifact, span).unwrap_or_default();
             let (Some(first), Some(end)) = (
                 bytes.iter().position(|byte| !byte.is_ascii_whitespace()),
                 bytes.iter().rposition(|byte| !byte.is_ascii_whitespace()),
@@ -336,13 +375,15 @@ pub(crate) fn side<T>(
             }
         }
         let text = match (listed.span, &listed.value) {
-            (Some(span), Some(_)) => spec
-                .bytes
-                .get(span.start as usize..span.end as usize)
-                .map(|bytes| clip(&String::from_utf8_lossy(bytes), 48)),
+            (Some(span), Some(_)) => {
+                bytes_at(spec.bytes, span).map(|bytes| clip(&String::from_utf8_lossy(bytes), 48))
+            }
             (None, Some(value)) => Some(clip(value, 48)),
             _ => None,
         };
+        if let Some(parent) = group {
+            groups[parent as usize].elements += 1;
+        }
         elements.push(Element {
             address: listed.address.clone(),
             role: listed.role.clone(),
@@ -356,13 +397,14 @@ pub(crate) fn side<T>(
         paths.push(path);
         canon.push(listed.value.clone());
     }
-    for element in &elements {
-        let mut group = element.group;
-        while let Some(at) = group {
-            groups[at as usize].elements += 1;
-            groups[at as usize].listed += 1;
-            group = groups[at as usize].parent;
+    // Each parent precedes its children. Roll up direct counts once, deepest children first.
+    let mut pending = groups.as_mut_slice();
+    while let Some((group, earlier)) = pending.split_last_mut() {
+        group.listed = group.elements;
+        if let Some(parent) = group.parent {
+            earlier[parent as usize].elements += group.elements;
         }
+        pending = earlier;
     }
     let count = elements.len() as u64;
     // The layer says in its own label that no parser of this build produced it.
@@ -433,18 +475,29 @@ impl RuleTrace {
         if !matches!(
             trace.format.as_str(),
             RULE_TRACE_FORMAT | "regen.rule-trace/1"
-        ) || trace.table_sha256.len() != 64
-            || trace.supplied_by.is_empty()
+        ) || trace.supplied_by.is_empty()
             || trace.supplied_by.chars().count() > 96
             || trace.claims.len() > MAX_ELEMENTS
-            || trace.claims.iter().any(|claim| {
-                claim.address.chars().count() > 256
-                    || !matches!(claim.role.as_str(), "document" | "value" | "name")
-            })
         {
             return Err(invalid(format!(
-                "a rule trace has format {RULE_TRACE_FORMAT}, the digest of its table, who supplied it and at most {MAX_ELEMENTS} claims"
+                "a rule trace has format {RULE_TRACE_FORMAT}, a supplied_by of 1 to 96 characters and at most {MAX_ELEMENTS} claims"
             )));
+        }
+        if !regen_core::valid_digest(&trace.table_sha256) {
+            return Err(invalid(
+                "table_sha256 must be the table digest in 64 lowercase hexadecimal digits"
+                    .to_owned(),
+            ));
+        }
+        for (index, claim) in trace.claims.iter().enumerate() {
+            if claim.rule >= 64
+                || claim.address.chars().count() > 256
+                || !matches!(claim.role.as_str(), "document" | "value" | "name")
+            {
+                return Err(invalid(format!(
+                    "claim {index} needs a rule index from 0 to 63, an address of at most 256 characters and a document, value or name role"
+                )));
+            }
         }
         Ok(trace)
     }

@@ -36,6 +36,11 @@ Choose a new directory under an existing parent for `init`. The executable
 includes the templates, content and styles. Use `--kind report` for a report
 project. Open the loopback URL printed by `preview` and press Enter to stop.
 
+Both starters use system fonts and include no logos. Edit `site.title` in
+`site.json` or `owner` in `report.json` to change the header. The site links
+the template's Apache license and notice in the footer. The report embeds
+them in `index.html`. Keep these texts when sharing the templates or output.
+
 ## Work on the guide
 
 Read an existing generated inventory without rebuilding it:
@@ -132,13 +137,10 @@ blocks new generations with `project_settings_changed`. Restore the original
 bytes or restart to change the root, output, kind, input/config/template path
 or `resources` mapping.
 
-Starter sites and reports use the ReGen animated mark through
-one package-owned presentation controller, with Pause/Play and static
-reduced-motion, print, forced-color and no-JavaScript paths. Reading and links
-do not need JavaScript. The site's local footer links the full Apache LICENSE,
-source/artwork NOTICE and complete font OFL notices. The report embeds all of
-those terms in its self-contained HTML. Keep these notices and the separate
-artwork rights when sharing generated output.
+To migrate an older starter, initialize the same kind in a new directory.
+Copy your content there and merge any changes to templates, routes and
+resource bindings. Keep the notices for any assets you retain. See
+[generated output](https://regen.critx.ai/guide/license/#what-you-generate).
 
 ## Selected reconstruction
 

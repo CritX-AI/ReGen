@@ -746,7 +746,7 @@ fn check_encoded_size(
     line: usize,
     limits: &MapLimits,
     cancel: &dyn Cancellation,
-    report: &Report,
+    report: &impl Serialize,
 ) -> Result<()> {
     // Serialized escapes and envelope members also count; count without allocating another report.
     struct Count<'a>(&'a mut usize, &'a dyn Cancellation);

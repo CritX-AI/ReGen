@@ -563,4 +563,4 @@ The Node scheduling double covers races/tickets/late replies without pretending
 to execute a model. Run the real-browser/native procedure in the
 [`regen-state` guide](../regen-state/README.md#verification) for actual shared WASM
 execution and 5-second termination. Source and transport checks do not establish
-security qualification, Domain Acceptance or external-action authority.
+security qualification, domain acceptance or external-action authority.

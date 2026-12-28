@@ -41,7 +41,7 @@ A record describes one run over the bytes it binds. A passing case does not cove
 | Record or check | Establishes | Does not establish |
 | --- | --- | --- |
 | Coverage counts (`covered/total`) | Unit accounting | Correctness, full preservation |
-| `regen-metrics.json`, `regen-metrics-set.json` (`regen.transformation-metrics/2`, `regen.transformation-metrics-set/2`; shapes may change between releases) | Counts over named denominators for the bound bytes, each with its `basis`, `scope` and `checked_by`; `host` numbers were recomputed from the artifacts, `producer` numbers are the adapter's own records ([by family](metrics.md#what-a-metric-establishes)) | A property of an adapter or a format from a sample; independence, since the host reads with the formats' own parsers (`correlated_parser`); a composite score; qualification, Domain Acceptance or permission to publish |
+| `regen-metrics.json`, `regen-metrics-set.json` (`regen.transformation-metrics/2`, `regen.transformation-metrics-set/2`; shapes may change between releases) | Counts over named denominators for the bound bytes, each with its `basis`, `scope` and `checked_by`; `host` numbers were recomputed from the artifacts, `producer` numbers are the adapter's own records ([by family](metrics.md#what-a-metric-establishes)) | A property of an adapter or a format from a sample; independence, since the host reads with the formats' own parsers (`correlated_parser`); a composite score; qualification, domain acceptance or permission to publish |
 | Supplied element list, rule trace (`regen.element-list/1`, `regen.rule-trace/2`; shapes may change between releases) | What the caller says an artifact holds, bound to it by digest, and which rule the candidate says each element followed; the host checked structure, number lexemes and spans and reports the byte runs no listed leaf covers | That the list is complete or its kinds and decoded strings right; every metric over it is `checked_by: declared`, `accounting.reconciled` stays `unknown`, and a rule trace is the candidate's own account (`producer`) |
 | `regen-trace.json` (`regen.element-trace/2`; shapes may change between releases) | Which listed element was linked to which, under which rule, with exact totals; a projection of the dispositions, provenance and rule table it names by digest | Evidence beyond those records; single unlisted elements where `listing` is `sampled` or `grouped` |
 | Rule table, format model (`regen rules`, `regen model`) | What the table and model declare, and the table metrics read from them | That the conversion follows the table: `held_by` names the tests, and whether they ran is a release receipt |
@@ -72,15 +72,15 @@ Report each number with its denominator, `basis`, `scope` and `checked_by`. When
 - A number observed on inputs is about those inputs. "Restored on these inputs" is a supported sentence; "lossless", "bijective" and "complete for the format" are not.
 - No composite score exists. Quality, effectivity and efficiency are separate questions, and a metric that rises while another falls is a trade to report.
 - `unknown`, `unsupported` and `not_run` are never a pass, and a share over an empty denominator is `not_applicable`.
-- A passing or complete metric is not qualification, Domain Acceptance or permission to publish. Those remain the separate records below.
+- A passing or complete metric is not qualification, domain acceptance or permission to publish. Those remain the separate records below.
 
 ## Separate records
 
-An execution observation, a Claim, Domain Acceptance and external publication or release authority are four records. Rendering or inventorying one grants none of the others.
+An execution observation, a claim, domain acceptance and external publication or release authority are four records. Rendering or inventorying one grants none of the others.
 
 | Action | Authority | ReGen's part |
 | --- | --- | --- |
-| Accept a result for a domain | Domain Acceptance by the responsible owner | Supplies observations |
+| Accept a result for a domain | Domain acceptance by the responsible owner | Supplies observations |
 | Publish or deploy | Site or release owner | Generates files; deploys nothing |
 | Share a report or packet | Content owner | A reference in HTML neither authenticates its target nor grants permission to share it |
 | Execute what a diagram, graph or guide shows | Execution owner | Read-only presentation; a selected node is not a request |
@@ -115,12 +115,12 @@ If installation is uncertain or a journal remains, inspect the [installation sta
 
 | Product | Facts |
 | --- | --- |
-| Starter site | Local assets; footer links the Apache license, NOTICE and OFL font notices, which travel with the site |
-| Starter report | One `index.html` embedding styles, fonts, the unchanged ReGen mark, optional presentation controller, complete source/artwork/font notices; readable with JavaScript off |
-| Animated mark | Plays only while visible and the document is active; Pause/Play with remembered preference; static under reduced motion, forced colors, print or no JavaScript |
+| Starter site | System fonts and a text header. The footer links the local Apache license and source notice. |
+| Starter report | `index.html` embeds the styles, Apache license and source notice. It uses system fonts and links `regen-render.json`. |
+| Step links | With JavaScript, the selected step opens inside the figure. Without it, links point to the same text below the table. |
 | `preview` | Injects no refresh script |
 | Site configuration | `offline` mode selects local links; `https://example.invalid/` is example metadata, not a destination |
-| Build-report example | The template renders the three steps and table supplied in JSON. The author supplies the source path and SHA-256; rendering does not verify them. Keep the licenses with embedded fonts and never use Tera `safe` on unreviewed HTML. |
+| Build-report example | The template renders the three steps and table supplied in JSON. The author supplies the source path and SHA-256; rendering does not verify them. If you add fonts, include their licenses. Never use Tera `safe` on unreviewed HTML. |
 
 Before sharing: copy only generated output, never private source material, credentials or confidential evidence.
 

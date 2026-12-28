@@ -1,9 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Integrate ReGen into third-party tooling
 
-Engineering platforms, editors, and compliance pipelines spend outsized maintenance effort writing brittle one-off importers and exporters while users stay locked behind proprietary vendor file formats. ReGen gives third-party tools a single offline transformation layer across 40 compiled format profiles — with byte-offset refusals, measured loss disclosures, byte-reversible surgical edits, deterministic CritX CERT policy derivation, and zero network dependencies.
-
-Rather than maintaining separate pairwise converters between every customer or supplier format, your application keeps one open internal representation and delegates boundary import, export, round-trip verification, and trace generation to ReGen. For low-level host and package invariants, see [Agents: architecture and integration](agents/architecture.md).
+Third-party tools embed ReGen as an offline boundary layer across 40 compiled format profiles, separating deterministic format conversion from verification of the result. Your application selects the source and target profiles, expected values, acceptable losses, and installation directory, and can [measure a custom adapter](adapters.md) for private formats before registering any code. See [Agents: architecture and integration](agents/architecture.md) for the host and package contracts.
 
 ```regen-diagram
 {
@@ -128,7 +126,7 @@ Rather than maintaining separate pairwise converters between every customer or s
           "group": "gate",
           "focal": true,
           "data": {"kind": "component", "role": "backend"},
-          "description": "Checks every carried, excluded, and refused element against a declared format model and rule table before cutover."
+          "description": "Compares the supplied files and declared elements. An independent reference can reveal omissions in the adapter’s own account."
         },
         {
           "id": "repo",
@@ -144,7 +142,7 @@ Rather than maintaining separate pairwise converters between every customer or s
           "technical": "regen convert --via, regen edit",
           "group": "open",
           "data": {"kind": "component", "role": "optional"},
-          "description": "Two-way exchange back to supplier ReqIF, reports, or ten deployment targets, plus surgical in-place edits when partners require original formatting."
+          "description": "Use a checked writer for the receiving profile. Select a separate inverse when the original must be recoverable."
         }
       ],
       "edges": [
@@ -160,19 +158,19 @@ Rather than maintaining separate pairwise converters between every customer or s
 
 ## Choose an integration seam
 
-Match the integration surface to your host language, latency budget, and packaging model. Every seam executes the same deterministic readers, writers, refusal codes, and measurement rules.
+Choose the interface that fits your host. Feature selection, limits and execution rights differ by interface.
 
 | Seam | Best fit | Entry point | What your tool receives |
 | --- | --- | --- | --- |
 | Embedded Rust libraries | Native Rust desktop apps, backend services, and custom build pipelines | [`regen-core`](../crates/regen-core/README.md), [`regen-formats`](../crates/regen-formats/README.md), [`regen-build`](../crates/regen-build/README.md), [`regen-render`](../crates/regen-render/README.md) | Zero-copy source spans, exact decimal tokens, typed refusal diagnostics, and staged `HostRoot` installations (`Rust 1.98.1+`) |
-| Pinned CLI subprocess | Python, TypeScript, Go, JVM, C++, or .NET tools and CI plugins | `regen capabilities`, `regen convert`, `regen edit`, `regen measure`, `regen trace` | Dedicated output directories, optional `regen-summary.json` or `regen-evidence.zip`, and stable exit codes (`0`, `2`, `3`, `4`) |
+| Pinned CLI subprocess | Python, TypeScript, Go, JVM, C++, or .NET tools and CI plugins | `regen capabilities`, `regen convert`, `regen edit`, `regen measure`, `regen trace` | Dedicated output directories, optional records and [operation-specific exit codes](agents/cli.md#exit-codes) |
 | Local MCP server | IDE plugins, code-review assistants, and interactive workbenches | `regen mcp --root DIR` ([MCP contract](agents/mcp.md)) | Bounded stdio JSON-RPC responses matching the CLI schemas without shell quoting |
-| Custom format adapter | Domain tools bridging a proprietary or internal format into ReGen's hub routes | `OperationProvider` or `regen.local-executable/2` ([Adapters](adapters.md)) | Full participation in ReGen rule tables, candidate measurements, and multi-hop `--via` chains |
+| Customer adapter | An internal format outside the installed build | [Supplied candidate, compiled provider or registered executable](adapters.md) | Measure supplied artifacts, or run the explicitly bound operation in your own plan. Registration does not extend built-in `--via` routes. |
 
 Discover the formats, direct conversions, and multi-hop chains available in a bundled `regen` binary at startup rather than hardcoding format matrices in your UI:
 
 ```sh
-regen capabilities --select formats --select conversions --select chains
+regen capabilities
 ```
 
 Your import and export menus can populate supported targets directly from that JSON record and grey out routes whose required [feature flags](features.md) were omitted from a minimal build.
@@ -203,42 +201,35 @@ See [`crates/regen-build/examples/offline.rs`](../crates/regen-build/examples/of
 
 ## Build an import and export pipeline
 
-A third-party tool rarely wants to invent its own parsers for ReqIF, SysML v2, Sphinx-Needs, Docutils RST, AsciiDoc, SQL dumps, and ten deployment stacks. Treating ReGen as your boundary engine collapses `N × M` format maintenance into three predictable operations.
+1. **Import.** Choose the exact [format profile](formats.md) and mode. On refusal, read the host disposition first. In JSON, check `provider_diagnostics` for the provider’s reason and spans; a host wrapper can have a null `byte_offset` even when the provider located the problem. Never present an absent span as byte zero.
+2. **Export.** Read the product with the receiving tool and compare the required observations against a separately specified result. Use `--evidence summary` for counts and digests or [trace individual values](trace.md). A successful inverse can repeat a shared mistake.
+3. **Edit.** Use [targeted edits](convert.md#edit-and-restore-a-file) when comments or spelling matter. Supply a fresh output directory. Keep private openings outside the files you share.
 
-1. **Import external files into your canonical model with actionable refusals.** Run `regen convert` (or a declared `--via` chain) from the user's selected [format profile](formats.md) into the profile your application stores natively, such as `json`, `toml`, `rst-needs`, or `compose`. When an incoming file contains an unrepresentable construct — such as a `null` targeting TOML (`json_toml_null`), an unpinned `:latest` container image in strict workload review, or an integer outside a target's range — ReGen exits without writing partial files and reports the refusal code and source byte offset so your UI can highlight the exact line.
-2. **Export to partner ecosystems with optional proof records.** Project your internal state out to customer or regulator formats on demand, adding `--evidence summary` for digest receipts or running `regen trace` ([Trace a result to its source](trace.md)) when downstream reviewers need byte-span lineage from an exported ReqIF requirement or Kubernetes manifest back to your source record.
-3. **Patch customer files surgically when full reformatting is unacceptable.** When a tool must update fields inside a user-authored TOML, YAML, JSON, or CritX Foundation file without disturbing comments, key order, or surrounding whitespace, invoke `regen edit apply` ([Edit and restore a file](convert.md#edit-and-restore-a-file)). ReGen splices only the targeted UTF-8 spans, stores sensitive preimages in a local `0600` vault, emits a salted `regen.surgical-edit/1` audit trace that survives PII redaction (`regen edit redact-trace`), and restores the original file byte for byte via `regen edit reverse`.
+From the source root, try an existing deployment and a redaction:
 
 ```sh
-# 1. Import a supplier ReqIF package into a JSON requirements view with summary digests
-regen convert --from reqif --to json --input supplier.reqif --output imported --evidence summary
-
-# 2. Export an application's Compose workload model to Terraform HCL and verify the round trip
-regen convert --from compose --to terraform --input stack.compose.yaml --output tf-export
-regen roundtrip --from compose --via terraform --input stack.compose.yaml --output tf-check
-
-# 3. Update a field in place without reformatting comments, keeping byte-exact undo
-regen edit apply --format toml --input customer.toml --patch update.json \
-  --output patched --vault private-openings
+regen convert --from compose --to terraform --input examples/deployment/source.compose.yaml --output tf-export
+regen edit --format toml --input examples/documentation/showcase/gate-policy.toml \
+  --output redacted-policy --redact /operator_contact --openings private-openings.json --hide-original-digest
+regen edit reverse --input redacted-policy/gate-policy.toml --trace redacted-policy/edit-trace.json \
+  --openings private-openings.json --output restored
 ```
 
 ## Relieve proprietary format lock-in
 
-Proprietary file formats burden engineering organizations long after a tool stops earning its keep: binary or vendor-specific XML archives block clean Git diffs, require paid seats just to inspect historical specifications, and turn migrations into risky all-or-nothing cutovers where dropped attributes go unnoticed for months.
+Start with two files that must produce different results. A list of rows can represent a table, but it cannot distinguish an empty text column from an empty integer column without the schema. Choose a common representation only for consumers whose distinctions it preserves.
 
-ReGen lowers the cost and risk of leaving — or coexisting with — a proprietary format by separating extraction from verification:
+For a converter you already run, supply its output with `regen measure --candidate`. For each side ReGen cannot parse, supply a `regen.element-list/1` and identify its author. A measurement over that list cannot establish its completeness. Use `--cases` to keep a fixed set of up to 256 inputs, including refusals. Pin the expected outputs and the population digest before comparing versions.
 
-- **Target one hub profile instead of writing dozens of exporters.** Write a thin extractor (a script, local executable adapter, or compiled `OperationProvider`) from the proprietary export into a single ReGen profile that matches its domain: `reqif` or `json` for requirements, `xml` or `html` for structured documents, `csv` or `jsonl` for tabular records, or `compose` / `json` (`critx.workload-spec/2`) for infrastructure definitions. ReGen immediately connects that single bridge to the rest of the [36-profile support matrix](convert.md#supported-conversions) through direct routes and `--via` chains.
-- **Prove what crosses the boundary before retiring the legacy tool.** Declare the proprietary format's element kinds in `regen.format-model/2` and your intended disposition for every kind (`carried`, `excluded`, or `refused`) in `regen.adapter-rules/2` ([Adapters: add a format](adapters.md)). Run `regen measure --candidate` on a single export and `regen measure --cases` across up to 256 representative project archives; ReGen counts every carried value, flags unmapped vendor metadata, and keeps failed or refused files in the denominator ([Metrics: what ReGen counts](metrics.md)).
-- **Demote proprietary formats from system of record to edge export.** Once measurement confirms that every domain-relevant field and trace link survives into open, Git-tracked files, teams author and review changes in plain text while using ReGen's bidirectional routes ([Convert and check requirements](requirements.md), [Transform and rebuild deployments](deployment.md)) to generate legacy or partner deliverables whenever a contract still requires them.
+For a new integration, try the [compiled reader](adapters.md#run-a-compiled-binary-reader). Keep the original file and check the first conversion independently. Only the resulting supported profile can enter a built-in `--via` chain, and only along an advertised route. Check the reverse direction separately before deciding whether to retire the original tool.
 
 ## Adopt ReGen step by step
 
-Teams rarely overhaul build pipelines and assurance gates in a single afternoon. ReGen scales incrementally so each adoption stage pays for itself before you add the next:
+Add checks as you increase the scope:
 
-1. **Day 1 — Standalone conversions and surgical file edits.** Run `regen convert`, `regen normalize`, and `regen edit` locally on existing configuration files, tables, markup, or legacy deployment manifests without restructuring your repository. Byte-offset refusals catch unrepresentable values immediately, and `regen edit` patches or redacts sensitive fields in place while preserving surrounding comments and formatting.
-2. **Stage 2 — CI round-trip gates and deterministic policy derivation.** Add `regen roundtrip`, `regen measure`, and `--to policy` to continuous integration so pull requests fail closed on silent field loss, unpinned `:latest` container images (`cert_policy_unpinned_image`), or unmapped requirements (`cert_policy_empty`). Retain `regen-summary.json` or `critx.inventory/1` records alongside build outputs.
-3. **Stage 3 — Multi-repository Assurance-Driven Design with Workflow and CERT.** Connect ReGen outputs into `critx-workflow` for staged infrastructure provisioning, requirement-to-plan coverage, and GSN `/2` assurance-case maintenance (`assurance-case` -> `policy`), then run `critx-cert assess` offline against sealed inventories and import `critx.examination/1` results back into ReGen tables or Sphinx-Needs verification records.
+1. **Start with one file.** Run `regen convert`, `regen normalize` or `regen edit` in a scratch directory. Inspect the result and confirm that the original stayed unchanged.
+2. **Check a fixed set in CI.** Use `regen measure` with explicit expectations and, where a reverse operation exists, `regen roundtrip`. Keep reports alongside their outputs. A measurement without an expectation is not a gate.
+3. **Hand off the results.** Stage the selected inputs and checks in Workflow. Have the receiving team use CERT offline against the sealed inventory and its own policy.
 
 ## Preserve host and licensing boundaries
 

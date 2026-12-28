@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg(feature = "workload")]
 #![expect(
-    clippy::unwrap_used,
     clippy::panic,
     reason = "J-TEST: external validator suite asserts exact zero-exit validation from local offline tools"
 )]
@@ -11,7 +10,7 @@
 //! using the offline validators in `$REGEN_EXTERNAL_VALIDATORS_BIN`.
 //! If unset or empty, it defaults to `$HOME/.local/share/critx/test-envs/bin`.
 //!
-//! Skips gracefully only on hosts where that local validator directory is not installed.
+//! Always check the projected values. An explicitly requested bundle is mandatory.
 
 use regen_formats::workload_spec::{self, ProjectOptions, SpecFormat};
 use std::fs;
@@ -134,15 +133,25 @@ volumes:
     )
 }
 
-fn validator_bin_dir() -> Option<PathBuf> {
-    let dir = match std::env::var_os("REGEN_EXTERNAL_VALIDATORS_BIN") {
-        Some(bin) if !bin.is_empty() => PathBuf::from(bin),
-        _ => {
-            let home = std::env::var_os("HOME").filter(|home| !home.is_empty())?;
-            PathBuf::from(home).join(".local/share/critx/test-envs/bin")
-        }
+fn validator_bin_dir() -> std::io::Result<Option<PathBuf>> {
+    let explicit = std::env::var_os("REGEN_EXTERNAL_VALIDATORS_BIN").filter(|s| !s.is_empty());
+    let dir = if let Some(bin) = &explicit {
+        PathBuf::from(bin)
+    } else if let Some(home) = std::env::var_os("HOME").filter(|s| !s.is_empty()) {
+        PathBuf::from(home).join(".local/share/critx/test-envs/bin")
+    } else {
+        return Ok(None);
     };
-    dir.is_dir().then_some(dir)
+    if explicit.is_none() && !dir.try_exists()? {
+        return Ok(None);
+    }
+    if !dir.is_dir() {
+        return Err(std::io::Error::other(format!(
+            "REGEN_EXTERNAL_VALIDATORS_BIN must name an installed directory: {}",
+            dir.display()
+        )));
+    }
+    Ok(Some(dir))
 }
 
 fn run_validator(bin_dir: &Path, tool: &str, artifact: &Path) {
@@ -167,122 +176,122 @@ fn run_validator(bin_dir: &Path, tool: &str, artifact: &Path) {
     );
 }
 
-#[test]
-fn all_ten_formats_pass_real_offline_external_validators() -> Result<(), Box<dyn std::error::Error>>
-{
-    let Some(bin_dir) = validator_bin_dir() else {
-        eprintln!(
-            "skipping workload_external_validators: no validator directory at \
-             $REGEN_EXTERNAL_VALIDATORS_BIN (default $HOME/.local/share/critx/test-envs/bin)"
+fn check_candidate(
+    bin_dir: Option<&Path>,
+    tmp_root: &Path,
+    format: SpecFormat,
+    projection: &workload_spec::SpecProjection,
+    multi: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let candidate = projection.candidate.as_deref().ok_or("missing candidate")?;
+    let spec = workload_spec::parse_spec(format, candidate)?;
+    let mut services = spec.services.iter();
+    let ledger = services.next().ok_or("missing ledger")?;
+    assert_eq!(ledger.id, "ledger");
+    assert_eq!(ledger.image, PINNED_APP);
+    assert!(ledger.read_only_rootfs);
+    assert_eq!(
+        ledger.entrypoint.as_deref().ok_or("missing entrypoint")?,
+        ["/usr/local/bin/ledger-gw"]
+    );
+    if multi {
+        assert_eq!(ledger.args, ["--listen=0.0.0.0:8443"]);
+        let db = services.next().ok_or("missing database")?;
+        assert_eq!(db.id, "postgres");
+        assert_eq!(db.image, PINNED_DB);
+        assert!(!db.read_only_rootfs);
+        assert_eq!(
+            ledger.depends_on,
+            [workload_spec::DependencySpec {
+                service: db.id.clone(),
+                condition: workload_spec::DependencyCondition::ServiceHealthy,
+            }]
         );
+    } else {
+        assert_eq!(
+            ledger.args,
+            ["--listen=0.0.0.0:8443", "--config=/etc/ledger/routes.toml"]
+        );
+    }
+    assert!(services.next().is_none());
+
+    let Some(bin_dir) = bin_dir else {
         return Ok(());
     };
+    let tool = match format {
+        SpecFormat::Compose => "compose-check",
+        SpecFormat::K8s | SpecFormat::Pod => "k8s-check",
+        SpecFormat::Nixos => "nixos-check",
+        SpecFormat::Quadlet => "quadlet-check",
+        SpecFormat::Ansible => "ansible-check",
+        SpecFormat::Terraform => "tofu-check",
+        SpecFormat::Puppet => "puppet-check",
+        SpecFormat::Chef => "chef-check",
+        SpecFormat::Salt => "salt-check",
+    };
+    let (name, bytes) = if format == SpecFormat::Nixos {
+        (
+            "candidate.nix",
+            projection.supplement.as_deref().ok_or("no module")?,
+        )
+    } else {
+        (format.candidate_name(), candidate)
+    };
+    let prefix = if multi { "multi" } else { "single" };
+    let path = tmp_root.join(format!("{prefix}.{name}"));
+    fs::write(&path, bytes)?;
+    run_validator(bin_dir, tool, &path);
+    Ok(())
+}
 
+#[test]
+fn ten_profile_values_and_installed_offline_validators() -> Result<(), Box<dyn std::error::Error>> {
+    let bin_dir = validator_bin_dir()?;
     let tmp_root =
         std::env::temp_dir().join(format!("regen-ext-validators-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&tmp_root);
-    fs::create_dir_all(&tmp_root)?;
-
+    if bin_dir.is_some() {
+        fs::create_dir(&tmp_root)?;
+    } else {
+        eprintln!("checking values only; no external validator bundle installed");
+    }
     let opts = ProjectOptions {
         public_data: true,
         projection_only: true,
         allow_loss: false,
     };
-
-    // 1. Single-service stack validated across ALL 10 formats!
-    let single_src = single_service_compose().into_bytes();
-    let single_k8s =
-        workload_spec::project_spec(SpecFormat::Compose, SpecFormat::K8s, &single_src, opts)?;
-    let single_compose_rt = workload_spec::project_spec(
-        SpecFormat::K8s,
-        SpecFormat::Compose,
-        single_k8s.candidate.as_ref().unwrap(),
-        opts,
-    )?;
-
-    let single_targets: [(SpecFormat, &str); 9] = [
-        (SpecFormat::K8s, "k8s-check"),
-        (SpecFormat::Pod, "k8s-check"),
-        (SpecFormat::Nixos, "nixos-check"),
-        (SpecFormat::Quadlet, "quadlet-check"),
-        (SpecFormat::Ansible, "ansible-check"),
-        (SpecFormat::Terraform, "tofu-check"),
-        (SpecFormat::Puppet, "puppet-check"),
-        (SpecFormat::Chef, "chef-check"),
-        (SpecFormat::Salt, "salt-check"),
-    ];
-
-    // Validate round-tripped Compose via compose-check.
-    let single_compose_path = tmp_root.join("single.compose.yaml");
-    fs::write(
-        &single_compose_path,
-        single_compose_rt.candidate.as_ref().unwrap(),
-    )?;
-    run_validator(&bin_dir, "compose-check", &single_compose_path);
-
-    for (fmt, tool) in single_targets {
-        let proj = workload_spec::project_spec(SpecFormat::Compose, fmt, &single_src, opts)?;
-        assert!(
-            !proj.blocked,
-            "single compose -> {} unexpectedly blocked",
-            fmt.as_str()
-        );
-        if fmt == SpecFormat::Nixos {
-            let nix_path = tmp_root.join("single.candidate.nix");
-            fs::write(&nix_path, proj.supplement.as_ref().unwrap())?;
-            run_validator(&bin_dir, tool, &nix_path);
-        } else {
-            let out_path = tmp_root.join(format!("single.{}", fmt.candidate_name()));
-            fs::write(&out_path, proj.candidate.as_ref().unwrap())?;
-            run_validator(&bin_dir, tool, &out_path);
+    for (multi, source, via) in [
+        (false, single_service_compose(), SpecFormat::K8s),
+        (true, multi_service_compose(), SpecFormat::Terraform),
+    ] {
+        for target in SpecFormat::ALL {
+            if target == SpecFormat::Compose || (multi && target == SpecFormat::Pod) {
+                continue;
+            }
+            let projected =
+                workload_spec::project_spec(SpecFormat::Compose, target, source.as_bytes(), opts)?;
+            check_candidate(bin_dir.as_deref(), &tmp_root, target, &projected, multi)?;
+            if target == via {
+                let restored = workload_spec::project_spec(
+                    target,
+                    SpecFormat::Compose,
+                    projected
+                        .candidate
+                        .as_deref()
+                        .ok_or("missing return source")?,
+                    opts,
+                )?;
+                check_candidate(
+                    bin_dir.as_deref(),
+                    &tmp_root,
+                    SpecFormat::Compose,
+                    &restored,
+                    multi,
+                )?;
+            }
         }
     }
-
-    // 2. Multi-service dependency stack validated across all 9 multi-service formats!
-    let multi_src = multi_service_compose().into_bytes();
-    let multi_tf =
-        workload_spec::project_spec(SpecFormat::Compose, SpecFormat::Terraform, &multi_src, opts)?;
-    let multi_compose_rt = workload_spec::project_spec(
-        SpecFormat::Terraform,
-        SpecFormat::Compose,
-        multi_tf.candidate.as_ref().unwrap(),
-        opts,
-    )?;
-    let multi_compose_path = tmp_root.join("multi.compose.yaml");
-    fs::write(
-        &multi_compose_path,
-        multi_compose_rt.candidate.as_ref().unwrap(),
-    )?;
-    run_validator(&bin_dir, "compose-check", &multi_compose_path);
-
-    let multi_targets: [(SpecFormat, &str); 8] = [
-        (SpecFormat::K8s, "k8s-check"),
-        (SpecFormat::Nixos, "nixos-check"),
-        (SpecFormat::Quadlet, "quadlet-check"),
-        (SpecFormat::Ansible, "ansible-check"),
-        (SpecFormat::Terraform, "tofu-check"),
-        (SpecFormat::Puppet, "puppet-check"),
-        (SpecFormat::Chef, "chef-check"),
-        (SpecFormat::Salt, "salt-check"),
-    ];
-    for (fmt, tool) in multi_targets {
-        let proj = workload_spec::project_spec(SpecFormat::Compose, fmt, &multi_src, opts)?;
-        assert!(
-            !proj.blocked,
-            "multi compose -> {} unexpectedly blocked",
-            fmt.as_str()
-        );
-        if fmt == SpecFormat::Nixos {
-            let nix_path = tmp_root.join("multi.candidate.nix");
-            fs::write(&nix_path, proj.supplement.as_ref().unwrap())?;
-            run_validator(&bin_dir, tool, &nix_path);
-        } else {
-            let out_path = tmp_root.join(format!("multi.{}", fmt.candidate_name()));
-            fs::write(&out_path, proj.candidate.as_ref().unwrap())?;
-            run_validator(&bin_dir, tool, &out_path);
-        }
+    if bin_dir.is_some() {
+        fs::remove_dir_all(&tmp_root)?;
     }
-
-    let _ = fs::remove_dir_all(&tmp_root);
     Ok(())
 }

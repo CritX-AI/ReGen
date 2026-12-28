@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Trace a result to its source
 
-A [trace](glossary.md#trace) answers two different questions. Which requirement explains a value, and which source bytes supplied it?
+A [trace](glossary.md#trace) resolves two distinct links: which requirement accounts for an output value, and which source bytes supplied it.
 
 In the [verification-cell review](deployment.md#from-legacy-ansible-to-multi-target-deployment), open **Explore** and search for `cert-gate.ports`. Follow `services.cert-gate.ports[0]` to `PublishPort=8443:8443/tcp` in Podman Quadlet, into Kubernetes YAML and the CSV service table, and back to **Rebuilt Compose**. The target audit links these values to the `REQ-REL-2` report row; select a report range to inspect its UTF-8 byte offsets.
 
@@ -56,7 +56,7 @@ Reconstruction: number (number), carried by integer → number (Reconstruct), un
 
 The JSON number became a TOML integer and returned as a JSON number. At each step, the digits and address stayed the same. Press Right to follow the selected value and Left to return. **Copy path** copies the list.
 
-The landing page uses a [multiline input.json](../examples/documentation/input.json). Run the same measurement on that file. In `regen-trace.json`, the value at `/number` occupies bytes 29–45 in the input and 28–44 in the output, with the end offset excluded.
+Run the same measurement on the [multiline input.json](../examples/documentation/input.json). In `regen-trace.json`, the value at `/number` occupies bytes 29–45 in the input and 28–44 in the output, with the end offset excluded.
 
 ### Change the view
 

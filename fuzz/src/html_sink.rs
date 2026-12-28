@@ -256,6 +256,14 @@ impl TreeSink for Sink {
         node.integration
     }
 
+    fn pop(&self, node: &Rc<Node>) {
+        if matches!(&node.value, Value::Element(ns, local)
+            if ns == "http://www.w3.org/1999/xhtml" && local == "option")
+        {
+            self.maybe_clone_an_option_into_selectedcontent(node);
+        }
+    }
+
     fn maybe_clone_an_option_into_selectedcontent(&self, option: &Rc<Node>) {
         fn element(node: &Rc<Node>, local: &str) -> bool {
             node.name.as_ref().is_some_and(|name| {
@@ -269,6 +277,16 @@ impl TreeSink for Sink {
                     && AsRef::<str>::as_ref(&attribute.name.local) == local
             })
         }
+        fn copyable(node: &&Rc<Node>) -> bool {
+            match &node.value {
+                Value::Element(ns, local) if ns == "http://www.w3.org/1999/xhtml" => !matches!(
+                    local.as_str(),
+                    "embed" | "frame" | "iframe" | "object" | "script"
+                ),
+                Value::Element(ns, local) if ns == "http://www.w3.org/2000/svg" => local != "script",
+                _ => true,
+            }
+        }
         fn clone_node(node: &Rc<Node>) -> Rc<Node> {
             let template = node.template.as_ref().map(clone_node);
             let cloned = Node::new(
@@ -279,7 +297,7 @@ impl TreeSink for Sink {
                 node.integration,
             );
             *cloned.text.borrow_mut() = node.text.borrow().clone();
-            for child in node.children.borrow().iter() {
+            for child in node.children.borrow().iter().filter(copyable) {
                 Sink::insert(&cloned, NodeOrText::AppendNode(clone_node(child)), None);
             }
             cloned
@@ -330,12 +348,15 @@ impl TreeSink for Sink {
             .rev()
             .find(|node| attr(node, "selected"))
             .or_else(|| options.iter().find(|node| !attr(node, "disabled")));
+        if selected.is_some_and(|choice| !Rc::ptr_eq(choice, option)) {
+            return;
+        }
         for target in selectedcontents {
             for old in std::mem::take(&mut *target.children.borrow_mut()) {
                 *old.parent.borrow_mut() = Weak::new();
             }
             if let Some(selected) = selected {
-                for child in selected.children.borrow().iter() {
+                for child in selected.children.borrow().iter().filter(copyable) {
                     Self::insert(&target, NodeOrText::AppendNode(clone_node(child)), None);
                 }
             }

@@ -1856,7 +1856,7 @@ mod served {
             answer["result"]["instructions"]
                 .as_str()
                 .unwrap()
-                .contains("not qualification, Domain Acceptance or permission to publish")
+                .contains("not qualification, domain acceptance or permission to publish")
         );
         session.send(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
         // A second initialize is refused and changes nothing.
@@ -3132,7 +3132,7 @@ mod served {
             instructions.chars().count() <= 1500
                 && TOOLS.iter().all(|tool| instructions.contains(tool))
                 && instructions
-                    .contains("not qualification, Domain Acceptance or permission to publish")
+                    .contains("not qualification, domain acceptance or permission to publish")
         );
         // No handshake: the list and a call are served on their own, each request naming its version.
         let listed = session.request("tools/list", json!({"_meta":meta(MODERN)}));

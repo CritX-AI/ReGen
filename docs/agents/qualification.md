@@ -308,7 +308,7 @@ Open the root landing page, starter workflow, reconstruction workflow, source-pa
 - 320px, 390px and 1440px, and 200% text: commands, source downloads and local-overflow table reachable without clipped content or horizontal page scroll.
 - Keyboard only: skip/contents links, filter missing term, clear with Escape, expand/collapse source stages, reset reading options.
 - Reading options: dark by default, light when selected, more spacing, navigation focus. Follow direct fragment; navigate between pages in one tab. Reset restores documented defaults. With storage blocked, controls still affect this page.
-- Motion and static baselines: static documentation artwork, explicit animation, reduced-motion priority, forced colors, print, JavaScript-disabled native baseline. Generated site/report products keep their existing animated default.
+- Motion and static baselines: static documentation artwork, explicit animation, reduced-motion priority, forced colors, print, JavaScript-disabled native baseline. Check that starter sites and reports use system fonts and text headers and that their step links work without JavaScript.
 - Source records: downloaded original equals source bytes; actual heading ranges and native route. Byte and range records, not semantic equivalence or content approval.
 - Refusals: existing output is refused; missing source, resource or fragment fails; guide population is never silently weakened.
 - Full profile only: actual rustdoc item/source links and bundled search; ordinary item links work without scripts.

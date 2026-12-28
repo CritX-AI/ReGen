@@ -35,6 +35,8 @@ from release_inventory import Stop
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 10 * 1024 * 1024  # crates.io default maximum compressed upload
+# Exact generated data covered by the rights holder's interoperability grant.
+SHAPES_SHA256 = 'bfa23491e6d273bb3fb92954b6bfbb219229d20dabea5d61bc35a9a601294e8e'
 WAIT_BUDGET = 3 * 60 * 60  # total rate-limit sleep across the publish job
 INDEX_POLLS, INDEX_INTERVAL = 60, 5
 CRATES_IO_SOURCE = 'registry+https://github.com/rust-lang/crates.io-index'  # wait up to five minutes for the index after an upload
@@ -268,7 +270,12 @@ def inspect_archive(crate, archive, destination):
         glob = pattern.lstrip('/') if '/' in pattern else '**/' + pattern
         allowed.update(p.relative_to(crate.path) for p in crate.path.glob(glob))
     try:
-        inv.archive_members(archive.read_bytes(), 'r:gz', LIMIT)
+        files = inv.archive_members(archive.read_bytes(), 'r:gz', LIMIT)
+        if crate.name == 'regen-formats':
+            table = files.get(f'{crate.label}/contracts/foundation-shapes.json', b'')
+            notice = files.get(f'{crate.label}/NOTICE', b'')
+            if inv.sha256(table) != SHAPES_SHA256 or SHAPES_SHA256.encode() not in notice:
+                raise Stop('Foundation table or grant notice differs from the Apache-2.0 selection; review rights before packaging')
     except Stop as error:
         raise ValueError(f'{crate.label}: {error}') from error
     with tarfile.open(archive) as tar:
@@ -561,6 +568,9 @@ def check_crate(child, data, planned, commit, work, sealed, upstream, published=
         raise Stop(f'{child.id}: the packaged Cargo.lock has no package table')
     entries = {(p.get('name'), p.get('version')) for p in locked}
     names = {p.get('name') for p in locked}
+    restricted = names.intersection({'critx-protocol', 'critx-wire', 'critx-workflow', 'critx-cert'})
+    if restricted:
+        raise Stop(f'{child.id}: unexpected restricted packages in Cargo.lock: {sorted(restricted)}')
     if (name, version) not in entries:
         raise Stop(f'{child.id}: the packaged Cargo.lock does not name the crate itself')
     for entry in locked:

@@ -37,8 +37,9 @@ On exit 2, fix the model or layout (`diagram_render`) or syntax or view (`diagra
 
 ## Embed and report
 
-In a Markdown guide, use a `regen-diagram` fence with the whole JSON, or `regen-mermaid` or `regen-plantuml` for supported text. Plain `mermaid` and `plantuml` fences show source. Check the figure, reading order, at least one branch or child view, and narrow or print widths.
+Prefer native interactive diagrams or `--to svg` for static figures. Use PNG only when requested or required by the consumer.
 
+In a Markdown guide, use a `regen-diagram` fence with the whole JSON, or `regen-mermaid` or `regen-plantuml` for supported text. Plain `mermaid` and `plantuml` fences show source. Check the figure, reading order, at least one branch or child view, and narrow or print widths.
 Report the source notation, selected view, projection, installed paths and checks performed. Name aliases, omissions, unresolved claims and untested consumers. A rendered figure is a presentation, not a reconstruction or acceptance decision.
 
 ## Related skills

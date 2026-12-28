@@ -21,6 +21,6 @@ Selecting a step opens its record inside the figure. **Close** or Escape returns
 
 Change `graph.nodes` to edit the labels and explanations. The `x` coordinates center the labels in the three boxes. `graph.headers` and `graph.rows` supply the table.
 
-The starter supplies the [three-step macro](../../crates/regen-cli/starters/shared/components.html), local fonts and the graph reader. To render without a project, pass the includes as [named sources](../../docs/agents/cli.md).
+The starter supplies the [three-step macro](../../crates/regen-cli/starters/shared/components.html), styles that use system fonts and the graph reader. To render without a project, pass the includes as [named sources](../../docs/agents/cli.md).
 
 Share `index.html` for the offline presentation. Include `regen-render.json` if the reader needs the linked rendering observations.

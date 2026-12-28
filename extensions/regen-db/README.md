@@ -530,7 +530,7 @@ selfconsistent per-side receipts, and noncanonical source-schema compatibility.
 Check formatting, run Clippy and workspace tests, then exercise the ordinary and native cases with the selected inputs.
 
 The pure codec and comparator and native capture/import/Git evidence are separate.
-No native DBC case, platform/RSS capacity, source qualification, Domain Acceptance
+No native DBC case, platform/RSS capacity, source qualification, domain acceptance
 or external action is established by these source files. Original receipts and
 independently frozen expected-case bytes must not be rewritten to force a pass.
 

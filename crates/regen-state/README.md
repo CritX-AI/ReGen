@@ -479,7 +479,7 @@ statuses; `toolchain-observation.json` records build commands/flags.
 `wasm-runtime.txt` retains direct/native parity and raw ABI observations. Source
 observations are not, by themselves, source-to-binary provenance proof.
 Nonzero build, native or runtime outcomes remain failures, not qualification.
-This recipe is not an observed pass, final release-grade claim, Domain Acceptance,
+This recipe is not an observed pass, final release-grade claim, domain acceptance,
 or authority to distribute private artwork.
 
 

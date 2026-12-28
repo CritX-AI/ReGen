@@ -568,7 +568,7 @@ pub const RST_NEEDS_TO_CSV: Adapter = Adapter {
         inverse: "csv-to-rst-needs-checked",
         preformatted: "bytes",
         otherwise: "rst-needs-values",
-        except: "Document outline headers (id/title) are excluded by default into flat requirement rows unless --loss sets residue=\"refuse\"; non-need prose requires residue=\"exclude\".",
+        except: "Rows omit outline IDs/titles unless refused; non-need prose requires residue=\"exclude\".",
     }),
 };
 

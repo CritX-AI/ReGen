@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Building assurance cases
 
-Can readers switch languages halfway through a guide and finish the same task? The site configuration lists a translation for each page. To answer the question, you also need to follow the language links and compare the instructions.
+An assurance case decomposes a technical claim into subgoals, assumptions, and cited evidence so a reviewer can inspect what holds and what remains open. In the worked bilingual-guide example below, verifying that readers can switch languages mid-task requires more than listing translations in the site configuration; it also requires following the language links and comparing the instructions across editions.
 
 Use Goal Structuring Notation (GSN) to show which part of the claim each record supports and where a reviewer can challenge the reasoning. Start with `regen diagram` for an argument you draw yourself. Use [`regen gsn`](#follow-a-claim-into-another-case) when the argument spans separately maintained case files.
 

@@ -313,7 +313,7 @@ NativeActivitySelection {
 - `CaseActivities.native` holds the selections. The same-thread borrowed observer needs no `Send`. The framework never resolves metadata, a URL or PATH into executable code.
 - `NativeRequest`: exact captured request and request ID, subjects, inputs and reader restricted to those bytes. Oracles and expected answers are no observer inputs.
 - An assurance activity may also declare source-bound observer and native assertions. That observer receives the same `AssuranceAttempt`, before its evidence is consumed. Its disposition/phase cannot replace the assurance outcome; it is no second engine and derives no native truth from provider's claimed pass.
-- `NativeAttempt`: actual request and request ID, observer, subjects, runtime, optional subject disposition/phase, typed facts and complete owned evidence. No expectation-match, qualification, Domain Acceptance or independently-reviewed flag.
+- `NativeAttempt`: actual request and request ID, observer, subjects, runtime, optional subject disposition/phase, typed facts and complete owned evidence. No expectation-match, qualification, domain acceptance or independently-reviewed flag.
 - `NativeEvidence::capture` verifies metadata/bytes into selected `PayloadStore`; every returned evidence payload is verified, including unasserted payloads and runtime identity.
 - Each fact cites a `NativeEvidenceRef`, with artifact and stage/occurrence. Equal digests do not erase roles, inventory order or occurrences.
 - Retained native record binds raw case SHA, specification, activity, actual request/observer/runtime and these joins. Host-only profile `urn:regen:host:native-activity-observation:1`, from the same owning schema.

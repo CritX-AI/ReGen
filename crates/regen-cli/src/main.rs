@@ -160,6 +160,7 @@ record beside it (REGEN_EVIDENCE when the option is absent: unset, or one of the
 Expert APIs remain available: select, extract-text, project, rename, collect,
 order, index, resolve, normalize, convert, render, site, watch, graph, diagram, gsn, build,
 verify-inventory, recover and explicit adapter commands.
+  regen measure --help   Measure your own converter; check models, rules and traces
   regen --help-expert     Full command/feature/recovery reference
   regen --version        Package version
 "#;
@@ -172,6 +173,41 @@ macro_rules! map_help {
       FORMAT accepts ctest-xml, cppcheck-xml, clang-tidy, cbmc-json, kani-json,
       gcc-json, lcov, cobertura, llvm-cov, otr, cyclonedx@1.6, telemetry-csv
       or instrumentation-jsonl.
+"#
+    };
+}
+
+macro_rules! measurement_help {
+    () => {
+        r#"  regen rules [--from FORMAT --to FORMAT]
+      [--check TABLE.json [--source-model FILE] [--target-model FILE] [--root DIR]]
+  regen model --format FORMAT
+  regen model --check MODEL.json [--elements LIST.json --input FILE] [--root DIR]
+  regen measure --from FORMAT --to FORMAT --input FILE --output DIR
+      [--candidate FILE] [--inverse] [--reference FILE
+      [--reference-origin authored|engine:NAME|suite:NAME]] [--trace
+      [--max-elements N]] [--explore] [--time N] [--evidence none|summary|complete]
+      [--conversion MODE] [--capacity NAME] [--needs-config FILE] [--mapping FILE]
+      [--loss FILE] [--destination FILE] [--root DIR] [--json]
+  regen measure --from NAME --to NAME --input FILE --candidate FILE --output DIR
+      [--input-elements LIST.json] [--candidate-elements LIST.json]
+      [--rules TABLE.json [--rule-trace TRACE.json]] [--source-model FILE]
+      [--target-model FILE] [--inverse-candidate FILE] [--reference FILE ...] [--trace]
+  regen measure --from FORMAT --to FORMAT --cases CASES.json --output DIR
+      [--expect-population SHA256] [--reference-origin ORIGIN] [--inverse]
+      [--rules TABLE.json] [--source-model FILE] [--target-model FILE]
+      [--conversion MODE] [--capacity NAME] [--needs-config FILE] [--mapping FILE]
+      [--loss FILE] [--explore] [--time N] [--evidence LEVEL] [--root DIR] [--json]
+  regen trace --from FORMAT --to FORMAT --input FILE [--candidate FILE] [--inverse]
+      [the pair options of measure] [--conversion MODE] [--needs-config FILE]
+      [--mapping FILE] [--loss FILE] [--max-elements N] [--capacity NAME]
+      [--evidence none|summary|complete [--output DIR]] [--diagram NEW_DIR [--diagram-depth summary|steps|structure|full]]
+      [--root DIR] [--json]
+  regen trace --steps STEPS.json [--needs-config FILE] [--mapping FILE] [--loss FILE]
+      [--max-elements N] [--capacity NAME] [--evidence LEVEL [--output DIR]]
+      [--diagram NEW_DIR [--diagram-depth summary|steps|structure|full]] [--root DIR]
+  regen capabilities
+  rules, model, measure, trace and capabilities: [--detail summary|full] [--select PART]...
 "#
     };
 }
@@ -217,36 +253,9 @@ USAGE:
       [--root DIR] [--destination FILE] [--request ID] [--json]
       --via selects a checked chain from regen capabilities --select chains.
       Use --evidence none for a chain; use regen trace --steps for a trace.
-  regen rules [--from FORMAT --to FORMAT]
-      [--check TABLE.json [--source-model FILE] [--target-model FILE] [--root DIR]]
-  regen model --format FORMAT
-  regen model --check MODEL.json [--elements LIST.json --input FILE] [--root DIR]
-  regen measure --from FORMAT --to FORMAT --input FILE --output DIR
-      [--candidate FILE] [--inverse] [--reference FILE
-      [--reference-origin authored|engine:NAME|suite:NAME]] [--trace
-      [--max-elements N]] [--explore] [--time N] [--evidence none|summary|complete]
-      [--conversion MODE] [--capacity NAME] [--needs-config FILE] [--mapping FILE]
-      [--loss FILE] [--destination FILE] [--root DIR] [--json]
-  regen measure --from NAME --to NAME --input FILE --candidate FILE --output DIR
-      [--input-elements LIST.json] [--candidate-elements LIST.json]
-      [--rules TABLE.json [--rule-trace TRACE.json]] [--source-model FILE]
-      [--target-model FILE] [--inverse-candidate FILE] [--reference FILE ...] [--trace]
-  regen measure --from FORMAT --to FORMAT --cases CASES.json --output DIR
-      [--expect-population SHA256] [--reference-origin ORIGIN] [--inverse]
-      [--rules TABLE.json] [--source-model FILE] [--target-model FILE]
-      [--conversion MODE] [--capacity NAME] [--needs-config FILE] [--mapping FILE]
-      [--loss FILE] [--explore] [--time N] [--evidence LEVEL] [--root DIR] [--json]
-  regen trace --from FORMAT --to FORMAT --input FILE [--candidate FILE] [--inverse]
-      [the pair options of measure] [--conversion MODE] [--needs-config FILE]
-      [--mapping FILE] [--loss FILE] [--max-elements N] [--capacity NAME]
-      [--evidence none|summary|complete [--output DIR]] [--diagram NEW_DIR [--diagram-depth summary|steps|structure|full]]
-      [--root DIR] [--json]
-  regen trace --steps STEPS.json [--needs-config FILE] [--mapping FILE] [--loss FILE]
-      [--max-elements N] [--capacity NAME] [--evidence LEVEL [--output DIR]]
-      [--diagram NEW_DIR [--diagram-depth summary|steps|structure|full]] [--root DIR]
-  regen capabilities
-  rules, model, measure, trace and capabilities: [--detail summary|full] [--select PART]...
-  regen mcp [--root DIR]
+"#,
+    measurement_help!(),
+    r#"  regen mcp [--root DIR]
   regen graph --input FILE --output DIR [--root DIR] [--config FILE]
       [--select ID]... [--from ID --to ID --max-hops N] [--capacity bounded|large]
       [--request ID] [--json]
@@ -471,9 +480,9 @@ regen-evidence.zip, which retains the product, every conversion the run complete
 output) and the checks. Their conversions read compact records at every size and
 level. measure --conversion MODE names the conversion where the two formats do
 not select one. Detailed native observations are available with --json.
-rules prints the rule tables this build holds (regen.adapter-rules/1) with their
-table metrics; --check analyses a supplied table against format models and refuses
-conflicting rules. model prints a format model (regen.format-model/1). Both write
+rules prints the rule tables this build holds (regen.adapter-rules/2) with their
+table metrics; --check analyzes a supplied table against format models and refuses
+conflicting rules. model prints a format model (regen.format-model/2). Both write
 JSON to stdout and install nothing. measure runs the compiled conversion and
 installs regen-metrics.json (regen.transformation-metrics/2; its shape may change
 between releases): counts over named denominators, each with its basis, scope and
@@ -485,13 +494,13 @@ measured from a supplied element list (regen.element-list/1, --input-elements or
 --candidate-elements): its numbers are then stated as declared, not as checked by
 the host, and the record says what the host could check of the list. --rules
 supplies the candidate's own rule table and --rule-trace its own account of the
-rule each element followed (regen.rule-trace/1); without a trace rule exercise is
+rule each element followed (regen.rule-trace/2); without a trace rule exercise is
 unsupported. --inverse-candidate supplies the candidate's reconstruction of the
 input for the round-trip laws. model --check reads a supplied format model and
 holds a supplied element list to it.
 --inverse also runs the declared inverse and the round-trip laws. --reference adds
 agreement metrics; a reference whose origin is the candidate is refused. --cases
-measures a frozen set (regen.measure-cases/1) into regen-metrics-set.json
+measures a frozen set (regen.measure-cases/2) into regen-metrics-set.json
 (regen.transformation-metrics-set/2) and members/ID.metrics.json per measured case;
 a refused case is a counted outcome, and --expect-population refuses a changed
 set. --trace also installs regen-trace.json (regen.element-trace/2). --explore also
@@ -499,7 +508,7 @@ installs explore.html, a self-contained page. Step coverage shows recorded count
 With --trace, Element trace follows listed links between files. Without a trace
 (and for --cases) the page shows rule ribbons and metric tables. --time N adds
 environment-bound timing over N repeats. Metrics are development signals, not
-qualification, Domain Acceptance or permission to publish.
+qualification, domain acceptance or permission to publish.
 capabilities prints what this build offers (regen.capabilities/2): the formats it
 reads, the conversions it checks with their inverse and rule table, every
 operation with its command and its tool, features, limits and the package digest.
@@ -2383,6 +2392,23 @@ fn information(values: &[String]) -> io::Result<bool> {
         }
         [help, flag] if matches!(help.as_str(), "help" | "--help") && flag == "--expert" => {
             stdout.write_all(format_cli::help(EXPERT_HELP).as_bytes())?
+        }
+        [command, flag]
+            if matches!(
+                command.as_str(),
+                "measure" | "trace" | "model" | "rules" | "capabilities"
+            ) && matches!(flag.as_str(), "--help" | "-h") =>
+        {
+            stdout.write_all(concat!(
+                "Check a conversion or measure your own converter\n\n",
+                "Run your converter separately. Pass its output with --candidate. For each\n",
+                "format this build cannot read, supply a regen.element-list/1 with the exact\n",
+                "input or output digest. The list is a declaration, not proof of completeness.\n",
+                "Use model --check and rules --check before adding a regen.rule-trace/2.\n",
+                "In pair mode ReGen does not run or register your converter.\n\n",
+                measurement_help!(),
+                "\nUse regen --help-expert for record formats and comparison limits.\n"
+            ).as_bytes())?;
         }
         [command, flag] if command == "map" && flag == "--help" => {
             stdout.write_all(map_help!().as_bytes())?

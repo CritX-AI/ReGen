@@ -21,7 +21,7 @@ regen preview --root my-site
 
 ```text
 Created site project in my-site. Next: regen run --root "…/my-site"
-Installed public/index.html. Preview: regen preview --root "my-site". Inputs: 0 taken by signature, 15 read. Installed files: 8 recognized by identity, 3 read. Copies: 8 cloned, 0 streamed, 0 kept, 0 renamed.
+Installed public/index.html. Preview: regen preview --root "my-site". …
 Watching selected sources. Output: public/current/index.html. Press Enter to stop.
 Preview http://127.0.0.1:42549/ (generation watch-…)
 ```
@@ -77,9 +77,14 @@ my-site/
   shared.json          text every page shares, such as the footer
   language.json        labels for one language
   page.html            the template every page shares
-  site.css             the look
+  site.css             colors, system fonts and layout
+  components.html      the three-step diagram and table
+  reader.js            opens a step inside the diagram
+  LICENSE, NOTICE      template terms, linked from the footer
   public/              the built site
 ```
+
+The header uses `site.title` from `site.json`. To change it, edit the title rather than replacing an image. For an older project, [migrate in a new directory](license.md#what-you-generate).
 
 ### Open a source from the browser
 

@@ -47,7 +47,7 @@ macro_rules! pairs {
                 mapped(&["commonmark","inline-html"], &["html","token"],"complete tag or comment"),
                 Rule {universe:"typed_values",source:Some(&["commonmark","image-description-markup"]),when:"image description markup → alt",effect:Effect::Excluded},
                 SPELLING[0], SPELLING[1], SPELLING[2]],
-            round_trip:Some(RoundTrip {inverse:"html-to-commonmark-checked",preformatted:"document-values",otherwise:"document-values",except:"Where the inverse accepts, except raw HTML spelled differently from the restored rendering (tag or attribute case, void-element slash and break layout, quoting, character references or layout whitespace)."})};
+            round_trip:Some(RoundTrip {inverse:"html-to-commonmark-checked",preformatted:"document-values",otherwise:"document-values",except:"Where accepted, raw HTML spelled differently after rendering may not round trip."})};
         pub const REVERSE:Adapter = Adapter { id:"html-to-commonmark-checked", source:Profile::Html,target:Profile::CommonMark,held_by:HELD,
             rules:&[mapped(&[],&[],""),mapped(&["html","attribute"], &["commonmark","attribute"],"carried with its element"),
                 $(mapped(&["html",$html], &["commonmark",$md],concat!("restores ",$md)),)+
@@ -254,6 +254,6 @@ pub const HTML_TO_CSV: Adapter = Adapter {
         inverse: "csv-to-html-checked",
         preformatted: "document-values",
         otherwise: "document-values",
-        except: "Inter-tag layout whitespace and character reference spellings normalize to compact canonical table markup.",
+        except: "Table markup normalizes inter-tag layout whitespace and character references.",
     }),
 };

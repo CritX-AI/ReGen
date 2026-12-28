@@ -16,7 +16,7 @@
 //! read them; no request can name or change the root. The protocol is written
 //! here over `serde_json` and the standard library: the feature `mcp` selects
 //! no dependency. Metrics are development signals: a result is not
-//! qualification, Domain Acceptance or permission to publish.
+//! qualification, domain acceptance or permission to publish.
 use super::*;
 
 #[cfg(feature = "mcp")]
@@ -259,7 +259,7 @@ mod tests {
                     !tool["description"]
                         .as_str()
                         .unwrap()
-                        .contains("Domain Acceptance"),
+                        .contains("domain acceptance"),
                     "{name}: what a result does not establish is said once, in the instructions"
                 );
                 // One example a tool, which its own contract accepts.

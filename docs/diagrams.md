@@ -514,7 +514,7 @@ regen diagram --input examples/diagrams/graph/flowchart.json --to tikz --output 
 regen diagram --input examples/diagrams/graph/flowchart.json --to cetz --output typst
 ```
 
-![Compiled review flowchart: a draft is reviewed, revised, rendered or withheld.](../examples/diagrams/publication/review.png)
+[![Review flowchart: a draft is reviewed, revised, rendered or withheld.](../examples/diagrams/publication/review.svg)](../examples/diagrams/publication/review.svg)
 
 TikZ and CeTZ use the light print palette regardless of this guide’s on-screen appearance. The next export replaces the whole output directory, including hand edits. Copy the figure into your paper and adapt the copy:
 

@@ -25,7 +25,7 @@ Read in this order: `exercise.undeclared` (must be 0); `acceptance.inputs` besid
 
 ## Guards
 
-Give each unfired rule an input from the specification or a pinned suite; never delete a rule or a case to raise a share. Never produce or refresh a reference or an expectation with the candidate: state `--reference-origin authored|engine:NAME|suite:NAME`, and report a parser shared with the reference engine as correlated. Refused, held and missing cases stay in the denominator. Restate each number with its `basis`, `scope` and `checked_by`; a count on samples speaks about those samples. No composite score exists, so report the parts. No metric, complete share or passing law is qualification, Domain Acceptance or permission to publish.
+Give each unfired rule an input from the specification or a pinned suite; never delete a rule or a case to raise a share. Never produce or refresh a reference or an expectation with the candidate: state `--reference-origin authored|engine:NAME|suite:NAME`, and report a parser shared with the reference engine as correlated. Refused, held and missing cases stay in the denominator. Restate each number with its `basis`, `scope` and `checked_by`; a count on samples speaks about those samples. No composite score exists, so report the parts. No metric, complete share or passing law is qualification, domain acceptance or permission to publish.
 
 ## Through the server
 

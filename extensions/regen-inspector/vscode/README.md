@@ -36,7 +36,7 @@ For example, a link can take its label from `/data/label` and its destination fr
    ```sh
    regen editor-session --root . --report-root public --report regen-site.json \
      --config site.json --source components.html=components.html \
-     --source presentation.js.html=presentation.js --source reader.js=reader.js \
+     --source reader.js=reader.js \
      --json > editor-session.json
    ```
 
@@ -75,7 +75,7 @@ After a successful save, inspect the latest guide frame. The attachment follows 
 
 A live `regen.editor-session/3` catalog can identify the Markdown construct that produced the selected element. For example, select a paragraph to reveal the paragraph, or select a link inside it to reveal that occurrence of the Markdown link. Alt selects the template interpolation that inserted the fragment.
 
-On ReGen’s landing page, Ctrl+click identifies the template and Alt+click opens the original tag. For the deployment review, Ctrl+click followed by **Open in VSCodium** opens a picker of the requirements, launch design, report template, producer, renderer and generated record. Alt+click selects `page.data.showcase` in `libraries/regen-docs/templates/landing.html`. Click **ReGen: Trace showcase sources** above it or run **ReGen: Trace Showcase Sources** (`regen.showcaseSources`) from that file to reopen the picker. It requires a current complete live preview with showcase source bindings. The choices identify contributors to the whole figure rather than an editable source for each individual line.
+On ReGen’s landing page, Ctrl+click identifies the template and Alt+click opens the original tag. For the deployment review, Ctrl+click followed by **Open in VSCodium** opens a picker of the deployment requirements, report template, producer, renderer and measured record. Alt+click selects `page.data.showcase` in `libraries/regen-docs/templates/landing.html`. Click **ReGen: Trace showcase sources** above it or run **ReGen: Trace Showcase Sources** (`regen.showcaseSources`) from that file to reopen the picker. It requires a current complete live preview with showcase source bindings. The choices identify contributors to the whole figure rather than an editable source for each individual line.
 
 Edit the Markdown requirements or templates to change the example, not the generated record. Rebuild the CLI after a Rust change. To refresh the measurement after changing its producer or inputs, run `regen documentation --record-showcase .` from the checkout and review the changed files. **Animations** in the guide’s **Reading options** controls playback for this tab.
 

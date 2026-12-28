@@ -328,6 +328,130 @@ text = "message.text:string"
 }
 
 #[test]
+fn coverage_limit_counts_escaped_json_and_repeated_source_records()
+-> Result<(), Box<dyn std::error::Error>> {
+    let path = "src/\"Δ\".rs";
+    let source = b"one\r\ntwo\n";
+    let sources = BTreeMap::from([(path.to_owned(), source.to_vec())]);
+    let raw = format!("SF:{path}\nLF:1\nLH:1\nend_of_record\nSF:{path}\nDA:2,0\nend_of_record\n");
+    let read = |cap| {
+        report_map::coverage_report(
+            BuiltinFormat::Lcov,
+            raw.as_bytes(),
+            &sources,
+            &MapLimits {
+                output_bytes: cap,
+                ..MapLimits::default()
+            },
+            &NeverCancel,
+        )
+    };
+    let doc = read(MapLimits::default().output_bytes)?;
+    assert_eq!(doc["sources"].as_array().unwrap().len(), 1);
+    assert_eq!(doc["summary"]["files"], 2);
+    assert_eq!(doc["files"][0]["uncovered_lines"], json!([]));
+    assert_eq!(doc["files"][1]["uncovered_lines"], json!([2]));
+    for file in doc["files"].as_array().unwrap() {
+        assert_eq!(file["source_sha256"], regen_core::sha256(source));
+    }
+    let bytes = serde_json::to_vec(&doc)?;
+    assert_eq!(serde_json::to_vec(&read(bytes.len())?)?, bytes);
+    let error = read(bytes.len() - 1).unwrap_err();
+    assert_eq!(error.map_limit, Some(regen_core::MapLimit::OutputBytes));
+    assert_eq!(error.mapping_next_action(), Some("raise_limit"));
+    Ok(())
+}
+
+#[test]
+fn lcov_shares_one_work_budget_across_records_and_bound_files() -> regen_core::Result<()> {
+    let sources = BTreeMap::from([
+        ("a".to_owned(), b"one\n".to_vec()),
+        ("b".to_owned(), b"two\n".to_vec()),
+        ("unused".to_owned(), b"three\n".to_vec()),
+    ]);
+    let raw =
+        b"SF:a\nDA:1,1\nend_of_record\nSF:b\nDA:1,1\nend_of_record\nSF:a\nDA:1,0\nend_of_record\n";
+    // Nine report lines, plus the eight bytes of the two distinct sources.
+    let read = |work| {
+        report_map::map_builtin(
+            BuiltinFormat::Lcov,
+            raw,
+            &sources,
+            &MapLimits {
+                work,
+                ..MapLimits::default()
+            },
+            &NeverCancel,
+        )
+    };
+    let report = read(17)?;
+    assert_eq!(report.sources.len(), 2);
+    let level = report.rows.get(2).and_then(|row| row.fields.get("level"));
+    assert_eq!(
+        level.and_then(|field| field.value.as_str()),
+        Some("warning")
+    );
+    let error = read(16).err();
+    assert_eq!(
+        error.as_ref().and_then(|err| err.map_limit),
+        Some(regen_core::MapLimit::Work)
+    );
+    assert_eq!(error.and_then(|err| err.offset), Some(26));
+    Ok(())
+}
+
+#[test]
+fn later_coverage_records_must_still_resolve_their_coordinates() -> regen_core::Result<()> {
+    let read = |source: &[u8], raw: &[u8]| {
+        report_map::coverage_report(
+            BuiltinFormat::Lcov,
+            raw,
+            &BTreeMap::from([("f".to_owned(), source.to_vec())]),
+            &MapLimits::default(),
+            &NeverCancel,
+        )
+    };
+    let summary = b"SF:f\nLF:1\nLH:0\nend_of_record\n";
+    assert_eq!(read(b"\xff", summary)?["summary"]["lines_hit"], 0);
+    let raw = b"SF:f\nLF:1\nLH:0\nend_of_record\nSF:f\nDA:1,1\nend_of_record\nSF:f\nBRDA:2,0,1,-\nend_of_record\n";
+    assert_eq!(
+        read(b"\xff", raw).unwrap_err().code,
+        "mapping_source_encoding"
+    );
+    assert_eq!(
+        read(b"one\n", raw).unwrap_err().code,
+        "coverage_line_out_of_bounds"
+    );
+    Ok(())
+}
+
+#[cfg(feature = "xml")]
+#[test]
+fn cobertura_rows_count_distinct_files_not_classes() -> regen_core::Result<()> {
+    let raw =
+        br#"<coverage><class filename="f"/><class filename="f"/><class filename="g"/></coverage>"#;
+    let read = |rows| {
+        report_map::coverage_report(
+            BuiltinFormat::Cobertura,
+            raw,
+            &BTreeMap::new(),
+            &MapLimits {
+                rows,
+                ..MapLimits::default()
+            },
+            &NeverCancel,
+        )
+    };
+    assert_eq!(read(2)?["summary"]["files"], 2);
+    for (cap, at) in [(0, 10), (1, 52)] {
+        let err = read(cap).unwrap_err();
+        assert_eq!(err.map_limit, Some(regen_core::MapLimit::Rows));
+        assert_eq!(err.offset, Some(at));
+    }
+    Ok(())
+}
+
+#[test]
 fn lcov_checks_branch_lines_and_each_declared_total() -> regen_core::Result<()> {
     let limits = MapLimits::default();
     let sources = BTreeMap::from([("f".to_owned(), b"one\n".to_vec())]);

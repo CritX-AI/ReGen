@@ -758,6 +758,7 @@ jobs:
           "$REGEN_BIN" run --root . --capacity large
           python -B scripts/documentation.py --profile guide --output "$RUNNER_TEMP/guide"
           python -B scripts/check_guide_pages.py "$RUNNER_TEMP/guide"
+          python -B scripts/documentation_figures.py --binary "$REGEN_BIN"
       - name: Build and test editor and browser packages
         if: *linux-web
         working-directory: ${{ env.PRODUCT }}

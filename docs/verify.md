@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Check round trip, coverage and reversibility
 
-Did every value reach TOML, and can you recover the original JSON? Check [coverage](glossary.md#coverage) on the forward step and [reversibility](glossary.md#reversibility) on the way back.
+Measure [coverage](glossary.md#coverage) on the forward conversion to see which values reached TOML, and check [reversibility](glossary.md#reversibility) on the return step to confirm whether the original values or bytes come back intact.
 
 ```regen-showcase
 {"producer":"document-engine","layout":"auto"}

@@ -606,7 +606,12 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         const initial=await top(),ids=await root.evaluate(r=>[...r.querySelectorAll('button.rgs-result')].map(n=>n.dataset.rgsSelect));
         for(const [i,id] of ids.entries()){
           const result=root.locator(`button.rgs-result[data-rgs-select="${id}"]`);
+          const claim=await root.locator(`[data-rgs-record="${id}"] h3`).textContent();
+          const assessment=await result.locator('.rgs-said').textContent();
+          const tip=await result.getAttribute('title');
+          assert.ok(tip.startsWith(claim) && tip.endsWith(assessment),`${label}: ${tip}`);
           if(i===0){await result.scrollIntoViewIfNeeded();await result.click()}else await result.press('Enter');
+          assert.equal(await root.locator('.rgs-over[open] .rgs-verdict').getAttribute('aria-label'),tip,label);
           assert.equal(await root.locator(`a.rgs-edge[data-rgs-select="${id}"]`).first().getAttribute('aria-current'),'true',label);
           assert.ok(Math.abs(await top()-initial)<.01,label);await page.keyboard.press('Escape');
         }
