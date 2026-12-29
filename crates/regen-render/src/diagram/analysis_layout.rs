@@ -430,104 +430,127 @@ fn quantity(raw: &str) -> Result<(u128, i32)> {
         return Err(bad());
     }
     let trimmed = digits.trim_end_matches('0');
-    let exp = exponent.parse::<i32>().map_err(|_| bad())?;
+    let (Ok(exp), Ok(value), Ok(fraction), Ok(trailing)) = (
+        exponent.parse::<i32>(),
+        trimmed.parse::<u128>(),
+        i32::try_from(part.len()),
+        i32::try_from(digits.len() - trimmed.len()),
+    ) else {
+        return Err(bad());
+    };
     if !(-400..=400).contains(&exp) {
         return Err(bad());
     }
-    let value = trimmed.parse::<u128>().map_err(|_| bad())?;
-    Ok((
-        value,
-        exp - part.len() as i32 + (digits.len() - trimmed.len()) as i32,
-    ))
+    Ok((value, exp - fraction + trailing))
 }
 
-fn decimal(value: u128, exp: i32) -> String {
+fn decimal(value: u128, exp: i32) -> Result<String> {
     if value == 0 {
-        return "0".into();
+        return Ok("0".into());
     }
     let digits = value.to_string();
-    let point = digits.len() as i32 + exp;
+    let point = i32::try_from(digits.len()).map_err(|err| invalid(err.to_string()))? + exp;
     let significant = digits.trim_end_matches('0');
     if !(-4..=16).contains(&point) {
         let (first, rest) = significant.split_at(1);
         let dot = if rest.is_empty() { "" } else { "." };
-        format!("{first}{dot}{rest}e{}", point - 1)
-    } else if point <= 0 {
-        format!("0.{}{significant}", "0".repeat((-point) as usize))
-    } else if point as usize >= significant.len() {
-        format!(
+        return Ok(format!("{first}{dot}{rest}e{}", point - 1));
+    }
+    let offset = usize::try_from(point.unsigned_abs()).map_err(|err| invalid(err.to_string()))?;
+    if point <= 0 {
+        Ok(format!("0.{}{significant}", "0".repeat(offset)))
+    } else if offset >= significant.len() {
+        Ok(format!(
             "{significant}{}",
-            "0".repeat(point as usize - significant.len())
-        )
+            "0".repeat(offset - significant.len())
+        ))
     } else {
-        let (a, b) = significant.split_at(point as usize);
-        format!("{a}.{b}")
+        let (a, b) = significant.split_at(offset);
+        Ok(format!("{a}.{b}"))
     }
 }
 
 struct Flows {
     columns: Vec<Vec<usize>>,
-    links: Vec<(usize, usize)>,
-    thickness: Vec<f64>,
-    ends: Vec<[f64; 2]>,
-    bars: Vec<Rect>,
-    captions: Vec<String>,
-    totals: Vec<String>,
-    measures: Vec<f64>,
+    ribbons: Vec<Ribbon>,
+    bars: Vec<Bar>,
 }
 
-fn order_columns(columns: &mut [Vec<usize>], links: &[(usize, usize)], count: usize) {
+struct Bar {
+    column: usize,
+    bounds: Rect,
+    caption: String,
+    totals: String,
+    measure: f64,
+}
+
+struct Ribbon {
+    from: usize,
+    to: usize,
+    thickness: f64,
+    start: f64,
+    end: f64,
+}
+
+fn order_columns(columns: &mut [Vec<usize>], links: &[(usize, usize)], count: usize) -> Result<()> {
     // Stable barycentric sweeps, retaining the best ordering including the
     // declaration order. Isolated sources and sinks keep their relative order.
-    let mut pos = vec![0; count];
+    let mut pos = vec![0_usize; count];
     let mut best = columns.to_vec();
     let mut stage = vec![0; count];
     for (col, ids) in columns.iter().enumerate() {
         for &id in ids {
-            stage[id] = col;
+            *at_mut(&mut stage, id)? = col;
         }
     }
     let mut cost = usize::MAX;
+    let mut scores = Vec::with_capacity(count);
     for pass in 0..=6 {
         for column in columns.iter() {
             for (row, &i) in column.iter().enumerate() {
-                pos[i] = (2 * row + 1) * 2520 / column.len();
+                *at_mut(&mut pos, i)? = (2 * row + 1) * 2520 / column.len();
             }
         }
         let mut crossings = 0;
         for (i, &(a, b)) in links.iter().enumerate() {
-            for &(u, v) in &links[..i] {
-                if stage[a] == stage[u]
-                    && stage[b] == stage[v]
-                    && ((pos[a] < pos[u] && pos[b] > pos[v])
-                        || (pos[a] > pos[u] && pos[b] < pos[v]))
-                {
-                    crossings += 1;
+            for &(u, v) in links.iter().take(i) {
+                if at(&stage, a)? == at(&stage, u)? && at(&stage, b)? == at(&stage, v)? {
+                    let before = at(&pos, a)?.cmp(at(&pos, u)?);
+                    let after = at(&pos, b)?.cmp(at(&pos, v)?);
+                    if !before.is_eq() && before == after.reverse() {
+                        crossings += 1;
+                    }
                 }
             }
         }
         if crossings < cost {
-            best = columns.to_vec();
+            best.clone_from_slice(columns);
             cost = crossings;
         }
         if cost == 0 {
             break;
         }
         for column in columns.iter_mut() {
-            column.sort_by_key(|&i| {
-                let (mut sum, mut n) = (0, 0);
+            scores.clear();
+            for &id in column.iter() {
+                let (mut sum, mut neighbors) = (0_usize, 0);
                 for &(a, b) in links {
                     let (u, v) = if pass % 2 == 0 { (a, b) } else { (b, a) };
-                    if i == v {
-                        sum += pos[u];
-                        n += 1;
+                    if id == v {
+                        sum += at(&pos, u)?;
+                        neighbors += 1;
                     }
                 }
-                if n > 0 { sum / n } else { pos[i] }
-            });
+                scores.push((sum.checked_div(neighbors).unwrap_or(*at(&pos, id)?), id));
+            }
+            scores.sort_by_key(|&(score, _)| score);
+            for (id, &(_, next)) in column.iter_mut().zip(&scores) {
+                *id = next;
+            }
         }
     }
     columns.clone_from_slice(&best);
+    Ok(())
 }
 
 // Round a ribbon once for both ends. Try the two adjacent grid lines for
@@ -543,29 +566,32 @@ fn ribbon_ticks(
     let mut choices = Vec::new();
     let mut widths = Vec::new();
     for (i, &q) in amounts.iter().enumerate() {
-        widths.push(q * ticks / peak);
-        if q * ticks % peak != 0 {
-            choices.push(i);
+        let scaled = q * ticks;
+        widths.push(scaled / peak);
+        if !scaled.is_multiple_of(peak) {
+            choices.push((i, scaled / peak));
         }
     }
     let mut best = None;
     let mut cost = u128::MAX;
     let mut sides = vec![[0, 0]; totals.len()];
-    for mask in 0..1usize << choices.len() {
-        for (bit, &i) in choices.iter().enumerate() {
-            widths[i] = amounts[i] * ticks / peak + ((mask >> bit) & 1) as u128;
+    for mask in 0..1_u128 << choices.len() {
+        for (bit, &(i, floor)) in choices.iter().enumerate() {
+            *at_mut(&mut widths, i)? = floor + ((mask >> bit) & 1);
         }
         sides.fill([0, 0]);
         let mut error = 0;
-        for (i, &(a, b)) in links.iter().enumerate() {
-            sides[a][1] += widths[i];
-            sides[b][0] += widths[i];
-            error += (widths[i] * peak).abs_diff(amounts[i] * ticks);
+        for ((&(a, b), &width), &amount) in links.iter().zip(&widths).zip(amounts) {
+            at_mut(&mut sides, a)?[1] += width;
+            at_mut(&mut sides, b)?[0] += width;
+            error += (width * peak).abs_diff(amount * ticks);
         }
         if error < cost
             && sides.iter().zip(totals).all(|(s, t)| {
                 (t[0] != t[1] || s[0] == s[1])
-                    && (0..2).all(|i| (s[i] * peak).abs_diff(t[i] * ticks) < peak)
+                    && s.iter()
+                        .zip(t)
+                        .all(|(side, total)| (side * peak).abs_diff(total * ticks) < peak)
             })
         {
             cost = error;
@@ -598,7 +624,7 @@ fn flows(view: &View, stages: &[Group], unit: &str) -> Result<(GridSize, Plan)> 
             .iter()
             .position(|g| Some(&g.id) == node.stage.as_ref())
             .ok_or_else(|| invalid("Sankey bar needs a declared stage"))?;
-        columns[col].push(i);
+        at_mut(&mut columns, col)?.push(i);
         stage.push(col);
     }
     if columns.iter().any(Vec::is_empty) {
@@ -608,7 +634,7 @@ fn flows(view: &View, stages: &[Group], unit: &str) -> Result<(GridSize, Plan)> 
     let mut quantities = Vec::new();
     for e in &view.edges {
         let (a, b) = (index(view, &e.from)?, index(view, &e.to)?);
-        if stage[a] >= stage[b] || e.relation != Relation::Flow {
+        if at(&stage, a)? >= at(&stage, b)? || e.relation != Relation::Flow {
             return Err(invalid("Sankey flows must go to a later stage"));
         }
         links.push((a, b));
@@ -628,30 +654,46 @@ fn flows(view: &View, stages: &[Group], unit: &str) -> Result<(GridSize, Plan)> 
     // This leaves headroom for 12 terms and the 2048 available grid steps.
     for ((value, power), &(a, b)) in quantities.into_iter().zip(&links) {
         let q = 10_u128
-            .checked_pow((power - exp) as u32)
+            .checked_pow(power.abs_diff(exp))
             .and_then(|scale| value.checked_mul(scale))
             .filter(|&q| q > 0 && q < 10_u128.pow(30))
             .ok_or_else(|| invalid("Sankey values exceed 30 digits at a common decimal scale"))?;
         amounts.push(q);
-        sums[a][1] += q;
-        sums[b][0] += q;
+        at_mut(&mut sums, a)?[1] += q;
+        at_mut(&mut sums, b)?[0] += q;
     }
-    order_columns(&mut columns, &links, n);
-    let last = columns.len() - 1;
-    let mut totals = Vec::new();
-    let mut captions = Vec::new();
-    let mut measures = Vec::new();
+    order_columns(&mut columns, &links, n)?;
+    let (mut bars, pitch, margin) = flow_bars(view, stages, unit, &stage, &sums, exp)?;
+    let ribbons = flow_ribbons(&columns, &links, &amounts, &sums, &mut bars)?;
+    let mut flows = Flows {
+        columns,
+        ribbons,
+        bars,
+    };
+    let sheet = flows.place(view, pitch, margin)?;
+    Ok((sheet, Plan::Sankey(flows)))
+}
+
+fn flow_bars(
+    view: &View,
+    stages: &[Group],
+    unit: &str,
+    stage: &[usize],
+    sums: &[[u128; 2]],
+    exp: i32,
+) -> Result<(Vec<Bar>, f64, [f64; 2])> {
+    let last = stages.len() - 1;
+    let mut bars = Vec::with_capacity(view.nodes.len());
     let mut margin = [40_f64; 2];
     // Reserve a common span for the ribbons, then grow every interval
     // equally for its widest stage heading, caption or crossing.
-    let mut pitch = (432. / last as f64).max(160.);
+    let mut pitch = (432. / grid_count(last)?).max(160.);
     let suffix = if unit.is_empty() {
         String::new()
     } else {
         format!(" {unit}")
     };
-    for (i, node) in view.nodes.iter().enumerate() {
-        let [input, output] = sums[i];
+    for ((node, &column), &[input, output]) in view.nodes.iter().zip(stage).zip(sums) {
         if input.max(output) == 0 {
             return Err(invalid("every Sankey bar needs an incident flow"));
         }
@@ -660,42 +702,64 @@ fn flows(view: &View, stages: &[Group], unit: &str) -> Result<(GridSize, Plan)> 
         };
         let both = format!(
             "in {}{suffix}, out {}{suffix}",
-            decimal(input, exp),
-            decimal(output, exp)
+            decimal(input, exp)?,
+            decimal(output, exp)?
         );
         let amount = if input > 0 && output > 0 && input != output {
             both.clone()
         } else {
-            format!("{}{suffix}", decimal(input.max(output), exp))
+            format!("{}{suffix}", decimal(input.max(output), exp)?)
         };
         let caption = if value_text.is_empty() || value_text == &amount {
             amount
         } else {
             format!("{amount} ({value_text})")
         };
-        let w =
-            2. * snap((text::width(&node.label, 12.).max(text::width(&caption, 9.)) + 16.) / 2.);
-        let header = text::width(&stages[stage[i]].label, 14.);
+        let w = 2.
+            * snap(
+                text::width(&node.label, 12.)
+                    .max(text::width(&caption, 9.))
+                    .midpoint(16.),
+            );
+        let header = text::width(&at(stages, column)?.label, 14.);
         pitch = pitch.max(header + 32.);
-        if stage[i] == 0 || stage[i] == last {
-            let side = usize::from(stage[i] == last);
-            margin[side] = margin[side].max(snap(w.max(header / 2.) + 48.));
+        if column == 0 || column == last {
+            let side = if column == last {
+                &mut margin[1]
+            } else {
+                &mut margin[0]
+            };
+            *side = side.max(snap(w.max(header / 2.) + 48.));
         } else {
             pitch = pitch.max(w + 32.);
         }
-        measures.push(w);
-        captions.push(caption);
-        totals.push(both);
+        bars.push(Bar {
+            column,
+            bounds: box_at(0., 0., 16., 0.),
+            caption,
+            totals: both,
+            measure: w,
+        });
     }
-    let peak = columns
-        .iter()
-        .map(|col| {
-            col.iter()
-                .map(|&i| sums[i][0].max(sums[i][1]))
-                .sum::<u128>()
-        })
-        .max()
-        .unwrap_or(0);
+    Ok((bars, pitch, margin))
+}
+
+fn flow_ribbons(
+    columns: &[Vec<usize>],
+    links: &[(usize, usize)],
+    amounts: &[u128],
+    sums: &[[u128; 2]],
+    bars: &mut [Bar],
+) -> Result<Vec<Ribbon>> {
+    let mut peak = 0_u128;
+    for column in columns {
+        let mut total = 0;
+        for &id in column {
+            let &[incoming, outgoing] = at(sums, id)?;
+            total += incoming.max(outgoing);
+        }
+        peak = peak.max(total);
+    }
     let smallest = amounts
         .iter()
         .copied()
@@ -707,194 +771,220 @@ fn flows(view: &View, stages: &[Group], unit: &str) -> Result<(GridSize, Plan)> 
             "Sankey flow ratio exceeds the canvas at 4px minimum thickness",
         ));
     }
-    let ticks = ribbon_ticks(&links, &amounts, &sums, peak, ticks)?;
-    let thickness: Vec<_> = ticks.iter().map(|&q| 4. * q as f64).collect();
-    let mut sides = vec![[0_f64; 2]; n];
-    for (&(a, b), &w) in links.iter().zip(&thickness) {
-        sides[a][1] += w;
-        sides[b][0] += w;
-    }
-    let mut bars: Vec<_> = sides
-        .iter()
-        .map(|s| box_at(0., 0., 16., s[0].max(s[1])))
-        .collect();
-    let mut heights = Vec::new();
-    for (col, ids) in columns.iter().enumerate() {
-        let mut y = 0.;
-        for &i in ids {
-            let h = bars[i].height;
-            if col == 0 || col == last {
-                y += snap((48. - h).max(0.) / 2.);
-            } else {
-                y += 72.;
-            }
-            bars[i].y = y;
-            y += h + if col == 0 || col == last {
-                snap((48. - h).max(0.) / 2.) + 16.
-            } else {
-                0.
-            };
-        }
-        heights.push(y);
-    }
-    let h = heights.iter().copied().fold(0., f64::max);
-    let mut offsets: Vec<_> = heights
-        .iter()
-        .map(|&height| snap((h - height) / 2.))
-        .collect();
-    // A ribbon that skips a stage passes above that column's first caption.
-    // For a two-column jump, the middle half-pitch covers at most 80% of
-    // the vertical change. Longer jumps have two fixed outside endpoints.
-    for _ in 0..64 {
-        let mut moved = false;
-        for &(a, b) in &links {
-            let (lo, hi) = (stage[a], stage[b]);
-            if hi == lo + 1 {
-                continue;
-            }
-            let (u, v) = (
-                offsets[lo] + bars[a].bottom(),
-                offsets[hi] + bars[b].bottom(),
-            );
-            let clearance = if hi == lo + 2 {
-                u.max(v) * 0.8 + u.min(v) * 0.2
-            } else {
-                u.max(v)
-            };
-            for col in lo + 1..hi {
-                for &i in &columns[col] {
-                    pitch = pitch.max(2. * measures[i]);
-                }
-                if offsets[col] < clearance {
-                    offsets[col] = snap(clearance);
-                    moved = true;
-                }
-            }
-        }
-        if !moved {
-            break;
-        }
-    }
-    let h = heights
-        .iter()
-        .zip(&offsets)
-        .map(|(h, y)| h + y)
-        .fold(0., f64::max);
-    for (i, b) in bars.iter_mut().enumerate() {
-        b.y += offsets[stage[i]];
-    }
-    let mut ends = vec![[0.; 2]; links.len()];
-    for (i, b) in bars.iter().enumerate() {
-        for side in 0..2 {
-            let mut adjacent = Vec::new();
-            for (j, &(a, z)) in links.iter().enumerate() {
-                let (here, there) = if side == 0 { (a, z) } else { (z, a) };
-                if i == here {
-                    adjacent.push((j, bars[there].cy()));
-                }
-            }
-            adjacent.sort_by(|a, b| a.1.total_cmp(&b.1));
-            let mut y = b.y;
-            for (j, _) in adjacent {
-                ends[j][side] = y;
-                y += thickness[j];
-            }
-        }
-    }
-
-    // Reserve room beside the middle captions. With midpoint controls
-    // the vertical displacement at a horizontal fraction x <= 1/2 is
-    // bounded by 3*x*x times the full displacement.
-    for (&(a, b), &[start, end]) in links.iter().zip(&ends) {
-        let drift = (start - end).abs();
-        for col in [stage[a], stage[b]] {
-            if col == 0 || col == last {
-                continue;
-            }
-            let half = columns[col]
-                .iter()
-                .map(|&i| measures[i] / 2. - 8.)
-                .fold(0., f64::max);
-            let reach = 16. + half * (drift / 4.).sqrt().max(2.);
-            pitch = pitch.max(reach / (stage[b] - stage[a]) as f64);
-        }
-    }
-    let sheet = GridSize::new(
-        view,
-        margin[0] + 2. * snap(pitch / 2.) * last as f64 + margin[1],
-        h + 96.,
-    )?;
-    let room = sheet.width - margin[0] - margin[1];
-    let pitch = (room / last as f64 / 8.).floor() * 8.;
-    let left = margin[0] + snap((room - pitch * last as f64) / 2.);
-    let top = sheet.top(h) + 20.;
-    for i in 0..n {
-        bars[i].x = left + stage[i] as f64 * pitch - 8.;
-        bars[i].y += top;
-    }
-    for pair in &mut ends {
-        pair[0] += top;
-        pair[1] += top;
-    }
-    Ok((
-        sheet,
-        Plan::Sankey(Flows {
-            columns,
-            links,
+    let ticks = ribbon_ticks(links, amounts, sums, peak, ticks)?;
+    let mut sides = vec![[0_f64; 2]; bars.len()];
+    let mut ribbons = Vec::with_capacity(links.len());
+    for (&(from, to), width) in links.iter().zip(ticks) {
+        let thickness = 4. * grid_count(width)?;
+        at_mut(&mut sides, from)?[1] += thickness;
+        at_mut(&mut sides, to)?[0] += thickness;
+        ribbons.push(Ribbon {
+            from,
+            to,
             thickness,
-            ends,
-            bars,
-            captions,
-            totals,
-            measures,
-        }),
-    ))
+            start: 0.,
+            end: 0.,
+        });
+    }
+    for (bar, [input, output]) in bars.iter_mut().zip(sides) {
+        bar.bounds.height = input.max(output);
+    }
+    Ok(ribbons)
 }
 
 impl Flows {
+    fn place_columns(&mut self, pitch: &mut f64) -> Result<f64> {
+        let last = self.columns.len() - 1;
+        let mut heights = Vec::new();
+        for (col, ids) in self.columns.iter().enumerate() {
+            let mut y = 0.;
+            for &i in ids {
+                let bounds = &mut at_mut(&mut self.bars, i)?.bounds;
+                let h = bounds.height;
+                if col == 0 || col == last {
+                    y += snap((48. - h).max(0.) / 2.);
+                } else {
+                    y += 72.;
+                }
+                bounds.y = y;
+                y += h + if col == 0 || col == last {
+                    snap((48. - h).max(0.) / 2.) + 16.
+                } else {
+                    0.
+                };
+            }
+            heights.push(y);
+        }
+        let h = heights.iter().copied().fold(0., f64::max);
+        let mut offsets: Vec<_> = heights
+            .iter()
+            .map(|&height| snap((h - height) / 2.))
+            .collect();
+        // A ribbon that skips a stage passes above that column's first caption.
+        // For a two-column jump, the middle half-pitch covers at most 80% of
+        // the vertical change. Longer jumps have two fixed outside endpoints.
+        for _ in 0..64 {
+            let mut moved = false;
+            for ribbon in &self.ribbons {
+                let source = at(&self.bars, ribbon.from)?;
+                let target = at(&self.bars, ribbon.to)?;
+                let (lo, hi) = (source.column, target.column);
+                if hi == lo + 1 {
+                    continue;
+                }
+                let (u, v) = (
+                    at(&offsets, lo)? + source.bounds.bottom(),
+                    at(&offsets, hi)? + target.bounds.bottom(),
+                );
+                let clearance = if hi == lo + 2 {
+                    u.max(v) * 0.8 + u.min(v) * 0.2
+                } else {
+                    u.max(v)
+                };
+                for (column, offset) in self.columns.iter().zip(&mut offsets).take(hi).skip(lo + 1)
+                {
+                    for &i in column {
+                        *pitch = pitch.max(2. * at(&self.bars, i)?.measure);
+                    }
+                    if *offset < clearance {
+                        *offset = snap(clearance);
+                        moved = true;
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        let h = heights
+            .iter()
+            .zip(&offsets)
+            .map(|(h, y)| h + y)
+            .fold(0., f64::max);
+        for bar in &mut self.bars {
+            bar.bounds.y += at(&offsets, bar.column)?;
+        }
+        Ok(h)
+    }
+
+    fn place_ribbons(&mut self) -> Result<()> {
+        for (i, bar) in self.bars.iter().enumerate() {
+            for outgoing in [true, false] {
+                let mut adjacent = Vec::new();
+                for ribbon in &mut self.ribbons {
+                    let (here, there, endpoint) = if outgoing {
+                        (ribbon.from, ribbon.to, &mut ribbon.start)
+                    } else {
+                        (ribbon.to, ribbon.from, &mut ribbon.end)
+                    };
+                    if i == here {
+                        adjacent.push((
+                            endpoint,
+                            at(&self.bars, there)?.bounds.cy(),
+                            ribbon.thickness,
+                        ));
+                    }
+                }
+                adjacent.sort_by(|a, b| a.1.total_cmp(&b.1));
+                let mut y = bar.bounds.y;
+                for (endpoint, _, thickness) in adjacent {
+                    *endpoint = y;
+                    y += thickness;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn place(&mut self, view: &View, mut pitch: f64, margin: [f64; 2]) -> Result<GridSize> {
+        let h = self.place_columns(&mut pitch)?;
+        self.place_ribbons()?;
+        let last = self.columns.len() - 1;
+        // Reserve room beside the middle captions. With midpoint controls
+        // the vertical displacement at a horizontal fraction x <= 1/2 is
+        // bounded by 3*x*x times the full displacement.
+        for ribbon in &self.ribbons {
+            let drift = (ribbon.start - ribbon.end).abs();
+            let from = at(&self.bars, ribbon.from)?.column;
+            let to = at(&self.bars, ribbon.to)?.column;
+            for col in [from, to] {
+                if col == 0 || col == last {
+                    continue;
+                }
+                let mut half = 0_f64;
+                for &id in at(&self.columns, col)? {
+                    half = half.max(at(&self.bars, id)?.measure / 2. - 8.);
+                }
+                let reach = 16. + half * (drift / 4.).sqrt().max(2.);
+                pitch = pitch.max(reach / grid_count(to - from)?);
+            }
+        }
+        let intervals = grid_count(last)?;
+        let sheet = GridSize::new(
+            view,
+            margin[0] + 2. * snap(pitch / 2.) * intervals + margin[1],
+            h + 96.,
+        )?;
+        let room = sheet.width - margin[0] - margin[1];
+        let pitch = (room / intervals / 8.).floor() * 8.;
+        let left = margin[0] + snap((room - pitch * intervals) / 2.);
+        let top = sheet.top(h) + 20.;
+        for bar in &mut self.bars {
+            bar.bounds.x = left + grid_count(bar.column)? * pitch - 8.;
+            bar.bounds.y += top;
+        }
+        for ribbon in &mut self.ribbons {
+            ribbon.start += top;
+            ribbon.end += top;
+        }
+        Ok(sheet)
+    }
+
     fn draw(&self, c: &mut Canvas<'_>, view: &View, sheet: GridSize) -> Result<()> {
         let Layout::Sankey { stages, .. } = &view.layout else {
             return Err(invalid("missing stages"));
         };
-        for (j, &(a, b)) in self.links.iter().enumerate() {
-            let e = &view.edges[j];
-            let (x, z) = (self.bars[a].right(), self.bars[b].x);
+        for (ribbon, edge) in self.ribbons.iter().zip(&view.edges) {
+            let x = at(&self.bars, ribbon.from)?.bounds.right();
+            let z = at(&self.bars, ribbon.to)?.bounds.x;
             let mid = x.midpoint(z);
-            let [y, v] = self.ends[j];
-            let (bottom, end) = (y + self.thickness[j], v + self.thickness[j]);
+            let (start, stop) = (ribbon.start, ribbon.end);
+            let (bottom, end) = (start + ribbon.thickness, stop + ribbon.thickness);
             let path = format!(
-                "M{x} {y} C{mid} {y} {mid} {v} {z} {v} L{z} {end} C{mid} {end} {mid} {bottom} {x} {bottom} Z"
+                "M{x} {start} C{mid} {start} {mid} {stop} {z} {stop} L{z} {end} C{mid} {end} {mid} {bottom} {x} {bottom} Z"
             );
-            c.edge_group_open(&e.id)?;
+            c.edge_group_open(&edge.id)?;
             // Filled geometry inherits this edge's paint in the image projector.
             c.raw("<g data-part=\"ribbon\">")?;
             c.shape_path(&path, "rgd-ribbon", false, Marker::None)?;
             c.raw("</g>")?;
             c.edge_group_close()?;
             c.record_path(
-                &e.id,
+                &edge.id,
                 "ribbon",
-                json!({"d":path,"quantity":e.quantity,"thickness":self.thickness[j]}),
+                json!({"d":path,"quantity":edge.quantity,"thickness":ribbon.thickness}),
             )?;
         }
         for (col, ids) in self.columns.iter().enumerate() {
-            let cx = self.bars[ids[0]].cx();
-            c.text(cx, 32., &stages[col].label, "group", "middle")?;
+            let first = ids.first().ok_or_else(|| invalid("missing Sankey bar"))?;
+            let cx = at(&self.bars, *first)?.bounds.cx();
+            c.text(cx, 32., &at(stages, col)?.label, "group", "middle")?;
             for &i in ids {
-                let b = self.bars[i];
-                let node = &view.nodes[i];
+                let bar = at(&self.bars, i)?;
+                let bounds = bar.bounds;
+                let node = at(&view.nodes, i)?;
                 let (x, y, anchor) = if col == 0 {
-                    (b.x - 12., snap(b.cy()) - 4., "end")
+                    (bounds.x - 12., snap(bounds.cy()) - 4., "end")
                 } else if col + 1 == self.columns.len() {
-                    (b.right() + 12., snap(b.cy()) - 4., "start")
+                    (bounds.right() + 12., snap(bounds.cy()) - 4., "start")
                 } else {
-                    (cx, b.y - 40., "middle")
+                    (cx, bounds.y - 40., "middle")
                 };
-                c.node_open_titled(node, &format!("{}, {}", node.label, self.totals[i]))?;
-                c.bounds(b, panel(node), 0.)?;
-                c.name(x, y, &node.label, self.measures[i], anchor)?;
-                let caption = &self.captions[i];
-                let width = 2. * snap((text::width(caption, 9.) + 16.) / 2.);
+                c.node_open_titled(node, &format!("{}, {}", node.label, bar.totals))?;
+                c.bounds(bounds, panel(node), 0.)?;
+                c.name(x, y, &node.label, bar.measure, anchor)?;
+                let caption = &bar.caption;
+                let width = 2. * snap(text::width(caption, 9.).midpoint(16.));
                 let left = match anchor {
                     "end" => x - width,
                     "start" => x,
@@ -903,7 +993,7 @@ impl Flows {
                 let badge = box_at(left, y + 6., width, 20.);
                 c.rect(badge, "rgd-surface", 4.)?;
                 c.text(badge.cx(), badge.cy() + 4., caption, "technical", "middle")?;
-                c.finish_node(node, b)?;
+                c.finish_node(node, bounds)?;
             }
         }
         c.rect(box_at(24., 48., sheet.width - 48., 0.), "rgd-rule", 0.)
@@ -1420,11 +1510,10 @@ fn computed_details(view: &View, plan: Plan) -> Result<Option<Readings>> {
             let Layout::Sankey { stages, unit } = &view.layout else {
                 return Err(invalid("missing flow stages"));
             };
-            let mut rows = s.totals;
-            for (stage, ids) in stages.iter().zip(s.columns) {
-                for i in ids {
-                    rows[i] = format!("{}, {}", stage.label, rows[i]);
-                }
+            let mut rows = Vec::with_capacity(s.bars.len());
+            for bar in s.bars {
+                let stage = at(stages, bar.column)?;
+                rows.push(format!("{}, {}", stage.label, bar.totals));
             }
             let edges = view
                 .edges
