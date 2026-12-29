@@ -81,18 +81,18 @@ impl Disk {
 
 // Intersections of the two expanded circumferences give both tangent
 // positions. Visiting pairs in placement order breaks equal-distance ties.
-fn tangents(a: Disk, b: Disk, r: f64) -> Option<[Disk; 2]> {
-    let (u, v, d) = (a.r + r + GAP, b.r + r + GAP, a.distance(b));
-    if d > u + v || d <= (u - v).abs() {
+fn tangents(a: Disk, b: Disk, radius: f64) -> Option<[Disk; 2]> {
+    let (u, v, distance) = (a.r + radius + GAP, b.r + radius + GAP, a.distance(b));
+    if distance > u + v || distance <= (u - v).abs() {
         return None;
     }
-    let along = (u * u - v * v + d * d) / (2.0 * d);
+    let along = (u * u - v * v + distance * distance) / (2.0 * distance);
     let offset = (u * u - along * along).max(0.0).sqrt();
-    let (dx, dy) = ((b.x - a.x) / d, (b.y - a.y) / d);
-    let side = |h: f64| Disk {
-        x: a.x + along * dx - h * dy,
-        y: a.y + along * dy + h * dx,
-        r,
+    let (dx, dy) = ((b.x - a.x) / distance, (b.y - a.y) / distance);
+    let side = |height: f64| Disk {
+        x: a.x + along * dx - height * dy,
+        y: a.y + along * dy + height * dx,
+        r: radius,
     };
     Some([side(offset), side(-offset)])
 }
@@ -166,7 +166,7 @@ fn preview(canvas: &mut Canvas<'_>, parent: Disk, child: &View) -> Result<()> {
     };
     for (_, disk) in disks {
         let inner = disk.project(center, parent.r * 0.87 / radius);
-        canvas.oval(inner.x, inner.y, inner.r, inner.r, "rgd-bubble-preview")?;
+        canvas.circle(inner.x, inner.y, inner.r, "rgd-bubble-preview")?;
     }
     Ok(())
 }

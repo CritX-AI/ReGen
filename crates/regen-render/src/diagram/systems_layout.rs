@@ -318,7 +318,7 @@ impl Sequence<'_> {
             let actor = matches!(node.data, NodeData::Participant { actor: true });
             if actor {
                 let a = b.x + 20.;
-                c.oval(a, b.y + 16., 4., 4., "rgd-box")?;
+                c.circle(a, b.y + 16., 4., "rgd-box")?;
                 c.shape_path(
                     &format!(
                         "M{} {} Q{a} {} {} {} M{a} {} V{} M{} {} L{a} {} L{} {}",

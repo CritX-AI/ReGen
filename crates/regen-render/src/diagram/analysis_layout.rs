@@ -1340,8 +1340,8 @@ impl Tree {
             } else {
                 let mid = top + 20.;
                 match event_kind {
-                    FaultEventKind::Basic => c.oval(x, mid, 20., 20., "rgd-box")?,
-                    FaultEventKind::Conditioning => c.oval(x, mid, 32., 20., "rgd-box")?,
+                    FaultEventKind::Basic => c.circle(x, mid, 20., "rgd-box")?,
+                    FaultEventKind::Conditioning => c.ellipse(x, mid, 32., 20., "rgd-box")?,
                     FaultEventKind::Undeveloped => c.shape_path(
                         &format!(
                             "M{x} {top} L{} {mid} L{x} {bottom} L{} {mid} Z",

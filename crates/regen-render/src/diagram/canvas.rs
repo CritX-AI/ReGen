@@ -34,6 +34,24 @@ pub(super) fn snap(value: f64) -> f64 {
     (value / 4.).ceil() * 4.
 }
 
+// Layout counts, time intervals and grid ticks are bounded before projection.
+pub(super) fn grid_count(count: impl TryInto<u32>) -> Result<f64> {
+    let Ok(value) = count.try_into() else {
+        return Err(invalid("layout count exceeds the grid range"));
+    };
+    Ok(f64::from(value))
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "J-FALSE-POSITIVE: GridSize admits whole, nonnegative pixel extents up to 8192, including the timing span after subtracting snapped margins"
+)]
+pub(super) fn grid_pixels(extent: f64) -> u32 {
+    debug_assert!((0.0..=8192.).contains(&extent) && extent.fract() == 0.);
+    extent as u32
+}
+
 pub(super) fn box_at(x: f64, y: f64, width: f64, height: f64) -> Rect {
     Rect {
         x,
@@ -81,8 +99,8 @@ impl GridSize {
         Canvas::new_draw(
             view,
             prefix,
-            self.width as u32,
-            self.height as u32,
+            grid_pixels(self.width),
+            grid_pixels(self.height),
             limits,
             cancel,
             mode,
@@ -482,14 +500,12 @@ impl<'a> Canvas<'a> {
         self.out.number(value)
     }
     pub fn text(&mut self, x: f64, y: f64, text: &str, role: &str, anchor: &str) -> Result<()> {
-        self.positioned_text(x, y, text, role, anchor, None, None)
+        self.positioned_text(Point { x, y }, text, role, anchor, None, None)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn positioned_text(
         &mut self,
-        x: f64,
-        y: f64,
+        Point { x, y }: Point,
         text: &str,
         role: &str,
         anchor: &str,
@@ -501,7 +517,9 @@ impl<'a> Canvas<'a> {
         {
             return Err(invalid("unknown diagram text role"));
         }
-        if !(0.0..=self.width as f64).contains(&x) || !(0.0..=self.height as f64).contains(&y) {
+        if !(0.0..=f64::from(self.width)).contains(&x)
+            || !(0.0..=f64::from(self.height)).contains(&y)
+        {
             return Err(invalid("diagram text outside canvas"));
         }
         if text.is_empty() {
@@ -776,7 +794,7 @@ impl<'a> Canvas<'a> {
         width: f64,
         anchor: &str,
     ) -> Result<()> {
-        self.positioned_text(x, y, value, "name", anchor, Some(width), None)
+        self.positioned_text(Point { x, y }, value, "name", anchor, Some(width), None)
     }
     pub(super) fn name_sized(
         &mut self,
@@ -787,7 +805,7 @@ impl<'a> Canvas<'a> {
         anchor: &str,
         size: Option<&str>,
     ) -> Result<()> {
-        self.positioned_text(x, y, value, "name", anchor, Some(width), size)
+        self.positioned_text(Point { x, y }, value, "name", anchor, Some(width), size)
     }
     /// Native geometry only. All path coordinates are computed by the layout.
     pub(super) fn shape_path(
@@ -842,16 +860,22 @@ impl<'a> Canvas<'a> {
         }
         Ok(())
     }
-    pub(super) fn oval(&mut self, cx: f64, cy: f64, rx: f64, ry: f64, class: &str) -> Result<()> {
-        if rx == ry {
-            self.raw(&format!(
-                r#"<circle cx="{cx}" cy="{cy}" r="{rx}" class="{class}"/>"#
-            ))
-        } else {
-            self.raw(&format!(
-                r#"<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" class="{class}"/>"#
-            ))
-        }
+    pub(super) fn circle(&mut self, cx: f64, cy: f64, r: f64, class: &str) -> Result<()> {
+        self.raw(&format!(
+            r#"<circle cx="{cx}" cy="{cy}" r="{r}" class="{class}"/>"#
+        ))
+    }
+    pub(super) fn ellipse(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        rx: f64,
+        ry: f64,
+        class: &str,
+    ) -> Result<()> {
+        self.raw(&format!(
+            r#"<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" class="{class}"/>"#
+        ))
     }
     pub fn basic_node(
         &mut self,
