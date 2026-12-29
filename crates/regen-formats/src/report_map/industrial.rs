@@ -869,40 +869,40 @@ impl CheckedFile<'_> {
             locations: Vec::new(),
         }
     }
+}
 
-    fn summary(self) -> Value {
-        let fc = self.file;
-        let uncovered_lines = fc
-            .lines
+fn coverage_summary(checked: CheckedFile<'_>) -> Value {
+    let fc = checked.file;
+    let uncovered_lines = fc
+        .lines
+        .into_iter()
+        .filter(|(_, hits)| *hits == 0)
+        .map(|(ln, _)| Value::from(ln))
+        .collect();
+    let mut uncovered_branches = fc.branch_misses;
+    uncovered_branches.extend(
+        fc.branches
             .into_iter()
-            .filter(|(_, hits)| *hits == 0)
-            .map(|(ln, _)| Value::from(ln))
-            .collect();
-        let mut uncovered_branches = fc.branch_misses;
-        uncovered_branches.extend(
-            fc.branches
-                .into_iter()
-                .filter(|b| b.3 == 0)
-                .map(|(ln, blk, br, _)| json!({"line": ln, "block": blk, "branch": br})),
-        );
-        let mut summary = serde_json::Map::from_iter([
-            ("path".to_owned(), Value::String(fc.path)),
-            ("source_sha256".to_owned(), json!(self.digest)),
-            ("lines_found".to_owned(), self.counts.lf.into()),
-            ("lines_hit".to_owned(), self.counts.lh.into()),
-            ("branches_found".to_owned(), self.counts.brf.into()),
-            ("branches_hit".to_owned(), self.counts.brh.into()),
-            ("uncovered_lines".to_owned(), Value::Array(uncovered_lines)),
-            (
-                "uncovered_branches".to_owned(),
-                Value::Array(uncovered_branches),
-            ),
-        ]);
-        if let Some(label) = self.detail {
-            summary.insert("branch_detail".into(), json!(label));
-        }
-        Value::Object(summary)
+            .filter(|b| b.3 == 0)
+            .map(|(ln, blk, br, _)| json!({"line": ln, "block": blk, "branch": br})),
+    );
+    let mut summary = serde_json::Map::from_iter([
+        ("path".to_owned(), Value::String(fc.path)),
+        ("source_sha256".to_owned(), json!(checked.digest)),
+        ("lines_found".to_owned(), checked.counts.lf.into()),
+        ("lines_hit".to_owned(), checked.counts.lh.into()),
+        ("branches_found".to_owned(), checked.counts.brf.into()),
+        ("branches_hit".to_owned(), checked.counts.brh.into()),
+        ("uncovered_lines".to_owned(), Value::Array(uncovered_lines)),
+        (
+            "uncovered_branches".to_owned(),
+            Value::Array(uncovered_branches),
+        ),
+    ]);
+    if let Some(label) = checked.detail {
+        summary.insert("branch_detail".into(), json!(label));
     }
+    Value::Object(summary)
 }
 
 #[derive(Clone, Copy)]
@@ -1969,7 +1969,7 @@ pub fn coverage_report(
         sources: bound,
         rows: summaries,
         total,
-    } = checked_coverage(format, raw, sources, limits, cancel, |file| file.summary())?;
+    } = checked_coverage(format, raw, sources, limits, cancel, coverage_summary)?;
     let summary = json!({
         "files": summaries.len(),
         "lines_found": total.lf,
