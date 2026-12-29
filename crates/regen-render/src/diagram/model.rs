@@ -26,6 +26,7 @@ fn interactive_flag<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option
 
 impl Book {
     /// Show controls only when navigation or inspection adds to the drawing.
+    #[must_use]
     pub fn is_interactive(&self) -> bool {
         self.interactive.unwrap_or_else(|| {
             let [view] = self.views.as_slice() else {
@@ -1002,6 +1003,10 @@ pub struct Position {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "J-INTERFACE: regen.diagram/1 exposes independent optional, defeated, activate and deactivate flags on the same public edge"
+)]
 pub struct Edge {
     pub id: String,
     #[serde(default)]

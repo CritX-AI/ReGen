@@ -176,8 +176,9 @@ pub(super) fn read<'a>(
     for row in lines {
         let row = row?;
         let (word, body) = row.text.split_once(' ').unwrap_or((row.text, ""));
-        let count =
-            u32::try_from(input.view.edges.len()).map_err(|_| invalid("too many messages"))?;
+        let Ok(count) = u32::try_from(input.view.edges.len()) else {
+            return Err(invalid("too many messages"));
+        };
         let mut statement = || -> Result<()> {
             let previous = after_message;
             after_message = false;
