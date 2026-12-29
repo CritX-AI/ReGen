@@ -346,9 +346,9 @@ pub(super) fn fragment(
         out.raw("<figure><div class=\"rgd-scroll\" tabindex=\"0\" role=\"region\" aria-label=\"")?;
         out.escaped(&view.title)?;
         out.raw(" canvas\">")?;
-        out.raw(std::str::from_utf8(&drawing.svg).map_err(|_| invalid("SVG UTF-8"))?)?;
+        out.raw(svg_text(&drawing.svg)?)?;
         for alternate in &alternates {
-            out.raw(std::str::from_utf8(&alternate.svg).map_err(|_| invalid("SVG UTF-8"))?)?;
+            out.raw(svg_text(&alternate.svg)?)?;
         }
         out.raw("</div>")?;
         if preview.is_none() {
@@ -601,6 +601,13 @@ pub(super) fn fragment(
     }
     Ok((out.finish(), observations, image))
 }
+fn svg_text(svg: &[u8]) -> Result<&str> {
+    let Ok(text) = std::str::from_utf8(svg) else {
+        return Err(invalid("SVG UTF-8"));
+    };
+    Ok(text)
+}
+
 /// A static embed has no viewport, selectable links or reader state. When an
 /// author disables interaction on a book, keep all views in source order.
 fn static_fragment(
@@ -650,7 +657,7 @@ fn static_fragment(
             out.raw("</p>")?;
         }
         for drawing in &drawings {
-            out.raw(std::str::from_utf8(&drawing.svg).map_err(|_| invalid("SVG UTF-8"))?)?;
+            out.raw(svg_text(&drawing.svg)?)?;
         }
         let (drawing, alternates) = drawings
             .split_first_mut()
@@ -1260,6 +1267,72 @@ struct LayoutDetails {
     edges: Vec<String>,
 }
 
+fn sequence_details(
+    view: &View,
+    fragments: &[SequenceFragment],
+    lines: &mut Vec<String>,
+    edges: &mut Vec<String>,
+) {
+    lines.push("Messages run from top to bottom. Dashed vertical lines mark lifelines. A dashed message with a filled arrow is a return, and an open arrow marks an asynchronous message.".into());
+    for f in fragments {
+        for r in &f.regions {
+            lines.push(format!(
+                "{} [{}] covers messages {} through {}.",
+                systems_layout::operator(f.operator),
+                r.guard,
+                r.start_message,
+                r.end_message
+            ));
+        }
+    }
+    for (i, e) in view.edges.iter().enumerate() {
+        let kind = match e.message_kind.unwrap_or_default() {
+            MessageKind::Sync => "Synchronous call",
+            MessageKind::Return => "Return",
+            MessageKind::Async => "Asynchronous message",
+        };
+        let mut summary = format!("Message {}. {kind}.", i + 1);
+        if e.deactivate {
+            summary.push_str(" Closes the sender activation.");
+        }
+        if e.activate {
+            summary.push_str(" Activates the receiver.");
+        }
+        edges.push(summary);
+    }
+}
+
+fn step_details(
+    view: &View,
+    direction: Direction,
+    lines: &mut Vec<String>,
+    edges: &mut Vec<String>,
+) -> Result<()> {
+    lines.push(
+        if direction == Direction::Down {
+            "Steps run from top to bottom."
+        } else {
+            "Steps run from left to right."
+        }
+        .into(),
+    );
+    let first = view
+        .nodes
+        .first()
+        .ok_or_else(|| invalid("missing first step"))?;
+    for e in &view.edges {
+        edges.push(
+            if e.to == first.id {
+                "Return to the first step."
+            } else {
+                "Next step."
+            }
+            .into(),
+        );
+    }
+    Ok(())
+}
+
 fn layout_details(
     out: &mut Text,
     view: &View,
@@ -1281,53 +1354,10 @@ fn layout_details(
                 .collect();
         }
         Layout::Sequence { fragments } => {
-            lines.push("Messages run from top to bottom. Dashed vertical lines mark lifelines. A dashed message with a filled arrow is a return, and an open arrow marks an asynchronous message.".into());
-            for f in fragments {
-                for r in &f.regions {
-                    lines.push(format!(
-                        "{} [{}] covers messages {} through {}.",
-                        systems_layout::operator(f.operator),
-                        r.guard,
-                        r.start_message,
-                        r.end_message
-                    ));
-                }
-            }
-            for (i, e) in view.edges.iter().enumerate() {
-                let kind = match e.message_kind.unwrap_or_default() {
-                    MessageKind::Sync => "Synchronous call",
-                    MessageKind::Return => "Return",
-                    MessageKind::Async => "Asynchronous message",
-                };
-                let mut summary = format!("Message {}. {kind}.", i + 1);
-                if e.deactivate {
-                    summary.push_str(" Closes the sender activation.");
-                }
-                if e.activate {
-                    summary.push_str(" Activates the receiver.");
-                }
-                details.edges.push(summary);
-            }
+            sequence_details(view, fragments, &mut lines, &mut details.edges);
         }
         Layout::Steps { direction } => {
-            lines.push(
-                if *direction == Direction::Down {
-                    "Steps run from top to bottom."
-                } else {
-                    "Steps run from left to right."
-                }
-                .into(),
-            );
-            for e in &view.edges {
-                details.edges.push(
-                    if e.to == view.nodes[0].id {
-                        "Return to the first step."
-                    } else {
-                        "Next step."
-                    }
-                    .into(),
-                );
-            }
+            step_details(view, *direction, &mut lines, &mut details.edges)?;
         }
         Layout::LayerStack {
             axis_label,
@@ -1396,81 +1426,86 @@ fn layout_details(
         return Ok(details);
     }
     for node in &view.nodes {
-        let summary = match &node.data {
-            NodeData::Participant { .. } => format!(
-                "{} lifeline {}. Sends {} messages and receives {}.",
-                node_type(node),
-                node.id,
-                view.edges.iter().filter(|e| e.from == node.id).count(),
-                view.edges.iter().filter(|e| e.to == node.id).count()
-            ),
-            NodeData::StageStep { number } => format!("Step {number} of {}.", view.nodes.len()),
-            NodeData::LayerBand { index, note } => format!("Layer {index}. {note}"),
-            NodeData::BitField {
-                bit_offset,
-                bit_width,
-            } => format!(
-                "Bits {}",
-                systems_layout::bit_range(*bit_offset, *bit_width)
-            ),
-            NodeData::TraceRow { .. } => {
-                let mut fields = Vec::new();
-                for (i, (id, name)) in systems_layout::cells(node)?.into_iter().enumerate() {
-                    let text = if let Some(id) = id {
-                        format!("{id} {name}")
-                    } else {
-                        systems_layout::MISSING[i].to_owned()
-                    };
-                    fields.push(format!(
-                        "{} {}",
-                        systems_layout::HEADINGS[i],
-                        text.trim_end()
-                    ));
-                }
-                fields.join(". ")
-            }
-            NodeData::TimingTrack { segments } => {
-                let Layout::TimingDiagram { unit, .. } = &view.layout else {
-                    return Err(invalid("missing time unit"));
-                };
-                let mut previous = 0;
-                let mut intervals = Vec::new();
-                for s in segments {
-                    let extra = if s.label.is_empty() {
-                        String::new()
-                    } else {
-                        format!(" ({})", s.label)
-                    };
-                    intervals.push(format!(
-                        "{previous}–{} {unit} {:?}{extra}",
-                        s.until, s.state
-                    ));
-                    previous = s.until;
-                }
-                intervals.join(", ")
-            }
-            NodeData::FaultEvent { event_kind, gate } => {
-                let mut summary = format!("{event_kind:?} event {}.", node.id);
-                if let Some(gate) = gate {
-                    let children = view
-                        .edges
-                        .iter()
-                        .filter(|e| e.from == node.id)
-                        .map(|e| e.to.as_str())
-                        .collect::<Vec<_>>();
-                    let gate = match gate {
-                        FaultGate::Voting { at_least, of } => {
-                            format!("Voting gate, at least {at_least} of {of}")
-                        }
-                        _ => format!("{} gate", analysis_layout::gate_label(*gate)),
-                    };
-                    summary.push_str(&format!(" {gate} with inputs {}.", children.join(", ")));
-                }
-                summary
-            }
-            _ => return Err(invalid("missing layout detail")),
-        };
-        details.nodes.push(summary);
+        details.nodes.push(node_summary(view, node)?);
     }
     Ok(details)
+}
+
+fn node_summary(view: &View, node: &Node) -> Result<String> {
+    use std::fmt::Write as _;
+    let summary = match &node.data {
+        NodeData::Participant { .. } => format!(
+            "{} lifeline {}. Sends {} messages and receives {}.",
+            node_type(node),
+            node.id,
+            view.edges.iter().filter(|e| e.from == node.id).count(),
+            view.edges.iter().filter(|e| e.to == node.id).count()
+        ),
+        NodeData::StageStep { number } => format!("Step {number} of {}.", view.nodes.len()),
+        NodeData::LayerBand { index, note } => format!("Layer {index}. {note}"),
+        NodeData::BitField {
+            bit_offset,
+            bit_width,
+        } => format!(
+            "Bits {}",
+            systems_layout::bit_range(*bit_offset, *bit_width)
+        ),
+        NodeData::TraceRow { .. } => {
+            let mut fields = Vec::new();
+            for (((id, name), heading), missing) in systems_layout::cells(node)?
+                .into_iter()
+                .zip(systems_layout::HEADINGS)
+                .zip(systems_layout::MISSING)
+            {
+                let text = if let Some(id) = id {
+                    format!("{id} {name}")
+                } else {
+                    missing.to_owned()
+                };
+                fields.push(format!("{} {}", heading, text.trim_end()));
+            }
+            fields.join(". ")
+        }
+        NodeData::TimingTrack { segments } => {
+            let Layout::TimingDiagram { unit, .. } = &view.layout else {
+                return Err(invalid("missing time unit"));
+            };
+            let mut previous = 0;
+            let mut intervals = Vec::new();
+            for s in segments {
+                let extra = if s.label.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", s.label)
+                };
+                intervals.push(format!(
+                    "{previous}–{} {unit} {:?}{extra}",
+                    s.until, s.state
+                ));
+                previous = s.until;
+            }
+            intervals.join(", ")
+        }
+        NodeData::FaultEvent { event_kind, gate } => {
+            let mut summary = format!("{event_kind:?} event {}.", node.id);
+            if let Some(gate) = gate {
+                let children = view
+                    .edges
+                    .iter()
+                    .filter(|e| e.from == node.id)
+                    .map(|e| e.to.as_str())
+                    .collect::<Vec<_>>();
+                let gate = match gate {
+                    FaultGate::Voting { at_least, of } => {
+                        format!("Voting gate, at least {at_least} of {of}")
+                    }
+                    _ => format!("{} gate", analysis_layout::gate_label(*gate)),
+                };
+                let _ = write!(summary, " {gate} with inputs {}.", children.join(", "));
+            }
+            summary
+        }
+        _ => return Err(invalid("missing layout detail")),
+    };
+    Ok(summary)
 }
