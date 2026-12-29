@@ -7131,12 +7131,13 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn includes_are_closed_named_and_not_nested() {
+    fn includes_are_closed_named_and_not_nested() -> Result<(), Box<dyn std::error::Error>> {
         let (_directory, args) =
             included_guide("```regen-include\nabsent\n```\n", include_settings());
         assert!(
             run(&args)
-                .unwrap_err()
+                .err()
+                .ok_or("invalid include accepted")?
                 .message
                 .contains("regen-include absent: not an include of the guide")
         );
@@ -7146,39 +7147,44 @@ mod tests {
         fs::write(
             directory.0.join("source/nested.md"),
             "```regen-include\nrules-table\n```\n",
-        )
-        .unwrap();
+        )?;
         assert!(
             run(&args)
-                .unwrap_err()
+                .err()
+                .ok_or("invalid include accepted")?
                 .message
                 .contains("an included fragment holds no regen-include fence")
         );
         let mut settings = include_settings();
         settings["includes"]["escape"] = json!({"source":"../outside.md"});
         let (_directory, args) = included_guide("text\n", settings);
-        assert_eq!(run(&args).unwrap_err().code, "docs_settings");
+        assert_eq!(
+            run(&args).err().ok_or("invalid include accepted")?.code,
+            "docs_settings"
+        );
         let mut settings = include_settings();
         settings["includes"]["both"] = json!({"source":"build/rules.md","data":"rules.toml"});
         let (_directory, args) = included_guide("text\n", settings);
-        assert_eq!(run(&args).unwrap_err().code, "docs_settings");
+        assert_eq!(
+            run(&args).err().ok_or("invalid include accepted")?.code,
+            "docs_settings"
+        );
         // Without settings the guide keeps its generic title.
         let (directory, args) = generic_consumer("# Plain\n", &[]);
-        run(&args).unwrap();
+        run(&args)?;
         assert!(
-            fs::read_to_string(directory.0.join("stage/guide/index.html"))
-                .unwrap()
-                .contains(
-                    r#"<a class="site-title" href=".&#x2F;index.html">Source documentation</a>"#
-                )
+            fs::read_to_string(directory.0.join("stage/guide/index.html"))?.contains(
+                r#"<a class="site-title" href=".&#x2F;index.html">Source documentation</a>"#
+            )
         );
         let (directory, args) = generic_consumer(
             "# Routes\n\nVerify [C++](nobr) and [C++20 ABI](nobr:) spans.\n",
             &[],
         );
-        run(&args).unwrap();
-        let html = fs::read_to_string(directory.0.join("stage/guide/index.html")).unwrap();
+        run(&args)?;
+        let html = fs::read_to_string(directory.0.join("stage/guide/index.html"))?;
         assert!(html.contains(r#"<span class="cx-nobr">C++</span>"#));
         assert!(html.contains(r#"<span class="cx-nobr">C++20 ABI</span>"#));
+        Ok(())
     }
 }

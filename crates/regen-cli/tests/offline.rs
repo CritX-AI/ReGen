@@ -143,36 +143,30 @@ fn mcp_eof_and_closed_output_have_distinct_statuses() -> std::io::Result<()> {
 }
 
 #[test]
-fn help_and_version_are_normal_executable_interfaces() {
+fn help_and_version_are_normal_executable_interfaces() -> Result<(), Box<dyn std::error::Error>> {
     let output = Command::new(env!("CARGO_BIN_EXE_regen"))
         .arg("--help")
-        .output()
-        .unwrap();
+        .output()?;
     assert!(output.status.success());
-    assert!(
-        String::from_utf8(output.stdout)
-            .unwrap()
-            .contains("verify-inventory")
-    );
+    assert!(String::from_utf8(output.stdout)?.contains("verify-inventory"));
     for command in ["rules", "model", "measure", "trace", "capabilities"] {
         let out = Command::new(env!("CARGO_BIN_EXE_regen"))
             .args([command, "--help"])
-            .output()
-            .unwrap();
+            .output()?;
         assert!(out.status.success(), "{command}: {:?}", out.stderr);
-        let text = String::from_utf8(out.stdout).unwrap();
+        let text = String::from_utf8(out.stdout)?;
         assert!(text.contains(&format!("regen {command}")));
         assert!(text.contains("--input-elements") && text.contains("--candidate-elements"));
     }
     let output = Command::new(env!("CARGO_BIN_EXE_regen"))
         .arg("--version")
-        .output()
-        .unwrap();
+        .output()?;
     assert!(output.status.success());
     assert_eq!(
         output.stdout,
         format!("regen {}\n", env!("CARGO_PKG_VERSION")).as_bytes()
     );
+    Ok(())
 }
 #[cfg(all(windows, target_arch = "x86_64", feature = "executable"))]
 fn windows_executable_identity_fixture(
