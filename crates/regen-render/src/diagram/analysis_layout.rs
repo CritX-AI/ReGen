@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded engineering views. Quantities remain exact until projection onto the pixel grid.
 use super::{
-    canvas::*,
+    canvas::{
+        Canvas, DrawMode, Drawing, GridSize, LineTone, Marker, Placed, Port, Rect, Route, Shape,
+        Side, box_at, grid_count, grid_pixels, invalid, panel, snap,
+    },
     graph_layout::{index, ranks},
     groups, label,
-    model::*,
+    model::{
+        FaultEventKind, FaultGate, Group, Layout, Node, NodeData, Relation, Size, TimingMarker,
+        TimingSegment, View, WaveformState,
+    },
     object_id, routing, text,
 };
 use regen_core::{Cancellation, Result, contracts::Limits};
@@ -1007,8 +1013,9 @@ struct Timing {
     cursors: Vec<(Rect, String)>,
 }
 
-fn position(t: u64, duration: u64, span: f64) -> f64 {
-    4. * ((t * (span as u64 / 4) + duration / 2) / duration) as f64
+fn position(t: u64, duration: u64, span: f64) -> Result<f64> {
+    let ticks = u64::from(grid_pixels(span)) / 4;
+    Ok(4. * grid_count((t * ticks + duration / 2) / duration)?)
 }
 
 pub(super) fn marker_tag(marker: &TimingMarker, unit: &str) -> String {
@@ -1018,6 +1025,51 @@ pub(super) fn marker_tag(marker: &TimingMarker, unit: &str) -> String {
         marker.label,
         marker.at
     )
+}
+
+fn track_span(segments: &[TimingSegment], duration: u64, times: &[u64]) -> Result<f64> {
+    let horizon = grid_count(duration)?;
+    let mut min_span = 0_f64;
+    if !(1..=128).contains(&segments.len()) {
+        return Err(invalid("a timing track needs 1..128 segments"));
+    }
+    let mut start = 0;
+    for s in segments {
+        label(&s.label, 80, false)?;
+        if s.until <= start || s.until > duration {
+            return Err(invalid(
+                "segment until values must increase strictly within the duration",
+            ));
+        }
+        let edge = if s.state == WaveformState::Value {
+            24.
+        } else {
+            4.
+        };
+        min_span = min_span.max(edge * horizon / grid_count(s.until - start)?);
+        if !s.label.is_empty() {
+            let mut prev = start;
+            let mut widest = 0;
+            for stop in times
+                .iter()
+                .copied()
+                .filter(|&t| t > start && t < s.until)
+                .chain([s.until])
+            {
+                widest = widest.max(stop - prev);
+                prev = stop;
+            }
+            min_span =
+                min_span.max((text::width(&s.label, 9.) + 32.) * horizon / grid_count(widest)?);
+        }
+        start = s.until;
+    }
+    if start != duration {
+        return Err(invalid(
+            "the final segment must end at the diagram duration",
+        ));
+    }
+    Ok(min_span)
 }
 
 fn timing(
@@ -1052,8 +1104,8 @@ fn timing(
     }
     times.sort_unstable();
     times.dedup();
-    for pair in times.windows(2) {
-        min_span = min_span.max(4. * duration as f64 / (pair[1] - pair[0]) as f64);
+    for &[start, end] in times.array_windows() {
+        min_span = min_span.max(4. * grid_count(duration)? / grid_count(end - start)?);
     }
     let mut left = 120_f64;
     for node in &view.nodes {
@@ -1061,45 +1113,7 @@ fn timing(
             return Err(invalid("timing_diagram requires timing_track nodes"));
         };
         left = left.max(snap(text::width(&node.label, 12.) + 56.));
-        if !(1..=128).contains(&segments.len()) {
-            return Err(invalid("a timing track needs 1..128 segments"));
-        }
-        let mut start = 0;
-        for s in segments {
-            label(&s.label, 80, false)?;
-            if s.until <= start || s.until > duration {
-                return Err(invalid(
-                    "segment until values must increase strictly within the duration",
-                ));
-            }
-            let edge = if s.state == WaveformState::Value {
-                24.
-            } else {
-                4.
-            };
-            min_span = min_span.max(edge * duration as f64 / (s.until - start) as f64);
-            if !s.label.is_empty() {
-                let mut prev = start;
-                let mut widest = 0;
-                for stop in times
-                    .iter()
-                    .copied()
-                    .filter(|&t| t > start && t < s.until)
-                    .chain([s.until])
-                {
-                    widest = widest.max(stop - prev);
-                    prev = stop;
-                }
-                min_span = min_span
-                    .max((text::width(&s.label, 9.) + 32.) * duration as f64 / widest as f64);
-            }
-            start = s.until;
-        }
-        if start != duration {
-            return Err(invalid(
-                "the final segment must end at the diagram duration",
-            ));
-        }
+        min_span = min_span.max(track_span(segments, duration, &times)?);
     }
     let right = snap(text::width(&format!("{duration} {unit}"), 9.) / 2.) + 24.;
     let width = GridSize::new(view, left + min_span + right, 160.)?.width;
@@ -1108,19 +1122,18 @@ fn timing(
     let mut height = 0_f64;
     for marker in markers {
         let tag = marker_tag(marker, unit);
-        let w = 2. * snap((text::width(&tag, 9.) + 20.) / 2.);
-        let cx = left + position(marker.at, duration, span);
+        let w = 2. * snap(text::width(&tag, 9.).midpoint(20.));
+        let cx = left + position(marker.at, duration, span)?;
         let mut b = box_at((cx - w / 2.).clamp(left, left + span - w), 0., w, 24.);
-        while cursors
-            .iter()
-            .any(|(r, _)| r.y == b.y && r.x < b.right() + 8. && b.x < r.right() + 8.)
-        {
+        while cursors.iter().any(|(r, _)| {
+            r.y.total_cmp(&b.y).is_eq() && r.x < b.right() + 8. && b.x < r.right() + 8.
+        }) {
             b.y += 32.;
         }
         height = height.max(b.bottom() + 16.);
         cursors.push((b, tag));
     }
-    let h = height + view.nodes.len() as f64 * 72. + 48.;
+    let h = height + grid_count(view.nodes.len())? * 72. + 48.;
     let sheet = GridSize::new(view, width, h + 48.)?;
     let top = sheet.top(h) + height;
     for (b, _) in &mut cursors {
@@ -1138,7 +1151,96 @@ fn timing(
 }
 
 impl Timing {
-    fn draw(&self, c: &mut Canvas<'_>, view: &View, _sheet: GridSize) -> Result<()> {
+    fn x(&self, time: u64, duration: u64) -> Result<f64> {
+        Ok(self.left + position(time, duration, self.span)?)
+    }
+
+    fn draw_track(
+        &self,
+        canvas: &mut Canvas<'_>,
+        node: &Node,
+        row: usize,
+        duration: u64,
+        cursor_x: &[f64],
+    ) -> Result<()> {
+        let NodeData::TimingTrack { segments } = &node.data else {
+            return Err(invalid("missing track"));
+        };
+        let y = self.top + grid_count(row)? * 72.;
+        let bounds = box_at(24., y, self.left + self.span - 24., 72.);
+        canvas.node_open(node, "")?;
+        canvas.bounds(box_at(24., y + 12., self.left - 40., 48.), panel(node), 4.)?;
+        canvas.name(32., y + 40., &node.label, self.left - 56., "start")?;
+        let (high, low) = (y + 20., y + 52.);
+        let mut start = 0;
+        let mut previous = None;
+        for segment in segments {
+            let (left_x, right_x) = (self.x(start, duration)?, self.x(segment.until, duration)?);
+            let band = box_at(left_x, high, right_x - left_x, 32.);
+            match segment.state {
+                WaveformState::Low | WaveformState::High => {
+                    let level = if segment.state == WaveformState::High {
+                        high
+                    } else {
+                        low
+                    };
+                    let before = previous.unwrap_or(level);
+                    canvas.shape_path(
+                        &format!("M{left_x} {before} V{level} H{right_x}"),
+                        "rgd-connector rgd-link",
+                        false,
+                        Marker::None,
+                    )?;
+                    previous = Some(level);
+                }
+                WaveformState::Idle => {
+                    canvas.rect(box_at(left_x, low, right_x - left_x, 0.), "rgd-rule", 0.)?;
+                }
+                WaveformState::Executing => canvas.bounds(band, "rgd-focal", 0.)?,
+                WaveformState::Blocked => canvas.bounds(band, "rgd-box rgd-boundary", 0.)?,
+                WaveformState::Value => {
+                    let (u, v, mid) = (left_x + 8., right_x - 8., y + 36.);
+                    canvas.shape_path(
+                        &format!(
+                            "M{left_x} {mid} L{u} {high} H{v} L{right_x} {mid} L{v} {low} H{u} Z"
+                        ),
+                        "rgd-box",
+                        false,
+                        Marker::None,
+                    )?;
+                }
+            }
+            if !matches!(segment.state, WaveformState::Low | WaveformState::High) {
+                previous = None;
+            }
+            if !segment.label.is_empty() {
+                let mut left = left_x;
+                let mut free = (left_x, left_x);
+                for right in cursor_x
+                    .iter()
+                    .copied()
+                    .filter(|&t| t > left_x && t < right_x)
+                    .chain([right_x])
+                {
+                    if right - left > free.1 - free.0 {
+                        free = (left, right);
+                    }
+                    left = right;
+                }
+                canvas.text(
+                    free.0.midpoint(free.1),
+                    y + 40.,
+                    &segment.label,
+                    "technical",
+                    "middle",
+                )?;
+            }
+            start = segment.until;
+        }
+        canvas.finish_node(node, bounds)
+    }
+
+    fn draw(&self, canvas: &mut Canvas<'_>, view: &View, _sheet: GridSize) -> Result<()> {
         let Layout::TimingDiagram {
             duration,
             unit,
@@ -1148,99 +1250,34 @@ impl Timing {
             return Err(invalid("missing timing horizon"));
         };
         let duration = *duration;
-        let x = |t| self.left + position(t, duration, self.span);
-        let bottom = self.top + view.nodes.len() as f64 * 72.;
+        let bottom = self.top + grid_count(view.nodes.len())? * 72.;
         let end = format!("{duration} {unit}");
         let clearance = text::width(&end, 9.) + 16.;
-        let count = [10, 8, 5, 4, 2, 1]
+        let count = [10_u32, 8, 5, 4, 2, 1]
             .into_iter()
-            .find(|&n| duration % n == 0 && self.span / n as f64 >= clearance)
-            .unwrap_or(1);
-        c.rect(box_at(self.left, bottom, self.span, 0.), "rgd-rule", 0.)?;
+            .find(|&n| {
+                duration.is_multiple_of(u64::from(n)) && self.span / f64::from(n) >= clearance
+            })
+            .map_or(1, u64::from);
+        canvas.rect(box_at(self.left, bottom, self.span, 0.), "rgd-rule", 0.)?;
         for i in 0..=count {
             let at = i * duration / count;
-            c.rect(box_at(x(at), bottom, 0., 8.), "rgd-rule", 0.)?;
+            let x = self.x(at, duration)?;
+            canvas.rect(box_at(x, bottom, 0., 8.), "rgd-rule", 0.)?;
             let tick = if at == duration {
                 end.clone()
             } else {
                 at.to_string()
             };
-            c.text(x(at), bottom + 28., &tick, "technical", "middle")?;
+            canvas.text(x, bottom + 28., &tick, "technical", "middle")?;
         }
-        let mut cursor_x: Vec<_> = markers.iter().map(|m| x(m.at)).collect();
+        let mut cursor_x = markers
+            .iter()
+            .map(|m| self.x(m.at, duration))
+            .collect::<Result<Vec<_>>>()?;
         cursor_x.sort_by(f64::total_cmp);
         for (i, node) in view.nodes.iter().enumerate() {
-            let NodeData::TimingTrack { segments } = &node.data else {
-                return Err(invalid("missing track"));
-            };
-            let y = self.top + i as f64 * 72.;
-            let b = box_at(24., y, self.left + self.span - 24., 72.);
-            c.node_open(node, "")?;
-            c.bounds(box_at(24., y + 12., self.left - 40., 48.), panel(node), 4.)?;
-            c.name(32., y + 40., &node.label, self.left - 56., "start")?;
-            let (high, low) = (y + 20., y + 52.);
-            let mut start = 0;
-            let mut previous = None;
-            for s in segments {
-                let (a, z) = (x(start), x(s.until));
-                let band = box_at(a, high, z - a, 32.);
-                match s.state {
-                    WaveformState::Low | WaveformState::High => {
-                        let level = if s.state == WaveformState::High {
-                            high
-                        } else {
-                            low
-                        };
-                        let before = previous.unwrap_or(level);
-                        c.shape_path(
-                            &format!("M{a} {before} V{level} H{z}"),
-                            "rgd-connector rgd-link",
-                            false,
-                            Marker::None,
-                        )?;
-                        previous = Some(level);
-                    }
-                    WaveformState::Idle => c.rect(box_at(a, low, z - a, 0.), "rgd-rule", 0.)?,
-                    WaveformState::Executing => c.bounds(band, "rgd-focal", 0.)?,
-                    WaveformState::Blocked => c.bounds(band, "rgd-box rgd-boundary", 0.)?,
-                    WaveformState::Value => {
-                        let (u, v, mid) = (a + 8., z - 8., y + 36.);
-                        c.shape_path(
-                            &format!("M{a} {mid} L{u} {high} H{v} L{z} {mid} L{v} {low} H{u} Z"),
-                            "rgd-box",
-                            false,
-                            Marker::None,
-                        )?;
-                    }
-                }
-                if !matches!(s.state, WaveformState::Low | WaveformState::High) {
-                    previous = None;
-                }
-                if !s.label.is_empty() {
-                    let mut left = a;
-                    let mut free = (a, a);
-                    for right in cursor_x
-                        .iter()
-                        .copied()
-                        .filter(|&t| t > a && t < z)
-                        .chain([z])
-                    {
-                        if right - left > free.1 - free.0 {
-                            free = (left, right);
-                        }
-                        left = right;
-                    }
-                    c.text(
-                        free.0.midpoint(free.1),
-                        y + 40.,
-                        &s.label,
-                        "technical",
-                        "middle",
-                    )?;
-                }
-                start = s.until;
-            }
-            c.finish_node(node, b)?;
+            self.draw_track(canvas, node, i, duration, &cursor_x)?;
         }
         for (marker, (b, tag)) in markers.iter().zip(&self.cursors) {
             let class = if marker.deadline {
@@ -1248,13 +1285,17 @@ impl Timing {
             } else {
                 "rgd-connector rgd-muted"
             };
-            c.shape_path(
-                &format!("M{} {} V{bottom}", x(marker.at), self.top - 8.),
+            canvas.shape_path(
+                &format!(
+                    "M{} {} V{bottom}",
+                    self.x(marker.at, duration)?,
+                    self.top - 8.
+                ),
                 class,
                 true,
                 Marker::None,
             )?;
-            c.rect(
+            canvas.rect(
                 *b,
                 if marker.deadline {
                     "rgd-focal"
@@ -1263,7 +1304,7 @@ impl Timing {
                 },
                 4.,
             )?;
-            c.text(b.cx(), b.y + 16., tag, "technical", "middle")?;
+            canvas.text(b.cx(), b.y + 16., tag, "technical", "middle")?;
         }
         Ok(())
     }
@@ -1287,7 +1328,7 @@ pub(super) fn gate_label(gate: FaultGate) -> String {
 fn fault(view: &View, root: &str) -> Result<(GridSize, Plan)> {
     let mut graph = dag(view, Relation::SupportedBy)?;
     let top = index(view, root)?;
-    if view.nodes.len() > 12 || graph.levels[0] != [top] {
+    if view.nodes.len() > 12 || graph.levels.first().is_none_or(|level| level != &[top]) {
         return Err(invalid(
             "fault_tree needs 2..12 events and exactly one root named by top_event",
         ));
@@ -1318,28 +1359,29 @@ fn fault(view: &View, root: &str) -> Result<(GridSize, Plan)> {
         }
         width = width.max(measure + 24.);
     }
-    order_columns(&mut graph.levels, &graph.links, view.nodes.len());
+    order_columns(&mut graph.levels, &graph.links, view.nodes.len())?;
     let labels = view
         .nodes
         .iter()
         .map(|node| text::lines(&node.label, width - 24., 12., 2))
         .collect::<Result<_>>()?;
     let max = graph.levels.iter().map(Vec::len).max().unwrap_or(1);
-    let extent = max as f64 * (width + 32.) - 32.;
-    let skip = graph
-        .links
-        .iter()
-        .filter(|&&(a, b)| graph.rank[b] > graph.rank[a] + 1)
-        .count() as f64
-        * 16.;
-    let height = graph.levels.len() as f64 * 168. - 52.;
+    let extent = grid_count(max)? * (width + 32.) - 32.;
+    let mut skip = 0.;
+    for &(from, to) in &graph.links {
+        if *at(&graph.rank, to)? > at(&graph.rank, from)? + 1 {
+            skip += 16.;
+        }
+    }
+    let height = grid_count(graph.levels.len())? * 168. - 52.;
     let sheet = GridSize::new(view, extent + 64. + skip, height + 48.)?;
     let mut boxes = vec![box_at(0., 0., width, 112.); view.nodes.len()];
     for (rank, level) in graph.levels.iter().enumerate() {
-        let row = (width + 32.) * level.len() as f64 - 32.;
+        let row = (width + 32.) * grid_count(level.len())? - 32.;
         for (slot, &i) in level.iter().enumerate() {
-            boxes[i].x = sheet.left(row + skip) + slot as f64 * (width + 32.);
-            boxes[i].y = sheet.top(height) + 168. * rank as f64;
+            let bounds = at_mut(&mut boxes, i)?;
+            bounds.x = sheet.left(row + skip) + grid_count(slot)? * (width + 32.);
+            bounds.y = sheet.top(height) + 168. * grid_count(rank)?;
         }
     }
     Ok((
@@ -1354,95 +1396,108 @@ fn fault(view: &View, root: &str) -> Result<(GridSize, Plan)> {
 }
 
 impl Tree {
-    fn draw(&self, c: &mut Canvas<'_>, view: &View, sheet: GridSize) -> Result<()> {
+    fn draw_links(&self, canvas: &mut Canvas<'_>, view: &View, sheet: GridSize) -> Result<()> {
         let mut outside = sheet.width - self.skip - 12.;
-        for (j, &(a, b)) in self.graph.links.iter().enumerate() {
-            let (parent, child) = (self.boxes[a], self.boxes[b]);
+        for (edge, &(from, to)) in view.edges.iter().zip(&self.graph.links) {
+            let parent = at(&self.boxes, from)?;
+            let child = at(&self.boxes, to)?;
             let (x, y) = (parent.cx(), parent.bottom());
-            let mut parents: Vec<_> = self
-                .graph
-                .links
-                .iter()
-                .filter_map(|&(u, v)| (v == b).then_some(u))
-                .collect();
-            parents.sort_by(|&u, &v| self.boxes[u].x.total_cmp(&self.boxes[v].x));
+            let mut parents = Vec::new();
+            for &(id, target) in &self.graph.links {
+                if target == to {
+                    parents.push((id, at(&self.boxes, id)?.x));
+                }
+            }
+            parents.sort_by(|a, b| a.1.total_cmp(&b.1));
             let slot = parents
                 .iter()
-                .position(|&i| i == a)
+                .position(|&(id, _)| id == from)
                 .ok_or_else(|| invalid("missing parent"))?;
-            let target = child.cx() + 8. * (2. * slot as f64 + 1. - parents.len() as f64);
-            let level = &self.graph.levels[self.graph.rank[a]];
+            let target =
+                child.cx() + 8. * (2. * grid_count(slot)? + 1. - grid_count(parents.len())?);
+            let rank = *at(&self.graph.rank, from)?;
+            let level = at(&self.graph.levels, rank)?;
             // Only gates need a fan-out track. With twelve edges at most
             // six gates can share a non-root level (one edge in and one out).
-            let offset = level
-                .iter()
-                .copied()
-                .take_while(|&i| i != a)
-                .filter(|&i| {
-                    matches!(
-                        view.nodes[i].data,
-                        NodeData::FaultEvent { gate: Some(_), .. }
-                    )
-                })
-                .count();
-            let fork = y + 12. + 4. * offset as f64;
+            let mut offset = 0;
+            for &id in level.iter().take_while(|&&id| id != from) {
+                if matches!(
+                    at(&view.nodes, id)?.data,
+                    NodeData::FaultEvent { gate: Some(_), .. }
+                ) {
+                    offset += 1;
+                }
+            }
+            let fork = y + 12. + 4. * f64::from(offset);
             let mut corners = vec![(x, y), (x, fork)];
-            if self.graph.rank[b] > self.graph.rank[a] + 1 {
+            if *at(&self.graph.rank, to)? > rank + 1 {
                 corners.extend([
                     (outside, fork),
                     (outside, child.y - 16.),
                     (target, child.y - 16.),
                 ]);
                 outside += 16.;
-            } else if x != target {
+            } else if !x.total_cmp(&target).is_eq() {
                 corners.push((target, fork));
             }
             corners.push((target, child.y));
-            c.polyline(Some(&view.edges[j]), &corners, false, Marker::None)?;
+            canvas.polyline(Some(edge), &corners, false, Marker::None)?;
         }
-        for (i, node) in view.nodes.iter().enumerate() {
+        Ok(())
+    }
+
+    fn draw(&self, canvas: &mut Canvas<'_>, view: &View, sheet: GridSize) -> Result<()> {
+        self.draw_links(canvas, view, sheet)?;
+        for ((node, &bounds), labels) in view.nodes.iter().zip(&self.boxes).zip(&self.labels) {
             let NodeData::FaultEvent { event_kind, gate } = node.data else {
                 return Err(invalid("missing fault event"));
             };
-            let b = self.boxes[i];
-            let x = b.cx();
-            c.node_open(node, "")?;
-            c.bounds(box_at(b.x, b.y, b.width, 56.), panel(node), 4.)?;
-            let first = if self.labels[i].len() == 1 { 32. } else { 20. };
-            for (j, line) in self.labels[i].iter().enumerate() {
-                c.name(
+            let x = bounds.cx();
+            canvas.node_open(node, "")?;
+            canvas.bounds(
+                box_at(bounds.x, bounds.y, bounds.width, 56.),
+                panel(node),
+                4.,
+            )?;
+            let first = if labels.len() == 1 { 32. } else { 20. };
+            for (j, line) in labels.iter().enumerate() {
+                canvas.name(
                     x,
-                    b.y + first + 20. * j as f64,
+                    bounds.y + first + 20. * grid_count(j)?,
                     line,
-                    b.width - 24.,
+                    bounds.width - 24.,
                     "middle",
                 )?;
             }
-            let top = b.y + 72.;
-            let bottom = b.bottom();
-            c.rect(box_at(x, b.y + 56., 0., 16.), "rgd-connector rgd-muted", 0.)?;
+            let top = bounds.y + 72.;
+            let bottom = bounds.bottom();
+            canvas.rect(
+                box_at(x, bounds.y + 56., 0., 16.),
+                "rgd-connector rgd-muted",
+                0.,
+            )?;
             if let Some(gate) = gate {
                 let label = gate_label(gate);
                 let half = snap(text::width(&label, 9.) / 2. + 12.).max(24.);
-                let (l, r) = (x - half, x + half);
+                let (left, right) = (x - half, x + half);
                 let path = if matches!(gate, FaultGate::Or {}) {
                     let middle = top + 12.;
                     format!(
-                        "M{x} {top} Q{l} {middle} {l} {bottom} Q{x} {} {r} {bottom} Q{r} {middle} {x} {top} Z",
+                        "M{x} {top} Q{left} {middle} {left} {bottom} Q{x} {} {right} {bottom} Q{right} {middle} {x} {top} Z",
                         bottom - 16.
                     )
                 } else {
                     let y = top + 24.;
                     format!(
-                        "M{l} {bottom} V{y} C{l} {} {r} {} {r} {y} V{bottom} Z",
+                        "M{left} {bottom} V{y} C{left} {} {right} {} {right} {y} V{bottom} Z",
                         top - 8.,
                         top - 8.
                     )
                 };
-                c.shape_path(&path, "rgd-box", false, Marker::None)?;
-                c.text(x, top + 24., &label, "technical", "middle")?;
+                canvas.shape_path(&path, "rgd-box", false, Marker::None)?;
+                canvas.text(x, top + 24., &label, "technical", "middle")?;
                 if matches!(gate, FaultGate::Or {}) {
-                    c.rect(
+                    canvas.rect(
                         box_at(x, bottom - 8., 0., 8.),
                         "rgd-connector rgd-muted",
                         0.,
@@ -1451,9 +1506,9 @@ impl Tree {
             } else {
                 let mid = top + 20.;
                 match event_kind {
-                    FaultEventKind::Basic => c.circle(x, mid, 20., "rgd-box")?,
-                    FaultEventKind::Conditioning => c.ellipse(x, mid, 32., 20., "rgd-box")?,
-                    FaultEventKind::Undeveloped => c.shape_path(
+                    FaultEventKind::Basic => canvas.circle(x, mid, 20., "rgd-box")?,
+                    FaultEventKind::Conditioning => canvas.ellipse(x, mid, 32., 20., "rgd-box")?,
+                    FaultEventKind::Undeveloped => canvas.shape_path(
                         &format!(
                             "M{x} {top} L{} {mid} L{x} {bottom} L{} {mid} Z",
                             x + 20.,
@@ -1463,7 +1518,7 @@ impl Tree {
                         false,
                         Marker::None,
                     )?,
-                    FaultEventKind::External => c.shape_path(
+                    FaultEventKind::External => canvas.shape_path(
                         &format!(
                             "M{x} {top} L{} {mid} V{bottom} H{} V{mid} Z",
                             x + 20.,
@@ -1476,7 +1531,7 @@ impl Tree {
                     FaultEventKind::Intermediate => return Err(invalid("missing fault gate")),
                 }
             }
-            c.finish_node(node, b)?;
+            canvas.finish_node(node, bounds)?;
         }
         Ok(())
     }
