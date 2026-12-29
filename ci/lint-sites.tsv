@@ -29,7 +29,6 @@ clippy::assert_is_empty	regen-formats	crates/regen-formats/tests/sysml.rs	refere
 clippy::assert_is_empty	regen-formats	crates/regen-formats/tests/sysml.rs	references_resolve_only_where_lookup_is_certain	810df9182d5fece6	1
 clippy::assert_is_empty	regen-formats	crates/regen-formats/tests/xml.rs	accepts_the_subset_and_normalizes_as_stated	357e65ca35020556	1
 clippy::assert_is_empty	regen-host	crates/regen-host/tests/support/current_state_consumer.rs	reuse_and_administration	084fb27a60bb981f	1
-clippy::assert_is_empty	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	1b73b65814442a3e	1
 clippy::assert_is_empty	regen-render	crates/regen-render/src/fonts.rs	tests::the_fallback_names_only_codepoints_the_master_lacks	4a908331f5c4afb3	1
 clippy::assert_is_empty	regen-render	crates/regen-render/src/terms/tests.rs	forms_match_whole_words_longest_first_with_their_case_rules	660d280c659d0220	1
 clippy::assert_is_empty	regen-render	crates/regen-render/src/terms/tests.rs	the_example_is_accepted_with_its_counts	570a836b0886e7eb	1
@@ -112,7 +111,6 @@ clippy::cast_lossless	regen-render	crates/regen-render/src/diagram/canvas.rs	Can
 clippy::cast_lossless	regen-render	crates/regen-render/src/diagram/canvas.rs	Canvas<'a>::new_draw	ecea1e4ac479faac	2
 clippy::cast_lossless	regen-render	crates/regen-render/src/diagram/canvas.rs	Canvas<'a>::record_node	413709a1a51a8a2e	1
 clippy::cast_lossless	regen-render	crates/regen-render/src/diagram/canvas.rs	Canvas<'a>::record_node	d388daf6997aad18	1
-clippy::cast_lossless	regen-render	crates/regen-render/src/diagram/canvas.rs	Canvas<'a>::text	390a0309617b941a	2
 clippy::cast_lossless	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_delta	1f63ebc4f5da93b2	1
 clippy::cast_lossless	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_delta	9f90ab0021d58333	1
 clippy::cast_lossless	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_delta	be903b237a79b194	1
@@ -238,13 +236,8 @@ clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/json.rs	
 clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/agree.rs	agreement_in	6b135978fbd34701	1
 clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/depth.rs	depths	b03e36fe401f7676	1
 clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/depth.rs	depths	f5a802657e27a4e3	1
-clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/elements.rs	ElementList::checked	17685f223139dc07	2
-clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/elements.rs	ElementList::checked	bdf522d668ca0083	2
-clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/elements.rs	ElementList::parse	bdf522d668ca0083	2
-clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/elements.rs	side	1ad422b2e2dbd8c8	1
-clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/elements.rs	side	74d9205aa9bb3951	1
-clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/elements.rs	side	98c5db6f61ac0b0e	1
-clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/elements.rs	side	bdf522d668ca0083	2
+clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/elements.rs	side	387b204a20d3cc02	1
+clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/elements.rs	side	a1b9e46ad08cb336	1
 clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/layer.rs	read	046df1e34bdf8b4b	2
 clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/layer.rs	read	1ad422b2e2dbd8c8	1
 clippy::cast_possible_truncation	regen-formats	crates/regen-formats/src/measure/layer.rs	read	74d9205aa9bb3951	1
@@ -476,9 +469,6 @@ clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/routing
 clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_delta	e42e4dc4b1fc4893	1
 clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_delta::e	6182f05664a36f5c	1
 clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_delta::e	93cb7afce63f6d44	1
-clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_delta::e	93f3c543d056987b	1
-clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_delta::e	c09b4d5f68e2f3e7	1
-clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_delta::e	f3d9967ebc0e6dd0	1
 clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_exploded::e	d7256590c1d5ea79	1
 clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_exploded::e	dbc1d73376b3d647	1
 clippy::cast_precision_loss	regen-render	crates/regen-render/src/diagram/spatial_layout.rs	draw_loop	126a2d035d0562f8	1
@@ -1111,7 +1101,7 @@ clippy::expect_used	regen-render	crates/regen-render/src/html.rs	TreeSink for Si
 clippy::expect_used	regen-render	crates/regen-render/src/html.rs	minify	d3f99817aed5208b	1
 clippy::expect_used	regen-render	crates/regen-render/src/html.rs	native_tree	048ca23078b97214	1
 clippy::expect_used	regen-render	crates/regen-render/src/html/fragments.rs	fragment_identifiers	04c3ae923d36d208	1
-clippy::expect_used	regen-render	crates/regen-render/src/html/fragments.rs	fragment_identifiers::visit	04c3ae923d36d208	1
+clippy::expect_used	regen-render	crates/regen-render/src/html/fragments.rs	fragment_identifiers	b2b833758b6c9bcb	1
 clippy::expect_used	regen-render	crates/regen-render/src/html/inert.rs	render	b5f8d0bcdf66a25e	1
 clippy::expect_used	regen-render	crates/regen-render/src/syntax_tests.rs	classes	6aee754a3e1e42a5	1
 clippy::expect_used	regen-render	crates/regen-render/src/syntax_tests.rs	nth	12329962840501a1	1
@@ -2180,9 +2170,9 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::composed_reference_installation_allows_navigation_not_resources	bdc91614b3e0f911	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::diagram_fences_render_scoped_components_without_trusting_other_fences	62f9c1948d5297e3	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::diagram_fences_render_scoped_components_without_trusting_other_fences	bf734f4678c7f353	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::exploration_fences_preserve_scopes_and_refuse_invalid_or_excess_components	02df4f5095045858	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::exploration_fences_preserve_scopes_and_refuse_invalid_or_excess_components	098bbb6244ae8c28	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::exploration_fences_preserve_scopes_and_refuse_invalid_or_excess_components	1317d7ea8637eb4b	1
+clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::exploration_fences_preserve_scopes_and_refuse_invalid_or_excess_components	58c0bf787b348e5b	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::exploration_fences_preserve_scopes_and_refuse_invalid_or_excess_components	6df591224fc75bb8	3
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::exploration_fences_preserve_scopes_and_refuse_invalid_or_excess_components	7f06cb78123ca0ab	3
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::exploration_fences_preserve_scopes_and_refuse_invalid_or_excess_components	bf734f4678c7f353	1
@@ -2531,7 +2521,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/src/mcp_cli.rs	tests::the_de
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/mcp_cli.rs	tests::the_definitions_fit_their_budget_and_name_what_the_capability_record_names	c69d955928c9e528	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/measure_cli.rs	Cases::parse	30d42b790994c300	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/measure_cli.rs	Cases::parse	b6ed93980381cb34	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/measure_cli.rs	Format::of	328964f84ce9fdfc	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/measure_cli.rs	cause	fd8c2fb7159f2827	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/measure_cli.rs	install	0d3e28a8038a574f	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/measure_cli.rs	install	2513917b27fb7c13	1
@@ -3306,7 +3295,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure_candidate.rs	a
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure_candidate.rs	a_supplied_model_and_table_are_read_as_data	0feb190fe4eb2f44	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure_candidate.rs	a_supplied_model_and_table_are_read_as_data	404f417b2ca96ab5	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure_candidate.rs	a_supplied_model_and_table_are_read_as_data	5021587fa22f6864	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure_candidate.rs	a_supplied_model_and_table_are_read_as_data	726e6d0bbc7e3e93	4
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure_candidate.rs	a_supplied_model_and_table_are_read_as_data	733d787eb1758925	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure_candidate.rs	a_supplied_model_and_table_are_read_as_data	75e5fb5480b56b12	4
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure_candidate.rs	a_supplied_model_and_table_are_read_as_data	8401de283330ee2e	2
@@ -4108,17 +4096,15 @@ clippy::indexing_slicing	regen-formats	crates/regen-formats/src/markdown/referen
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/markdown/references.rs	line_end	c74ee62e329043a5	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/markdown/references.rs	next_line	254648af5cc768b2	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/markdown/references.rs	next_line	33da215c2090f0bb	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/agree.rs	agreement_in	383a27ff959ab7bf	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/agree.rs	agreement_in	390fd621df6ceab1	2
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/agree.rs	agreement_in	95f454d1ea2ed532	2
+clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/agree.rs	agreement_in	9c21cbd28234277b	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/depth.rs	by_depth	4e526ec1e57e0445	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/depth.rs	depths	5b5161b7638155fd	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/depth.rs	depths	de174077b9255635	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/elements.rs	ElementList::parse	2073e41bac576770	2
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/elements.rs	ElementList::parse	8c5148347919f66b	2
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/elements.rs	side	1ad422b2e2dbd8c8	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/elements.rs	side	74d9205aa9bb3951	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/elements.rs	side	98c5db6f61ac0b0e	1
+clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/elements.rs	side	387b204a20d3cc02	1
+clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/elements.rs	side	a1b9e46ad08cb336	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/layer.rs	Side<'_>::kind	aa478d8ff350ff23	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/layer.rs	read	1ad422b2e2dbd8c8	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/layer.rs	read	74d9205aa9bb3951	1
@@ -4141,7 +4127,6 @@ clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/step.rs	
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/step.rs	refuse	6166eeb94a11df2b	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/step.rs	refuse	734a9d645e3598b1	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/step.rs	refuse	aa9d1aae23b5dca8	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/table.rs	table_metrics	a0815bf31d46cbe9	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/trace.rs	Trace::survival	d7e7085f4615a4cb	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/trace.rs	attempt	016ff5c42b2e73f3	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/trace.rs	attempt	1e0e5859daf4211e	1
@@ -4180,7 +4165,6 @@ clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/trace.rs
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/trace.rs	attempt	f87b0f58a9e08b7c	3
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/trace.rs	attempt	feae4874a9c56fe9	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/measure/trace.rs	reduce	1460d532970fa954	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/model.rs	Model::validate	19d3c75961325fbc	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/needs_config.rs	Configuration::parse	0bd6dae5e2f961a6	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/needs_config.rs	Configuration::parse	2e4cc147c7f8f43f	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/needs_config.rs	Configuration::parse	4092f16fb7671776	1
@@ -5420,7 +5404,7 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layo
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	label_clearance	9418c4fe76a2d1f4	5
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	label_clearance	daecd3c7655d0b4c	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	line_styles	08bc382a6fb38707	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	line_styles	9d1ef93e702590ef	1
+clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	line_styles	1ac8d283ec2f90fb	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	model	02da17214346481c	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	model	2b99ffae2c808b64	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	model	ab06876a4979526f	1
@@ -5469,7 +5453,7 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layo
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	tests::drawn	d51571231d22e377	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	tests::drawn	d5d79642351ec7f7	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	tests::drawn	dba4bce07e8b8325	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	tests::full_label_text_is_kept_without_inflating_cards	78641aa9bcac4c9d	6
+clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	tests::full_label_text_is_kept_without_inflating_cards	7b9acdaae6fa9e9b	6
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	tests::published_cert_lineage_keeps_every_analysis_label	0734af6a4648f474	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	tests::published_cert_lineage_keeps_every_analysis_label	6bc91be0e056035f	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/graph_layout.rs	tests::published_cert_lineage_keeps_every_analysis_label	928f1e8417a285d6	1
@@ -5834,7 +5818,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	94a424441d71ff85	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	95de63dd644e73d9	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	9b123effece34cd5	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	a09576c44d9f7e40	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	a10cf1e425a9ed35	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	b719cfffb7a18ead	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	b9157e05f6438cbf	1
@@ -5843,7 +5826,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	d3e38aef5fed8fb7	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	ebf264702055c1ae	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	f5fc194e9a97619f	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	fa2da6a8425fd21d	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	solve	fbb1e371c887a884	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	tests::explicit_and_automatic_ports_never_share_an_attach_point	40f08fab71c5bfe1	6
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/routing.rs	tests::explicit_and_automatic_ports_never_share_an_attach_point	e3d1b6ed805fcfc6	6
@@ -5981,11 +5963,7 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	a
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_refuses_a_claim_point_off_the_relations_and_elements_gsn_admits	f680a26dac670c02	7
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	197a00167308a86e	4
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	1cffe7d6f3db083f	5
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	42a4788f33705c14	5
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	4d5c5c230be592f2	3
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	4e44d23eb36dc1f2	2
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	526bca60f59b8ef0	2
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	54e629eed6a0c2d5	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	63edf1bd8b86594d	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	65db0298d6caec47	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	6dd66895fa72460a	3
@@ -5996,7 +5974,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	a
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	c91bd1d18345dee2	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	d08415f6cccb1985	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	d14eeb2d7a1be175	2
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	d737ddf879025e1b	3
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	dc665f86ab2e8f6d	6
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	f28b3b1c8d5f1e93	5
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solution	f364ff265d14a84b	3
@@ -6011,7 +5988,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	c
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	dialectic	042f105cf851b1a0	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	dialectic	8a028bce5e85399c	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	dialectic	f49e38fbf4b71807	2
-clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	c4a20d4377e7c60f	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	gsn	eb20e7cd6258e4f4	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	large_books_refuse_before_product_delivery_when_complete_html_exceeds_its_admission	f04abd3c4a48ff7d	3
 clippy::indexing_slicing	regen-render	crates/regen-render/src/diagram/tests.rs	notes_render_backtick_spans_as_escaped_inline_code	309d4a764798ebcc	2
@@ -6260,15 +6236,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/review_page/page.r
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	draw	4be2839fc72f9bef	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	edge	3f2a872df5335c23	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	edge	d7409082fb6263cb	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	layered	1b8052f3d088b6db	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	layered	23f224aee4116a3f	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	layered	367857cc0042606e	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	layered	3efff407f56336af	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	layered	3fbd55f9ddebba92	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	layered	aca85adefcf902d8	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	layered	d77cc8fdbe0a78ff	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	layered	e10a0d026155d05a	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	layered	ebc8ce0a7316d210	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	parts	014be915ca782a92	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	parts	7dbd9ce409ae8960	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	parts	907ec1e9008f309b	1
@@ -6310,8 +6277,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	fe2b36130cfe3573	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	fe9f0f19a175d09d	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	05bd05b3beec9911	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	078aaa9cb18d2249	2
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	0a1ee6e3b9ff03eb	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	0b80d791d341bf68	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	0fc0a7745f7db360	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	124a430f496fa898	1
@@ -6324,7 +6289,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	38496961a67d31d8	3
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	416c2a552c23b154	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	41b07386b755a48d	6
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	45314b08ef12fe4a	4
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	48eb551ba8c1d5c2	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	4b549d6c2faa1e6d	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	4c144eecd47ba1fd	1
@@ -6346,7 +6310,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	8ae7d87b8ec2a60b	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	94b8c8507f310f89	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	98ee82cf74a90cbb	4
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	9ba28ee5b00f3255	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	a8f11e840afbdb65	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	b855fbf87642174e	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	b8f4e9ac3abb59de	1
@@ -6356,7 +6319,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	c9e564608f4021f0	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	d3dd64509bb3f8ba	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	d639fb98420686a4	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	d7c40489d0967f86	3
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	dc1d636718cf41a1	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	ddcb3f3f3eb1770e	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	e2d90da0f234cb99	2
@@ -6369,13 +6331,11 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	f9594345facee656	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route	fd0628c8c89972d1	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	route::HEAD	4d47269d1a906900	3
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	08cb21fc8809e2fa	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	349ff789db23e85d	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	3e323ac5e1118fd7	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	72a2912d3019b9b4	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	77e06565eb3315e0	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	9bf367d7eff72d29	2
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	abea4b81b761d026	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	aca85adefcf902d8	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	bc8bf261de7e0203	3
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	seed	c4750b58c5bbf343	1
@@ -7657,8 +7617,6 @@ clippy::map_err_ignore	regen-host	crates/regen-host/src/time.rs	Clock for System
 clippy::map_err_ignore	regen-host	crates/regen-host/src/time.rs	seconds	a5d4be130ecd5938	1
 clippy::map_err_ignore	regen-render	crates/regen-render/src/diagram/html.rs	base64::ALPHABET	6993f8ded9527492	1
 clippy::map_err_ignore	regen-render	crates/regen-render/src/diagram/html.rs	document	0acfd5f3d8c6cd50	1
-clippy::map_err_ignore	regen-render	crates/regen-render/src/diagram/html.rs	fragment	68568a177b3f5ec9	1
-clippy::map_err_ignore	regen-render	crates/regen-render/src/diagram/html.rs	fragment	cbeb8fc1eb2c74db	1
 clippy::map_err_ignore	regen-render	crates/regen-render/src/diagram/html.rs	json_detail	2950fd8bd7b2e152	1
 clippy::map_err_ignore	regen-render	crates/regen-render/src/diagram/html.rs	palette_markup	0a53bb219ce73fee	1
 clippy::map_err_ignore	regen-render	crates/regen-render/src/diagram/html.rs	preview_image	e64f0cbe93fa0819	1
@@ -7772,12 +7730,12 @@ clippy::match_same_arms	regen-build	crates/regen-build/tests/assurance_repairs.r
 clippy::match_same_arms	regen-build	crates/regen-build/tests/compiled.rs	run_bounded	223f956dd370449a	1
 clippy::match_same_arms	regen-build	crates/regen-build/tests/compiled.rs	run_bounded	dc90b25ca747c31a	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route.rs	Route::data	31151cc19dd5158e	1
+clippy::match_same_arms	regen-formats	crates/regen-formats/src/route.rs	Route::data	3165d997029f18f6	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route.rs	Route::data	7ec95ad514cff18b	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route.rs	Route::data	858bdb1a74e539fc	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route.rs	Route::data	98356d272296608d	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route.rs	Route::data	a9251a59ce7e8e5b	1
-clippy::match_same_arms	regen-formats	crates/regen-formats/src/route.rs	Route::data	feb3f65145ce3637	1
-clippy::match_same_arms	regen-formats	crates/regen-formats/src/route/formal.rs	select	13b027047230ad6f	1
+clippy::match_same_arms	regen-formats	crates/regen-formats/src/route/formal.rs	select	3bbc8d56a8999e04	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route/formal.rs	select	81da4d70e35ef26d	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route/formal.rs	select	eaee5c805b433b23	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route/formal.rs	select	fe339cf5874424ac	1
@@ -9198,7 +9156,7 @@ clippy::return_self_not_must_use	regen-formats	crates/regen-formats/src/measure/
 clippy::return_self_not_must_use	regen-formats	crates/regen-formats/src/measure/record.rs	Metric::declared	9584cc9824190435	1
 clippy::return_self_not_must_use	regen-formats	crates/regen-formats/src/measure/record.rs	Metric::from	ad71b81a835a8f97	1
 clippy::return_self_not_must_use	regen-formats	crates/regen-formats/src/measure/record.rs	Metric::layers	b10abf7b7a23febe	1
-clippy::return_self_not_must_use	regen-formats	crates/regen-formats/src/measure/record.rs	Metric::parts	5c7dca9e7d119418	1
+clippy::return_self_not_must_use	regen-formats	crates/regen-formats/src/measure/record.rs	Metric::parts	f7b7563b872d5a03	1
 clippy::return_self_not_must_use	regen-formats	crates/regen-formats/src/measure/record.rs	Metric::reason	d6350f21d4157d18	1
 clippy::return_self_not_must_use	regen-formats	crates/regen-formats/src/measure/record.rs	Metric::relation	8cfbf7965c951cf5	1
 clippy::return_self_not_must_use	regen-formats	crates/regen-formats/src/measure/record.rs	Metric::rule	f868c4495c5170ba	1
@@ -9562,7 +9520,7 @@ clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert.rs	to_rst_nee
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert/policy_gen.rs	plan_to_policy	0e75533ed3bae801	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert/policy_gen.rs	workload_to_policy	0941107d5afe9c3f	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert/validate.rs	valid_obligation	93a99f9f9af58cc0	1
-clippy::too_many_lines	regen-formats	crates/regen-formats/src/csv.rs	from_json	3d8c578f211f5270	1
+clippy::too_many_lines	regen-formats	crates/regen-formats/src/csv.rs	from_json_as	dc8409df65aae059	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/foundation.rs	plan_to_rst_needs	ac4030f9d08fc577	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/frontmatter.rs	convert	e034c04c4550da6d	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/frontmatter.rs	tests::frontmatter_bidirectional_conversions_and_refusals	510f33c75f703372	1
@@ -9634,6 +9592,7 @@ clippy::too_many_lines	regen-formats	crates/regen-formats/src/sysml/write.rs	Wri
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/sysml/write.rs	write	b369ea33e808699a	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/sysml_json/write.rs	Writer<'_>::node	6235d4e7dccfe1ab	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/toml/syntax.rs	inventory	cea1c376b562de48	1
+clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec.rs	emit_nixos_extended	6e98465862e6ca07	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/ansible.rs	parse_ansible_healthcheck	630d18190b8087ac	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/chef.rs	tokenize_chef	2702659331a8d367	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/profile.rs	convert	7239f78abf9a8a02	1
@@ -9708,7 +9667,6 @@ clippy::too_many_lines	regen-formats	crates/regen-formats/tests/upstream_pins.rs
 clippy::too_many_lines	regen-formats	crates/regen-formats/tests/upstream_requirements_pins.rs	pins_digest_manifests_and_case_lists_are_well_formed	f1865a4b715348cd	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/tests/upstream_rst.rs	disposition	05349648b29b2ea4	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/tests/upstream_sysml.rs	the_pinned_release_tokenizes_and_is_delimited	bcd0fe02c6ae568c	1
-clippy::too_many_lines	regen-formats	crates/regen-formats/tests/workload_external_validators.rs	all_ten_formats_pass_real_offline_external_validators	26252c9a41186a48	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/tests/workload_spec.rs	all_ninety_directed_deployment_pairs_and_byte_span_traces_succeed	6bede8e50e5d8894	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/tests/workload_spec.rs	cm_and_iac_formats_refuse_imperative_escapes_templates_and_secrets_and_support_rollout	ee3e0920f6aecc13	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/tests/workload_spec.rs	edge_stack_reconstructs_and_only_the_gateway_publishes	b4cc67439fbf5f5d	1
@@ -9877,7 +9835,6 @@ clippy::uninlined_format_args	regen-formats	crates/regen-formats/tests/xml.rs	ma
 clippy::uninlined_format_args	regen-render	crates/regen-render/tests/templates.rs	native_ast_storage_is_separate_from_rule_depth_and_reserves_before_growth	c3954833fd2fc427	1
 clippy::unnecessary_sort_by	regen-formats	crates/regen-formats/src/workload.rs	Serialize for Canonical<'_>::serialize	28dc8daa16ae2221	1
 clippy::unnecessary_wraps	regen-render	crates/regen-render/src/diagram/outline.rs	book	f55e0d5d5af64e8b	1
-clippy::unnested_or_patterns	regen-formats	crates/regen-formats/src/semantic.rs	Index<'a>::comparable	5047391d6eb311a4	1
 clippy::unreadable_literal	regen-build	crates/regen-build/examples/support/corpus_package.rs	prepare::e	3e2b85b29795d8cb	2
 clippy::unreadable_literal	regen-build	crates/regen-build/src/assurance/schema.rs	tests::large_report_preserves_late_row_constraints_without_whole_value_storage	51e964ef8bc719b7	1
 clippy::unreadable_literal	regen-build	crates/regen-build/src/assurance/schema_tests.rs	carriers	bb64aafd88fc1f31	1
@@ -9956,7 +9913,7 @@ clippy::unwrap_used	regen-allocation-tests	tests/regen-allocation-tests/tests/ht
 clippy::unwrap_used	regen-allocation-tests	tests/regen-allocation-tests/tests/html_admission.rs	measured_corpus	d5520ae1cb5b2040	1
 clippy::unwrap_used	regen-allocation-tests	tests/regen-allocation-tests/tests/html_admission.rs	the_validity_parse_reaches_the_same_verdict_as_the_observed_parse	70c557e0ff5329fc	1
 clippy::unwrap_used	regen-allocation-tests	tests/regen-allocation-tests/tests/html_admission.rs	the_validity_parse_reaches_the_same_verdict_as_the_observed_parse	a574cc8f8ef71721	1
-clippy::unwrap_used	regen-build	crates/regen-build/examples/receipt_fixture.rs	export	da47e0e222440e25	1
+clippy::unwrap_used	regen-build	crates/regen-build/examples/receipt_fixture.rs	export	e9b8061a0082589d	1
 clippy::unwrap_used	regen-build	crates/regen-build/examples/support/receipt.rs	Receipt<'_>::changed_report	8980162e1f87f60c	1
 clippy::unwrap_used	regen-build	crates/regen-build/examples/support/receipt.rs	capture	050a64128a5f7eef	1
 clippy::unwrap_used	regen-build	crates/regen-build/examples/support/receipt.rs	capture	41e6b05031dfd516	1
@@ -11448,11 +11405,6 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::gloss
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::glossary_guide	fb28537c617b1b4b	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::included_guide	0851db4a56f32417	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::included_guide	1b5cdf088b1350ca	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::includes_are_closed_named_and_not_nested	11ea0fa21726790a	2
-clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::includes_are_closed_named_and_not_nested	16f25e94071c7283	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::includes_are_closed_named_and_not_nested	b068c38b6dc26c6a	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::includes_are_closed_named_and_not_nested	ca28fb4d5d0ef6c4	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::includes_are_closed_named_and_not_nested	ff89d0558ad1e742	2
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::includes_embed_declared_fragments_and_the_title_is_the_guides	25404316a7942ada	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::includes_embed_declared_fragments_and_the_title_is_the_guides	2e93699b65ee4ea4	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation.rs	tests::includes_embed_declared_fragments_and_the_title_is_the_guides	4d5e4fd5e6b678aa	1
@@ -11896,7 +11848,7 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/src/measure_cli_tests.rs	carried:
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/measure_cli_tests.rs	carried::run_as	c83616c0e99d552c	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/measure_cli_tests.rs	carried::run_as	eb253a5500b29dde	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/measure_cli_tests.rs	carried::run_as	f50171d2a474a41d	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/src/measure_cli_tests.rs	carried::two_paragraphs	c867cb5e80da6f77	1
+clippy::unwrap_used	regen-cli	crates/regen-cli/src/measure_cli_tests.rs	carried::two_paragraphs	fbfda68dd431edcc	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/measure_cli_tests.rs	document	040fe938399563e6	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/measure_cli_tests.rs	fixture	fc2828c2a94580cb	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/measure_cli_tests.rs	landing_equals_fixtures	01f7e2f72e92c62d	1
@@ -12629,9 +12581,6 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	Directory::new	f
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	Directory::run	2a2cbff27410bb47	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	Directory::write	08792c69a1ba4780	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	divergent_installed_tree_is_uncertain_and_not_silently_recovered	9797500f22c7f7ef	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	help_and_version_are_normal_executable_interfaces	17017c2e89a9666a	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	help_and_version_are_normal_executable_interfaces	22346fd596ece68b	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	help_and_version_are_normal_executable_interfaces	e796c369a1db4a28	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	installation_failure_is_separate_from_completed_transformation	09173ecbf64a689d	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	invalid_json_unknown_profile_and_nonstring_never_replace_previous_output	120bbe1a0ba26db0	2
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/offline.rs	invalid_json_unknown_profile_and_nonstring_never_replace_previous_output	1d35e8fb91129e06	1
@@ -15809,18 +15758,6 @@ clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	child_
 clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	child_closure_refuses_missing_cycles_and_seventh_level_but_accepts_six	76a977e2bbf9cd24	1
 clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	child_closure_refuses_missing_cycles_and_seventh_level_but_accepts_six	b803cf984f59dc0f	1
 clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	config	55f93d0db6390d59	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	0e7b462f62149c30	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	1b73b65814442a3e	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	231406abece39998	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	274ca81121461157	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	297bdee5d3a33888	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	6f800f75b90063fa	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	82f9e313658462ce	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	8a9011d275976c18	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	a2474209a6e79754	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	ba9a88aaeb2f8e7f	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	dbad53f9a128eead	1
-clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	every_family_keeps_full_world_geometry_in_a_responsive_embedding	dc8a31d1f1c05993	1
 clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	generated_sources_obey_reduced_caller_limits	4d9198abe9bfe754	1
 clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	generated_sources_obey_reduced_caller_limits	89151124e7602907	1
 clippy::unwrap_used	regen-render	crates/regen-render/src/diagram/tests.rs	generated_sources_obey_reduced_caller_limits	a5ee43476ad26497	1
