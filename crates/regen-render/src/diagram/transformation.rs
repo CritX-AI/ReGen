@@ -5694,13 +5694,13 @@ fn requirements(
             verification: trace_link(fields.remove("verified_by"))?,
         });
     }
-    let set: regen_core::requirement_set::RequirementSet =
-        serde_json::from_value(root).map_err(|_| {
-            invalid(
-                "diagram_requirements",
-                "expected a bound requirement set with ID, shall, acceptance and strength",
-            )
-        })?;
+    let Ok(set) = serde_json::from_value::<regen_core::requirement_set::RequirementSet>(root)
+    else {
+        return Err(invalid(
+            "diagram_requirements",
+            "expected a bound requirement set with ID, shall, acceptance and strength",
+        ));
+    };
     set.validate()?;
     Ok((set, links))
 }
@@ -5725,14 +5725,14 @@ fn trace_node(
             satisfied_by_label: links
                 .design
                 .as_ref()
-                .map(|(_, label)| label.clone())
-                .unwrap_or_default(),
+                .map_or_else(String::new, |(_, label)| label.clone()),
             verified_by_id: links.verification.as_ref().map(|(id, _)| id.clone()),
             verified_by_label: links
                 .verification
                 .as_ref()
-                .map(|(_, label)| clip_label(&format!("{label} {strength}")))
-                .unwrap_or_default(),
+                .map_or_else(String::new, |(_, label)| {
+                    clip_label(&format!("{label} {strength}"))
+                }),
         },
     );
     let property = req.property.as_ref().map_or_else(String::new, |p| {
@@ -6697,7 +6697,9 @@ fn startup_tasks(
         if key == "unknown" || key.len() > 256 || keys.insert(key.clone(), i).is_some() {
             return Err(invalid_schedule());
         }
-        let wave = usize::try_from(count_field(slot, "wave")?).map_err(|_| invalid_schedule())?;
+        let Ok(wave) = usize::try_from(count_field(slot, "wave")?) else {
+            return Err(invalid_schedule());
+        };
         if wave >= slots.len() {
             return Err(invalid_schedule());
         }
@@ -6813,7 +6815,7 @@ fn wave_schedule(view: &mut View, jobs: &[Startup], waves: usize) {
         if details.chars().count() > 3900 {
             // Use one-based slot numbers when full service names would hide
             // the tail of a large wave. Every scheduled job retains its float.
-            details = "Slot numbers in input order. ".to_owned();
+            "Slot numbers in input order. ".clone_into(&mut details);
             for (i, job) in jobs
                 .iter()
                 .enumerate()

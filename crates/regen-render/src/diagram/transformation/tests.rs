@@ -378,6 +378,42 @@ fn requirement_pages_keep_gaps_links_domains_and_aggregate_counts()
     Ok(())
 }
 
+fn check_metric_units(limits: &Limits) -> Result<(), Box<dyn std::error::Error>> {
+    for (universe, expected_unit) in [
+        ("source_bytes", "bytes"),
+        ("lexical_trivia", "trivia"),
+        ("domain_obligations", "obligations"),
+        ("program_branches", "branches"),
+    ] {
+        let record = json!({
+            "format": "regen.metrics/1",
+            "measured": { "universe": universe },
+            "kinds": [{
+                "universe": universe,
+                "kind": "item",
+                "total": 5,
+                "mapped": 4,
+                "passthrough": 0,
+                "consumed": 0,
+                "excluded": 0,
+                "failed": 0,
+                "unknown": 0
+            }]
+        });
+        let generated = transformation::from_metrics(
+            &serde_json::to_vec(&record)?,
+            transformation::TransformationDepth::Summary,
+            limits,
+            &NeverCancel,
+        )?;
+        assert!(matches!(
+            &generated.book.views.first().ok_or("missing metric view")?.layout,
+            diagram::Layout::Sankey { unit, .. } if unit == expected_unit
+        ));
+    }
+    Ok(())
+}
+
 #[test]
 fn metrics_preserve_one_population_and_open_members_by_id() -> Result<(), Box<dyn std::error::Error>>
 {
@@ -434,38 +470,7 @@ fn metrics_preserve_one_population_and_open_members_by_id() -> Result<(), Box<dy
             .and_then(|e| e.quantity.as_deref()),
         Some("8")
     );
-    for (universe, expected_unit) in [
-        ("source_bytes", "bytes"),
-        ("lexical_trivia", "trivia"),
-        ("domain_obligations", "obligations"),
-        ("program_branches", "branches"),
-    ] {
-        let record = json!({
-            "format": "regen.metrics/1",
-            "measured": { "universe": universe },
-            "kinds": [{
-                "universe": universe,
-                "kind": "item",
-                "total": 5,
-                "mapped": 4,
-                "passthrough": 0,
-                "consumed": 0,
-                "excluded": 0,
-                "failed": 0,
-                "unknown": 0
-            }]
-        });
-        let generated = transformation::from_metrics(
-            &serde_json::to_vec(&record)?,
-            Summary,
-            &limits,
-            &NeverCancel,
-        )?;
-        assert!(matches!(
-            &generated.book.views[0].layout,
-            diagram::Layout::Sankey { unit, .. } if unit == expected_unit
-        ));
-    }
+    check_metric_units(&limits)?;
     for invalid in [
         json!({"format":"regen.metrics/1","metrics":[{"id":"coverage.scalars","value":2,"of":1}]}),
         json!({"format":"regen.metrics/1","dispositions":{"carried":u64::MAX,"omitted":1}}),
@@ -633,9 +638,11 @@ fn rollout_uses_the_whole_dag_to_distinguish_slack_and_critical_services()
         .find(|v| matches!(v.layout, diagram::Layout::ScheduleNetwork { .. }))
         .ok_or("single-service startup-schedule")?;
     assert_eq!(single_schedule.nodes.len(), 2);
-    assert_eq!(single_schedule.edges.len(), 1);
-    assert_eq!(single_schedule.edges[0].from, "task-1");
-    assert_eq!(single_schedule.edges[0].to, "ready");
+    let [edge] = single_schedule.edges.as_slice() else {
+        return Err("expected one startup dependency".into());
+    };
+    assert_eq!(edge.from, "task-1");
+    assert_eq!(edge.to, "ready");
     Ok(())
 }
 
@@ -822,22 +829,16 @@ fn umbrella_root_labels_use_trailing_segments_and_disambiguate_collisions()
         .iter()
         .map(|node| (node.description.as_str(), node))
         .collect();
-    assert_eq!(by_desc["CritX/CritX-gh/critx-cert"].label, "critx-cert");
-    assert_eq!(
-        by_desc["CritX/CritX-gh/critx-workflow"].label,
-        "critx-workflow"
-    );
-    assert_eq!(by_desc["CritX/CritX-gh/ReGen"].label, "ReGen");
-    assert_eq!(by_desc["alpha/shared"].label, "alpha/shared");
-    assert_eq!(by_desc["beta/shared"].label, "beta/shared");
-    for full in [
-        "CritX/CritX-gh/critx-cert",
-        "CritX/CritX-gh/critx-workflow",
-        "CritX/CritX-gh/ReGen",
-        "alpha/shared",
-        "beta/shared",
+    for (full, expected) in [
+        ("CritX/CritX-gh/critx-cert", "critx-cert"),
+        ("CritX/CritX-gh/critx-workflow", "critx-workflow"),
+        ("CritX/CritX-gh/ReGen", "ReGen"),
+        ("alpha/shared", "alpha/shared"),
+        ("beta/shared", "beta/shared"),
     ] {
-        let child_id = by_desc[full].child.as_deref().ok_or("child view")?;
+        let node = by_desc.get(full).ok_or(full)?;
+        assert_eq!(node.label, expected);
+        let child_id = node.child.as_deref().ok_or("child view")?;
         let child_view = book
             .views
             .iter()
@@ -845,10 +846,14 @@ fn umbrella_root_labels_use_trailing_segments_and_disambiguate_collisions()
             .ok_or("missing child view")?;
         assert_eq!(child_view.title, full);
     }
+    let cert = by_desc
+        .get("CritX/CritX-gh/critx-cert")
+        .ok_or("missing cert")?;
+    let workflow = by_desc
+        .get("CritX/CritX-gh/critx-workflow")
+        .ok_or("missing workflow")?;
     assert!(root.edges.iter().any(|edge| {
-        edge.from == by_desc["CritX/CritX-gh/critx-cert"].id
-            && edge.to == by_desc["CritX/CritX-gh/critx-workflow"].id
-            && edge.label == "EvidencesGoal"
+        edge.from == cert.id && edge.to == workflow.id && edge.label == "EvidencesGoal"
     }));
     Ok(())
 }

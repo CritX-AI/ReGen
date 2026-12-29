@@ -213,7 +213,10 @@ fn root_labels<'a>(roots: &BTreeSet<&'a str>) -> BTreeMap<&'a str, &'a str> {
     }
     let mut two_counts = BTreeMap::<&str, usize>::new();
     for &root in roots {
-        if base_counts[trailing_segments(root, 1)] > 1 {
+        if base_counts
+            .get(trailing_segments(root, 1))
+            .is_some_and(|&n| n > 1)
+        {
             *two_counts.entry(trailing_segments(root, 2)).or_default() += 1;
         }
     }
@@ -221,11 +224,15 @@ fn root_labels<'a>(roots: &BTreeSet<&'a str>) -> BTreeMap<&'a str, &'a str> {
         .iter()
         .map(|&root| {
             let base = trailing_segments(root, 1);
-            let display = if base_counts[base] == 1 {
+            let display = if base_counts.get(base) == Some(&1) {
                 base
             } else {
                 let two = trailing_segments(root, 2);
-                if two_counts[two] == 1 { two } else { root }
+                if two_counts.get(two) == Some(&1) {
+                    two
+                } else {
+                    root
+                }
             };
             (root, display)
         })
@@ -298,7 +305,7 @@ fn partition<'a>(files: Vec<File<'a>>, roots: &BTreeSet<&'a str>, level: usize) 
             }
             if name != last {
                 title = format!("{name} … {last}");
-                label = title.clone();
+                label.clone_from(&title);
             }
         } else if !umbrella && id.is_none() {
             for file in &mut files {
@@ -346,7 +353,10 @@ fn make_bubble(group: &Group<'_>, index: usize) -> Result<Node> {
     let id = safe_id("item", &group.label, index);
     let mut node = typed_node(&id, &group.label, NodeData::Component { role });
     let weight = if bytes == 0 {
-        u64::try_from(count.max(1)).map_err(|_| Error::limit("file count"))?
+        let Ok(files) = u64::try_from(count.max(1)) else {
+            return Err(Error::limit("file count"));
+        };
+        files
     } else {
         bytes
     };
