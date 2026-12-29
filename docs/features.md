@@ -25,7 +25,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
         {"id":"default","label":"Default","technical":"no flags","child":"default","description":"221 packages. All formats, workload review, sites, reports, imports, guides and regen mcp.","group":"default","focal":true},
         {"id":"minimal","label":"Minimal","technical":"--no-default-features","child":"minimal","description":"32 packages. JSON only, with the reshaping and expert commands.","group":"small"},
         {"id":"conversion","label":"Conversion only","technical":"--no-default-features --features yaml,toml,jsonl","child":"conversion","description":"57 packages. JSON, YAML and TOML convert in either direction, as do JSON Lines and JSON arrays. Use roundtrip for pairs with a declared inverse.","group":"small"},
-        {"id":"docs","label":"Documentation tools","technical":"--no-default-features --features documentation","child":"docs","description":"140 packages. Includes docs-dev, documentation, inspect, site, render, run, preview, watch, diagram and TOML.","group":"small"},
+        {"id":"docs","label":"Documentation tools","technical":"--no-default-features --features documentation","child":"docs","description":"154 packages. Includes docs-dev, documentation, inspect, site, render, run, preview, watch, diagram and TOML.","group":"small"},
         {"id":"more","label":"Additions","technical":"--features …","child":"more","description":"Inspect the format features and the executable adapter option.","group":"large"}
       ],
       "edges": [
@@ -95,7 +95,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
     {
       "id": "docs",
       "title": "--no-default-features --features documentation",
-      "description": "140 packages. Includes docs-dev, documentation, inspect, site, render, run, preview, watch, diagram and TOML. An arrow reads selects.",
+      "description": "154 packages. Includes docs-dev, documentation, inspect, site, render, run, preview, watch, diagram and TOML. An arrow reads selects.",
       "layout": {"kind":"architecture","direction":"down","groups":[{"id":"formats","label":"Formats"},{"id":"pages","label":"Pages and figures"},{"id":"run","label":"Serve and extend"}]},
       "size": "fit",
       "nodes": [
@@ -170,7 +170,7 @@ Install with `cargo install --locked regen-cli`, or build from a checkout with `
 | Full | `--all-features` | 221 |
 | Minimal | `--no-default-features` | 32 |
 | Conversion only | `--no-default-features --features yaml,toml,jsonl` | 57 |
-| Documentation tools | `--no-default-features --features documentation` | 140 |
+| Documentation tools | `--no-default-features --features documentation` | 154 |
 
 A missing feature stops the command and tells you what to add. For example, if you see `graph_unavailable`, rebuild with `--features graph`.
 

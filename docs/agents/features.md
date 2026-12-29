@@ -16,7 +16,7 @@ Start with `cargo install --locked regen-cli` to install `regen`, or `cargo buil
 | Full | `--all-features` | Every CLI command, including executable adapters | 221 |
 | Minimal | `--no-default-features` | JSON operations and expert commands | 32 |
 | Conversion only | `--no-default-features --features yaml,toml,jsonl` | JSON, YAML and TOML conversions, JSON Lines and declared inverses | 57 |
-| Documentation tools | `--no-default-features --features documentation` | Guide assembly, site and report rendering, preview, diagrams and TOML | 140 |
+| Documentation tools | `--no-default-features --features documentation` | Guide assembly, site and report rendering, preview, diagrams and TOML | 154 |
 
 If a command needs a missing feature, ReGen exits with code 3 and names the feature to add. See [feature selection](cli.md#feature-selection) for refusal codes.
 
@@ -64,7 +64,7 @@ Follow the diagram from a CLI feature to the features it selects. The tables bel
     {
       "id": "documentation",
       "title": "What documentation selects",
-      "description": "With defaults disabled, documentation selects a build of 140 packages.",
+      "description": "With defaults disabled, documentation selects a build of 154 packages.",
       "layout": {"kind":"architecture","direction":"down"},
       "size": "fit",
       "nodes": [
