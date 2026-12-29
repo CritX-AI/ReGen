@@ -346,11 +346,8 @@ fn borders(frame: Rect) -> [Segment; 4] {
 /// Trim the corners before the solver places labels or reserves any tracks.
 fn stop_before_frame(points: &mut Vec<Point>, frame: Rect) {
     let frame = expanded(frame, 4.);
-    for i in 1..points.len() {
-        let leg = Segment {
-            a: points[i - 1],
-            b: points[i],
-        };
+    for (index, &[a, b]) in points.array_windows().enumerate() {
+        let leg = Segment { a, b };
         if !crosses_box(leg, frame) {
             continue;
         }
@@ -364,11 +361,9 @@ fn stop_before_frame(points: &mut Vec<Point>, frame: Rect) {
         };
         let reach = distance(hit);
         // A turn directly at the boundary can be removed entirely.
-        if reach <= 8. && i > 1 {
-            points.truncate(i);
-        } else {
-            points[i] = along(hit, leg.a, 8_f64.min(reach / 2.));
-            points.truncate(i + 1);
+        points.truncate(index + 1);
+        if reach > 8. || index == 0 {
+            points.push(along(hit, leg.a, 8_f64.min(reach / 2.)));
         }
         break;
     }
@@ -1665,12 +1660,15 @@ pub(super) fn solve(
             obstacles: &obstacles,
             ..*scene
         };
-        let start_lead = lead(a, start, from, reach[index].0);
-        let end_lead = lead(b, end, to, reach[index].1);
+        let &(start_reach, end_reach) = reach
+            .get(index)
+            .ok_or_else(|| invalid("missing route reach"))?;
+        let start_lead = lead(a, start, from, start_reach);
+        let end_lead = lead(b, end, to, end_reach);
         // Keep the stop outside the target. Shorten before solving labels and
         // recording geometry so all outputs agree on the end of the line.
         let end = if matches!(r.end_marker, Marker::Blocked) {
-            lead(b, end, to, if reach[index].1 >= 16.0 { 8.0 } else { 4.0 })
+            lead(b, end, to, if end_reach >= 16.0 { 8.0 } else { 4.0 })
         } else {
             end
         };

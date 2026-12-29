@@ -784,20 +784,38 @@ fn tagged_empty_variants_refuse_unrepresented_fields() {
     );
 }
 
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+fn fixture_object<'a>(
+    data: &'a mut Value,
+    path: &str,
+) -> TestResult<&'a mut serde_json::Map<String, Value>> {
+    data.pointer_mut(path)
+        .and_then(Value::as_object_mut)
+        .ok_or_else(|| format!("missing fixture object at {path}").into())
+}
+
 #[test]
-fn shallow_embeds_keep_bookmarks_and_only_mount_on_request_or_detail() {
+fn shallow_embeds_keep_bookmarks_and_only_mount_on_request_or_detail() -> TestResult {
     let limits = Limits::bounded();
     let mut data = book(vec![view("root", &[("src", None), ("dest", None)])]);
-    data["views"][0]["nodes"][0]["technical"] = json!("critx.inventory/1");
-    data["views"][0]["edges"] = json!([{"id":"send","from":"src","to":"dest"}]);
-    let render = |data: &Value| {
-        let bytes = serde_json::to_vec(data).unwrap();
-        String::from_utf8(
-            render_fragment(&bytes, "doc-diagram-1", None, &limits, &NeverCancel).unwrap(),
-        )
-        .unwrap()
+    fixture_object(&mut data, "/views/0/nodes/0")?
+        .insert("technical".into(), json!("critx.inventory/1"));
+    fixture_object(&mut data, "/views/0")?.insert(
+        "edges".into(),
+        json!([{"id":"send","from":"src","to":"dest"}]),
+    );
+    let render = |data: &Value| -> TestResult<String> {
+        let bytes = serde_json::to_vec(data)?;
+        Ok(String::from_utf8(render_fragment(
+            &bytes,
+            "doc-diagram-1",
+            None,
+            &limits,
+            &NeverCancel,
+        )?)?)
     };
-    let html = render(&data);
+    let html = render(&data)?;
     for marker in [
         r#"<figure class="rgd-static" id="doc-diagram-1">"#,
         r#"id="doc-diagram-1-view-root""#,
@@ -814,25 +832,30 @@ fn shallow_embeds_keep_bookmarks_and_only_mount_on_request_or_detail() {
     }
     for elements in ["nodes", "edges"] {
         let mut annotated = data.clone();
-        annotated["views"][0][elements][0]["notes"] = json!(["Check `--from` before importing."]);
-        let html = render(&annotated);
+        fixture_object(&mut annotated, &format!("/views/0/{elements}/0"))?
+            .insert("notes".into(), json!(["Check `--from` before importing."]));
+        let html = render(&annotated)?;
         assert!(html.contains(r#"class="rgd-book""#));
         assert!(html.contains("Check <code>--from</code> before importing."));
     }
-    data["interactive"] = json!(true);
-    assert!(render(&data).contains(r#"class="rgd-book""#));
-    data.as_object_mut().unwrap().remove("interactive");
-    data["views"][0]["nodes"][0]["description"] = json!("The original source.");
-    data["views"][0]["edges"][0]["description"] = json!("A verified handoff.");
-    let html = render(&data);
+    fixture_object(&mut data, "")?.insert("interactive".into(), json!(true));
+    assert!(render(&data)?.contains(r#"class="rgd-book""#));
+    fixture_object(&mut data, "")?.remove("interactive");
+    fixture_object(&mut data, "/views/0/nodes/0")?
+        .insert("description".into(), json!("The original source."));
+    fixture_object(&mut data, "/views/0/edges/0")?
+        .insert("description".into(), json!("A verified handoff."));
+    let html = render(&data)?;
     assert!(html.contains(r#"class="rgd-static""#));
     assert!(html.contains("The original source.") && html.contains("A verified handoff."));
-    data["views"][0]["edges"][0]["notes"] = json!(["Check the handoff."]);
-    assert!(render(&data).contains(r#"class="rgd-book""#));
-    data["interactive"] = json!(false);
-    assert!(render(&data).contains(r#"class="rgd-static""#));
-    data["interactive"] = Value::Null;
-    assert!(decode(&serde_json::to_vec(&data).unwrap(), &limits, &NeverCancel).is_err());
+    fixture_object(&mut data, "/views/0/edges/0")?
+        .insert("notes".into(), json!(["Check the handoff."]));
+    assert!(render(&data)?.contains(r#"class="rgd-book""#));
+    fixture_object(&mut data, "")?.insert("interactive".into(), json!(false));
+    assert!(render(&data)?.contains(r#"class="rgd-static""#));
+    fixture_object(&mut data, "")?.insert("interactive".into(), Value::Null);
+    assert!(decode(&serde_json::to_vec(&data)?, &limits, &NeverCancel).is_err());
+    Ok(())
 }
 
 #[test]
@@ -876,7 +899,7 @@ fn bubble_fields_round_trip_and_refuse_invalid_weights() -> Result<(), Box<dyn s
 }
 
 #[test]
-fn a_page_figure_repeats_nothing_and_explains_line_styles_once_in_words() {
+fn a_page_figure_repeats_nothing_and_explains_line_styles_once_in_words() -> TestResult {
     let limits = Limits::bounded();
     let render = |book: &Value| {
         String::from_utf8(
@@ -892,7 +915,7 @@ fn a_page_figure_repeats_nothing_and_explains_line_styles_once_in_words() {
         .unwrap()
     };
     let mut plain = book(vec![view("root", &[("first", None), ("second", None)])]);
-    plain["interactive"] = json!(true);
+    fixture_object(&mut plain, "")?.insert("interactive".into(), json!(true));
     plain["views"][0]["edges"] =
         json!([{"id":"hand","from":"first","to":"second","label":"HANDS OVER"}]);
     for (parent, title, details) in [(1, "h2", "h3"), (3, "h4", "h5"), (6, "h6", "h6")] {
@@ -960,13 +983,14 @@ fn a_page_figure_repeats_nothing_and_explains_line_styles_once_in_words() {
     );
     styled["views"][0]["edges"][1]["relation"] = json!("trigger");
     assert!(render(&styled).contains("<li>A dashed line triggers its target.</li></ul>"));
+    Ok(())
 }
 
 #[test]
-fn physical_embedding_preserves_native_geometry_and_explicit_context() {
-    let mut data: Value = serde_json::from_slice(&source()).unwrap();
-    data["interactive"] = json!(true);
-    let bytes = serde_json::to_vec(&data).unwrap();
+fn physical_embedding_preserves_native_geometry_and_explicit_context() -> TestResult {
+    let mut data: Value = serde_json::from_slice(&source())?;
+    fixture_object(&mut data, "")?.insert("interactive".into(), json!(true));
+    let bytes = serde_json::to_vec(&data)?;
     let original = bytes.clone();
     let context: crate::viewport::Context = serde_json::from_str(r#"{"defaults":{"labels":"compact","minimap":false},"views":{"root":{"minimap":true,"expanded":true}}}"#).unwrap();
     let fragment = render_fragment_with_context(
@@ -1011,10 +1035,11 @@ fn physical_embedding_preserves_native_geometry_and_explicit_context() {
         }
     });
     assert!(saw_svg && saw_options);
+    Ok(())
 }
 
 #[test]
-fn every_family_keeps_full_world_geometry_in_a_responsive_embedding() {
+fn every_family_keeps_full_world_geometry_in_a_responsive_embedding() -> TestResult {
     let sources: [&[u8]; 15] = [
         include_bytes!("../../../../examples/diagrams/graph/architecture.json"),
         include_bytes!("../../../../examples/diagrams/graph/flowchart.json"),
@@ -1036,89 +1061,119 @@ fn every_family_keeps_full_world_geometry_in_a_responsive_embedding() {
         .into_iter()
         .chain(ENGINEERING.iter().map(|(_, data)| *data))
     {
-        let admitted = decode(source, &Limits::bounded(), &NeverCancel).unwrap();
-        let fragment =
-            render_fragment(source, "family", None, &Limits::bounded(), &NeverCancel).unwrap();
-        let parsed = crate::html::parse(
-            &fragment,
-            "family",
-            &ParsePolicy::document_recovery(),
-            &Limits::bounded(),
-            &NeverCancel,
-        )
-        .unwrap();
-        let mut canvases = 0;
-        let mut components = 0;
-        let mut relations = 0;
-        visit(parsed.tree(), &mut |node| {
-            if attribute(node, "class") == Some("rgd-svg") {
-                assert!(attribute(node, "style").is_none());
-                assert!(attribute(node, "width").is_some() && attribute(node, "height").is_some());
-                // Every view has exactly one widest arrangement; narrower ones may follow it.
-                if attribute(node, "data-rgd-arrangement") == Some("0") {
-                    canvases += 1;
-                }
-            }
-            if attribute(node, "data-detail-node").is_some() {
-                components += 1;
-            }
-            if attribute(node, "data-detail-edge").is_some() {
-                relations += 1;
-            }
-        });
-        assert_eq!(canvases, admitted.views.len());
-        assert_eq!(
-            components,
-            admitted
-                .views
-                .iter()
-                .map(|view| view.nodes.len())
-                .sum::<usize>()
-        );
-        assert_eq!(
-            relations,
-            admitted
-                .views
-                .iter()
-                .map(|view| view.edges.len())
-                .sum::<usize>()
-        );
-        let config: Config = serde_json::from_slice(br#"{"format":"regen.diagram-config/1","theme":"critx-ai-2026","appearance":"light","view":null}"#).unwrap();
-        for view in &admitted.views {
-            let context = PreviewContext {
-                format:"regen.diagram-view/1".into(), view:view.id.clone(),
-                selection:view.nodes.first().map(|node| palette::Selection::Node{id:node.id.clone()}),
-                appearance:Appearance::Light,
-                presentation:Some(serde_json::from_value(json!({"labels":"compact","relations":false,"minimap":true,"inspector":true,"framing":"focus","expanded":true})).unwrap()),
-            };
-            let preview =
-                render_view_preview(source, &config, &context, &Limits::bounded(), &NeverCancel)
-                    .unwrap();
-            let viewport = &preview.mapping["viewport"];
-            let width = viewport["width"].as_u64().unwrap();
-            let height = viewport["height"].as_u64().unwrap();
-            assert!((160..=8192).contains(&width) && (160..=8192).contains(&height));
-            assert_eq!(viewport["box_unit"], "hundredth_px");
-            assert_eq!(
-                viewport["targets"].as_array().unwrap().len(),
-                view.nodes.len()
-            );
-            assert!(!viewport["selection_boxes"].as_array().unwrap().is_empty());
-            let image = std::str::from_utf8(&preview.svg).unwrap();
-            assert!(image.contains(&format!("viewBox=\"0 0 {width} {height}\"")));
-            assert!(
-                image.contains("data-rgv-labels=\"compact\"")
-                    && image.contains("data-rgv-relations=\"false\"")
-            );
-            assert!(
-                !image.contains("<script")
-                    && !image.contains("<a ")
-                    && !image.contains("<foreignObject")
-            );
-            let html = std::str::from_utf8(&preview.html).unwrap();
-            assert!(!html.contains("<template") && html.contains("script-src 'none'"));
-        }
+        let admitted = decode(source, &Limits::bounded(), &NeverCancel)?;
+        check_family_embedding(source, &admitted)?;
+        check_family_previews(source, &admitted)?;
     }
+    Ok(())
+}
+
+fn check_family_embedding(source: &[u8], admitted: &Book) -> TestResult {
+    let fragment = render_fragment(source, "family", None, &Limits::bounded(), &NeverCancel)?;
+    let parsed = crate::html::parse(
+        &fragment,
+        "family",
+        &ParsePolicy::document_recovery(),
+        &Limits::bounded(),
+        &NeverCancel,
+    )?;
+    let mut canvases = 0;
+    let mut components = 0;
+    let mut relations = 0;
+    visit(parsed.tree(), &mut |node| {
+        if attribute(node, "class") == Some("rgd-svg") {
+            assert!(attribute(node, "style").is_none());
+            assert!(attribute(node, "width").is_some() && attribute(node, "height").is_some());
+            // Every view has exactly one widest arrangement; narrower ones may follow it.
+            if attribute(node, "data-rgd-arrangement") == Some("0") {
+                canvases += 1;
+            }
+        }
+        if attribute(node, "data-detail-node").is_some() {
+            components += 1;
+        }
+        if attribute(node, "data-detail-edge").is_some() {
+            relations += 1;
+        }
+    });
+    assert_eq!(canvases, admitted.views.len());
+    assert_eq!(
+        components,
+        admitted
+            .views
+            .iter()
+            .map(|view| view.nodes.len())
+            .sum::<usize>()
+    );
+    assert_eq!(
+        relations,
+        admitted
+            .views
+            .iter()
+            .map(|view| view.edges.len())
+            .sum::<usize>()
+    );
+    Ok(())
+}
+
+fn check_family_previews(source: &[u8], admitted: &Book) -> TestResult {
+    let config: Config = serde_json::from_slice(br#"{"format":"regen.diagram-config/1","theme":"critx-ai-2026","appearance":"light","view":null}"#)?;
+    for view in &admitted.views {
+        let context = PreviewContext {
+            format: "regen.diagram-view/1".into(),
+            view: view.id.clone(),
+            selection: view.nodes.first().map(|node| palette::Selection::Node {
+                id: node.id.clone(),
+            }),
+            appearance: Appearance::Light,
+            presentation: Some(serde_json::from_value(
+                json!({"labels":"compact","relations":false,"minimap":true,"inspector":true,"framing":"focus","expanded":true}),
+            )?),
+        };
+        let preview =
+            render_view_preview(source, &config, &context, &Limits::bounded(), &NeverCancel)?;
+        let viewport = preview.mapping.get("viewport").ok_or("missing viewport")?;
+        let width = viewport
+            .get("width")
+            .and_then(Value::as_u64)
+            .ok_or("missing width")?;
+        let height = viewport
+            .get("height")
+            .and_then(Value::as_u64)
+            .ok_or("missing height")?;
+        assert!((160..=8192).contains(&width) && (160..=8192).contains(&height));
+        assert_eq!(
+            viewport.get("box_unit").and_then(Value::as_str),
+            Some("hundredth_px")
+        );
+        assert_eq!(
+            viewport
+                .get("targets")
+                .and_then(Value::as_array)
+                .ok_or("missing targets")?
+                .len(),
+            view.nodes.len()
+        );
+        viewport
+            .get("selection_boxes")
+            .and_then(Value::as_array)
+            .and_then(|boxes| boxes.first())
+            .ok_or("missing selection box")?;
+        let image = std::str::from_utf8(&preview.svg)?;
+        assert!(image.contains(&format!("viewBox=\"0 0 {width} {height}\"")));
+        assert!(
+            image.contains("data-rgv-labels=\"compact\"")
+                && image.contains("data-rgv-relations=\"false\"")
+        );
+        assert!(
+            !image.contains("<script")
+                && !image.contains("<a ")
+                && !image.contains("<foreignObject")
+        );
+        let html = std::str::from_utf8(&preview.html)?;
+        assert!(!html.contains("<template") && html.contains("script-src 'none'"));
+    }
+    Ok(())
 }
 
 const CASE: &[u8] =
@@ -1556,20 +1611,30 @@ fn assurance_case_schema_and_admission_cover_every_gsn_element_and_a_shared_solu
         schema["$defs"]["edge"]["properties"]["defeated"]["type"],
         "boolean"
     );
-    let view = &schema["$defs"]["view"];
-    let budgets = view["oneOf"].as_array().unwrap();
-    let cases = budgets
-        .iter()
-        .find(|b| b["properties"]["layout"]["properties"]["kind"]["const"] == "assurance_case")
-        .unwrap();
-    assert_eq!(cases["properties"]["nodes"]["maxItems"], 12);
-    assert_eq!(cases["properties"]["edges"]["maxItems"], 16);
-    let ordinary = budgets
-        .iter()
-        .find(|b| b["properties"]["layout"]["properties"]["kind"]["enum"].is_array())
-        .unwrap();
-    assert_eq!(ordinary["properties"]["nodes"]["maxItems"], 9);
-    assert_eq!(ordinary["properties"]["edges"]["maxItems"], 12);
+    let mut budgets = schema
+        .pointer("/$defs/view/oneOf")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten();
+    let cases = budgets.clone().find(|b| {
+        b.pointer("/properties/layout/properties/kind/const")
+            .and_then(Value::as_str)
+            == Some("assurance_case")
+    });
+    let ordinary = budgets.find(|b| {
+        b.pointer("/properties/layout/properties/kind/enum")
+            .is_some_and(Value::is_array)
+    });
+    for (budget, nodes, edges) in [(cases, 12, 16), (ordinary, 9, 12)] {
+        assert_eq!(
+            budget.and_then(|b| b.pointer("/properties/nodes/maxItems")),
+            Some(&json!(nodes))
+        );
+        assert_eq!(
+            budget.and_then(|b| b.pointer("/properties/edges/maxItems")),
+            Some(&json!(edges))
+        );
+    }
     assert_eq!(
         schema["$defs"]["evidence"]["required"],
         json!(["path", "sha256", "kind"])
@@ -2889,27 +2954,51 @@ pub(super) const ENGINEERING: [(&str, &[u8]); 9] = [
     ),
 ];
 
-fn example(kind: &str) -> Value {
-    serde_json::from_slice(ENGINEERING.iter().find(|(k, _)| *k == kind).unwrap().1).unwrap()
+fn example(kind: &str) -> TestResult<Value> {
+    let (_, source) = ENGINEERING
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .ok_or("missing example")?;
+    Ok(serde_json::from_slice(source)?)
+}
+
+fn check_ribbon(path: &Value) -> TestResult {
+    assert_eq!(path.get("kind").and_then(Value::as_str), Some("ribbon"));
+    let thickness = path
+        .pointer("/data/thickness")
+        .and_then(Value::as_f64)
+        .ok_or("missing thickness")?;
+    assert!(thickness >= 4.);
+    let d = path
+        .pointer("/data/d")
+        .and_then(Value::as_str)
+        .ok_or("missing ribbon path")?;
+    let coords = d
+        .split_ascii_whitespace()
+        .map(|s| s.trim_start_matches(['M', 'C', 'L']))
+        .filter(|s| *s != "Z")
+        .map(str::parse::<f64>)
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(coords.len(), 16);
+    for &[x, y, cx, cy, dx, dy, end_x, end_y] in coords.as_chunks().0 {
+        let mid = x.midpoint(end_x);
+        assert_eq!((cx, cy), (mid, y));
+        assert_eq!((dx, dy), (mid, end_y));
+    }
+    Ok(())
 }
 
 #[test]
-fn engineering_views_keep_closed_records_and_selectable_geometry() {
+fn engineering_views_keep_closed_records_and_selectable_geometry() -> TestResult {
     let limits = Limits::bounded();
-    let schema: Value = serde_json::from_slice(DATA_SCHEMA).unwrap();
+    let schema: Value = serde_json::from_slice(DATA_SCHEMA)?;
     for (kind, source) in ENGINEERING {
-        let book = decode(source, &limits, &NeverCancel).unwrap();
-        let raw: Value = serde_json::from_slice(source).unwrap();
-        conforms(&schema, &schema, &raw, kind).unwrap();
-        let bytes = serde_json::to_vec(&book).unwrap();
-        conforms(
-            &schema,
-            &schema,
-            &serde_json::from_slice(&bytes).unwrap(),
-            kind,
-        )
-        .unwrap();
-        let view = &book.views[0];
+        let book = decode(source, &limits, &NeverCancel)?;
+        let raw: Value = serde_json::from_slice(source)?;
+        conforms(&schema, &schema, &raw, kind)?;
+        let bytes = serde_json::to_vec(&book)?;
+        conforms(&schema, &schema, &serde_json::from_slice(&bytes)?, kind)?;
+        let view = book.views.first().ok_or("missing example view")?;
         assert_eq!(view.layout.kind(), kind);
         let drawing = draw(
             view,
@@ -2917,66 +3006,63 @@ fn engineering_views_keep_closed_records_and_selectable_geometry() {
             &limits,
             &NeverCancel,
             canvas::DrawMode::INTERACTIVE,
-        )
-        .unwrap();
-        let svg = std::str::from_utf8(&drawing.svg).unwrap();
+        )?;
+        let svg = std::str::from_utf8(&drawing.svg)?;
         let geometry = &drawing.geometry;
-        let nodes = geometry["nodes"].as_array().unwrap();
-        let paths = geometry["paths"].as_array().unwrap();
+        let nodes = geometry
+            .get("nodes")
+            .and_then(Value::as_array)
+            .ok_or("missing nodes")?;
+        let paths = geometry
+            .get("paths")
+            .and_then(Value::as_array)
+            .ok_or("missing paths")?;
         assert_eq!(nodes.len(), view.nodes.len());
         assert_eq!(paths.len(), view.edges.len());
         for node in &view.nodes {
-            let item = nodes.iter().find(|n| n["id"] == node.id).unwrap();
+            let item = nodes
+                .iter()
+                .find(|n| n.get("id").and_then(Value::as_str) == Some(&node.id))
+                .ok_or("missing node")?;
+            let bounds = item.get("bounds").ok_or("missing bounds")?;
             for key in ["x", "y", "width", "height"] {
-                assert_eq!(
-                    item["bounds"][key].as_u64().unwrap() % 400,
-                    0,
-                    "{kind} {} {key}",
-                    node.id
-                );
+                let value = bounds
+                    .get(key)
+                    .and_then(Value::as_u64)
+                    .ok_or("missing bound")?;
+                assert_eq!(value % 400, 0, "{kind} {} {key}", node.id);
             }
             let start = format!("data-node=\"{}\"", node.id);
-            let group = svg
-                .split_once(&start)
-                .unwrap()
-                .1
-                .split_once("</a>")
-                .unwrap()
-                .0;
+            let (_, rest) = svg.split_once(&start).ok_or("missing node link")?;
+            let (group, _) = rest.split_once("</a>").ok_or("unclosed node link")?;
             assert!(group.contains("class=\"rgd-name\""));
         }
         for edge in &view.edges {
             assert!(svg.contains(&format!("data-edge=\"{}\"", edge.id)));
-            let p = paths.iter().find(|p| p["id"] == edge.id).unwrap();
+            let path = paths
+                .iter()
+                .find(|p| p.get("id").and_then(Value::as_str) == Some(&edge.id))
+                .ok_or("missing edge path")?;
             if kind == "sankey" {
-                assert_eq!(p["kind"], "ribbon");
-                assert!(p["data"]["thickness"].as_f64().unwrap() >= 4.);
-                let d = p["data"]["d"].as_str().unwrap();
-                let coords = d
-                    .split_ascii_whitespace()
-                    .map(|s| s.trim_start_matches(['M', 'C', 'L']))
-                    .filter(|s| *s != "Z")
-                    .map(|s| s.parse::<f64>().unwrap())
-                    .collect::<Vec<_>>();
-                assert_eq!(coords.len(), 16);
-                for i in [0, 8] {
-                    assert_eq!(coords[i + 1], coords[i + 3]);
-                    assert_eq!(coords[i + 5], coords[i + 7]);
-                    assert_eq!(coords[i + 2], coords[i + 4]);
-                    assert_eq!(coords[i + 2], coords[i].midpoint(coords[i + 6]));
-                }
+                check_ribbon(path)?;
             } else {
-                let points = p["data"]["points"].as_array().unwrap();
+                let points = path
+                    .pointer("/data/points")
+                    .and_then(Value::as_array)
+                    .ok_or("missing path points")?;
                 assert!(points.len() >= 2);
-                for pair in points.windows(2) {
-                    assert!(pair[0]["x"] == pair[1]["x"] || pair[0]["y"] == pair[1]["y"]);
+                for [a, b] in points.array_windows() {
+                    assert!(a.get("x") == b.get("x") || a.get("y") == b.get("y"));
                 }
             }
         }
-        let html = String::from_utf8(
-            render_fragment(&bytes, "sample", None, &limits, &NeverCancel).unwrap(),
-        )
-        .unwrap();
+        let html = String::from_utf8(render_fragment(
+            &bytes,
+            "sample",
+            None,
+            &limits,
+            &NeverCancel,
+        )?)?;
         for word in match kind {
             "sequence" => vec!["ALT [cache valid]", "Asynchronous message", "-open)"],
             "steps" => vec!["Step 03 of 4"],
@@ -2999,10 +3085,11 @@ fn engineering_views_keep_closed_records_and_selectable_geometry() {
             assert!(html.contains(word), "{kind} lacks {word}");
         }
     }
+    Ok(())
 }
 
 #[test]
-fn engineering_admission_refuses_gaps_wrong_graphs_and_irrelevant_fields() {
+fn engineering_admission_refuses_gaps_wrong_graphs_and_irrelevant_fields() -> TestResult {
     for (kind, at, value) in [
         (
             "sequence",
@@ -3066,107 +3153,127 @@ fn engineering_admission_refuses_gaps_wrong_graphs_and_irrelevant_fields() {
         ("fault_tree", "/nodes/1/data/gate/of", json!(2)),
         ("fault_tree", "/edges/1/to", json!("miss")),
     ] {
-        let mut book = example(kind);
-        let (prefix, key) = at.rsplit_once('/').unwrap();
-        book["views"][0].pointer_mut(prefix).unwrap()[key] = value;
+        let mut book = example(kind)?;
+        let (prefix, key) = at.rsplit_once('/').ok_or("bad example path")?;
+        fixture_object(&mut book, &format!("/views/0{prefix}"))?.insert(key.into(), value);
         let err = decode(
-            &serde_json::to_vec(&book).unwrap(),
+            &serde_json::to_vec(&book)?,
             &Limits::bounded(),
             &NeverCancel,
         )
-        .unwrap_err();
+        .err()
+        .ok_or_else(|| format!("{kind} admitted {at}"))?;
         assert_eq!(err.disposition, Disposition::InvalidInput, "{kind} {at}");
     }
+    Ok(())
 }
 
 #[test]
-fn step_numbers_have_their_own_box_and_a_sixteen_pixel_gutter() {
+fn step_numbers_have_their_own_box_and_a_sixteen_pixel_gutter() -> TestResult {
     for direction in ["right", "down"] {
-        let mut data = example("steps");
-        data["views"][0]["layout"]["direction"] = json!(direction);
+        let mut data = example("steps")?;
+        fixture_object(&mut data, "/views/0/layout")?.insert("direction".into(), json!(direction));
         let html = render_fragment(
-            &serde_json::to_vec(&data).unwrap(),
+            &serde_json::to_vec(&data)?,
             "procedure",
             None,
             &Limits::bounded(),
             &NeverCancel,
-        )
-        .unwrap();
+        )?;
         let dom = crate::html::parse(
             &html,
             "steps",
             &ParsePolicy::document_recovery(),
             &Limits::bounded(),
             &NeverCancel,
-        )
-        .unwrap();
+        )?;
         let mut boxes = Vec::new();
         visit(dom.tree(), &mut |node| {
             if attribute(node, "data-role") == Some("bounds") {
                 boxes.push(
                     ["x", "y", "width", "height"]
-                        .map(|key| attribute(node, key).unwrap().parse::<u32>().unwrap()),
+                        .map(|key| attribute(node, key)?.parse::<u32>().ok()),
                 );
             }
         });
         assert_eq!(boxes.len(), 8);
-        for pair in boxes.chunks_exact(2) {
-            let [x, y, w, h] = pair[0];
+        let first = boxes.first().ok_or("missing steps")?;
+        for [number, body] in boxes.as_chunks().0 {
+            let [Some(x), Some(y), Some(w), Some(h)] = *number else {
+                return Err("invalid number bounds".into());
+            };
             assert_eq!(w, 56);
-            assert_eq!((pair[1][0], pair[1][1], pair[1][3]), (x + w + 16, y, h));
+            let [Some(left), Some(top), Some(_), Some(height)] = *body else {
+                return Err("invalid body bounds".into());
+            };
+            assert_eq!((left, top, height), (x + w + 16, y, h));
             if direction == "down" {
-                assert_eq!(x, boxes[0][0]);
+                assert_eq!(Some(x), first[0]);
             } else {
-                assert_eq!(y, boxes[0][1]);
+                assert_eq!(Some(y), first[1]);
             }
         }
     }
+    Ok(())
 }
 
 #[test]
-fn vertical_steps_keep_the_return_loop_and_packet_limits_are_layout_specific() {
-    let mut steps = example("steps");
-    let v = &mut steps["views"][0];
-    v["layout"]["direction"] = json!("down");
-    v["edges"] = json!([
-        {"id":"a","from":"zero","to":"sample"},
-        {"id":"b","from":"sample","to":"fit"},
-        {"id":"c","from":"fit","to":"check"},
-        {"id":"again","from":"check","to":"zero"}
-    ]);
-    let html = String::from_utf8(
-        render_fragment(
-            &serde_json::to_vec(&steps).unwrap(),
-            "steps",
-            None,
-            &Limits::bounded(),
-            &NeverCancel,
-        )
-        .unwrap(),
-    )
-    .unwrap();
+fn vertical_steps_keep_the_return_loop_and_packet_limits_are_layout_specific() -> TestResult {
+    let mut steps = example("steps")?;
+    fixture_object(&mut steps, "/views/0/layout")?.insert("direction".into(), json!("down"));
+    fixture_object(&mut steps, "/views/0")?.insert(
+        "edges".into(),
+        json!([
+            {"id":"a","from":"zero","to":"sample"},
+            {"id":"b","from":"sample","to":"fit"},
+            {"id":"c","from":"fit","to":"check"},
+            {"id":"again","from":"check","to":"zero"}
+        ]),
+    );
+    let html = String::from_utf8(render_fragment(
+        &serde_json::to_vec(&steps)?,
+        "steps",
+        None,
+        &Limits::bounded(),
+        &NeverCancel,
+    )?)?;
     assert!(html.contains("width=\"56\""));
     assert!(html.contains("data-edge=\"again\""));
-    let mut packet = example("packet_structure");
-    let v = &mut packet["views"][0];
-    v["layout"]["bits_per_row"] = json!(64);
-    v["nodes"]=Value::Array((0..16).rev().map(|i|json!({"id":format!("f{i}"),"label":"Flag","data":{"kind":"bit_field","bit_offset":i*4,"bit_width":4}})).collect());
-    let schema: Value = serde_json::from_slice(DATA_SCHEMA).unwrap();
-    conforms(&schema, &schema, &packet, "packet").unwrap();
-    let bytes = serde_json::to_vec(&packet).unwrap();
-    let html = String::from_utf8(
-        render_fragment(&bytes, "bits", None, &Limits::bounded(), &NeverCancel).unwrap(),
-    )
-    .unwrap();
+    let mut packet = example("packet_structure")?;
+    fixture_object(&mut packet, "/views/0/layout")?.insert("bits_per_row".into(), json!(64));
+    let fields = (0..16)
+        .rev()
+        .map(|i| {
+            json!({
+                "id":format!("f{i}"),"label":"Flag",
+                "data":{"kind":"bit_field","bit_offset":i*4,"bit_width":4}
+            })
+        })
+        .collect();
+    fixture_object(&mut packet, "/views/0")?.insert("nodes".into(), Value::Array(fields));
+    let schema: Value = serde_json::from_slice(DATA_SCHEMA)?;
+    conforms(&schema, &schema, &packet, "packet")?;
+    let bytes = serde_json::to_vec(&packet)?;
+    let html = String::from_utf8(render_fragment(
+        &bytes,
+        "bits",
+        None,
+        &Limits::bounded(),
+        &NeverCancel,
+    )?)?;
     assert!(html.contains("60–63 / 4b"));
-    packet["views"][0]["size"] = json!("doc_inline");
-    packet["views"][0]["nodes"][0]["label"] = json!("Long field name that needs a wider grid");
+    fixture_object(&mut packet, "/views/0")?.insert("size".into(), json!("doc_inline"));
+    fixture_object(&mut packet, "/views/0/nodes/0")?.insert(
+        "label".into(),
+        json!("Long field name that needs a wider grid"),
+    );
     assert!(
         decode(
-            &serde_json::to_vec(&packet).unwrap(),
+            &serde_json::to_vec(&packet)?,
             &Limits::bounded(),
             &NeverCancel
         )
         .is_err()
     );
+    Ok(())
 }
