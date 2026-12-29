@@ -24,7 +24,7 @@ pub(super) fn tables() -> &'static [Adapter] {
                 held_by: &[HeldBy {
                     test: "ordered_record_tables",
                     file: "crates/regen-cli/tests/support/chains.rs",
-                    corpus: "TOML records and ordered CSV",
+                    corpus: "TOML records and ordered CSV and TSV",
                 }],
             })
             .collect()
@@ -52,8 +52,10 @@ pub(super) fn convert(
         Profile::Jsonl => crate::jsonl::Document::parse_with_cancel(bytes, limits, cancel)?
             .to_json_checked(limits, cancel)?,
         #[cfg(feature = "csv")]
-        Profile::Csv => crate::csv::Document::parse(bytes, limits, cancel)?
-            .to_json(false, false, limits, cancel)?,
+        Profile::Csv | Profile::Tsv => {
+            crate::csv::Document::parse_as(source, bytes, limits, cancel)?
+                .to_json(false, false, limits, cancel)?
+        }
         _ => return Err(invalid()),
     };
     let doc = Document::parse_with_cancel(&json, limits, cancel)?;
@@ -93,8 +95,14 @@ pub(super) fn convert(
             crate::jsonl::from_json_checked(&array, limits, cancel)?
         }
         #[cfg(feature = "csv")]
-        Profile::Csv => {
-            return crate::csv::from_json(slice(records.span.clone())?, lf, limits, cancel);
+        Profile::Csv | Profile::Tsv => {
+            return crate::csv::from_json_as(
+                target,
+                slice(records.span.clone())?,
+                lf,
+                limits,
+                cancel,
+            );
         }
         _ => return Err(invalid()),
     };

@@ -13,11 +13,11 @@ regen --version
 Without a compiler, [install the full executable with cargo-binstall or run the container](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable).
 
 The default installation includes the document formats (JSON, YAML, TOML,
-JSON Lines, CSV, CommonMark, HTML fragments, front matter, XML, XHTML, SQL dumps,
+JSON Lines, CSV, TSV, CommonMark, HTML fragments, front matter, XML, XHTML, SQL dumps,
 ReqIF, Sphinx-Needs, and SysML v2 text and API arrays), offline deployment and
 orchestration review (`workload`: ten bidirectional formats — Compose,
 Kubernetes, Pod, NixOS OCI, Podman Quadlet, Ansible, Terraform/OpenTofu HCL,
-Puppet, Chef, and Salt — across 90 directed pairs with `--trace` byte-span
+Puppet, Chef, and Salt — with `--trace` byte-span
 traceability, stack obligations, and manifest or plan rollout analysis),
 sites, reports, guides, graphs, diagrams with SVG and PNG export, and `regen mcp`.
 Local executable adapters require `--features executable`. XML readers never fetch
@@ -260,13 +260,13 @@ The default build enables every feature below except `executable`; combine
 
 | Feature | Adds |
 | --- | --- |
-| `jsonl`, `yaml`, `toml`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json` | Explicit format normalization and conversion routes (all enabled by default) |
+| `jsonl`, `yaml`, `toml`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json` | Format normalization and conversion routes. The `csv` feature includes TSV. |
 | `site`, `scss` | `render` for an ordinary JSON object/template, `site` for page/locale/routing composition, and Sass compilation |
 | `graph` | Read-only graph presentation over supplied data (`regen graph`) |
 | `watch`, `watch-http` | Document/site source watch and output-only loopback preview (`preview`, `watch --http`, `inspect`) |
 | `diagram`, `diagram-png` | `regen diagram`, `regen gsn`, `measure --explore`, and PNG export |
 | `imports` | `requirement-set` and `map` for specifications, tool reports, `telemetry-csv` measurements and `instrumentation-jsonl` traces. Run `regen map --help` for the full list of readers. |
-| `workload` | Offline 5-format deployment projection (`compose`, `k8s`, `pod`, `nixos`, `quadlet`), stack obligations, and manifest/plan rollout analysis (enabled by default) |
+| `workload` | Offline deployment projection, stack obligations, and manifest/plan rollout analysis (enabled by default) |
 | `evidence-zip` | Complete run archives (`--evidence complete` and `regen evidence`) |
 | `mcp` | `regen mcp`: the operations of `regen capabilities` as twelve MCP tools; adds no dependency |
 | `documentation`, `highlight`, `fonts` | `documentation`, `docs-dev`, syntax highlighting, and bundled machine-text fonts |

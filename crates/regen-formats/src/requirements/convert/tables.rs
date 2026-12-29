@@ -23,6 +23,7 @@ fn profile(id: &str) -> Profile {
     [
         Profile::Json,
         Profile::Csv,
+        Profile::Tsv,
         Profile::Jsonl,
         Profile::Toml,
         Profile::Reqif,
@@ -126,7 +127,7 @@ pub(super) fn all() -> &'static [&'static Adapter] {
             twin!("requirements-to-json-records"),
         ]);
         #[cfg(feature = "csv")]
-        all.push(twin!("csv-table-to-requirements"));
+        all.extend([twin!("csv-table-to-requirements"), twin!("tsv-table-to-requirements")]);
         #[cfg(feature = "jsonl")]
         all.push(twin!("jsonl-table-to-requirements"));
         all

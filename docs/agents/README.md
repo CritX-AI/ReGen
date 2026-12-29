@@ -103,7 +103,7 @@ Use this directory when you know which contract you need.
 
 ### Formats and measurement
 
-- [Format profiles and providers](formats.md): features, profiles, per-format behavior, conversion matrix, refusals, writer bytes, upstream suites and requirements formats.
+- [Format profiles and providers](formats.md): features, profiles, per-format behavior, supported conversions, refusals, writer bytes, upstream suites and requirements formats.
 - [Transformation metrics](metrics.md): `regen rules`, `regen model`, `regen measure`, supplied candidates and element lists, rule traces, metric definitions, records and limits on interpretation.
 - [Evidence and authority](evidence.md): what each record establishes; who may act.
 - [Assurance experiments](assurance.md): stages, report roles, dimensions, isolation, `executable-assure`, JSON value and spelling cases.

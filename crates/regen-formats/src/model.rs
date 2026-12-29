@@ -133,6 +133,14 @@ pub fn declared_beside(profile: Profile, peer: Option<Profile>) -> Option<Model>
             ("csv/name", "name"),
             ("csv/field", "string"),
         ],
+        #[cfg(feature = "csv")]
+        Profile::Tsv => &[
+            ("document", "document"),
+            ("tsv/table", "sequence"),
+            ("tsv/record", "map"),
+            ("tsv/name", "name"),
+            ("tsv/field", "string"),
+        ],
         #[cfg(feature = "jsonl")]
         Profile::Jsonl => &[
             ("document", "document"),

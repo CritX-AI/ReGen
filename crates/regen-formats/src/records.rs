@@ -37,6 +37,7 @@ pub const fn addressed(profile: crate::Profile) -> bool {
             | crate::Profile::Toml
             | crate::Profile::Jsonl
             | crate::Profile::Csv
+            | crate::Profile::Tsv
             | crate::Profile::Xml
             | crate::Profile::Xhtml
             | crate::Profile::Html

@@ -654,7 +654,11 @@ fn the_tables_of_this_build_are_their_twins() {
         + usize::from(cfg!(all(feature = "sysml-json", feature = "rst"))) * 2;
     assert_eq!(
         registered.len(),
-        pairs + api + 3 + usize::from(cfg!(feature = "csv")) + usize::from(cfg!(feature = "jsonl"))
+        pairs
+            + api
+            + 3
+            + 2 * usize::from(cfg!(feature = "csv"))
+            + usize::from(cfg!(feature = "jsonl"))
     );
     for adapter in registered {
         let (compiled, twin) = (Table::of(adapter), table(adapter.id));

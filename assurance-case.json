@@ -3,11 +3,11 @@
   "case": {
     "id": "regen",
     "title": "ReGen 2.2 conversion and delivery assurance case",
-    "subject": "ReGen 2.2 conversion across 37 matrix profiles and three additional readers, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
+    "subject": "ReGen 2.2 format conversions, checked chains, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 43,
-      "predecessor_sha256": "sha256:85fca899c4221768c9ae0b39a9c3546e40c0b1550a80951b4a03382091ae4277"
+      "number": 44,
+      "predecessor_sha256": "sha256:553ae70884c9ccce08a6a44207ed97a4d63f848f671d700e64d32a363c6edcfc"
     },
     "modules": []
   },
@@ -56,15 +56,15 @@
         },
         {
           "path": "crates/regen-cli/tests/in_process/mcp.rs",
-          "sha256": "sha256:91e0592bdce1f9585d79a77f4aabcaa94406ae2fa79382dcda70b03aa8faa868"
+          "sha256": "sha256:c8643639468c3f7c34789f4a52af4ebda4d834cfc6469b4afb20f5b0a43f9a11"
         },
         {
           "path": "crates/regen-formats/src/route/formal.rs",
-          "sha256": "sha256:18c689a20456d20bda2f92887402bca6cbbe5a28aeb9c9a19c9bc280f4633bee"
+          "sha256": "sha256:72199bc222a9a83ec0dd5141c584a905ec2e9ccc4192137b316cf9824bc36d6e"
         },
         {
           "path": "docs/data/format-matrix.json",
-          "sha256": "sha256:a514f4928945b6ed1e5877034f9eba81c172049f2cb7a0f6bf7854f651c1ccc8"
+          "sha256": "sha256:ae6d0f671276b7b94bf0258d4d587a62aaba0ab40889ec6cf75150cbf5f7d327"
         }
       ],
       "status": "supported",
@@ -174,7 +174,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/measure.rs",
-        "sha256": "sha256:aecb2024bf4f9bc33481aecd32a68ca9439ef8dcd5a500fbedc18163fa1d7c4d",
+        "sha256": "sha256:aba4d2440cb9547e096f79de372674eb020125fb6399a7b068901c94897cae91",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -201,7 +201,7 @@
       "id": "G4",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "The tested site copies assets exactly and its incremental rebuild matches the cold build. The guide covers 37 matrix profiles and three additional readers. The landing page and deployment chapter share a measured case and its element trace. Both starter templates use system fonts and omit brand artwork.",
+      "statement": "The tested site copies assets exactly and its incremental rebuild matches the cold build. The guide covers the configured conversion profiles and additional readers. The landing page and deployment chapter share a measured case and its element trace. Both starter templates use system fonts and omit brand artwork.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -245,7 +245,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "scripts/check_guide_pages.py",
-        "sha256": "sha256:5df5f5a0813e7119df3d47267eb8612d760dccc3a0372ef39026f70291e35a15",
+        "sha256": "sha256:8ff1954f8a29b2fe47633b104c665a641b876d001804dfb641114df7258f7ff7",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -370,7 +370,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/in_process/mcp_parity.rs",
-        "sha256": "sha256:6544bcadbfca6e3f1c31eea8f34d2758b015e5d61e5cd216ead17227049c3ada",
+        "sha256": "sha256:8779e18b2089b7aee771c5590acdc5413a69d32ecd21dce7cabf355cef34a500",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -385,7 +385,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/plain_stream.rs",
-        "sha256": "sha256:77c19e3fd019489ed535d3d71caef2e140aa5126f655959f99575cbff3c96330",
+        "sha256": "sha256:45807991428a8688f14684dd6b3c8bd362d2dcc36248b0a8cebf9899345cd3ac",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -480,7 +480,7 @@
         },
         {
           "path": "crates/regen-formats/tests/workload_spec.rs",
-          "sha256": "sha256:2f87bac452596d5099457f0914283e706cdb65466735f37a44b174846f647d64"
+          "sha256": "sha256:e77488e9f2f8b705d0c8130461315be11fb795715553c72df8f1b3a54962f12c"
         },
         {
           "path": "proofs/lean/stack.json",
@@ -542,7 +542,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/projects.rs",
-        "sha256": "sha256:5ec79674b7caabdfc973e203508802224af7acae8d37e2a60ede33634cc672e4",
+        "sha256": "sha256:7d3970f468b57ed3a59b4007be09db8ebfc6c166cdce44064b7d3753f04cc413",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -572,7 +572,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/formats.rs",
-        "sha256": "sha256:b64298e804d8b35898f338a975c5796b90852377b8e315ade5c0dc18d8ebc905",
+        "sha256": "sha256:ae7e536201e0bf55268d2450776ec2244e6f889c46e678ba20f62f8ea477211e",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -626,13 +626,13 @@
     {
       "id": "Sn53",
       "kind": "solution",
-      "statement": "The CLI tests exercise all 342 direct pairs and 646 chains in the 37 × 37 grid, plus 18 chains involving additional readers. The grid also lists 37 normalizations. Tests compare products for all ten deployment sources, ordered SQL and markup tables, requirement projections and refusal paths.",
+      "statement": "The CLI tests exercise every direct pair, checked chain and normalization in the supported conversion table, alongside chains involving the additional readers. Tests compare products for all ten deployment sources, ordered SQL and markup tables, requirement projections and refusal paths.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/support/chains.rs",
-        "sha256": "sha256:0942b1cf13f6dbc3aa6abb2ce2935e6530bf231c3bf44a31369808cb0cb70030",
+        "sha256": "sha256:3e36e608b5b01475a4c1dfd7ab3c8bd66bb90b1d6fdc97f368eb9bf7c327e358",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -647,7 +647,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/workload_spec.rs",
-        "sha256": "sha256:2f87bac452596d5099457f0914283e706cdb65466735f37a44b174846f647d64",
+        "sha256": "sha256:e77488e9f2f8b705d0c8130461315be11fb795715553c72df8f1b3a54962f12c",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -672,7 +672,7 @@
       "id": "G27",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "The eight CritX Foundation matrix profiles and the narrower binder and ADD bundle readers check the selected record formats. The fixtures cover reversible exchanges, declared projections, policy derivation from requirements, plans, deployments and GSN cases, and edits that restore source bytes without exposing private preimages.",
+      "statement": "The CritX Foundation profiles and the narrower binder and ADD bundle readers check the selected record formats. The fixtures cover reversible exchanges, declared projections, policy derivation from requirements, plans, deployments and GSN cases, and edits that restore source bytes without exposing private preimages.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false

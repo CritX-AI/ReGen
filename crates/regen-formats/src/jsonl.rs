@@ -319,7 +319,7 @@ impl<'l, R: BufRead> Lines<'l, R> {
 }
 
 /// Convert a JSON Lines stream from `input` to `output`, one record at a time: to JSON Lines (one compact record
-/// a line, LF between them), to one JSON array, or to a CSV table whose header is the first object's member
+/// a line, LF between them), to one JSON array, or to a CSV or TSV table whose header is the first object's member
 /// names. `final_newline` selects whether the output ends with LF. The output is complete only where this
 /// returns `Ok`: a caller stages it and installs it whole or not at all.
 ///
@@ -360,12 +360,16 @@ fn convert_budgeted<R: BufRead, W: Write>(
         Profile::Jsonl => lines_to_lines(&mut lines, &mut sink, final_newline, limits),
         Profile::Json => lines_to_array(&mut lines, &mut sink, final_newline, limits),
         #[cfg(feature = "csv")]
-        Profile::Csv => {
-            crate::csv::stream::from_lines(&mut lines, &mut sink, final_newline, limits)
-        }
+        Profile::Csv | Profile::Tsv => crate::csv::stream::from_lines(
+            &mut lines,
+            &mut sink,
+            crate::csv::delimiter(target)?,
+            final_newline,
+            limits,
+        ),
         _ => Err(unsupported(
             "conversion_profile",
-            "JSON Lines streams to JSON Lines, JSON or CSV",
+            "JSON Lines streams to JSON Lines, JSON, CSV or TSV",
             0,
         )),
     };
@@ -393,10 +397,11 @@ pub(crate) fn collect(
 ) -> Result<Vec<u8>> {
     let write = |sink: &mut dyn Write, budget: Budget<'_>| {
         #[cfg(feature = "csv")]
-        if source == Profile::Csv {
+        if matches!(source, Profile::Csv | Profile::Tsv) {
             return crate::csv::stream::convert_budgeted(
                 input,
                 sink,
+                source,
                 target,
                 final_newline,
                 budget,

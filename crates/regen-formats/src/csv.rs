@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! UTF-8 comma-separated text, with a required unique header. Spans include field quotes.
+//! UTF-8 comma- and tab-separated text, with a required unique header. Spans include field quotes.
 //!
 //! [`Reader`] and [`convert_stream`] retain the header and the current record. Conversions returning a
 //! `Vec<u8>` collect the whole output. [`Document`] keeps every field and its span for element-level evidence.
@@ -12,7 +12,14 @@ use crate::{
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
 #[cfg(feature = "requirements")]
 use std::borrow::Cow;
-use std::{cell::OnceCell, collections::BTreeSet};
+use std::cell::OnceCell;
+#[cfg(any(
+    feature = "foundation",
+    feature = "html-convert",
+    feature = "rst",
+    feature = "workload"
+))]
+use std::collections::BTreeSet;
 
 pub(crate) mod stream;
 pub(crate) mod tables;
@@ -20,7 +27,15 @@ pub(crate) mod tables;
 pub use crate::csv_record::{MAX_FIELD_BYTES, MAX_FIELDS};
 pub use stream::{Fields, Reader, convert_stream};
 
-/// Append one record without a terminal line feed. Callers supply the header
+pub(crate) fn delimiter(profile: Profile) -> Result<u8> {
+    match profile {
+        Profile::Csv => Ok(b','),
+        Profile::Tsv => Ok(b'\t'),
+        _ => Err(unsupported("conversion_profile", "select CSV or TSV", 0)),
+    }
+}
+
+/// Append one CSV record without a terminal line feed. Callers supply the header
 /// first and check the width of subsequent records against their schema.
 ///
 /// # Errors
@@ -38,7 +53,7 @@ pub fn append_record<'a>(
             return Err(Error::limit("CSV exceeds 4096 fields per record"));
         }
         stream::csv_text(field, 0)?;
-        stream::write_field(out, field, column, maximum)?;
+        stream::write_field(out, field, column, b',', maximum)?;
     }
     Ok(())
 }
@@ -49,11 +64,12 @@ struct Table<'a> {
     header: Vec<Field<'a>>,
     rows: Vec<Vec<Field<'a>>>,
 }
-/// A CSV table. On the evidence path ([`source::RunPath::Evidence`]) every field is read and kept when it is
+/// A CSV or TSV table. On the evidence path ([`source::RunPath::Evidence`]) every field is read and kept when it is
 /// parsed; on the plain path the table is checked record by record and nothing is kept, and the fields are read
 /// again only where a caller asks for them (a requirements table, an inventory).
 #[derive(Debug)]
 pub struct Document<'a> {
+    profile: Profile,
     table: OnceCell<Table<'a>>,
     source: &'a [u8],
     limits: Limits,
@@ -69,22 +85,36 @@ fn charge_names(budget: &mut Budget<'_>, per_record: usize, records: usize) -> R
 }
 
 impl<'a> Document<'a> {
-    /// Read the header and data records. On the evidence path the original byte span of each field is kept; on
+    /// Read a CSV header and data records. On the evidence path the original byte span of each field is kept; on
     /// the plain path ([`source::RunPath::limits`]) every record is read and checked and none is kept, so the
     /// memory a parse holds does not grow with the number of rows.
     ///
     /// # Errors
     /// Returns a located grammar error for malformed input, or a cancellation or limit error.
     pub fn parse(bytes: &'a [u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<Self> {
+        Self::parse_as(Profile::Csv, bytes, limits, cancel)
+    }
+
+    /// Read CSV or TSV, keeping the original field spans on the evidence path.
+    ///
+    /// # Errors
+    /// Refuses other profiles, malformed records, cancellation and limit violations.
+    pub fn parse_as(
+        profile: Profile,
+        bytes: &'a [u8],
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<Self> {
         if jsonl::streams(limits) {
             limits.validate_parser_budget()?;
             check_cancel(cancel)?;
             std::str::from_utf8(bytes)
                 .map_err(|e| Error::invalid("utf8", "malformed UTF-8").at(e.valid_up_to()))?;
-            let mut reader = Reader::new(bytes, limits, cancel)?;
+            let mut reader = Reader::for_profile(profile, bytes, limits, cancel)?;
             let names = reader.header().iter().map(str::len).sum();
             while reader.next_record()?.is_some() {}
             return Ok(Self {
+                profile,
                 table: OnceCell::new(),
                 source: bytes,
                 limits: *limits,
@@ -92,8 +122,9 @@ impl<'a> Document<'a> {
                 names,
             });
         }
-        let table = Table::parse(bytes, limits, cancel)?;
+        let table = Table::parse(bytes, delimiter(profile)?, limits, cancel)?;
         Ok(Self {
+            profile,
             rows: table.rows.len(),
             names: table.header.iter().map(|f| f.text.len()).sum(),
             table: OnceCell::from(table),
@@ -107,20 +138,31 @@ impl<'a> Document<'a> {
         if let Some(table) = self.table.get() {
             return Ok(table);
         }
-        let table = Table::parse(self.source, &self.limits, &regen_core::NeverCancel)?;
+        let table = Table::parse(
+            self.source,
+            delimiter(self.profile)?,
+            &self.limits,
+            &regen_core::NeverCancel,
+        )?;
         Ok(self.table.get_or_init(|| table))
     }
 }
 impl<'a> Table<'a> {
     /// Read the header and data records, retaining the original byte span of each field.
-    fn parse(bytes: &'a [u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<Self> {
+    fn parse(
+        bytes: &'a [u8],
+        delimiter: u8,
+        limits: &Limits,
+        cancel: &dyn Cancellation,
+    ) -> Result<Self> {
         let source = source::admit(bytes, limits, 1, cancel)?;
         let mut budget = Budget::new(limits, cancel, bytes.len() as u64)?;
         let mut at = if source.starts_with('\u{feff}') { 3 } else { 0 };
-        let header = csv_record::read(source, &mut at, None, &mut budget)?;
+        let header = csv_record::read(source, delimiter, &mut at, None, &mut budget)?;
         let mut rows = Vec::new();
         while at < bytes.len() {
-            let row = csv_record::read(source, &mut at, Some(header.len()), &mut budget)?;
+            let row =
+                csv_record::read(source, delimiter, &mut at, Some(header.len()), &mut budget)?;
             budget.push(&mut rows, row)?;
         }
         Ok(Self { header, rows })
@@ -128,6 +170,12 @@ impl<'a> Table<'a> {
 }
 impl Document<'_> {
     /// Borrow the decoded header names and data rows in document order.
+    #[cfg(any(
+        feature = "foundation",
+        feature = "html-convert",
+        feature = "rst",
+        feature = "workload"
+    ))]
     pub(crate) fn rows_with_header(&self) -> Result<(Vec<&str>, Vec<Vec<&str>>)> {
         let table = self.whole()?;
         let header = table.header.iter().map(|f| f.text.as_ref()).collect();
@@ -139,7 +187,7 @@ impl Document<'_> {
         Ok((header, rows))
     }
 
-    /// Borrow the header and decoded cells; all spans remain in the supplied CSV.
+    /// Borrow the header and decoded cells; all spans remain in the supplied table.
     #[cfg(feature = "requirements")]
     pub(crate) fn table(&self) -> Result<json::Node<'_>> {
         use crate::json::{Kind, Member, Node};
@@ -178,8 +226,7 @@ impl Document<'_> {
             .collect();
         Ok(Node::table_node(source, Kind::Array(rows), 0..source.len()))
     }
-    /// Write normalized CSV text with the selected terminal LF policy: [`convert_stream`] to CSV over the
-    /// table's bytes.
+    /// Normalize with the input delimiter and selected terminal LF policy.
     ///
     /// # Errors
     /// Returns an error if cancelled or if the output exceeds the bound.
@@ -190,8 +237,8 @@ impl Document<'_> {
         cancel: &dyn Cancellation,
     ) -> Result<Vec<u8>> {
         jsonl::collect(
-            Profile::Csv,
-            Profile::Csv,
+            self.profile,
+            self.profile,
             self.source,
             final_lf,
             limits,
@@ -226,9 +273,15 @@ impl Document<'_> {
             self.rows,
         )?;
         let target = if lines { Profile::Jsonl } else { Profile::Json };
-        jsonl::collect(Profile::Csv, target, self.source, final_lf, limits, cancel)
+        jsonl::collect(self.profile, target, self.source, final_lf, limits, cancel)
     }
 }
+#[cfg(any(
+    feature = "foundation",
+    feature = "html-convert",
+    feature = "rst",
+    feature = "workload"
+))]
 pub(crate) fn encode_table<H: AsRef<str>, C: AsRef<str>>(
     header: &[H],
     rows: &[Vec<C>],
@@ -271,7 +324,7 @@ pub(crate) fn encode_table<H: AsRef<str>, C: AsRef<str>>(
     let maximum = limits.output_bytes;
     let mut out = Vec::new();
     for (col, name) in header.iter().enumerate() {
-        stream::write_field(&mut out, name.as_ref(), col, maximum)?;
+        stream::write_field(&mut out, name.as_ref(), col, b',', maximum)?;
     }
     for row in rows {
         check_cancel(cancel)?;
@@ -286,7 +339,7 @@ pub(crate) fn encode_table<H: AsRef<str>, C: AsRef<str>>(
         for (col, cell) in row.iter().enumerate() {
             let text = cell.as_ref();
             stream::csv_text(text, 0)?;
-            stream::write_field(&mut out, text, col, maximum)?;
+            stream::write_field(&mut out, text, col, b',', maximum)?;
         }
     }
     if final_lf {
@@ -297,29 +350,26 @@ pub(crate) fn encode_table<H: AsRef<str>, C: AsRef<str>>(
 }
 
 pub(super) fn equal(
+    profile: Profile,
     left: &[u8],
     right: &[u8],
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<bool> {
     // Each table is read whole first, so a malformed one is refused whichever differs first.
-    Document::parse(left, limits, cancel)?;
-    Document::parse(right, limits, cancel)?;
-    let mut a = Reader::new(left, limits, cancel)?;
-    let mut b = Reader::new(right, limits, cancel)?;
+    Document::parse_as(profile, left, limits, cancel)?;
+    Document::parse_as(profile, right, limits, cancel)?;
+    let mut a = Reader::for_profile(profile, left, limits, cancel)?;
+    let mut b = Reader::for_profile(profile, right, limits, cancel)?;
     if !a.header().iter().eq(b.header().iter()) {
         return Ok(false);
     }
     loop {
         check_cancel(cancel)?;
         // Both tables are well-formed: a record of one is compared with the other's at the same ordinal.
-        let x: Option<Vec<String>> = a
-            .next_record()?
-            .map(|f| f.iter().map(str::to_owned).collect());
-        let y = b.next_record()?;
-        match (x, y) {
+        match (a.next_record()?, b.next_record()?) {
             (None, None) => return Ok(true),
-            (Some(x), Some(y)) if x.iter().map(String::as_str).eq(y.iter()) => (),
+            (Some(x), Some(y)) if x.iter().eq(y.iter()) => (),
             _ => return Ok(false),
         }
     }
@@ -338,6 +388,12 @@ impl Document<'_> {
         use crate::semantic::{Native, Step};
         use regen_core::contracts::Universe;
         let table = self.whole()?;
+        let delimiter = delimiter(self.profile)?;
+        let format = if self.profile == Profile::Tsv {
+            "tsv"
+        } else {
+            "csv"
+        };
         // Two hashes; two pointer-escaped addresses and their displayed labels (up to 2x each);
         // the name occurrence also displays the original, possibly quoted, source span.
         let per_record = table.header.iter().fold(0usize, |sum, f| {
@@ -347,7 +403,7 @@ impl Document<'_> {
         charge_names(&mut inventory.budget, per_record, table.rows.len())?;
         let mut bind = |span, role: &'static str, native, parent, step| {
             let mut id = 0;
-            inventory.emit_bound(Universe::TypedValues, Some(span), &["csv", role], |unit| {
+            inventory.emit_bound(Universe::TypedValues, Some(span), &[format, role], |unit| {
                 id = bindings.bind(unit, native, parent, step)?;
                 Ok(())
             })?;
@@ -401,7 +457,21 @@ impl Document<'_> {
             }
         }
         // Keep the typed occurrences stable. Syntax follows the fields in physical order.
-        let mut syntax = |role, span| inventory.emit(Universe::Syntax, Some(span), &["csv", role]);
+        self.inventory_syntax(inventory, table, delimiter, format)
+    }
+
+    fn inventory_syntax<F>(
+        &self,
+        inventory: &mut source::Inventory<'_, F>,
+        table: &Table<'_>,
+        delimiter: u8,
+        format: &'static str,
+    ) -> Result<()>
+    where
+        F: FnMut(&regen_core::contracts::UnitRef<'_>) -> Result<()>,
+    {
+        use regen_core::contracts::Universe;
+        let mut syntax = |role, span| inventory.emit(Universe::Syntax, Some(span), &[format, role]);
         if self.source.starts_with(b"\xef\xbb\xbf") {
             syntax("bom", 0..3)?;
         }
@@ -422,7 +492,7 @@ impl Document<'_> {
                 }
                 let end = span.end;
                 match self.source.get(end) {
-                    Some(b',') => syntax("delimiter", end..end + 1)?,
+                    Some(&b) if b == delimiter => syntax("delimiter", end..end + 1)?,
                     Some(b'\r') => syntax("record-end", end..end + 2)?,
                     Some(b'\n') => syntax("record-end", end..end + 1)?,
                     _ => (),
@@ -449,6 +519,16 @@ pub fn from_jsonl(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
+    from_jsonl_as(Profile::Csv, bytes, final_lf, limits, cancel)
+}
+
+pub(crate) fn from_jsonl_as(
+    target: Profile,
+    bytes: &[u8],
+    final_lf: bool,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
     if !jsonl::streams(limits) {
         let doc = jsonl::Document::parse_with_cancel(bytes, limits, cancel)?;
         let first = doc.records().first().ok_or_else(|| {
@@ -463,14 +543,7 @@ pub fn from_jsonl(
             doc.records().len(),
         )?;
     }
-    jsonl::collect(
-        Profile::Jsonl,
-        Profile::Csv,
-        bytes,
-        final_lf,
-        limits,
-        cancel,
-    )
+    jsonl::collect(Profile::Jsonl, target, bytes, final_lf, limits, cancel)
 }
 
 /// Write a uniform JSON array of flat string-valued objects as a CSV table.
@@ -484,6 +557,17 @@ pub fn from_json(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Vec<u8>> {
+    from_json_as(Profile::Csv, bytes, final_lf, limits, cancel)
+}
+
+pub(crate) fn from_json_as(
+    target: Profile,
+    bytes: &[u8],
+    final_lf: bool,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Vec<u8>> {
+    let delimiter = delimiter(target)?;
     let doc = json::Document::parse_with_cancel(bytes, limits, cancel)?;
     let mut budget = Budget::new(
         limits,
@@ -546,7 +630,7 @@ pub fn from_json(
             ));
         }
         stream::csv_text(&member.key, member.key_span.start)?;
-        stream::write_field(&mut out, &member.key, col, maximum)?;
+        stream::write_field(&mut out, &member.key, col, delimiter, maximum)?;
     }
     for item in items {
         check_cancel(cancel)?;
@@ -574,7 +658,7 @@ pub fn from_json(
                 ));
             };
             stream::csv_text(text, m.value.span.start)?;
-            stream::write_field(&mut out, text, col, maximum)?;
+            stream::write_field(&mut out, text, col, delimiter, maximum)?;
         }
         if members.len() < header.len() {
             return Err(unsupported(

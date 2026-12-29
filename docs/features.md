@@ -125,7 +125,7 @@ For a smaller executable, start with the tasks you need. For example, a conversi
       "size": "fit",
       "nodes": [
         {"id":"requirements","label":"Requirements formats","technical":"reqif, rst, sysml, sysml-json","group":"formats","child":"requirements","focal":true,"description":"Select a requirements format for its Cargo feature."},
-        {"id":"csv","label":"CSV tables","technical":"--features csv","description":"Convert a table of text fields to JSON Lines or a JSON array.","group":"formats"},
+        {"id":"csv","label":"CSV and TSV tables","technical":"--features csv","description":"Convert a table of text fields to JSON Lines or a JSON array.","group":"formats"},
         {"id":"sql","label":"SQL dumps","technical":"--features sql","description":"Convert PostgreSQL and SQLite text dumps without a database connection; adds the database extension regen-db.","group":"formats"},
         {"id":"html-convert","label":"html-convert","technical":"CommonMark and HTML","description":"Convert CommonMark and supported HTML fragments. Add xhtml to exchange fragments with XHTML documents.","group":"formats"},
         {"id":"executable","label":"executable","technical":"executable-*","description":"Register and run your own converter as a local executable: executable-build, executable-identity, executable-assure, catalog.","group":"run"},

@@ -50,7 +50,7 @@ class GuidePageCheck(unittest.TestCase):
 
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        names = ("json yaml toml jsonl csv commonmark asciidoc rst yaml-frontmatter toml-frontmatter html xhtml xml "
+        names = ("json yaml toml jsonl csv tsv commonmark asciidoc rst yaml-frontmatter toml-frontmatter html xhtml xml "
                  "sql-pg sql-sqlite reqif rst-needs needs-json sysml sysml-json compose k8s pod nixos quadlet "
                  "ansible terraform puppet chef salt inventory packet binder plan "
                  "add-bundle record policy test-discovery assurance-case examination").split()
@@ -190,7 +190,7 @@ class GuidePageCheck(unittest.TestCase):
         self.put('guide/extra/index.html', '<img src="../assets/source/assets/readme/chain.png">')
         self.assertEqual(self.missing(), {'vector illustrations'})
 
-    def test_matrix_requires_all_thirty_seven_formats_on_both_axes_and_in_every_row(self):
+    def test_matrix_requires_all_listed_formats_on_both_axes_and_in_every_row(self):
         matrix = json.loads((agent_index.ROOT / pages.MATRIX).read_bytes())
         for key in ("columns", "rows", "cells"):
             changed = json.loads(json.dumps(matrix))
@@ -213,7 +213,8 @@ class GuidePageCheck(unittest.TestCase):
                 matrix["columns"]["groups"][4][1] = 6
             else:
                 row = matrix["cells"]["needs-json"]
-                matrix["cells"]["needs-json"] = row[:13] + "-" + row[14:]
+                column = matrix["columns"]["items"].index("reqif")
+                matrix["cells"]["needs-json"] = row[:column] + "-" + row[column+1:]
             results = []
             pages.check_matrix(matrix, self.capabilities, lambda _, ok, detail: results.append(ok))
             self.assertEqual(results, [False])

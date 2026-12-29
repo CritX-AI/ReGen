@@ -307,7 +307,10 @@ pub fn all() -> &'static [&'static Adapter] {
         #[cfg(all(feature = "toml", feature = "jsonl"))]
         all.extend(crate::toml_records::tables());
         #[cfg(feature = "csv")]
-        all.extend(crate::csv::tables::ALL.iter());
+        {
+            use crate::csv::tables::{CSV, EXCHANGE, TSV};
+            all.extend(CSV.iter().chain(&TSV).chain(&EXCHANGE));
+        }
         #[cfg(feature = "markdown")]
         all.extend(crate::asciidoc::tables());
         #[cfg(all(feature = "rst", feature = "markdown"))]
@@ -1405,17 +1408,18 @@ mod tests {
             Profile::Yaml => "yaml",
             Profile::Toml => "toml",
             Profile::Csv => "csv",
+            Profile::Tsv => "tsv",
             _ => unreachable!(),
         };
         let mut inputs = corpus(extension);
         let witness: &[u8] = match source {
-            Profile::Json if target == Profile::Csv => br#" [{"id":"007"}]"#,
+            Profile::Json if matches!(target, Profile::Csv | Profile::Tsv) => br#" [{"id":"007"}]"#,
             Profile::Json => br#" [{"a":-0},null,[],[]]"#,
-            Profile::Jsonl if target == Profile::Csv => br#"{"id":"007"}"#,
+            Profile::Jsonl if matches!(target, Profile::Csv | Profile::Tsv) => br#"{"id":"007"}"#,
             Profile::Jsonl => b" -0\r\n[1]",
             Profile::Yaml => b"a: 1",
             Profile::Toml => b"a = 1",
-            Profile::Csv => b"id\r\n007",
+            Profile::Csv | Profile::Tsv => b"id\r\n007",
             _ => unreachable!(),
         };
         inputs.push(("accepted witness".to_owned(), witness.to_vec()));
@@ -1525,11 +1529,13 @@ mod tests {
         let extra_wl = 0;
         4 + 5 * usize::from(cfg!(feature = "yaml"))
             + 3 * usize::from(cfg!(feature = "jsonl"))
-            + 5 * usize::from(cfg!(feature = "csv"))
+            + (crate::CSV_CONVERSIONS.len() + 2) * usize::from(cfg!(feature = "csv"))
             + 22 * usize::from(cfg!(feature = "sql"))
             + usize::from(cfg!(feature = "html-convert"))
-            + 2 * usize::from(cfg!(all(feature = "toml", feature = "jsonl")))
-            + 2 * usize::from(cfg!(all(feature = "toml", feature = "csv")))
+            + crate::TOML_RECORD_CONVERSIONS
+                .iter()
+                .filter(|(_, a, b)| a.available() && b.available())
+                .count()
             + crate::MARKUP_CONVERSIONS
                 .iter()
                 .filter(|(mode, from, to)| {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Located CSV records shared by the table reader and the telemetry report mapper.
+//! Located CSV and TSV records shared by the table reader and the telemetry report mapper.
 use crate::source::{self, Budget, check_cancel};
 use regen_core::{Error, Result};
 use std::{borrow::Cow, collections::BTreeSet, ops::Range};
@@ -17,7 +17,16 @@ pub(crate) struct Field<'a> {
 pub(crate) fn invalid(code: &'static str, message: &str, at: usize) -> Error {
     Error::invalid(code, message).at(at)
 }
-fn field<'a>(source: &'a str, at: &mut usize, budget: &mut Budget<'_>) -> Result<Field<'a>> {
+pub(crate) fn ends_field(next: Option<u8>, delimiter: u8) -> bool {
+    matches!(next, None | Some(b'\r' | b'\n')) || next == Some(delimiter)
+}
+
+fn field<'a>(
+    source: &'a str,
+    delimiter: u8,
+    at: &mut usize,
+    budget: &mut Budget<'_>,
+) -> Result<Field<'a>> {
     let start = *at;
     let bytes = source.as_bytes();
     let quoted = bytes.get(start) == Some(&b'"');
@@ -46,7 +55,7 @@ fn field<'a>(source: &'a str, at: &mut usize, budget: &mut Budget<'_>) -> Result
                 return Err(invalid("csv_unterminated", "close the quoted field", start));
             }
             None | Some(b'"') => break,
-            Some(b',' | b'\r' | b'\n') if !quoted => break,
+            Some(&b) if !quoted && ends_field(Some(b), delimiter) => break,
             _ => (),
         }
         size += 1;
@@ -72,13 +81,13 @@ fn field<'a>(source: &'a str, at: &mut usize, budget: &mut Budget<'_>) -> Result
         Cow::Borrowed(raw)
     };
     *at += usize::from(quoted);
-    if quoted && !matches!(bytes.get(*at), None | Some(b',' | b'\r' | b'\n')) {
+    if quoted && !ends_field(bytes.get(*at).copied(), delimiter) {
         return Err(if bytes.get(*at) == Some(&0) {
             invalid("csv_nul", "remove the NUL byte", *at)
         } else {
             invalid(
                 "csv_after_quote",
-                "follow the closing quote with a comma or record end",
+                "follow the closing quote with the delimiter or record end",
                 *at,
             )
         });
@@ -92,6 +101,7 @@ fn field<'a>(source: &'a str, at: &mut usize, budget: &mut Budget<'_>) -> Result
 /// Read one record, including its terminator. A missing width selects the header.
 pub(crate) fn read<'a>(
     source: &'a str,
+    delimiter: u8,
     offset: &mut usize,
     width: Option<usize>,
     budget: &mut Budget<'_>,
@@ -126,9 +136,9 @@ pub(crate) fn read<'a>(
             ));
         }
         budget.unit()?;
-        let f = field(source, &mut at, budget)?;
+        let f = field(source, delimiter, &mut at, budget)?;
         budget.push(&mut row, f)?;
-        if bytes.get(at) != Some(&b',') {
+        if bytes.get(at) != Some(&delimiter) {
             break;
         }
         at += 1;

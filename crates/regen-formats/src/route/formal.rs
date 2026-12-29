@@ -7,7 +7,7 @@ use P::{
     AsciiDoc, CertAssuranceCase, CertExamination, CertPolicy, CertTestDiscovery, CommonMark,
     Compose, CritxAddBundle, CritxInventory, CritxPacket, CritxPlan, CritxRecord, Csv, Html, Json,
     Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg, SqlSqlite, Sysml, SysmlJson, Toml,
-    TomlFrontmatter, Xhtml, Xml, Yaml, YamlFrontmatter,
+    TomlFrontmatter, Tsv, Xhtml, Xml, Yaml, YamlFrontmatter,
 };
 
 /// Shape carried by a checked edge. The encoding of a document alone does
@@ -43,7 +43,7 @@ pub fn domain(a: P, b: P) -> IrDomain {
         }
         _ if crate::is_foundation(a) || crate::is_foundation(b) => ArtifactManifest,
         _ if is_workload(a) || is_workload(b) => WorkloadSpec,
-        (Csv | Jsonl, _) | (_, Csv | Jsonl) => RecordTable,
+        (Csv | Tsv | Jsonl, _) | (_, Csv | Tsv | Jsonl) => RecordTable,
         (Json | Yaml | Toml, Json | Yaml | Toml) => ValueTree,
         _ => MarkupBlock,
     }
@@ -144,14 +144,14 @@ fn markup(p: P) -> bool {
     matches!(p, CommonMark | AsciiDoc | Rst | Html | Xhtml | Xml)
 }
 fn transport(p: P) -> bool {
-    markup(p) || matches!(p, Csv | Jsonl | SqlPg | SqlSqlite)
+    markup(p) || matches!(p, Csv | Tsv | Jsonl | SqlPg | SqlSqlite)
 }
 
 // Intermediates from an endpoint toward (but excluding) the CSV pivot.
 // Importing a plan makes a recipe, whereas export uses the criteria view.
 fn leg(p: P, from: bool) -> Option<&'static [P]> {
     match p {
-        Csv | Jsonl | Html | SqlPg | SqlSqlite | RstNeeds | Compose | CritxInventory
+        Csv | Tsv | Jsonl | Html | SqlPg | SqlSqlite | RstNeeds | Compose | CritxInventory
         | CertPolicy | CertTestDiscovery | CertAssuranceCase | CertExamination => Some(&[]),
         CritxPlan => Some(if from { &[RstNeeds] } else { &[] }),
         CritxPacket | CritxRecord => Some(&[CritxInventory]),
@@ -226,8 +226,8 @@ pub(super) fn select(a: P, b: P) -> Option<Via> {
         (Yaml | Toml, NeedsJson) => &[Json, RstNeeds],
         (NeedsJson, Json | Reqif | Sysml | SysmlJson)
         | (Json | Reqif | Sysml | SysmlJson, NeedsJson) => &[RstNeeds],
-        (Jsonl | Csv | SqlPg | SqlSqlite | Reqif, Yaml)
-        | (Yaml, Jsonl | Csv | SqlPg | SqlSqlite)
+        (Jsonl | Csv | Tsv | SqlPg | SqlSqlite | Reqif, Yaml)
+        | (Yaml, Jsonl | Csv | Tsv | SqlPg | SqlSqlite)
         | (Yaml | Toml, Reqif | Rst | RstNeeds | Sysml | SysmlJson)
         | (Rst | RstNeeds | Sysml | SysmlJson, Yaml | Toml) => &[Json],
         _ if (markup(a) && markup(b))
@@ -243,12 +243,13 @@ pub(super) fn select(a: P, b: P) -> Option<Via> {
 }
 
 #[cfg(any(test, kani))]
-const AXIS: [P; 36] = [
+const AXIS: &[P] = &[
     Json,
     Yaml,
     Toml,
     Jsonl,
     Csv,
+    Tsv,
     CommonMark,
     AsciiDoc,
     Rst,
@@ -309,7 +310,7 @@ fn invariants(a: P, b: P, via: Via) {
 fn selected_paths_compose() {
     let x: u8 = kani::any();
     let y: u8 = kani::any();
-    kani::assume(x < 36 && y < 36);
+    kani::assume(x < AXIS.len() as u8 && y < AXIS.len() as u8);
     let a = AXIS[x as usize];
     let b = AXIS[y as usize];
     let path = select(a, b);
@@ -333,8 +334,8 @@ fn selected_paths_compose() {
 #[test]
 fn all_profile_pairs_compose() {
     use super::{Route, chain::Chain};
-    for a in AXIS {
-        for b in AXIS {
+    for &a in AXIS {
+        for &b in AXIS {
             assert_eq!(
                 registered(a, b),
                 Route::checked().any(|r| (r.key().1, r.key().2) == (a, b))

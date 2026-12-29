@@ -230,7 +230,7 @@ For example, both report editions include the summary. Only the archive contains
 ```
 ````
 
-Omit `symbols` to display the legend marks. To draw icons, assign a different symbol to every mark and no other keys. The format matrix uses `right` (blue outline) for direct conversions, `right-filled` (orange) for chains, `align-middle` for normalization, `box-arrow` (an outlined box with an arrow) for workload review and `dash` for unavailable pairs. Give each symbol a meaning in the legend. Put feature requirements in the axis or pair hints.
+Omit `symbols` to display the legend marks. To draw icons, assign a different symbol to every mark and no other keys. The supported conversions table uses `right` (blue outline) for direct conversions, `right-filled` (orange) for chains, `align-middle` for normalization and `dash` for unavailable pairs. The component also accepts `box-arrow` (an outlined box with an arrow). Give each symbol a meaning in the legend. Put feature requirements in the axis or pair hints.
 
 ### Matrix limits and diagnostics
 
@@ -431,7 +431,7 @@ regen docs-dev --source-root /path/to/ReGen \
 - Selection: [`docs/guide-pages.json`](../guide-pages.json), the source-owned selection the release assembler also consumes.
 - Watches original Markdown, authored shell resources, attachments, and selection and control data; not generated JSON. Rebuilds no APIs, archives or release notices.
 - Pipeline: [Producer composition](#producer-composition) step 3, with native completion. No arbitrary builder command.
-- Showcase downloads keep their inventory-bound bytes. CSV is served as `text/csv`; JSON Lines keeps the producer's `application/jsonl` or `application/x-ndjson`. The separate element trace is served as `application/json`.
+- Showcase downloads keep their inventory-bound bytes. CSV uses `text/csv` and TSV uses `text/tab-separated-values`. JSON Lines keeps the producer's `application/jsonl` or `application/x-ndjson`. The separate element trace is served as `application/json`.
 - Open the printed URL to follow saved changes. The preview keeps your page and scroll position across rebuilds. A failed edit leaves the last successful page visible with the diagnostic. Correct the source and save again. The live preview opens source files and external links in separate tabs.
 - Installation or publication uncertainty: stops instead of retrying.
 - **Open snapshot** opens a fixed `/g/GENERATION/` URL. The server keeps the current and previous generations. Navigating to a retained older HTML page in the browser returns to the live preview. Expired pages return 404 with a link back to the preview.

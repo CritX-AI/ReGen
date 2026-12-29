@@ -56,6 +56,7 @@ macro_rules! optional_formats {
 }
 optional_formats!(
     ("csv", "csv", Csv),
+    ("tsv", "csv", Tsv),
     ("asciidoc", "markdown", AsciiDoc),
     ("rst", "rst", Rst),
     ("html", "html-convert", Html),
@@ -392,6 +393,7 @@ impl BoundResources {
                     p,
                     Some(
                         Profile::Csv
+                            | Profile::Tsv
                             | Profile::Jsonl
                             | Profile::CritxPlan
                             | Profile::CertAssuranceCase
@@ -439,6 +441,7 @@ pub(super) fn destination(profile: Profile) -> &'static str {
         | Profile::Json => "result.json",
         Profile::Jsonl => "result.jsonl",
         Profile::Csv => "result.csv",
+        Profile::Tsv => "result.tsv",
         Profile::SqlPg | Profile::SqlSqlite => "result.sql",
         Profile::Yaml => "result.yaml",
         Profile::Toml => "result.toml",
@@ -5516,6 +5519,7 @@ mod evidence_tests {
             fixture("toml-compatible.json", read("toml-compatible.json")?, "json", "toml"),
             fixture("aliases.yaml", read("aliases.yaml")?, "yaml", "json"),
             fixture("test-records.csv", read("test-records.csv")?, "csv", "jsonl"),
+            fixture("test-records.tsv", read("test-records.tsv")?, "tsv", "jsonl"),
             fixture("records.jsonl", read("records.jsonl")?, "jsonl", "json"),
             fixture("datetime.toml", read("datetime.toml")?, "toml", "toml"),
             fixture("article.md", read("article.md")?, "commonmark", "html"),
@@ -5773,7 +5777,7 @@ mod evidence_tests {
     }
     #[test]
     fn a_plain_conversion_of_a_data_format_begins_no_evidence_collector() -> Fallible<()> {
-        let fixtures = group(&["json", "yaml", "toml", "jsonl", "csv"])?;
+        let fixtures = group(&["json", "yaml", "toml", "jsonl", "csv", "tsv"])?;
         assert!(plain_begins_no_collector(&fixtures, "data")? >= 2 * 6);
         Ok(())
     }

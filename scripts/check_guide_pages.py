@@ -293,22 +293,27 @@ def check_matrix(matrix, capabilities, record):
     expected = set(names)
     rows, columns, cells = matrix["rows"]["items"], matrix["columns"]["items"], matrix["cells"]
     problems = []
-    if len(names) != 37 or len(expected) != 37:
-        problems.append(f"expected 37 distinct formats in matrix, got {len(expected)} in {len(names)} entries")
+    if not names or len(names) != len(expected):
+        problems.append(f"expected distinct advertised formats, got {len(expected)} in {len(names)} entries")
     for label, items in (("rows", rows), ("columns", columns), ("cells", cells)):
         if len(items) != len(expected) or set(items) != expected:
             problems.append(f"{label}: {len(items)} entries, missing {sorted(expected - set(items))}, "
                             f"unexpected {sorted(set(items) - expected)}")
-    groups = [["General data", 3], ["Records", 2], ["Markup", 6], ["SQL dumps", 2],
-              ["Requirements", 5], ["Deployment", 10], ["CritX Foundation", 9]]
-    markup = ["commonmark", "asciidoc", "rst", "html", "xhtml", "xml"]
-    requirements = ["reqif", "rst-needs", "needs-json", "sysml", "sysml-json"]
-    if (rows != columns or rows[5:11] != markup or rows[13:18] != requirements
-            or any(matrix[axis].get("groups") != groups for axis in ("rows", "columns"))):
-        problems.append("expected plain RST in Markup and five requirements profiles on both axes")
-    foundation = ["inventory", "packet", "plan", "policy", "test-discovery", "assurance-case", "examination", "record", "add-bundle"]
-    if rows[28:] != foundation:
-        problems.append("expected nine CritX Foundation profiles after Deployment")
+    groups = {
+        "General data": ["json", "yaml", "toml"],
+        "Records": ["jsonl", "csv", "tsv"],
+        "Markup": ["commonmark", "asciidoc", "rst", "html", "xhtml", "xml"],
+        "SQL dumps": ["sql-pg", "sql-sqlite"],
+        "Requirements": ["reqif", "rst-needs", "needs-json", "sysml", "sysml-json"],
+        "Deployment": ["compose", "k8s", "pod", "nixos", "quadlet", "ansible", "terraform", "puppet", "chef", "salt"],
+        "CritX Foundation": ["inventory", "packet", "plan", "policy", "test-discovery",
+                             "assurance-case", "examination", "record", "add-bundle"],
+    }
+    sizes = [[group, len(members)] for group, members in groups.items()]
+    if (rows != columns or rows != [name for members in groups.values() for name in members]
+            or any(matrix[axis].get("groups") != sizes for axis in ("rows", "columns"))):
+        problems.append("expected the declared profile groups in the same order on both axes")
+    requirements = groups["Requirements"]
     routes = {(r["from"], r["to"]): "C" for r in capabilities.get("chains", [])}
     for r in capabilities.get("conversions", []):
         if r["from"] != r["to"]:
@@ -320,7 +325,7 @@ def check_matrix(matrix, capabilities, record):
             problems.append(f"{name}: expected {len(columns)} declared cell symbols")
         elif routes and row != "".join(routes.get((name, target), "-") for target in columns):
             problems.append(f"{name}: matrix row differs from the checked routes")
-        elif name in requirements and "-" in row[13:18]:
+        elif name in requirements and any(mark == "-" and target in requirements for target, mark in zip(columns, row)):
             problems.append(f"{name}: incomplete requirements routes")
     record("format matrix matches capabilities", not problems,
            "; ".join(problems) or f"{len(rows)} sources and {len(columns)} targets")

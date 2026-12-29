@@ -1921,15 +1921,15 @@ mod served {
                 && let Some(Value::String(description)) = served.get_mut("description")
             {
                 let (authored, additions) = description
-                    .split_once("\nFormats outside the default build: ")
+                    .split_once("\nFormats enabled by features: ")
                     .unwrap_or_default();
                 // The exact list of each build: the SQL dump formats only where they are compiled in.
                 assert_eq!(
                     additions,
                     if cfg!(feature = "sql") {
-                        "csv, asciidoc, rst, html, xml, sql-pg, sql-sqlite, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record, policy, test-discovery, assurance-case, examination"
+                        "csv, tsv, asciidoc, rst, html, xml, sql-pg, sql-sqlite, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record, policy, test-discovery, assurance-case, examination"
                     } else {
-                        "csv, asciidoc, rst, html, xml, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record, policy, test-discovery, assurance-case, examination"
+                        "csv, tsv, asciidoc, rst, html, xml, xhtml, reqif, rst-needs, needs-json, sysml, sysml-json, compose, quadlet, k8s, pod, nixos, ansible, terraform, puppet, chef, salt, inventory, packet, binder, plan, add-bundle, record, policy, test-discovery, assurance-case, examination"
                     }
                 );
                 let formats = session.record("regen_capabilities", json!({"select":["formats"]}));

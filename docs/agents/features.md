@@ -229,7 +229,8 @@ Follow the diagram from a CLI feature to the features it selects. The tables bel
 | `markdown` | `regen-formats/markdown` | The `commonmark` format |
 | `html-convert` | `markdown`, `regen-render/html-convert`, `regen-formats/html-convert` | CommonMark and HTML conversions; HTML and XHTML with `xhtml` |
 | `frontmatter` | `regen-formats/frontmatter` | `yaml-frontmatter`, `toml-frontmatter` |
-| `csv` | `jsonl`, `regen-formats/csv` | The `csv` table format |
+| `csv` | `jsonl`, `regen-formats/csv` | CSV and TSV tables |
+| `tsv` | `csv` | Alias for the shared table feature |
 | `sql` | `toml`, `regen-formats/sql`, `regen-db/sql-pg`, `regen-db/sql-sqlite` | Plain-text PostgreSQL and SQLite dump conversion |
 | `xml` | `regen-formats/xml` | XML 1.0 and its checked JSON tree |
 | `xhtml` | `xml`, `regen-formats/xhtml` | XML with an XHTML root and named entities |
@@ -271,7 +272,8 @@ Select features on the crate your application calls. A library may ship without 
 | `markdown` | `json`, `pulldown-cmark` | CommonMark 0.31.2 | Implemented |
 | `html-convert` | `markdown`; the embedding supplies the HTML reader | CommonMark and body-fragment conversions; HTML and XHTML with `xhtml` | Implemented |
 | `frontmatter` | `markdown`, `yaml`, `toml` | YAML or TOML metadata with a CommonMark body | Implemented |
-| `csv` | `jsonl` | UTF-8 comma-separated tables with a header | Implemented |
+| `csv` | `jsonl` | UTF-8 comma- and tab-separated tables with a header | Implemented |
+| `tsv` | `csv` | Alias for the shared table feature | Implemented |
 | `sql` | `json` | Embedding-supplied SQL dump codecs | Preview |
 | `xml` | `json` | XML with namespaces; no external resolver | Implemented |
 | `xhtml` | `xml` | XHTML root check and built-in named character entities | Implemented |

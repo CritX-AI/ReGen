@@ -112,7 +112,7 @@ START A PROJECT
   regen roundtrip --from FORMAT --via FORMAT --input FILE --output DIR
       [--conversion MODE] [--relation FORMAT-values|bytes] [--preformat native] [--root DIR]
       Checks JSON via TOML, YAML or JSON Lines; YAML via JSON or TOML; TOML via
-      YAML; JSON Lines via JSON. With csv, CSV and JSON Lines go either way.
+      YAML; JSON Lines via JSON. With csv, convert between CSV, TSV and JSON Lines.
       Requirements formats need a conversion each way. The default relation
       compares source values (FORMAT-values); bytes requires identical bytes.
       --preformat native compares against the source writer's formatted input.

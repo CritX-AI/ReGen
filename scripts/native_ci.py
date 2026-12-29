@@ -286,7 +286,7 @@ class Evidence:
             raise RuntimeError(f"native check {name} failed ({code}); retained bounded log")
 
 
-PREVIEW_FEATURES = "regen-cli/reqif,regen-cli/rst,regen-cli/sysml,regen-cli/sysml-json,regen-cli/csv,regen-cli/frontmatter,regen-cli/html-convert,regen-cli/xml,regen-cli/xhtml,regen-cli/sql"
+PREVIEW_FEATURES = "regen-cli/reqif,regen-cli/rst,regen-cli/sysml,regen-cli/sysml-json,regen-cli/csv,regen-cli/tsv,regen-cli/frontmatter,regen-cli/html-convert,regen-cli/xml,regen-cli/xhtml,regen-cli/sql"
 FORMAT_TESTS = ROOT / "crates/regen-formats/tests"
 # Always-run pin tests; every other upstream_*.rs target holds ignored suites over a materialization.
 PIN_TESTS = {"upstream", "upstream_pins", "upstream_requirements_pins"}

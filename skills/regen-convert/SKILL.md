@@ -24,7 +24,7 @@ Use the tool when the session offers it and either the server has a root or the 
 
 ## Fail closed
 
-Check `regen capabilities` for the [40 default profiles](references/options.md) and their pairs. For `needs_feature`, report `next.feature`. For `conversion_profile`, check `chains` before requesting a candidate. Keep inputs outside the output directory. On `recovery_required`, run `regen recover --root ROOT --output DIR --action observe --json`.
+Check `regen capabilities` for the [available profiles](references/options.md) and their pairs. For `needs_feature`, report `next.feature`. For `conversion_profile`, check `chains` before requesting a candidate. Keep inputs outside the output directory. On `recovery_required`, run `regen recover --root ROOT --output DIR --action observe --json`.
 
 ## Choose the operation
 

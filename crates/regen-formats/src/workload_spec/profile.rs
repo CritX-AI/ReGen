@@ -2,7 +2,7 @@
 //! First-class `regen_formats::Profile` integration for all 10 `critx.workload-spec/2`
 //! deployment, IaC, and configuration management profiles (`compose`, `quadlet`, `k8s`,
 //! `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, `salt`), including canonical
-//! same-profile normalization, all 90 directed cross-deployment conversions, all 60
+//! same-profile normalization, direct cross-deployment conversions,
 //! bidirectional structured-data projections (`json`, `yaml`, `toml`), addressed typed-value
 //! trees with UTF-8 byte spans, `regen.format-model/2` declarations, and `regen.adapter-rules/2`
 //! rule tables.
@@ -2255,7 +2255,7 @@ pub fn convert(
     Ok(output)
 }
 
-// --- Rule Tables (`regen.adapter-rules/2`) for all 10 + 90 + 60 routes ---
+// Rule tables (`regen.adapter-rules/2`) for deployment routes.
 
 const fn rewritten(
     source: &'static [&'static str],
@@ -2667,7 +2667,7 @@ mod tests {
             artifacts.push((target, out));
         }
 
-        // Verify all 10 * 9 = 90 cross-deployment routes and 60 data routes succeed and round-trip!
+        // Check round trips for each deployment and structured-data route.
         for &(src, ref src_bytes) in &artifacts {
             for &(dst, _) in &artifacts {
                 if src == dst || (spec_format_of(src).is_none() && spec_format_of(dst).is_none()) {

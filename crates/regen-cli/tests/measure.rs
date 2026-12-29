@@ -1852,7 +1852,7 @@ fn rules_and_model_print_what_this_build_declares() {
             ["id", "source", "target"].map(|member| entry["table"][member].as_str().unwrap())
         })
         .collect();
-    use Profile::{Csv, Json, Jsonl, Toml, Yaml};
+    use Profile::{Csv, Json, Jsonl, Toml, Tsv, Yaml};
     use regen_formats::Profile;
     let mut expected: Vec<_> = [
         ("same-profile", Json, Json),
@@ -1871,11 +1871,20 @@ fn rules_and_model_print_what_this_build_declares() {
         ("jsonl-to-toml-checked", Jsonl, Toml),
         ("toml-to-csv-checked", Toml, Csv),
         ("csv-to-toml-checked", Csv, Toml),
+        ("toml-to-tsv-checked", Toml, Tsv),
+        ("tsv-to-toml-checked", Tsv, Toml),
         ("same-profile", Csv, Csv),
         ("csv-to-jsonl-checked", Csv, Jsonl),
         ("csv-to-json-checked", Csv, Json),
         ("json-to-csv-checked", Json, Csv),
         ("jsonl-to-csv-checked", Jsonl, Csv),
+        ("same-profile", Tsv, Tsv),
+        ("tsv-to-jsonl-checked", Tsv, Jsonl),
+        ("tsv-to-json-checked", Tsv, Json),
+        ("json-to-tsv-checked", Json, Tsv),
+        ("jsonl-to-tsv-checked", Jsonl, Tsv),
+        ("tsv-to-csv-checked", Tsv, Csv),
+        ("csv-to-tsv-checked", Csv, Tsv),
         ("same-profile", Profile::AsciiDoc, Profile::AsciiDoc),
         (
             "asciidoc-to-commonmark-checked",
@@ -2082,6 +2091,24 @@ fn rules_and_model_print_what_this_build_declares() {
         "rule_table",
     );
     // Models: the kinds with their classes and the checked conversions that read or write the format.
+    if Tsv.available() {
+        let tsv_model = success(directory.run("model", &["--format", "tsv"]));
+        assert_eq!(
+            tsv_model.pointer("/model/profile").and_then(Value::as_str),
+            Some(Tsv.id())
+        );
+        assert!(
+            tsv_model
+                .pointer("/model/kinds")
+                .and_then(Value::as_array)
+                .is_some_and(|kinds| {
+                    kinds.iter().any(|entry| {
+                        entry.get("kind") == Some(&json!("tsv/field"))
+                            && entry.get("class") == Some(&json!("string"))
+                    })
+                })
+        );
+    }
     let json_model = success(directory.run("model", &["--format", "json"]));
     // Requirements conversions are in addition to the base tables that read or write JSON.
     let of_json = json_model["conversions"]
@@ -2630,6 +2657,7 @@ fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
 -> Result<(), Box<dyn std::error::Error>> {
     let dir = Directory::new();
     dir.write("table", b"\xef\xbb\xbfid,note\r\n001,\"read, write\"\r\n");
+    dir.write("tabs", "\u{feff}id\tclé\r\n\"007\"\té,a\r\n".as_bytes());
     dir.write(
         "lines",
         b"{ \"id\": \"001\", \"note\": \"read, write\" }\r\n",
@@ -2639,6 +2667,12 @@ fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
         ("csv", "jsonl", "table"),
         ("csv", "json", "table"),
         ("jsonl", "csv", "lines"),
+        ("csv", "tsv", "table"),
+        ("tsv", "tsv", "tabs"),
+        ("tsv", "csv", "tabs"),
+        ("tsv", "jsonl", "tabs"),
+        ("tsv", "json", "tabs"),
+        ("jsonl", "tsv", "lines"),
     ] {
         success(dir.run(
             "measure",
@@ -2647,7 +2681,28 @@ fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
                 "--trace",
             ],
         ));
-        check::trace_holds(&dir.json("out/regen-trace.json"))?;
+        let trace = dir.json("out/regen-trace.json");
+        check::trace_holds(&trace)?;
+        if source == "tsv" {
+            assert_eq!(
+                trace
+                    .pointer("/layers/0/artifact/media_type")
+                    .and_then(Value::as_str),
+                Some("text/tab-separated-values")
+            );
+            let fields: Vec<_> = trace
+                .pointer("/layers/0/elements")
+                .and_then(Value::as_array)
+                .ok_or("missing elements")?
+                .iter()
+                .filter(|e| e.get("kind") == Some(&json!("field")))
+                .filter_map(|e| e.get("span"))
+                .collect();
+            assert_eq!(
+                fields,
+                [&json!({"start":12,"end":17}), &json!({"start":18,"end":22})]
+            );
+        }
         let record = dir.json("out/regen-metrics.json");
         let metrics = record
             .get("metrics")

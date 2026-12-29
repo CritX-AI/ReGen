@@ -19,15 +19,15 @@ Keep `input.json` and `out/result.toml` for the examples below. A ReGen round tr
 
 ## Supported conversions
 
-Find the source row and target column across the 37 format profiles in the matrix. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
+Find the source row and target column in the table. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
 
-For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. The grid omits the two [front-matter profiles](#markdown-with-front-matter) and the `binder` reader.
+For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. The table omits the two [front-matter profiles](#markdown-with-front-matter) and the `binder` reader.
 
 ```regen-include
 format-matrix
 ```
 
-Download the [matrix data](data/format-matrix.json) to inspect the route for each pair. Check which routes your build offers with `regen capabilities --select conversions --select chains`. Choose the command for the cell:
+Download the [conversion table](data/format-matrix.json) to inspect the route for each pair. Check which routes your build offers with `regen capabilities --select conversions --select chains`. Choose the command for the cell:
 
 - Direct: `regen convert --from SOURCE --to TARGET --input FILE --output DIR`.
 - Chain: add `--via auto` or the [listed intermediates](#convert-through-an-intermediate-format), such as `--from compose --via k8s --to nixos`.
@@ -67,14 +67,14 @@ regen source-index --format yaml-frontmatter < post.md
 
 ### Features and named conversions
 
-The default CLI includes all 37 matrix profiles plus `yaml-frontmatter`, `toml-frontmatter` and `binder`. For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
+The default CLI includes the profiles in the table plus `yaml-frontmatter`, `toml-frontmatter` and `binder`. For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
 
 Some pairs have several modes. Add `--conversion MODE` to select one:
 
 - SQL dumps exchange `regen.db.typed-dump/1` bidirectionally with both JSON (`sql-to-json-typed` / `json-typed-to-sql`, the default) and TOML (`sql-to-toml-typed` / `toml-to-sql-typed`). By default, SQL dump to TOML uses `sql-to-toml-mapping` for the plain-rows table mapping; pass `--conversion sql-to-toml-typed` (or `regen roundtrip --from sql-pg --via toml`) for lossless typed TOML round trips.
-- CSV exchanges flat uniform arrays of string-valued objects directly with JSON Lines and JSON (`csv-to-json-checked` / `json-to-csv-checked`), single-table HTML fragments (`csv-to-html-checked` / `html-to-csv-checked`), Compose service tables (`compose-to-csv-checked` / `csv-to-compose-checked`), and Sphinx-Needs requirement tables (`rst-needs-to-csv-checked` / `csv-to-rst-needs-checked`).
+- CSV and TSV exchange rows directly with each other, JSON arrays, JSON Lines and TOML `[[records]]` tables. Every row must have the same ordered names and string values. For TSV, use `--via auto` to reach formats that exchange tables through CSV. CSV exchanges rows directly with single-table HTML fragments (`csv-to-html-checked` / `html-to-csv-checked`), Compose service tables (`compose-to-csv-checked` / `csv-to-compose-checked`), and Sphinx-Needs requirement tables (`rst-needs-to-csv-checked` / `csv-to-rst-needs-checked`).
 - With ReqIF and Sphinx-Needs, `--from reqif --to toml --conversion reqif-to-needs-config` writes the Sphinx-Needs configuration, while `--via json` exchanges the requirements view bidirectionally between ReqIF and TOML. Check the [requirements resources](agents/formats.md#resources) for configurations, mappings, and loss selections.
-- With `reqif`, `rst` or `sysml`, JSON to JSON also supports `json-records-to-requirements`, `json-table-to-requirements` and `requirements-to-json-records`. These are named conversions, not normalization. For CSV or JSON Lines to JSON, `csv-table-to-requirements` or `jsonl-table-to-requirements` selects the requirements mapping instead of the ordinary array.
+- With `reqif`, `rst` or `sysml`, JSON to JSON also supports `json-records-to-requirements`, `json-table-to-requirements` and `requirements-to-json-records`. These are named conversions, not normalization. For CSV, TSV or JSON Lines to JSON, select `csv-table-to-requirements`, `tsv-table-to-requirements` or `jsonl-table-to-requirements` to apply the requirements mapping.
 
 ## Convert through an intermediate format
 
@@ -267,7 +267,7 @@ Installed from-yaml/result.json. Evidence none from the default: no record kept.
 
 JSON Lines to JSON collects the records in order. In the other direction each element of the root array becomes one compact line, even when the element is itself an array or object. Repeated records stay repeated; `[]` becomes an empty file. A non-array stops with `json_jsonl_root`.
 
-With `--output` and no evidence record, CSV and JSON Lines inputs stream to CSV, JSON Lines or a JSON array. The command keeps the current record and any header in memory and writes to a private file on the output filesystem. A malformed final row or a full disk leaves the previous result untouched. Named conversions from a table to requirements still need the table in memory.
+With `--output` and no evidence record, CSV, TSV and JSON Lines inputs stream to CSV, TSV, JSON Lines or a JSON array. The command keeps the current record and any header in memory and writes to a private file on the output filesystem. A malformed final row or a full disk leaves the previous result untouched. Named conversions from a table to requirements still need the table in memory.
 
 If a file exceeds a size, nesting or record limit, see [Tuning size limits](agents/workload-size.md) to identify the bound and decide whether to raise it or split the input.
 

@@ -16,6 +16,7 @@ pub fn value_relation(profile: Profile) -> &'static str {
         Profile::Yaml => "yaml-values",
         Profile::Jsonl => "jsonl-values",
         Profile::Csv => "csv-values",
+        Profile::Tsv => "tsv-values",
         Profile::AsciiDoc => "asciidoc-values",
         Profile::Xml => "xml-values",
         Profile::Xhtml => "xhtml-values",

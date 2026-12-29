@@ -705,10 +705,8 @@ mod tests {
             "chef",
             "salt",
         ];
-        // Only profiles with a different-format partner need an axis. Keep the
-        // optional names even in builds without their adapter declarations.
-        // The narrow binder reader and both front-matter readers
-        // remain available by name beyond the 37 matrix profiles.
+        // Keep optional names even in builds without their adapter declarations.
+        // Binder and both front-matter readers are listed separately in the guide.
         let all: BTreeSet<_> = regen_formats::route::Route::checked()
             .flat_map(|route| {
                 let (_, from, to) = route.key();
@@ -720,30 +718,29 @@ mod tests {
             .filter(|name| !matches!(*name, "yaml-frontmatter" | "toml-frontmatter" | "binder"))
             .collect();
         for axis in [&matrix.rows, &matrix.columns] {
-            assert_eq!(axis.items.len(), 37);
-            assert_eq!(axis.groups.len(), 7);
+            assert_eq!(axis.items.len(), all.len());
+            assert_eq!(axis.groups, matrix.rows.groups);
+            let members = |group: &str| {
+                axis.members()
+                    .filter(|(_, g)| g.is_some_and(|g| g.name == group))
+                    .map(|(item, _)| item.as_str())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(members("Records"), ["jsonl", "csv", "tsv"]);
+            assert_eq!(members("Deployment"), deployment);
             assert_eq!(
-                axis.groups.last().map(|(name, n)| (name.as_str(), *n)),
-                Some(("CritX Foundation", 9))
-            );
-            assert!(axis.items.iter().skip(28).map(String::as_str).eq([
-                "inventory",
-                "packet",
-                "plan",
-                "policy",
-                "test-discovery",
-                "assurance-case",
-                "examination",
-                "record",
-                "add-bundle"
-            ]));
-            assert!(
-                axis.items
-                    .iter()
-                    .skip(18)
-                    .take(deployment.len())
-                    .map(String::as_str)
-                    .eq(deployment)
+                members("CritX Foundation"),
+                [
+                    "inventory",
+                    "packet",
+                    "plan",
+                    "policy",
+                    "test-discovery",
+                    "assurance-case",
+                    "examination",
+                    "record",
+                    "add-bundle"
+                ]
             );
             assert_eq!(
                 axis.items

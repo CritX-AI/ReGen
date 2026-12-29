@@ -20,7 +20,7 @@ Use the command line offline or explore worked examples in the [ReGen guide](htt
 regen convert --from json --to toml --input input.json --output out
 ```
 
-The [37 × 37 conversion matrix](docs/convert.md#supported-conversions) lists 342 direct pairs, 646 checked chains and 37 normalizations. Both SQLite and PostgreSQL dumps exchange ordered tables with every group. The [nine CritX Foundation profiles](docs/formats.md#critx-foundation) include plans, policies, assurance cases and examination results.
+The [supported conversions table](docs/convert.md#supported-conversions) shows direct conversions, checked chains and single-format normalizations. Both SQLite and PostgreSQL dumps exchange ordered tables with every group. The [CritX Foundation profiles](docs/formats.md#critx-foundation) include plans, policies, assurance cases and examination results.
 
 ReGen **2.2** runs offline. [Transform and rebuild deployments](docs/deployment.md) across ten formats (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`), [compare projections and derive policies](docs/deployment-audit.md) with four-tier disposition ledgers and deterministic `critx-cert-policy/1` generation, or [plan startup waves](docs/orchestration.md) directly from any manifest and verify supplied readiness observations. ReGen never activates services or contacts clusters.
 
@@ -50,7 +50,7 @@ cargo build --locked --release -p regen-cli
 $env:Path = "$PWD\target\release;$env:Path"
 ```
 
-Use `--via auto` to [select a checked chain](https://regen.critx.ai/guide/convert/). A CSV file reaches CommonMark through an HTML table. JSON Lines and CSV convert directly to TOML through an array of `[[records]]` tables. The CLI and MCP expose 40 profiles, including the narrower `binder` and `add-bundle` readers and both front-matter profiles.
+Use `--via auto` to [select a checked chain](https://regen.critx.ai/guide/convert/). A CSV file reaches CommonMark through an HTML table. JSON Lines, CSV and TSV convert directly to TOML through an array of `[[records]]` tables. Run `regen capabilities` to list the profiles available to the CLI and MCP, including the narrower `binder` and `add-bundle` readers and the YAML and TOML front-matter profiles.
 
 Convert a file, then check the way back. The examples assume `REGEN_EVIDENCE` is unset.
 
@@ -128,11 +128,11 @@ Open `explored/explore.html` offline. Choose **Element trace**, then **Find an e
 
 ## Choose a format and a build
 
-The intermediate representation (IR) determines what ReGen can check. A plain CSV conversion can stream rows into a JSON array, whereas verifying that each requirement names an existing parent needs the IDs from the whole table. [Compare both conversions](https://regen.critx.ai/guide/decisions/#compare-two-conversions-of-the-same-table) or run `regen capabilities --select conversions --select chains` to see the routes in your build.
+The intermediate representation (IR) determines what ReGen can check. A plain CSV or TSV conversion can stream rows into a JSON array, whereas verifying that each requirement names an existing parent needs the IDs from the whole table. [Compare both conversions](https://regen.critx.ai/guide/decisions/#compare-two-conversions-of-the-same-table) or run `regen capabilities --select conversions --select chains` to see the routes in your build.
 
 The default CLI includes the following [format features](https://regen.critx.ai/guide/features/).
 
-- `csv` converts [tables](https://regen.critx.ai/guide/formats/#csv-tables) to JSON Lines or a JSON array. An identifier such as `007` stays text.
+- The `csv` feature reads and writes [comma- and tab-separated tables](https://regen.critx.ai/guide/formats/#csv-and-tsv-tables) (`csv` and `tsv`). Both exchange ordered rows with JSON Lines, JSON arrays and TOML. An identifier such as `007` stays text.
 - `xml` converts an XML document to and from its JSON tree. `xhtml` includes [XML and XHTML](https://regen.critx.ai/guide/agent-formats/#xml-and-xhtml). `html-convert` converts CommonMark to HTML and representable fragments back. Review raw HTML and links; ReGen does not sanitize them.
 - The `sql` preview converts [PostgreSQL and SQLite dumps](https://regen.critx.ai/guide/formats/#sql-dumps) offline. Use `--strict` to refuse omissions.
 

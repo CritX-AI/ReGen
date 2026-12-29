@@ -433,6 +433,7 @@ fn native_layer(
             media_type: match profile {
                 Profile::Yaml => "application/yaml",
                 Profile::Csv => "text/csv",
+                Profile::Tsv => "text/tab-separated-values",
                 Profile::Toml => "application/toml",
                 _ => "application/json",
             },

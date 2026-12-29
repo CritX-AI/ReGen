@@ -57,6 +57,7 @@ const FEATURES: &[(&str, bool)] = &[
     ("toml", cfg!(feature = "toml")),
     ("jsonl", cfg!(feature = "jsonl")),
     ("csv", cfg!(feature = "csv")),
+    ("tsv", cfg!(feature = "csv")),
     ("markdown", cfg!(feature = "markdown")),
     ("html-convert", cfg!(feature = "html-convert")),
     ("frontmatter", cfg!(feature = "frontmatter")),

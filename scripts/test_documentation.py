@@ -27,7 +27,7 @@ import documentation_notices
 # Read literal commands, including inline recipes. A prose-only mention, commands
 # assembled by a shell, and Markdown synthesized by a template are not executable evidence.
 FORMAT_FEATURE = {"reqif": "reqif", "rst": "rst", "rst-needs": "rst", "needs-json": "rst",
-                  "sysml": "sysml", "sysml-json": "sysml-json", "csv": "csv", "html": "html-convert",
+                  "sysml": "sysml", "sysml-json": "sysml-json", "csv": "csv", "tsv": "csv", "html": "html-convert",
                   "xml": "xml", "xhtml": "xhtml", "sql-pg": "sql", "sql-sqlite": "sql",
                   "asciidoc": "markdown", "yaml-frontmatter": "frontmatter", "toml-frontmatter": "frontmatter",
                   "compose": "workload", "quadlet": "workload", "k8s": "workload", "pod": "workload",
@@ -45,7 +45,7 @@ FENCES = re.compile(r"^(`{3,})([^`\n]*)\n(.*?)^\1[ \t]*$", re.M | re.S)
 
 def profile_features(profile):
     prefixes = {"reqif12-": "reqif", "rst-": "rst", "needs-json-": "rst", "sysml20-text": "sysml",
-                "sysml20-api": "sysml-json", "csv-rfc": "csv", "whatwg-html": "html-convert",
+                "sysml20-api": "sysml-json", "csv-rfc": "csv", "tsv-header": "csv", "whatwg-html": "html-convert",
                 "xml10-": "xml", "xhtml10-": "xhtml"}
     return {feature for prefix, feature in prefixes.items() if profile.startswith(prefix)}
 
@@ -79,7 +79,8 @@ def command_features(command):
         if mode[1] == "reqif-to-needs-config":
             features.add("rst")
         elif mode[1] in {"json-records-to-requirements", "requirements-to-json-records",
-                         "json-table-to-requirements", "jsonl-table-to-requirements", "csv-table-to-requirements"}:
+                         "json-table-to-requirements", "jsonl-table-to-requirements", "csv-table-to-requirements",
+                         "tsv-table-to-requirements"}:
             features.add("requirements")
     return features
 
@@ -179,13 +180,14 @@ regen convert --from xml --to xhtml --input page.xml --output document
 """
         self.assertEqual(page_features(text, {}), {"sysml-json", "xhtml"})
 
-    def test_named_table_mapping_needs_a_requirements_reader_beyond_the_csv_route(self):
-        command = "regen convert --from csv --to json --input readings.csv --output model"
-        mapped = command + " --conversion csv-table-to-requirements --mapping mapping.json"
-        self.assertEqual(page_features(f"`{command}`", {}), {"csv"})
-        self.assertEqual(page_features(f"`{mapped}`", {}), {"csv", "rst"})
-        text = f"`{mapped}`\n`regen convert --from reqif --to json --input spec.reqif --output items`"
-        self.assertEqual(page_features(text, {}), {"csv", "reqif"})
+    def test_named_table_mapping_needs_a_requirements_reader_beyond_the_table_route(self):
+        for profile in ("csv", "tsv"):
+            command = f"regen convert --from {profile} --to json --input readings.{profile} --output model"
+            mapped = command + f" --conversion {profile}-table-to-requirements --mapping mapping.json"
+            self.assertEqual(page_features(f"`{command}`", {}), {"csv"})
+            self.assertEqual(page_features(f"`{mapped}`", {}), {"csv", "rst"})
+            text = f"`{mapped}`\n`regen convert --from reqif --to json --input spec.reqif --output items`"
+            self.assertEqual(page_features(text, {}), {"csv", "reqif"})
 
     def test_report_figure_follows_the_mapped_fields(self):
         module = runpy.run_path(str(documentation.ROOT / "examples/transformations/showcases/imports.py"))

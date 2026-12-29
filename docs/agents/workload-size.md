@@ -13,9 +13,9 @@ On a limit failure (CLI exit 5), identify the stage that stopped and compare its
 | Markdown source, normalized page or attachment | On a guide project, adjust just the [named rendering limit](#adjust-a-project-limit). Split a long chapter if the whole build is already at capacity. |
 | Trace listing or tool response | Request a [smaller view](#fit-a-trace-or-tool-response) or use the CLI for a file. |
 | Imported tool report | Use the limit named by `regen map`, for example `--report-bytes 8388608` for an 8 MiB report. The [mapping limits](formats.md#mapping-a-tool-report) are separate from conversion capacity. |
-| Nesting or record width | Reshape the input. Neither capacity admits a 65th nested JSON array or a 4,097th CSV field in a record. Check [depth after conversion](#nesting-can-bind-before-file-size) too. |
+| Nesting or record width | Reshape the input. Neither capacity admits a 65th nested JSON array or a 4,097th CSV or TSV field in a record. Check [depth after conversion](#nesting-can-bind-before-file-size) too. |
 
-Check the selected [reader and writer constraints](formats.md). Split only at complete records or independent modules. Repeat CSV headers and keep attachments and references with their owners. If links cross a boundary, move it or check the reassembled result. Separate passes cannot establish a whole-file relation.
+Check the selected [reader and writer constraints](formats.md). Split only at complete records or independent modules. Repeat CSV and TSV headers and keep attachments and references with their owners. If links cross a boundary, move it or check the reassembled result. Separate passes cannot establish a whole-file relation.
 
 ## Choose a capacity
 
@@ -58,7 +58,7 @@ For MCP `result_limit`, check `next`. The view and any encoded companion share `
 
 For a large conversion, first choose the output you need. With `--output` and `--evidence none`, `convert` and `normalize` open the input directly and stage the result on the destination filesystem. A malformed final row leaves the previous output intact.
 
-CSV and JSON Lines conversions to CSV, JSON Lines or JSON keep a record and its header. SQL dump conversion streams rows; ordering can require scratch files. CommonMark streams parser events into the writer and can replay the input for layout. HTML validation can omit the observation ledger, while conversion still needs a parsed structure. Neither markup path promises constant memory for a whole document.
+CSV, TSV and JSON Lines conversions to CSV, TSV, JSON Lines or JSON keep a record and its header. SQL dump conversion streams rows; ordering can require scratch files. CommonMark streams parser events into the writer and can replay the input for layout. HTML validation can omit the observation ledger, while conversion still needs a parsed structure. Neither markup path promises constant memory for a whole document.
 
 The compact TOML 1.1 reader builds an ordered tree from grammar events and indexes wide tables. Size the tree for keys and nesting as well as file length. The earlier measurements below identify the reader and workload they describe.
 

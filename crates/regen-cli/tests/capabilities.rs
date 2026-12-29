@@ -148,7 +148,7 @@ fn the_record_is_what_the_build_does() {
                 ("requirements-view", "buffered")
             }
             (_, _, "csv-to-sql" | "sql-to-csv") => ("sql-tables", "buffered"),
-            ("jsonl" | "csv", "toml", _) => ("source-tree", "buffered"),
+            ("jsonl" | "csv" | "tsv", "toml", _) => ("source-tree", "buffered"),
             ("sql-pg" | "sql-sqlite", _, _) | (_, "sql-pg" | "sql-sqlite", _) => {
                 ("sql-tables", "sql-sort")
             }
@@ -156,7 +156,7 @@ fn the_record_is_what_the_build_does() {
             (f, t, _) if is_workload(f) || is_workload(t) => ("workload-spec", "buffered"),
             ("csv", "html", _) | ("html", "csv", _) => ("html-fragment", "buffered"),
             ("rst-needs", "csv", _) | ("csv", "rst-needs", _) => ("requirements-view", "buffered"),
-            ("jsonl" | "csv", _, _) => ("records", "record-stream"),
+            ("jsonl" | "csv" | "tsv", _, _) => ("records", "record-stream"),
             ("json", "xml", _) => ("xml-tree", "buffered"),
             ("json", "yaml-frontmatter" | "toml-frontmatter", _) => {
                 ("commonmark-events", "buffered")
@@ -225,6 +225,15 @@ fn the_record_is_what_the_build_does() {
             requirements && reads("jsonl"),
         ),
         ("csv-table-to-requirements", requirements && reads("csv")),
+        ("tsv-table-to-requirements", requirements && reads("tsv")),
+        ("tsv-to-csv-checked", reads("tsv")),
+        ("csv-to-tsv-checked", reads("tsv")),
+        ("tsv-to-jsonl-checked", reads("tsv")),
+        ("jsonl-to-tsv-checked", reads("tsv")),
+        ("tsv-to-json-checked", reads("tsv")),
+        ("json-to-tsv-checked", reads("tsv")),
+        ("tsv-to-toml-checked", reads("tsv") && reads("toml")),
+        ("toml-to-tsv-checked", reads("tsv") && reads("toml")),
         ("reqif-to-needs-config", reads("reqif") && reads("rst")),
         ("jsonl-to-json-checked", reads("jsonl")),
         ("csv-to-json-checked", reads("csv")),
@@ -384,6 +393,8 @@ fn the_record_is_what_the_build_does() {
         .filter_map(Value::as_str)
         .collect();
     assert_eq!(features.contains(&"scss"), cfg!(feature = "scss"));
+    assert_eq!(features.contains(&"tsv"), cfg!(feature = "csv"));
+    assert_eq!(reads("tsv"), cfg!(feature = "csv"));
     assert_eq!(
         (
             tools.len(),

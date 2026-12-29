@@ -97,7 +97,8 @@ impl Route {
     fn data(key: (&'static str, Profile, Profile)) -> Self {
         use Profile::{
             AsciiDoc, CommonMark, Csv, Html, Json, Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg,
-            SqlSqlite, Sysml, SysmlJson, Toml, TomlFrontmatter, Xhtml, Xml, Yaml, YamlFrontmatter,
+            SqlSqlite, Sysml, SysmlJson, Toml, TomlFrontmatter, Tsv, Xhtml, Xml, Yaml,
+            YamlFrontmatter,
         };
         let model = match (key.1, key.2) {
             (SqlPg | SqlSqlite, _) | (_, SqlPg | SqlSqlite) => Model::SqlTables,
@@ -110,14 +111,14 @@ impl Route {
                 Model::SourceTree
             }
             (p, q) if crate::is_workload(p) || crate::is_workload(q) => Model::WorkloadSpec,
-            (Csv | Jsonl, Toml) => Model::SourceTree,
+            (Csv | Tsv | Jsonl, Toml) => Model::SourceTree,
             (Csv, Html) | (Html, Csv) => Model::HtmlFragment,
             (RstNeeds, Csv) | (Csv, RstNeeds) => Model::RequirementsView,
             (Json, Json) => Model::JsonEvents,
             (Json, Xml) => Model::XmlTree,
             (Json, YamlFrontmatter | TomlFrontmatter) => Model::CommonmarkEvents,
             (Json | Yaml | Toml, _) => Model::SourceTree,
-            (Jsonl | Csv, _) => Model::Records,
+            (Jsonl | Csv | Tsv, _) => Model::Records,
             (Rst, AsciiDoc | CommonMark | Html) => Model::RstBlocks,
             (AsciiDoc, _) => Model::AsciidocEvents,
             (CommonMark | YamlFrontmatter | TomlFrontmatter, _) => Model::CommonmarkEvents,

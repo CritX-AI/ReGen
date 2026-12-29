@@ -59,7 +59,7 @@ readers and tools; the converter does not consult them.
 `model` lists the typed-value kinds a profile's extractor emits and assigns
 each a format-neutral class (`regen.format-model/2`, `model::SCHEMA_BYTES`).
 The corresponding features provide models for JSON, JSON Lines, YAML, TOML,
-CSV, HTML, XML, XHTML and the six requirements profiles. CommonMark has markup
+CSV, TSV, HTML, XML, XHTML and the six requirements profiles. CommonMark has markup
 kinds only beside HTML.
 
 Choose a `measure` operation according to the artifacts you have:

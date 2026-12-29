@@ -79,9 +79,15 @@ impl Chain {
         let general = |p| matches!(p, Profile::Json | Profile::Yaml | Profile::Toml);
         let special = matches!(
             (source, via, target),
-            (Profile::Yaml, [Profile::Json, Profile::Jsonl], Profile::Csv)
-                | (Profile::Csv, [Profile::Jsonl, Profile::Json], Profile::Yaml)
-                | (Profile::Reqif, [Profile::Json], Profile::Toml)
+            (
+                Profile::Yaml,
+                [Profile::Json, Profile::Jsonl],
+                Profile::Csv | Profile::Tsv
+            ) | (
+                Profile::Csv | Profile::Tsv,
+                [Profile::Jsonl, Profile::Json],
+                Profile::Yaml
+            ) | (Profile::Reqif, [Profile::Json], Profile::Toml)
         );
         if !special
             && ((has_workload && has_requirements)
@@ -308,12 +314,13 @@ impl Chain {
                     && (matches!(
                         self.source,
                         Profile::Csv
+                            | Profile::Tsv
                             | Profile::Jsonl
                             | Profile::CritxPlan
                             | Profile::CertAssuranceCase
                             | Profile::CertExamination
                     ) || self.via().any(|p| p == Profile::Csv)
-                        || matches!(self.target, Profile::Csv | Profile::Jsonl))
+                        || matches!(self.target, Profile::Csv | Profile::Tsv | Profile::Jsonl))
                 {
                     default_needs_context = Context {
                         needs_configuration: Some(crate::DEFAULT_NEEDS_CONFIG),

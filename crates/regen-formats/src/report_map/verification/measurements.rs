@@ -100,7 +100,7 @@ pub(in crate::report_map) fn telemetry(map: &mut Mapper<'_>, raw: &[u8]) -> Resu
     let source = source::admit(raw, &limits, 1, map.eval.cancel)?;
     let mut budget = Budget::new(&limits, map.eval.cancel, raw.len() as u64)?;
     let mut at = if source.starts_with('\u{feff}') { 3 } else { 0 };
-    let header = csv_record::read(source, &mut at, None, &mut budget)?;
+    let header = csv_record::read(source, b',', &mut at, None, &mut budget)?;
     if header.len() < 2 {
         return Err(fault(
             "telemetry_header",
@@ -123,7 +123,7 @@ pub(in crate::report_map) fn telemetry(map: &mut Mapper<'_>, raw: &[u8]) -> Resu
     }
     while at < raw.len() {
         let start = at;
-        let cells = csv_record::read(source, &mut at, Some(header.len()), &mut budget)?;
+        let cells = csv_record::read(source, b',', &mut at, Some(header.len()), &mut budget)?;
         let end = cells.last().map_or(start, |cell| cell.span.end);
         let mut row = map.row(start..end)?;
         let index = map.report.rows.len() + 1;

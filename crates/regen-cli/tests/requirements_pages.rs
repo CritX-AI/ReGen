@@ -44,7 +44,7 @@ const PAGES: [(&str, Option<&str>, &str, usize); 6] = [
         9,
     ),
     ("docs/model.md", None, ".", 6),
-    ("docs/formats.md", Some("CSV tables"), ".", 1),
+    ("docs/formats.md", Some("CSV and TSV tables"), ".", 1),
     ("docs/formats.md", Some("XML and XHTML"), ".", 1),
     ("docs/formats.md", Some("HTML fragments"), ".", 1),
 ];
@@ -319,7 +319,7 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
     let search = page_path()?;
     let root = Path::new(ROOT).canonicalize().unwrap();
     for (name, heading, start, fewest) in PAGES {
-        if heading == Some("CSV tables") && !cfg!(feature = "csv")
+        if heading == Some("CSV and TSV tables") && !cfg!(feature = "csv")
             || heading == Some("XML and XHTML") && !cfg!(feature = "xml")
             || heading == Some("HTML fragments") && !cfg!(feature = "html-convert")
         {

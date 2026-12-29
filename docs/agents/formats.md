@@ -3,11 +3,11 @@
 
 > **Agent track.** Exact contracts for coding agents and integrators. To get ReGen running, read [Getting started: installing ReGen](../start.md).
 
-Choose the source and target [profiles](#profiles), then look up the pair in the [conversion matrix](#conversion-matrix). Two readers do not imply a conversion. Check the target's limits and losses before choosing an inverse or interpreting a refusal. [Deployment review formats](#deployment-review-formats) use a separate CLI operation.
+Choose the source and target [profiles](#profiles), then look up the pair in the [supported conversions](#supported-conversions). Two readers do not imply a conversion. Check the target's limits and losses before choosing an inverse or interpreting a refusal. [Deployment review formats](#deployment-review-formats) use a separate CLI operation.
 
 TikZ and CeTZ are [diagram rendering targets](diagrams.md#command-and-products), not conversion profiles or LaTeX and Typst readers.
 
-Run `regen capabilities` to see which profiles and conversions your executable provides. The data examples use `json`, `jsonl`, `yaml` and `toml`. F denotes the forward operation (Serialize) and C the independently selected comparator.
+Run `regen capabilities` to see which profiles and conversions your executable provides. The data examples use `json`, `jsonl`, `csv`, `tsv`, `yaml` and `toml`. F denotes the forward operation (Serialize) and C the independently selected comparator.
 
 ## Feature and dependency selection
 
@@ -18,6 +18,7 @@ Run `regen capabilities` to see which profiles and conversions your executable p
 | `json` | none | none |
 | `foundation` | `json` | none |
 | `csv` | `jsonl` | none |
+| `tsv` | `csv` | none |
 | `sql` | `json` | Embedding supplies the dump codecs |
 | `jsonl` | `json` | none |
 | `yaml` | `json` (control decoder) | `regen-vendor-granit-parser` (`granit-parser`), `2.0.0-regen.3`, `std,comments`; `regen-vendor-serde-saphyr` (`serde-saphyr`), `2.0.0-regen.2`, `deserialize,serialize` |
@@ -57,6 +58,7 @@ A format outside the core catalog carries its own profile document, bound by its
 | `YamlFrontmatter` | `yaml-frontmatter` | `commonmark0312-frontmatter` | `markdown` and `yaml` | YAML metadata framing, CommonMark body |
 | `TomlFrontmatter` | `toml-frontmatter` | `commonmark0312-frontmatter` | `markdown` and `toml` | TOML metadata framing, CommonMark body |
 | `Csv` | `csv` | `csv-rfc4180-header-utf8` | `csv` | RFC 4180 records with a unique header and text fields, UTF-8 |
+| `Tsv` | `tsv` | `tsv-header-utf8` | `csv` | Tab-separated UTF-8 records with a unique header and text fields |
 | `SqlPg` | `sql-pg` | `sql-pg-plain-utf8` | `sql` | PostgreSQL plain dump with COPY or INSERT rows |
 | `SqlSqlite` | `sql-sqlite` | `sql-sqlite-dump-utf8` | `sql` | SQLite shell `.dump` with INSERT rows |
 | `Xml` | `xml` | `xml10-ns10-utf8` | `xml` | XML 1.0 Fifth Edition with Namespaces 1.0 Third Edition, UTF-8 |
@@ -72,7 +74,7 @@ A format outside the core catalog carries its own profile document, bound by its
 
 - *Observed* in `format-inventory.json` (first four rows): binding version `1.0.0`; media types `application/json`, `application/x-ndjson`, `application/yaml`, `application/toml`. CommonMark ids are read from `Profile::id` in [`crates/regen-formats/src/lib.rs`](../../crates/regen-formats/src/lib.rs); not compiled into the observed build.
 - Frontmatter variants share one frozen composition profile id; each is configured independently before parsing; delimiter content never selects a mode.
-- With `--output` and `--evidence none`, `convert` and `normalize` use the selected reader and writer directly. CSV and JSON Lines stream to CSV, JSON Lines or JSON; a named requirements mapping retains a table instead. The installer verifies the staged product. No evaluator receipt or second host format check is produced.
+- With `--output` and `--evidence none`, `convert` and `normalize` use the selected reader and writer directly. CSV, TSV and JSON Lines stream to CSV, TSV, JSON Lines or JSON. A named requirements mapping retains the table. The installer verifies the staged product. No evaluator receipt or second host format check is produced.
 - Adapter IDs take the form `regen-formats-<profile id>`, for example `regen-formats-toml11`. Use the version and digest in the retained implementation record to identify the build.
 
 ## XML and XHTML
@@ -194,7 +196,7 @@ Follow the [registry and execution identity rules](operations.md#registry-and-ex
 
 In `crates/regen-formats/contracts/`: exact offline bytes, used as closed BoundDocument extension schemas; no new shared wire wrapper. Schema ids *observed*, version `1.0.0`.
 
-- [`csv-profile.json`](../../crates/regen-formats/contracts/csv-profile.json): hashed for `csv-rfc4180-header-utf8` profile bindings.
+- [`csv-profile.json`](../../crates/regen-formats/contracts/csv-profile.json) and [`tsv-profile.json`](../../crates/regen-formats/contracts/tsv-profile.json) bind `csv-rfc4180-header-utf8` and `tsv-header-utf8` respectively.
 - [`html-profile.json`](../../crates/regen-formats/contracts/html-profile.json): hashed for `whatwg-html-body-fragment-utf8-noscript` profile bindings.
 - [`xml-profiles.json`](../../crates/regen-formats/contracts/xml-profiles.json): hashed for `xml10-ns10-utf8` and `xhtml10-entities-utf8` profile bindings.
 - [`requirements/sysml-api-profile.json`](../../crates/regen-formats/contracts/requirements/sysml-api-profile.json): hashed for `sysml20-api-20250201-elements` profile bindings.
@@ -272,13 +274,13 @@ Optional, predeclared, unique `checked-policy-dispositions` report of the first-
 
 ## Deployment review formats
 
-All ten deployment and configuration-management profiles (`compose`, `quadlet`, `k8s`, `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`, enabled by default under feature `workload`) participate as first-class `Profile`s in `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, `regen measure`, `regen rules`, `regen model`, and `regen convert --via` chains — covering all 90 direct two-way deployment pairs, 10 `same-profile` normalizers, and 60 direct two-way routes with JSON, YAML, and TOML (`critx.workload-spec/2`).
+All ten deployment and configuration-management profiles (`compose`, `quadlet`, `k8s`, `pod`, `nixos`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`, enabled by default under feature `workload`) participate as first-class `Profile`s in `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, `regen measure`, `regen rules`, `regen model`, and `regen convert --via` chains. Each profile supports normalization and direct conversions to and from the other deployment profiles, JSON, YAML and TOML (`critx.workload-spec/2`).
 
 For per-field disposition receipts (`critx.workload-review/2`), canonical four-field `critx.public-workload/1` checks across `pod`, `nixos`, and `quadlet`, detached stack obligation verdicts (`critx.stack-verdict/1`), and static startup-wave analyses (`critx.rollout-review/1`), pass `--public-data` and `--ack-projection-only` to `regen workload`. ReGen never applies candidates, evaluates external runtimes, resolves images, or mutates live systems; see the [CLI grammar, file inventory, and refusal codes](cli.md#workload-review) and the [deployment guide](../deployment.md).
 
 ## CritX Foundation
 
-The matrix lists nine profiles under one `foundation` feature. The readers reject duplicate JSON keys and check the receiving schema after conversion. TOML refuses null with `json_toml_null` and requires representable numbers.
+The `foundation` feature enables the CritX Foundation profiles and the narrower readers. The readers reject duplicate JSON keys and check the receiving schema after conversion. TOML refuses null with `json_toml_null` and requires representable numbers.
 
 | Format | Accepted records and projections |
 | --- | --- |
@@ -316,7 +318,7 @@ Importing obligation rows creates a standalone `regen-table-projection` examinat
 
 Policy derivation uses the source’s explicit fields. Requirements supply `cert_*` attributes. ReGen excludes prose by default and refuses an empty result with `cert_policy_empty`. Plans name evidence subjects. Recipe steps use the declared `output` or the step ID as the binding key. Deployment checks cover service IDs, image pins, read-only settings and ports in `workload.json`. Unpinned images give `cert_policy_unpinned_image`.
 
-## Conversion matrix
+## Supported conversions
 
 Named checked conversions. Codes, exits and conversion ids *observed* for the default formats: conversion refusals in this table and unsupported pairs exit 3. A malformed source or XML tree exits 2. Reports: [Installed report files](#installed-report-files).
 
@@ -331,11 +333,12 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 | TOML to YAML | `toml-to-yaml-checked` | `toml_yaml_datetime`: typed date or time. `toml_yaml_nonfinite`: signed negative NaN or a decimal parsed as infinity. Explicit positive and negative infinity and unsigned NaN are carried. |
 | JSON Lines to JSON | `jsonl-to-json-checked` | No framing guess: one array, one element per record, including nested values. Empty stream gives `[]`. |
 | JSON to JSON Lines | `json-to-jsonl-checked` | `json_jsonl_root`: root is not an array. Empty array gives zero bytes. Order, duplicates, and nested values stay intact. |
-| CSV to JSON Lines or JSON | `csv-to-jsonl-checked`, `csv-to-json-checked` | `csv_header_only`: no record can carry the names. |
-| JSON Lines or JSON to CSV | `jsonl-to-csv-checked`, `json-to-csv-checked` | `csv_no_records`, `csv_object`, `csv_no_columns`, `csv_empty_name`, `csv_columns`, `csv_string`, `csv_nul`, `json_jsonl_root` ([CSV](#csv)). |
+| CSV and TSV | `csv-to-tsv-checked`, `tsv-to-csv-checked` | Keep header order, row order and decoded text. Requote fields for the target delimiter. |
+| CSV or TSV to JSON Lines or JSON | `csv-to-jsonl-checked`, `csv-to-json-checked`, `tsv-to-jsonl-checked`, `tsv-to-json-checked` | `csv_header_only`: no record can carry the names. |
+| JSON Lines or JSON to CSV or TSV | `jsonl-to-csv-checked`, `json-to-csv-checked`, `jsonl-to-tsv-checked`, `json-to-tsv-checked` | `csv_no_records`, `csv_object`, `csv_no_columns`, `csv_empty_name`, `csv_columns`, `csv_string`, `csv_nul`, `csv_array` ([CSV and TSV](#csv-and-tsv)). |
 | SQL dump to JSON | `sql-to-json-typed` (default), `sql-to-json-rows` | The typed form `regen.db.typed-dump/1` (schema and typed rows, `basis`: dump text, consistency not observed; not a capture package), or an array of objects per table. |
 | CSV and SQL dump | `csv-to-sql`, `sql-to-csv` | One `records` table of non-null text columns. CSV export preserves statement order and refuses multiple tables, NULL and binary cells. |
-| CSV or JSON Lines and TOML | `csv-to-toml-checked`, `jsonl-to-toml-checked`, `toml-to-csv-checked`, `toml-to-jsonl-checked` | Supply a single nonempty `[[records]]` array. CSV requires equal ordered keys and string values. |
+| CSV, TSV or JSON Lines and TOML | `csv-to-toml-checked`, `tsv-to-toml-checked`, `jsonl-to-toml-checked`, `toml-to-csv-checked`, `toml-to-tsv-checked`, `toml-to-jsonl-checked` | Supply a single nonempty `[[records]]` array. CSV and TSV require equal ordered keys and string values. |
 | SQL dump to TOML | `sql-to-toml-mapping` (default), `sql-to-toml-typed` | Writes the plain-rows table mapping by default, or the lossless typed form `regen.db.typed-dump/1` in TOML under `sql-to-toml-typed`. |
 | JSON or TOML to SQL dump | `json-typed-to-sql` (default), `json-rows-to-sql`, `toml-to-sql-typed` (default from `toml`) | Reconstructs a dump from the typed JSON or TOML form without a mapping; plain rows only with `--mapping tables.toml` (`mapping` in MCP). |
 | PostgreSQL to SQLite and back | `sql-pg-to-sqlite`, `sql-sqlite-to-pg` | Every column needs a rule; SQLite types by affinity, `DATE`, `DATETIME` and `JSON` columns holding only text kept as text. `sql_rule_missing` names both formats, the table and the column, type or row, and the plain-rows next step. |
@@ -367,11 +370,11 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 | JSON to YAML; JSON to JSON Lines; JSON Lines to JSON | 12, 13, 12 rules | Reverse pair: native preformatted bytes, otherwise ordered values | Computed |
 | YAML to JSON; YAML to TOML; TOML to YAML | 14, 19, 16 rules | Reverse pair: source values, not layout. See the spelling exceptions below. | Computed |
 | `same-profile` for YAML, TOML and JSON Lines | 12, 19, 12 rules | None | Computed |
-| `same-profile`, CSV | 14 rules | None | Computed |
+| `same-profile`, CSV and TSV | 14 rules | None | Computed |
 | PostgreSQL and SQLite dump conversions | See `type_rules` in `regen rules --from sql-pg --to sql-sqlite` and its reverse | No inverse is asserted for a change of engine | Counts of non-null values per selected type rule are in `convenience.sql.rules` |
-| `csv-to-jsonl-checked` | 15 rules | `jsonl-to-csv-checked`: `bytes` for native preformatted input, `csv-values` otherwise | Computed |
-| `csv-to-json-checked` | 15 rules | None | Computed |
-| `jsonl-to-csv-checked` | 15 rules | `csv-to-jsonl-checked`: `bytes` for native preformatted input, `jsonl-values` otherwise | Computed |
+| CSV and TSV in either direction | 14 rules | Reverse pair, `bytes` for native preformatted input, otherwise `csv-values` or `tsv-values` | Computed |
+| CSV or TSV to JSON Lines or JSON | 15 rules | Reverse pair, `bytes` for native preformatted input, otherwise `csv-values` or `tsv-values` | Computed |
+| JSON Lines or JSON to CSV or TSV | 15 or 16 rules | Reverse pair, `bytes` for native preformatted input, otherwise `jsonl-values` or `json-values` | Computed |
 | `commonmark-to-html-checked` | Markdown blocks, inline events and raw pieces | `html-to-commonmark-checked`: compare rendered values for the accepted subset, not Markdown bytes | Computed |
 | `html-to-commonmark-checked` | Native occurrences and representability refusals | none | Computed |
 | `html-to-xhtml-checked` | Body text, element names and attribute values | `xhtml-to-html-checked`: `document-values` for the fragment | Computed |
@@ -379,9 +382,9 @@ Named checked conversions. Codes, exits and conversion ids *observed* for the de
 
 - `regen roundtrip` uses conversions in both directions and, outside requirements profiles, a declared inverse. The exception is the opt-in [TOML via JSON check](cli.md#check-a-toml-projection-into-json), which compares the actual reconstruction under explicit `--relation toml-values` without declaring an inverse. CommonMark via HTML and HTML via XHTML work with `document-values`; HTML via CommonMark and XHTML via HTML exit 3 with `roundtrip_profile`. Packed `.reqifz` inputs exit 3 with `chain_packed`; use direct conversion to keep attachments or supply an unpacked `.reqif` file for `roundtrip`.
 - A table states what every kind of source unit becomes: carried to a target kind, refused with a code, or excluded. It is a description for readers and tools; conversions do not consult it. `rules::tests::tables_agree_with_the_conversions_on_the_example_corpus` and `rules::tests::round_trip_relations_hold_as_declared` hold the compiled tables to the conversions (authored tests; [qualification](qualification.md)).
-- Format models are declared for `json` (8 kinds), `toml` (15 kinds), `yaml` and `jsonl` (9 kinds each), `csv` (5 kinds with its feature), `html` (with `html-convert`), `xml` and `xhtml` (12 kinds each with their features), and the six requirements profiles with their features. YAML occurrence and alias ordinals identify units, not additional kinds.
+- Format models are declared for `json` (8 kinds), `toml` (15 kinds), `yaml` and `jsonl` (9 kinds each), `csv` and `tsv` (5 kinds each with `csv`), `html` (with `html-convert`), `xml` and `xhtml` (12 kinds each with their features), and the six requirements profiles with their features. YAML occurrence and alias ordinals identify units, not additional kinds.
 - The markup kinds of CommonMark apply only when it is read beside HTML. `regen model --format commonmark` declares no standalone model. In the CLI the HTML reader is composed into the provider; a library embedding supplies `regen_render::html::conversion::READER` in its context and provider. The format crate never depends on the render crate.
-- `regen measure` runs exactly the conversions of this matrix. With a supplied `--candidate` it measures any pair: two formats this build reads without a conversion between them, and a format it cannot read from a supplied element list ([a supplied candidate](metrics.md#measure-a-supplied-candidate)). Where its host reads an artifact it uses the profile's own parser, as the comparators under [correlated implementations](#correlated-implementations) do.
+- `regen measure` runs the direct conversions and normalizations listed by `regen capabilities`. With a supplied `--candidate` it measures any pair: two formats this build reads without a conversion between them, and a format it cannot read from a supplied element list ([a supplied candidate](metrics.md#measure-a-supplied-candidate)). Where its host reads an artifact it uses the profile's own parser, as the comparators under [correlated implementations](#correlated-implementations) do.
 
 ### Numeric spelling and normalization losses
 
@@ -391,7 +394,7 @@ TOML through YAML changes the spelling of hexadecimal, octal and binary integers
 
 Refusal, *observed* for `json_toml_null`: disposition `unsupported`, `installation: not_attempted`, no new output directory, installed result unchanged; diagnostic `phase: input` with an input span ([failure document](cli.md#output-channels)). Stop the chain, retain the diagnostic; nothing is stringified, defaulted or given an invented encoding ([Refusal instead of substitution](evidence.md#refusal-instead-of-substitution)).
 
-For a CSV source the `losses` field lists the excluded syntax kinds: `bom`, `quote`, `delimiter`, `record-end`, `terminal-lf` and `no-terminal-lf`. The rule exercise shows which occurred. Other sources report `syntax-and-trivia-normalized; aliases-expanded; references-inlined`:
+For a CSV or TSV source the `losses` field lists the excluded syntax kinds: `bom`, `quote`, `delimiter`, `record-end`, `terminal-lf` and `no-terminal-lf`. The rule exercise shows which occurred. Other sources report `syntax-and-trivia-normalized; aliases-expanded; references-inlined`:
 
 - Syntax and trivia normalization: formatting and escape spelling rewritten (*observed* also comments, key quoting, container layout); source-byte, syntax and trivia units are `excluded` under `normalization-loss`.
 - Alias expansion: each YAML alias occurrence is written as its value and `excluded` (*observed* path `yaml`, `alias-expansion`); a structural loss, distinct from changing the referenced typed value.
@@ -519,17 +522,21 @@ Rejects (codes *observed*):
 - `json_syntax`: unpaired surrogate escape; invalid numeric grammar (`01`); any other grammar error.
 - `limit_exceeded`, exit 5: nesting beyond the depth limit (64 nested containers complete; 65 refuse).
 
-### CSV
+### CSV and TSV
 
-Enable `csv` for `text/csv`. The first record names the columns. Names are case-sensitive; spaces are data. One initial UTF-8 BOM is framing, not part of the first name. Every value is text, including an empty field, `false` and `007`.
+Enable `csv` for CSV (`text/csv`) and TSV (`text/tab-separated-values`). The `tsv` feature enables `csv`. The first record names the columns. Names are nonempty, unique and case-sensitive. Spaces are data. The reader skips one initial UTF-8 BOM. Every value is text, including an empty field, `false` and `007`.
 
-A comma separates fields, and LF or CRLF ends a record. Inside quotes, commas, CR and LF are text; two double quotes encode one. The last record need not have a terminator. An empty line, including a trailing blank line, is one empty field: it normalizes to `""` in a one-column table and stops a wider table with `csv_width`. A space before an opening quote stops with `csv_quote`.
+CSV separates fields with a comma. TSV uses a tab (0x09) and treats unquoted commas as text. LF or CRLF ends a record. Inside quotes the delimiter, CR and LF are text, and two double quotes encode one. The reader allows at most 4,096 fields per record and 1,048,576 decoded UTF-8 bytes per field. Field spans include the original quotes and count bytes from the start of the supplied file, including any BOM.
+
+The last record need not have a terminator. An empty line, including a trailing blank line, is one empty field. It normalizes to `""` in a one-column table and stops a wider table with `csv_width`. A space before an opening quote stops with `csv_quote`.
 
 ReGen writes cells beginning with `=`, `+`, `-`, `@`, a tab or a carriage return unchanged. A spreadsheet may evaluate them as formulas. Import them as text or neutralize them in the receiving tool; prefixing them here would change the data.
 
-Normalization drops the BOM and optional quotes, doubles embedded quotes and uses LF between records. It quotes a field if empty, starting with U+FEFF, or containing a comma, double quote, CR or LF. The command writes a final LF. Embedded line endings do not change. A header alone normalizes, but neither JSON target accepts it: with no object to hold the member names the header would be lost (`csv_header_only`, byte 0 even with a BOM). `csv_empty_name` and `csv_nul` exit 2 when reading CSV and 3 when converting JSON Lines.
+Normalization drops the BOM and optional quotes, doubles embedded quotes and uses LF between records. It quotes a field if empty, starting with U+FEFF, or containing the target delimiter, a double quote, CR or LF. The command writes a final LF. Embedded line endings do not change. A header alone normalizes, but neither JSON target accepts it: with no object to hold the member names the header would be lost (`csv_header_only`, byte 0 even with a BOM). `csv_empty_name` and `csv_nul` exit 2 when reading CSV or TSV and 3 when converting JSON Lines.
 
-#### CSV and JSON Lines diagnostics
+#### CSV, TSV and JSON Lines diagnostics
+
+The shared CSV and TSV reader uses the same `csv_*` diagnostic codes for both profiles.
 
 | Code | Position and action |
 | --- | --- |
@@ -544,7 +551,9 @@ Normalization drops the BOM and optional quotes, doubles embedded quotes and use
 | `csv_string`, `csv_nul` | Start of the non-string value or NUL-bearing name or value. Supply text without NUL; nothing is stringified. |
 | `csv_html_cr` | Into HTML: carriage return inside a header or cell (`\r`), which WHATWG input-stream preprocessing would normalize to `\n`. Normalize cell line breaks to LF before converting to HTML. |
 
-`regen convert --from csv --to jsonl --input inputs/test-records.csv --output out` writes `{"id":"007","result":"false","note":"needs review, again"}` and LF. `--to json` puts the same ordered objects in an array. CSV through JSON Lines and back yields normalized CSV bytes, not necessarily the input spelling. See the [input](../../examples/transformations/inputs/test-records.csv) and [expected JSON Lines](../../examples/transformations/expected/test-records.jsonl).
+For the [TSV input](../../examples/transformations/inputs/test-records.tsv), `regen convert --from tsv --to csv --input inputs/test-records.tsv --output rows` quotes the comma in `Åsa, Li` and keeps the embedded tab in the next field. The first identifier remains `007`.
+
+`regen convert --from csv --to jsonl --input inputs/test-records.csv --output out` writes `{"id":"007","result":"false","note":"needs review, again"}` and LF. `--to json` puts the same ordered objects in an array. The return trip through JSON Lines restores normalized CSV bytes. See the [input](../../examples/transformations/inputs/test-records.csv) and [expected JSON Lines](../../examples/transformations/expected/test-records.jsonl).
 
 ### JSONL
 
@@ -980,6 +989,7 @@ The engine test converts exports with `residue: exclude` (`format-residue-loss`)
 | `rst-needs-to-csv-checked`, `csv-to-rst-needs-checked` | `rst-needs` and `csv` (`id,kind,title,status,links,statement`) | Each other's |
 | `critx-plan-to-rst-needs-checked` | `plan` (`critx.plan/1` criteria) to `rst-needs` | None |
 | `reqif-to-needs-config` | `reqif` to `toml`, by `--conversion` | None |
+| `csv-table-to-requirements`, `tsv-table-to-requirements`, `jsonl-table-to-requirements`, `json-table-to-requirements` | Table to the JSON requirements view, by `--conversion` and `--mapping` | None |
 | `json-records-to-requirements` | `json` to `json`, by `--conversion` | `requirements-to-json-records` |
 | `requirements-to-json-records` | `json` to `json`, by `--conversion` | None |
 

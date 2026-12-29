@@ -330,6 +330,11 @@
    "policies": ["mapping-exclusion", "table-control"], "resources": ["records mapping"], "package": "E"
   },
   {
+   "id": "tsv-table-to-requirements", "source": "tsv", "target": "json",
+   "inverse": null, "preformatted": null, "otherwise": null,
+   "policies": ["mapping-exclusion", "table-control"], "resources": ["records mapping"], "package": "E"
+  },
+  {
    "id": "jsonl-table-to-requirements", "source": "jsonl", "target": "json",
    "inverse": null, "preformatted": null, "otherwise": null,
    "policies": ["mapping-exclusion", "table-control"], "resources": ["records mapping"], "package": "E"

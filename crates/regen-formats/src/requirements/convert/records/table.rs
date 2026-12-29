@@ -376,7 +376,7 @@ fn empty_policy(
     Ok(policy)
 }
 
-/// The measurement interface spells original source addresses as JSON pointers. A CSV
+/// The measurement interface spells original source addresses as JSON pointers. A CSV or TSV
 /// header, a nested set pointer or an array-valued cell name can occur in many of them.
 pub(super) fn reserve_source_addresses(
     path: &str,
@@ -460,7 +460,7 @@ pub(super) fn rows<'m>(
         let id = Cell {
             set: path,
             row,
-            display_row: row + 1 + usize::from(profile == Profile::Csv),
+            display_row: row + 1 + usize::from(matches!(profile, Profile::Csv | Profile::Tsv)),
             column: columns.id,
         };
         let members = id.members(record)?;
@@ -562,8 +562,9 @@ pub(in crate::requirements::convert) fn to_table_view(
     let root = match profile {
         Profile::Json => Document::parse_with_cancel(bytes, limits, cancel)?.into_root(),
         #[cfg(feature = "csv")]
-        Profile::Csv => {
-            csv = crate::csv::Document::parse(bytes, limits, cancel).map_err(located)?;
+        Profile::Csv | Profile::Tsv => {
+            csv =
+                crate::csv::Document::parse_as(profile, bytes, limits, cancel).map_err(located)?;
             csv.table().map_err(located)?
         }
         #[cfg(feature = "jsonl")]

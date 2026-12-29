@@ -206,6 +206,45 @@ fn complete_population_refusals_name_the_next_capacity_or_what_to_split() {
     }
 }
 
+#[cfg(feature = "csv")]
+#[test]
+fn tsv_keeps_commas_in_cells_and_uses_its_own_extension() {
+    let dir = Directory::new();
+    dir.write("input.tsv", b"\xef\xbb\xbfa,b\tc\r\n1,2\t3\r\n");
+    normalized(&dir, "tsv", "input.tsv", "normal");
+    let tabs = b"a,b\tc\n1,2\t3\n";
+    assert_eq!(
+        dir.files("normal").get("result.tsv").map(Vec::as_slice),
+        Some(tabs.as_slice())
+    );
+    for (from, to, input, out, file, expected) in [
+        (
+            "tsv",
+            "csv",
+            "input.tsv",
+            "commas",
+            "result.csv",
+            b"\"a,b\",c\n\"1,2\",3\n".as_slice(),
+        ),
+        (
+            "csv",
+            "tsv",
+            "commas/result.csv",
+            "tabs",
+            "result.tsv",
+            tabs.as_slice(),
+        ),
+    ] {
+        success(dir.run(
+            "convert",
+            &[
+                "--from", from, "--to", to, "--input", input, "--output", out, "--json",
+            ],
+        ));
+        assert_eq!(dir.files(out).get(file).map(Vec::as_slice), Some(expected));
+    }
+}
+
 /// A table with more cells than the ceiling on source units converts at `--evidence none`.
 #[cfg(feature = "csv")]
 #[test]

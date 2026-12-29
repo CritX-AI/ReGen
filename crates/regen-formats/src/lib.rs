@@ -34,7 +34,7 @@ pub const LOSS_SCHEMA_BYTES: &[u8] = include_bytes!("../contracts/loss.schema.js
 pub const COMMONMARK_HTML_POLICY_BYTES: &[u8] =
     include_bytes!("../contracts/commonmark-html-policy.json");
 /// Default Sphinx-Needs TOML configuration applied when converting between `rst-needs` and
-/// tabular records (`csv`, `jsonl`) or `critx.plan/1` without an explicit `--needs-config`.
+/// tabular records (`csv`, `tsv`, `jsonl`) or `critx.plan/1` without an explicit `--needs-config`.
 pub const DEFAULT_NEEDS_CONFIG: &[u8] =
     b"[needs]\nid_required = true\nid_regex = \"^[A-Za-z_][A-Za-z0-9_.:-]*$\"\ntitle_optional = true\n";
 /// Default Sphinx-Needs TOML configuration applied when deriving `critx-cert-policy/1`
@@ -522,18 +522,25 @@ pub const REQUIREMENTS_CONVERSIONS: &[(&str, Profile, Profile)] = &[
     ("json-records-to-requirements", Profile::Json, Profile::Json),
     ("json-table-to-requirements", Profile::Json, Profile::Json),
     ("csv-table-to-requirements", Profile::Csv, Profile::Json),
+    ("tsv-table-to-requirements", Profile::Tsv, Profile::Json),
     ("jsonl-table-to-requirements", Profile::Jsonl, Profile::Json),
     ("requirements-to-json-records", Profile::Json, Profile::Json),
 ];
-/// Checked conversions of the header-bearing CSV profile.
+/// Checked conversions of header-bearing CSV and TSV tables.
 pub const CSV_CONVERSIONS: &[(&str, Profile, Profile)] = &[
     ("csv-to-jsonl-checked", Profile::Csv, Profile::Jsonl),
     ("csv-to-json-checked", Profile::Csv, Profile::Json),
     ("jsonl-to-csv-checked", Profile::Jsonl, Profile::Csv),
     ("json-to-csv-checked", Profile::Json, Profile::Csv),
+    ("tsv-to-csv-checked", Profile::Tsv, Profile::Csv),
+    ("csv-to-tsv-checked", Profile::Csv, Profile::Tsv),
+    ("tsv-to-jsonl-checked", Profile::Tsv, Profile::Jsonl),
+    ("tsv-to-json-checked", Profile::Tsv, Profile::Json),
+    ("jsonl-to-tsv-checked", Profile::Jsonl, Profile::Tsv),
+    ("json-to-tsv-checked", Profile::Json, Profile::Tsv),
 ];
 /// The conversion modes of the requirements formats (`contracts/conversion.schema.json`).
-pub const REQUIREMENTS_MODES: [&str; 28] = [
+pub const REQUIREMENTS_MODES: [&str; 29] = [
     "reqif-to-json-checked",
     "json-to-reqif-checked",
     "rst-needs-to-json-checked",
@@ -560,6 +567,7 @@ pub const REQUIREMENTS_MODES: [&str; 28] = [
     "json-records-to-requirements",
     "json-table-to-requirements",
     "csv-table-to-requirements",
+    "tsv-table-to-requirements",
     "jsonl-table-to-requirements",
     "requirements-to-json-records",
 ];
@@ -611,6 +619,8 @@ pub const TOML_RECORD_CONVERSIONS: &[(&str, Profile, Profile)] = &[
     ("jsonl-to-toml-checked", Profile::Jsonl, Profile::Toml),
     ("toml-to-csv-checked", Profile::Toml, Profile::Csv),
     ("csv-to-toml-checked", Profile::Csv, Profile::Toml),
+    ("toml-to-tsv-checked", Profile::Toml, Profile::Tsv),
+    ("tsv-to-toml-checked", Profile::Tsv, Profile::Toml),
 ];
 /// Checked conversions between markup profiles.
 pub const MARKUP_CONVERSIONS: &[(&str, Profile, Profile)] = &[
@@ -1467,6 +1477,7 @@ pub enum Profile {
     Toml,
     Jsonl,
     Csv,
+    Tsv,
     SqlPg,
     SqlSqlite,
     CommonMark,
@@ -1534,7 +1545,7 @@ impl ProfileDocument {
 impl Profile {
     fn document(self) -> &'static ProfileDocument {
         static CORE: ProfileDocument = ProfileDocument::new(regen_core::PROFILES_BYTES);
-        static EXTENSIONS: [(Profile, ProfileDocument); 8] = [
+        static EXTENSIONS: [(Profile, ProfileDocument); 9] = [
             (
                 Profile::Reqif,
                 ProfileDocument::new(regen_core::CURRENT_PROFILES_BYTES),
@@ -1542,6 +1553,10 @@ impl Profile {
             (
                 Profile::Csv,
                 ProfileDocument::new(include_bytes!("../contracts/csv-profile.json")),
+            ),
+            (
+                Profile::Tsv,
+                ProfileDocument::new(include_bytes!("../contracts/tsv-profile.json")),
             ),
             (
                 Profile::AsciiDoc,
@@ -1607,6 +1622,7 @@ impl Profile {
             Self::Toml => "toml11",
             Self::Jsonl => "jsonl-utf8-any-value",
             Self::Csv => "csv-rfc4180-header-utf8",
+            Self::Tsv => "tsv-header-utf8",
             Self::SqlPg => "sql-pg-plain-utf8",
             Self::SqlSqlite => "sql-sqlite-dump-utf8",
             Self::CommonMark => "commonmark0312",
@@ -1650,7 +1666,7 @@ impl Profile {
             Self::Yaml => cfg!(feature = "yaml"),
             Self::Toml => cfg!(feature = "toml"),
             Self::Jsonl => cfg!(feature = "jsonl"),
-            Self::Csv => cfg!(feature = "csv"),
+            Self::Csv | Self::Tsv => cfg!(feature = "csv"),
             Self::SqlPg | Self::SqlSqlite => cfg!(feature = "sql"),
             Self::CommonMark | Self::AsciiDoc => cfg!(feature = "markdown"),
             Self::Html => cfg!(feature = "html-convert"),
@@ -1848,7 +1864,9 @@ pub fn check(
         #[cfg(feature = "json")]
         Profile::Json => json::check(bytes, limits, cancel),
         #[cfg(feature = "csv")]
-        Profile::Csv => csv::Document::parse(bytes, limits, cancel).map(drop),
+        Profile::Csv | Profile::Tsv => {
+            csv::Document::parse_as(profile, bytes, limits, cancel).map(drop)
+        }
         #[cfg(feature = "jsonl")]
         Profile::Jsonl => jsonl::Document::parse_with_cancel(bytes, limits, cancel).map(drop),
         #[cfg(feature = "yaml")]
@@ -1932,8 +1950,15 @@ impl StreamingConversion {
         cancel: &dyn Cancellation,
     ) -> Result<jsonl::Streamed> {
         #[cfg(feature = "csv")]
-        if self.source == Profile::Csv {
-            return csv::convert_stream(input, output, self.target, final_newline, limits, cancel);
+        if matches!(self.source, Profile::Csv | Profile::Tsv) {
+            return csv::stream::convert_budgeted(
+                input,
+                output,
+                self.source,
+                self.target,
+                final_newline,
+                source::Budget::new(limits, cancel, 0)?,
+            );
         }
         jsonl::convert_stream(input, output, self.target, final_newline, limits, cancel)
     }
@@ -2070,8 +2095,10 @@ fn source_units_as(
                         .and_then(|d| json_support::inventory(&d, 0, &mut inventory))
                 }
                 #[cfg(feature = "csv")]
-                Profile::Csv => csv::Document::parse(bytes, limits, cancel)
-                    .and_then(|d| d.inventory(&mut inventory, &mut semantic::Ignore, None)),
+                Profile::Csv | Profile::Tsv => {
+                    csv::Document::parse_as(profile, bytes, limits, cancel)
+                        .and_then(|d| d.inventory(&mut inventory, &mut semantic::Ignore, None))
+                }
                 #[cfg(feature = "jsonl")]
                 Profile::Jsonl => jsonl::Document::parse_with_cancel(bytes, limits, cancel)
                     .and_then(|d| d.inventory(&mut inventory)),
@@ -2170,7 +2197,7 @@ pub fn compare_in(
         #[cfg(feature = "json")]
         Profile::Json => json_support::compare(left, right, policy, limits, cancel),
         #[cfg(feature = "csv")]
-        Profile::Csv => csv::equal(left, right, limits, cancel),
+        Profile::Csv | Profile::Tsv => csv::equal(profile, left, right, limits, cancel),
         #[cfg(feature = "jsonl")]
         Profile::Jsonl => jsonl::compare(left, right, policy, limits, cancel),
         #[cfg(feature = "yaml")]
@@ -2251,8 +2278,8 @@ pub fn serialize_in(
         #[cfg(feature = "json")]
         Profile::Json => json_support::serialize(bytes, limits, cancel),
         #[cfg(feature = "csv")]
-        Profile::Csv => {
-            return csv::Document::parse(bytes, limits, cancel)?.serialize(
+        Profile::Csv | Profile::Tsv => {
+            return csv::Document::parse_as(profile, bytes, limits, cancel)?.serialize(
                 final_newline,
                 limits,
                 cancel,
@@ -2410,7 +2437,7 @@ fn check_packed_profile_boundary() -> Result<()> {
 fn csv_routes_in_a_build_without_the_reader_refuse_the_preview() {
     for &(mode, source, target) in CSV_CONVERSIONS {
         assert_eq!(conversion_mode(source, target), Some(mode));
-        let missing = if source == Profile::Csv {
+        let missing = if matches!(source, Profile::Csv | Profile::Tsv) {
             source
         } else {
             target

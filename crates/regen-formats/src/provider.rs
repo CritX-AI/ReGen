@@ -2375,6 +2375,7 @@ pub fn media_type(profile: Profile) -> &'static str {
         | Profile::Nixos => "application/json",
         Profile::Jsonl => "application/x-ndjson",
         Profile::Csv => "text/csv",
+        Profile::Tsv => "text/tab-separated-values",
         Profile::SqlPg | Profile::SqlSqlite => "application/sql",
         Profile::Yaml | Profile::Compose | Profile::K8s | Profile::Ansible | Profile::Salt => {
             "application/yaml"
@@ -2412,6 +2413,7 @@ fn profile_from_id(
         "toml11" => Profile::Toml,
         "jsonl-utf8-any-value" => Profile::Jsonl,
         "csv-rfc4180-header-utf8" => Profile::Csv,
+        "tsv-header-utf8" => Profile::Tsv,
         "sql-pg-plain-utf8" => Profile::SqlPg,
         "sql-sqlite-dump-utf8" => Profile::SqlSqlite,
         "commonmark0312" => Profile::CommonMark,
@@ -2586,17 +2588,19 @@ pub(crate) fn conversion_bytes(
     }
     #[cfg(feature = "csv")]
     if crate::CSV_CONVERSIONS.contains(&(mode, source, target)) {
-        return if source == Profile::Csv {
-            crate::csv::Document::parse(bytes, limits, cancel)?.to_json(
-                target == Profile::Jsonl,
-                final_newline,
-                limits,
-                cancel,
-            )
-        } else if source == Profile::Json {
-            crate::csv::from_json(bytes, final_newline, limits, cancel)
-        } else {
-            crate::csv::from_jsonl(bytes, final_newline, limits, cancel)
+        return match source {
+            Profile::Json => crate::csv::from_json_as(target, bytes, final_newline, limits, cancel),
+            Profile::Jsonl => {
+                crate::csv::from_jsonl_as(target, bytes, final_newline, limits, cancel)
+            }
+            _ => {
+                let table = crate::csv::Document::parse_as(source, bytes, limits, cancel)?;
+                if matches!(target, Profile::Csv | Profile::Tsv) {
+                    crate::jsonl::collect(source, target, bytes, final_newline, limits, cancel)
+                } else {
+                    table.to_json(target == Profile::Jsonl, final_newline, limits, cancel)
+                }
+            }
         };
     }
     #[cfg(all(feature = "rst", feature = "markdown"))]

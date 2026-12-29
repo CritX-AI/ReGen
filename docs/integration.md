@@ -62,7 +62,7 @@ Third-party tools embed ReGen as an offline boundary layer across 40 compiled fo
         {
           "id": "canonical",
           "label": "Canonical application model",
-          "technical": "40 profiles + custom adapters",
+          "technical": "Built-in profiles and custom adapters",
           "group": "out",
           "child": "proprietary",
           "data": {"kind": "component", "role": "store"},

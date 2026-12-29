@@ -342,6 +342,7 @@ pub fn models() -> Vec<crate::model::Model> {
         Profile::Yaml,
         Profile::Jsonl,
         Profile::Csv,
+        Profile::Tsv,
         Profile::AsciiDoc,
         Profile::Xml,
         Profile::Xhtml,

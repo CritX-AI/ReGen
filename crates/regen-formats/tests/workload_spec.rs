@@ -132,7 +132,7 @@ fn all_ninety_directed_deployment_pairs_and_byte_span_traces_succeed()
         fixtures.push((target, proj.candidate.unwrap()));
     }
 
-    // Exercise ALL 10 × 9 = 90 directed routes + verify byte-span element traces!
+    // Exercise each directed route and check byte spans in its element trace.
     let mut pairs = 0;
     for (from, src_bytes) in &fixtures {
         for &to in &formats {

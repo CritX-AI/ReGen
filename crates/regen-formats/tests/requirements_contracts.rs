@@ -52,6 +52,7 @@ fn model_of(name: &str) -> BTreeMap<String, String> {
     match name {
         "json-rfc8259-unique-utf8" => declared(Profile::Json).unwrap(),
         "csv-rfc4180-header-utf8" => declared(Profile::Csv).unwrap_or_default(),
+        "tsv-header-utf8" => declared(Profile::Tsv).unwrap_or_default(),
         "jsonl-utf8-any-value" => declared(Profile::Jsonl).unwrap_or_default(),
         // Without the feature the TOML side is not held; the table is still parsed and checked for conflicts.
         "toml11" => declared(Profile::Toml).unwrap_or_default(),
@@ -162,7 +163,7 @@ fn models_are_closed_data_and_equal_the_compiled_kinds() {
         regen_formats::rules::all().len(),
         existing
             + registered.len()
-            + if cfg!(feature = "csv") { 5 } else { 0 }
+            + (regen_formats::CSV_CONVERSIONS.len() + 2) * usize::from(cfg!(feature = "csv"))
             + 22 * usize::from(cfg!(feature = "sql"))
             + usize::from(cfg!(feature = "html-convert"))
             + regen_formats::TOML_RECORD_CONVERSIONS

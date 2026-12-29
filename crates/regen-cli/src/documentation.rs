@@ -3370,6 +3370,7 @@ fn run_memoised(
                                 | "sysml"
                                 | "sysml-json"
                                 | "csv"
+                                | "tsv"
                                 | "html-convert"
                                 | "frontmatter"
                                 | "xml"

@@ -122,7 +122,7 @@ fn contracts(rooted: bool) -> &'static [Value] {
             .and_then(|index| authored.get_mut(index))
             .and_then(|contract| contract.get_mut("description"))
         {
-            description.push_str("\nFormats outside the default build: ");
+            description.push_str("\nFormats enabled by features: ");
             let mut separator = "";
             for &(format, _) in format_cli::FEATURE_FORMATS {
                 if !cfg!(feature = "sql") && matches!(format, "sql-pg" | "sql-sqlite") {

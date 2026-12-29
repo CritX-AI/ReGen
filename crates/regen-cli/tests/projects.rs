@@ -405,6 +405,8 @@ fn checked_data_routes_compare_in_the_source_relation() -> std::io::Result<()> {
         ("jsonl", "json", "1\r\n1", "jsonl-values"),
         #[cfg(feature = "csv")]
         ("csv", "jsonl", "id\n007", "csv-values"),
+        #[cfg(feature = "csv")]
+        ("tsv", "csv", "id\tcity\n007\tLima, PE", "tsv-values"),
         #[cfg(feature = "html-convert")]
         ("commonmark", "html", "*text*", "document-values"),
     ] {

@@ -1112,18 +1112,26 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
         servers(&checked),
     );
     #[cfg(feature = "csv")]
-    {
-        let root = Directory::new(&[(
-            "input",
-            shipped("examples/transformations/inputs/test-records.csv"),
-        )]);
-        let mut csv_servers = servers(&root);
-        let measure = row(
+    for (name, format, path) in [
+        (
             "CSV inverse",
+            "csv",
+            "examples/transformations/inputs/test-records.csv",
+        ),
+        (
+            "TSV inverse",
+            "tsv",
+            "examples/transformations/inputs/test-records.tsv",
+        ),
+    ] {
+        let root = Directory::new(&[("input", shipped(path))]);
+        let mut table_servers = servers(&root);
+        let measure = row(
+            name,
             &[
                 "measure",
                 "--from",
-                "csv",
+                format,
                 "--to",
                 "jsonl",
                 "--input",
@@ -1132,11 +1140,11 @@ fn every_tool_returns_its_commands_bytes_in_each_view_and_refuses_as_it_does() {
             ],
             Some("regen-metrics.json"),
             "regen_measure",
-            json!({"from":"csv","to":"jsonl","source":file("input"),"inverse":true}),
+            json!({"from":format,"to":"jsonl","source":file("input"),"inverse":true}),
         );
         hold(
             &root,
-            &mut csv_servers,
+            &mut table_servers,
             &measure,
             &[],
             &json!({"detail":"full"}),
@@ -1847,6 +1855,7 @@ fn source_index_matches_raw_stdin_and_its_refusals() -> std::io::Result<()> {
     let directory = Directory::new(&[
         ("json", b"{\"n\":1}\r\n".to_vec()),
         ("csv", b"name\r\nAda\r\n".to_vec()),
+        ("tsv", "id\tname\r\n007\tÅsa, Li\r\n".as_bytes().to_vec()),
         ("broken", b"{".to_vec()),
         ("large", vec![b' '; (8 << 20) + 1]),
     ]);
@@ -1857,6 +1866,7 @@ fn source_index_matches_raw_stdin_and_its_refusals() -> std::io::Result<()> {
     for (format, path, exit) in [
         ("json", "json", 0),
         ("csv", "csv", if cfg!(feature = "csv") { 0 } else { 3 }),
+        ("tsv", "tsv", if cfg!(feature = "csv") { 0 } else { 3 }),
         ("json", "broken", 2),
         ("json", "large", 5),
     ] {

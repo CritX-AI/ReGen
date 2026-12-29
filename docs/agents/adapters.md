@@ -38,7 +38,7 @@ For compiled providers and executables, start with the observations the receivin
 
 | `model` | `plain` | Selection |
 | --- | --- | --- |
-| `records` | `record-stream` | CSV or JSON Lines rows, including conversion to a JSON array |
+| `records` | `record-stream` | CSV, TSV or JSON Lines rows, including conversion to a JSON array |
 | `sql-tables` | `sql-sort` | Schema-bound SQL routes. A sort can spill. JSON input or a non-dump result can still need a buffer. |
 | `requirements-view` | `buffered` | Requirements conversions, including named records and table modes |
 | `sysml-graph` | `buffered` | SysML JSON normalization retains the element graph. |

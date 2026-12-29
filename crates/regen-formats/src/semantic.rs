@@ -378,11 +378,15 @@ impl<'a> Index<'a> {
                 (self.profile, other.profile),
                 (
                     Profile::Json,
-                    Profile::Yaml | Profile::Toml | Profile::Xml | Profile::Csv
+                    Profile::Yaml | Profile::Toml | Profile::Xml | Profile::Csv | Profile::Tsv
                 ) | (Profile::Yaml | Profile::Toml, Profile::Json)
-                    | (Profile::Csv, Profile::Jsonl | Profile::Json | Profile::Html)
+                    | (
+                        Profile::Csv | Profile::Tsv,
+                        Profile::Jsonl | Profile::Json | Profile::Csv | Profile::Tsv
+                    )
+                    | (Profile::Jsonl, Profile::Csv | Profile::Tsv)
+                    | (Profile::Csv, Profile::Html)
                     | (Profile::Html, Profile::Csv)
-                    | (Profile::Jsonl, Profile::Csv)
                     | (Profile::Xml, Profile::Json | Profile::Xhtml)
                     | (Profile::Xhtml, Profile::Xml)
             )
@@ -874,14 +878,19 @@ impl<'a> Index<'a> {
             && profiles.iter().all(|p| {
                 matches!(
                     p,
-                    Profile::Json | Profile::Toml | Profile::Yaml | Profile::Csv
+                    Profile::Json | Profile::Toml | Profile::Yaml | Profile::Csv | Profile::Tsv
                 ) || crate::has_document_view(*p)
             });
         let wl_family = profiles.iter().any(|p| crate::is_workload(*p))
             && profiles.iter().all(|p| {
                 matches!(
                     p,
-                    Profile::Json | Profile::Toml | Profile::Yaml | Profile::Csv | Profile::Jsonl
+                    Profile::Json
+                        | Profile::Toml
+                        | Profile::Yaml
+                        | Profile::Csv
+                        | Profile::Tsv
+                        | Profile::Jsonl
                 ) || crate::is_workload(*p)
             });
         self.profile != other.profile
@@ -1538,7 +1547,9 @@ impl<'a> Model<'a> {
                 )
             }
             #[cfg(feature = "csv")]
-            Profile::Csv => Self::Csv(crate::csv::Document::parse(bytes, limits, cancel)?),
+            Profile::Csv | Profile::Tsv => Self::Csv(crate::csv::Document::parse_as(
+                profile, bytes, limits, cancel,
+            )?),
             #[cfg(feature = "foundation")]
             p if crate::is_foundation(p) => {
                 crate::foundation::read(p, bytes, limits, cancel)?;

@@ -1853,6 +1853,7 @@ impl Adapter<'_> {
                             ty
                         }
                         "text/csv"
+                        | "text/tab-separated-values"
                         | "application/x-ndjson"
                         | "application/jsonl"
                         | "application/json"

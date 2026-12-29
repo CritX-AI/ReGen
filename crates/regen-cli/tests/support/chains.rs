@@ -59,6 +59,12 @@ fn discovery_requires_every_reader_and_a_non_direct_pair() -> Test {
         ("jsonl", "yaml", vec!["json"]),
         ("yaml", "csv", vec!["json"]),
         ("csv", "yaml", vec!["json"]),
+        ("tsv", "yaml", vec!["json"]),
+        ("yaml", "tsv", vec!["json"]),
+        ("tsv", "commonmark", vec!["csv", "html"]),
+        ("sql-pg", "tsv", vec!["csv"]),
+        ("tsv", "sysml", vec!["csv", "rst-needs"]),
+        ("plan", "tsv", vec!["rst-needs", "csv"]),
         ("yaml", "sysml", vec!["json"]),
         ("sysml-json", "yaml", vec!["json"]),
         ("yaml", "xhtml", vec!["json", "xml"]),
@@ -592,32 +598,34 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         "do not substitute a deployment-to-requirements chain"
     );
     dir.write("in", b"- count: 7\n");
-    let refused = dir.run(
-        "convert",
-        &[
-            "--from",
-            "yaml",
-            "--via",
-            "json,jsonl",
-            "--to",
-            "csv",
-            "--input",
-            "in",
-            "--output",
-            "out",
-            "--json",
-        ],
-    );
-    let doc: Value = serde_json::from_slice(&refused.stdout)?;
-    assert_eq!(doc.pointer("/where/step"), Some(&json!(3)), "{doc}");
-    assert_eq!(
-        doc.pointer("/where/mode"),
-        Some(&json!("jsonl-to-csv-checked"))
-    );
-    assert_eq!(
-        doc.pointer("/provider_diagnostics/0/diagnostics/0/spans"),
-        Some(&json!([{"artifact_id":"layer-2","start":9,"end":9}]))
-    );
+    for target in ["csv", "tsv"] {
+        let refused = dir.run(
+            "convert",
+            &[
+                "--from",
+                "yaml",
+                "--via",
+                "json,jsonl",
+                "--to",
+                target,
+                "--input",
+                "in",
+                "--output",
+                "out",
+                "--json",
+            ],
+        );
+        let doc: Value = serde_json::from_slice(&refused.stdout)?;
+        assert_eq!(doc.pointer("/where/step"), Some(&json!(3)), "{doc}");
+        assert_eq!(
+            doc.pointer("/where/mode"),
+            Some(&json!(format!("jsonl-to-{target}-checked")))
+        );
+        assert_eq!(
+            doc.pointer("/provider_diagnostics/0/diagnostics/0/spans"),
+            Some(&json!([{"artifact_id":"layer-2","start":9,"end":9}]))
+        );
+    }
     let archive = dir.run(
         "convert",
         &[
@@ -684,6 +692,9 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         "sku\n005\n"
     );
     convert("csv", "yaml", "sku\n005\n", &[], "005")?;
+    let tsv_sample = "sku\tlabel\n005\tClock\n";
+    let yaml = convert("tsv", "yaml", tsv_sample, &[], "005")?;
+    assert_eq!(convert("yaml", "tsv", &yaml, &[], "005")?, tsv_sample);
     // Direct json <-> csv conversion (no --via auto chain needed).
     dir.write("direct-json.json", br#"[{"sku":"005"}]"#);
     success(dir.run(
@@ -887,10 +898,12 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         }
     }
     for markup in tables {
-        if chain_offered("jsonl", markup) {
-            let m = convert("jsonl", markup, jsonl_sample, &[], "Clock")?;
-            let restored = convert(markup, "jsonl", &m, &[], "Clock")?;
-            assert_eq!(restored, jsonl_sample, "jsonl <-> {markup}");
+        for (format, sample) in [("jsonl", jsonl_sample), ("tsv", tsv_sample)] {
+            if chain_offered(format, markup) {
+                let m = convert(format, markup, sample, &[], "Clock")?;
+                let restored = convert(markup, format, &m, &[], "Clock")?;
+                assert_eq!(restored, sample, "{format} <-> {markup}");
+            }
         }
     }
 
@@ -904,7 +917,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         }
     }
 
-    // Requirements <-> Records (csv, jsonl)
+    // Requirements <-> Records (csv, tsv, jsonl)
     if chain_offered("rst-needs", "jsonl") {
         let rst_sample =
             ".. req:: Timer\n   :id: TIME17\n   :status: approved\n\n   Read the clock.\n";
@@ -968,6 +981,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         };
         let row_csv =
             "id,kind,title,status,links,statement\nTIME17,req,Timer,approved,,Read the clock.\n";
+        let row_tsv = "id\tkind\ttitle\tstatus\tlinks\tstatement\nTIME17\treq\tTimer\tapproved\t\tRead the clock.\n";
         let row_jsonl = "{\"id\":\"TIME17\",\"kind\":\"req\",\"title\":\"Timer\",\"status\":\"approved\",\"links\":\"\",\"statement\":\"Read the clock.\"}\n";
         for peer in tables {
             if chain_offered(req_fmt, peer) {
@@ -981,17 +995,15 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
                 convert(req_fmt, target, req_sample, out_flags, marker)?;
             }
         }
-        if chain_offered(req_fmt, "csv") {
-            convert(req_fmt, "csv", req_sample, out_flags, marker)?;
-            convert("csv", req_fmt, row_csv, in_flags, "TIME17")?;
-        }
-        if chain_offered(req_fmt, "jsonl") {
-            convert(req_fmt, "jsonl", req_sample, out_flags, marker)?;
-            convert("jsonl", req_fmt, row_jsonl, in_flags, "TIME17")?;
+        for (format, row) in [("csv", row_csv), ("tsv", row_tsv), ("jsonl", row_jsonl)] {
+            if chain_offered(req_fmt, format) {
+                convert(req_fmt, format, req_sample, out_flags, marker)?;
+                convert(format, req_fmt, row, in_flags, "TIME17")?;
+            }
         }
     }
 
-    // Deployment <-> Records (csv, jsonl), Markup (html, xhtml, xml), and CritX Foundation
+    // Deployment <-> Records (csv, tsv, jsonl), Markup (html, xhtml, xml), and CritX Foundation
     if present("compose") {
         let single_compose = "services:\n  api:\n    image: registry.example.org/critx/runner@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n    ports:\n      - \"8080:8080\"\n    read_only: true\n";
         dir.write("single.compose.yaml", single_compose.as_bytes());
@@ -1028,7 +1040,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
             ));
             let _ = receipt;
             let wl_sample = std::fs::read_to_string(dir.0.join(format!("{dest}/sample")))?;
-            for rec in ["csv", "jsonl"] {
+            for rec in ["csv", "tsv", "jsonl"] {
                 if chain_offered(wl, rec) {
                     let rows = convert(wl, rec, &wl_sample, &[], "api")?;
                     convert(rec, wl, &rows, &[], "api")?;
@@ -1046,7 +1058,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
                 }
             }
         }
-        for markup in tables {
+        for markup in tables.into_iter().chain(["tsv"]) {
             if chain_offered("compose", markup) {
                 let table = convert("compose", markup, single_compose, &[], "api")?;
                 let restored = convert(markup, "compose", &table, &[], "api")?;
@@ -1083,7 +1095,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
             convert(format, "packet", &projected, &[], "doc/readme")?;
             convert("add-bundle", format, add, &[], "graph")?;
         }
-        for markup in tables {
+        for markup in tables.into_iter().chain(["tsv"]) {
             if chain_offered("inventory", markup) {
                 let table = convert("inventory", markup, inventory, &[], "src/a")?;
                 let restored = convert(markup, "inventory", &table, &[], "src/a")?;
@@ -1143,7 +1155,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
                 convert("assurance-case", target, &case, &[], "G1")?;
             }
         }
-        for peer in tables.into_iter().chain(["jsonl"]) {
+        for peer in tables.into_iter().chain(["jsonl", "tsv"]) {
             if chain_offered("plan", peer) {
                 let fwd = convert("plan", peer, &plan_with_criteria, &[], "REQ-REL-1")?;
                 convert(peer, "plan", &fwd, &[], "critx.verification-recipe/1")?;
@@ -1964,6 +1976,10 @@ fn ordered_record_tables() -> Test {
         success(convert("csv", peer, csv));
         success(convert(peer, "csv", &product()?));
     }
+    let tsv = "z\ta\n9\tClock, O'Neil\n005\t\"two\nlines\"\n005\t\"\"\n";
+    success(convert("tsv", "toml", tsv));
+    success(convert("toml", "tsv", &product()?));
+    assert_eq!(product()?, tsv);
     let lines = "{\"id\":12,\"ok\":false}\n";
     success(convert("jsonl", "toml", lines));
     success(convert("toml", "jsonl", &product()?));
@@ -2203,6 +2219,11 @@ fn every_direct_matrix_cell_has_a_cli_witness() -> Test {
     for peer in ["json", "jsonl", "toml", "html", "sql-pg", "sql-sqlite"] {
         let encoded = direct("csv", peer, csv, &[])?;
         assert_eq!(direct(peer, "csv", &encoded, &[])?, csv);
+    }
+    let tsv = "sku\tlabel\n007\tClock, UTC\n";
+    for peer in ["csv", "json", "jsonl", "toml"] {
+        let encoded = direct("tsv", peer, tsv, &[])?;
+        assert_eq!(direct(peer, "tsv", &encoded, &[])?, tsv);
     }
     for peer in ["json", "toml"] {
         let lines = "{\"id\":12}\n";

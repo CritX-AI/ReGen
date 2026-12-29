@@ -125,6 +125,16 @@ fn fixture_sources() -> Result<Fixture, Box<dyn std::error::Error>> {
     )?;
     let rows = csv.to_json(false, false, &limits, &NeverCancel)?;
     let jsonl = csv.to_json(true, false, &limits, &NeverCancel)?;
+    let tsv = regen_formats::convert_plain(
+        "csv-to-tsv-checked",
+        Profile::Csv,
+        Profile::Tsv,
+        include_bytes!("table-data/readings.csv"),
+        &Context::default(),
+        &limits,
+        &NeverCancel,
+        true,
+    )?;
     let m = mapping().to_string();
     let (bytes, records) = run(&rows, &mapping())?;
     for (mode, source, input) in [
@@ -133,6 +143,7 @@ fn fixture_sources() -> Result<Fixture, Box<dyn std::error::Error>> {
             Profile::Csv,
             include_bytes!("table-data/readings.csv").as_slice(),
         ),
+        ("tsv-table-to-requirements", Profile::Tsv, tsv.as_slice()),
         (
             "jsonl-table-to-requirements",
             Profile::Jsonl,

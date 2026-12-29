@@ -224,51 +224,159 @@ fn csv_tables_and_inverse() -> Test {
 
 #[test]
 fn syntax_spans_distinguish_table_framing_from_field_contents() -> Test {
-    for final_lf in [false, true] {
-        let mut bytes = b"\xef\xbb\xbfa,b\r\n\"x,\n\"\"y\",z".to_vec();
-        if final_lf {
-            bytes.push(b'\n');
+    for (profile, prefix, input) in [
+        (Profile::Csv, "csv", b"\xef\xbb\xbfa,b\r\n\"x,\n\"\"y\",z"),
+        (
+            Profile::Tsv,
+            "tsv",
+            b"\xef\xbb\xbfa\tb\r\n\"x\t\n\"\"y\"\tz",
+        ),
+    ] {
+        for final_lf in [false, true] {
+            let mut bytes = input.to_vec();
+            if final_lf {
+                bytes.push(b'\n');
+            }
+            let mut parts = Vec::new();
+            regen_formats::source_units(
+                profile,
+                &bytes,
+                "input",
+                &Limits::bounded(),
+                &NeverCancel,
+                |unit| {
+                    if *unit.universe == regen_core::contracts::Universe::Syntax
+                        && let [format, kind] = unit.path
+                        && format.0 == prefix
+                        && let Some(span) = unit.span
+                    {
+                        parts.push((kind.0.to_owned(), span.start, span.end));
+                    }
+                    Ok(())
+                },
+            )?;
+            let mut expected = vec![
+                ("bom", 0, 3),
+                ("delimiter", 4, 5),
+                ("record-end", 6, 8),
+                ("quote", 8, 9),
+                ("quote", 12, 13),
+                ("quote", 13, 14),
+                ("quote", 15, 16),
+                ("delimiter", 16, 17),
+            ];
+            if final_lf {
+                expected.extend([("record-end", 18, 19), ("terminal-lf", 18, 19)]);
+            } else {
+                expected.push(("no-terminal-lf", 18, 18));
+            }
+            assert_eq!(
+                parts,
+                expected
+                    .into_iter()
+                    .map(|(k, a, b)| (k.to_owned(), a, b))
+                    .collect::<Vec<_>>()
+            );
         }
-        let mut parts = Vec::new();
-        regen_formats::source_units(
-            Profile::Csv,
-            &bytes,
-            "input",
-            &Limits::bounded(),
-            &NeverCancel,
-            |unit| {
-                if *unit.universe == regen_core::contracts::Universe::Syntax
-                    && let [format, kind] = unit.path
-                    && format.0 == "csv"
-                    && let Some(span) = unit.span
-                {
-                    parts.push((kind.0.to_owned(), span.start, span.end));
-                }
-                Ok(())
-            },
-        )?;
-        let mut expected = vec![
-            ("bom", 0, 3),
-            ("delimiter", 4, 5),
-            ("record-end", 6, 8),
-            ("quote", 8, 9),
-            ("quote", 12, 13),
-            ("quote", 13, 14),
-            ("quote", 15, 16),
-            ("delimiter", 16, 17),
-        ];
-        if final_lf {
-            expected.extend([("record-end", 18, 19), ("terminal-lf", 18, 19)]);
-        } else {
-            expected.push(("no-terminal-lf", 18, 18));
-        }
+    }
+    Ok(())
+}
+
+#[test]
+fn tsv_tables_and_inverse() -> Test {
+    use Profile::{Csv, Json, Jsonl, Tsv};
+    let limits = Limits::bounded();
+    let convert = |source, target, bytes: &[u8]| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let mode = regen_formats::conversion_mode(source, target).ok_or("missing conversion")?;
+        let adapter = rules::adapter(mode, source, target).ok_or("missing table")?;
         assert_eq!(
-            parts,
-            expected
-                .into_iter()
-                .map(|(k, a, b)| (k.to_owned(), a, b))
-                .collect::<Vec<_>>()
+            adapter.round_trip.map(|r| r.inverse),
+            regen_formats::conversion_mode(target, source)
         );
+        Ok(regen_formats::convert_plain(
+            mode,
+            source,
+            target,
+            bytes,
+            &regen_formats::Context::default(),
+            &limits,
+            &NeverCancel,
+            true,
+        )?)
+    };
+    let tabs = b"a,b\tc\n1,2\t3\n";
+    let commas = convert(Tsv, Csv, tabs)?;
+    assert_eq!(commas, b"\"a,b\",c\n\"1,2\",3\n");
+    assert_eq!(convert(Csv, Tsv, &commas)?, tabs);
+    let input = "\u{feff}id\tclé\r\n007\té,a\r\n";
+    let normalized = "id\tclé\n007\té,a\n";
+    let doc = Document::parse_as(Tsv, input.as_bytes(), &limits, &NeverCancel)?;
+    assert_eq!(
+        doc.serialize(true, &limits, &NeverCancel)?,
+        normalized.as_bytes()
+    );
+    for (profile, expected) in [
+        (Json, "[{\"id\":\"007\",\"clé\":\"é,a\"}]\n"),
+        (Jsonl, "{\"id\":\"007\",\"clé\":\"é,a\"}\n"),
+    ] {
+        let bytes = convert(Tsv, profile, input.as_bytes())?;
+        assert_eq!(bytes, expected.as_bytes());
+        assert_eq!(
+            doc.to_json(profile == Jsonl, true, &limits, &NeverCancel)?,
+            bytes
+        );
+        assert_eq!(convert(profile, Tsv, &bytes)?, normalized.as_bytes());
+    }
+    let mut spans = Vec::new();
+    regen_formats::source_index(
+        Tsv,
+        input.as_bytes(),
+        "input",
+        &limits,
+        &NeverCancel,
+        |node| {
+            if node.kind == "string" {
+                spans.push((node.start, node.end));
+            }
+            Ok(())
+        },
+    )?;
+    assert_eq!(spans, [(Some(12), Some(15)), (Some(16), Some(20))]);
+    let quoted = b"id\ttext\n007\t\"a\tb,\"\"c\"\"\r\nd\"\n";
+    let lines = convert(Tsv, Jsonl, quoted)?;
+    assert_eq!(
+        lines,
+        b"{\"id\":\"007\",\"text\":\"a\\tb,\\\"c\\\"\\r\\nd\"}\n"
+    );
+    assert_eq!(convert(Jsonl, Tsv, &lines)?, quoted);
+    assert_eq!(
+        convert(Csv, Tsv, b"id,text\n007,a\tb\n")?,
+        b"id\ttext\n007\t\"a\tb\"\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn tsv_refusals_use_original_byte_offsets_on_both_paths() -> Test {
+    for limits in [Limits::bounded(), plain()] {
+        for (input, code, offset) in [
+            ("é\t\n", "csv_empty_name", 3),
+            ("\u{feff}é\t\"é\"\n", "csv_duplicate_name", 6),
+            ("a,b\tc\né,x\n", "csv_width", 10),
+            ("a\tb\n1\t2\t3\n", "csv_width", 8),
+            ("a\tb\n\"x\",y\tz", "csv_after_quote", 7),
+            ("a\nx\0", "csv_nul", 3),
+            ("a\rb", "csv_line_end", 1),
+        ] {
+            let error = Document::parse_as(Profile::Tsv, input.as_bytes(), &limits, &NeverCancel)
+                .err()
+                .ok_or("accepted malformed TSV")?;
+            assert_eq!(
+                (error.code, error.offset),
+                (code, Some(offset)),
+                "{input:?}"
+            );
+        }
     }
     Ok(())
 }

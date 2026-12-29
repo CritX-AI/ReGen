@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Format profiles: what ReGen reads
 
-Choose a profile for each side of a conversion. It sets the grammar, number representation and source locations. For example, a [CSV table](#csv-tables) treats `007` as text, while a [SQL dump](#sql-dumps) can carry a column type as well as a value. To compare launch declarations across platforms, use [deployment review](#review-deployment-configurations).
+Choose a profile for each side of a conversion. It sets the grammar, number representation and source locations. For example, a [CSV or TSV table](#csv-and-tsv-tables) treats `007` as text, while a [SQL dump](#sql-dumps) can carry a column type as well as a value. To compare launch declarations across platforms, use [deployment review](#review-deployment-configurations).
 
 ## CritX Foundation
 
@@ -25,7 +25,7 @@ The CLI and MCP also accept `cert-policy` and `critx-cert-policy` for `policy`. 
 
 ## Find a checked conversion
 
-The [37 × 37 matrix](convert.md#supported-conversions) covers seven groups, with 342 direct pairs, 646 checked chains and 37 normalizations. The default build exposes 40 profiles, including `binder`, `yaml-frontmatter` and `toml-frontmatter` outside the grid. For a smaller build, check the [required features](features.md).
+The [supported conversions table](convert.md#supported-conversions) identifies direct pairs, checked chains and single-format normalizations. The default build also includes `binder`, `yaml-frontmatter` and `toml-frontmatter`. Run `regen capabilities` for the installed profiles and routes. For a smaller build, check the [required features](features.md).
 
 ```sh
 regen capabilities --select formats
@@ -51,8 +51,8 @@ Select a format to see its restrictions. For a pair without a checked conversion
         {"id":"yaml","label":"YAML","technical":"yaml12-core-single-string-keys","group":"default","data":{"kind":"component","role":"input"},"description":"YAML 1.2.2 core, one document, string keys. Aliases are written as their value; .inf and .nan stop a conversion to JSON (yaml_json_nonfinite)."},
         {"id":"json","label":"JSON","technical":"json-rfc8259-unique-utf8","group":"default","data":{"kind":"component","role":"input"},"focal":true,"description":"RFC 8259 JSON with unique member names and UTF-8. Numbers keep their exact digits: 9007199254740993 arrives as written."},
         {"id":"toml","label":"TOML","technical":"toml11","group":"default","data":{"kind":"component","role":"input"},"description":"TOML 1.1. From JSON, a null, a root that is not an object, an integer outside the signed 64-bit range or a decimal beyond the float range stops the run (json_toml_null, json_toml_root, json_toml_integer, json_toml_float); to JSON, a typed datetime or inf/nan does (toml_json_datetime, toml_json_nonfinite)."},
-        {"id":"jsonl","label":"JSON Lines","technical":"jsonl-utf8-any-value","group":"default","data":{"kind":"component","role":"input"},"description":"One JSON value per line. Convert to one ordered JSON array, or write each array element as one record. Objects with identical ordered string fields also write to CSV."},
-        {"id":"csv","label":"CSV","technical":"csv-rfc4180-header-utf8","group":"default","data":{"kind":"component","role":"input"},"description":"A UTF-8 table with named columns and text fields; included in the default build via the csv feature."},
+        {"id":"jsonl","label":"JSON Lines","technical":"jsonl-utf8-any-value","group":"default","data":{"kind":"component","role":"input"},"description":"One JSON value per line. Convert to one ordered JSON array, or write each array element as one record. Objects with identical ordered string fields also write to CSV or TSV."},
+        {"id":"csv","label":"CSV and TSV","technical":"csv, tsv","group":"default","data":{"kind":"component","role":"input"},"description":"The csv feature provides csv-rfc4180-header-utf8 and tsv-header-utf8. Both require named columns and preserve text fields."},
         {"id":"xml-family","label":"XML and XHTML","group":"families","child":"xml-tree","data":{"kind":"component","role":"input"},"description":"Included in the default build. Exchange an ordered XML tree with JSON or read XHTML with its named entities."},
         {"id":"text-family","label":"Markup and metadata","group":"families","child":"documents","data":{"kind":"component","role":"input"},"description":"Included in the default build. Convert CommonMark, AsciiDoc, reStructuredText and YAML/TOML front matter directly or through HTML fragments, XHTML documents, XML, and JSON."},
         {"id":"req","label":"Requirements","group":"families","child":"requirements","data":{"kind":"component","role":"input"},"description":"Included in the default build. Open the requirements profiles to see which ones exchange a requirements view with JSON."},
@@ -169,7 +169,7 @@ Check the route’s declared inverse before relying on a return conversion. A re
     "layout":{"kind":"architecture","direction":"right"},
     "nodes":[
       {"id":"reports","label":"Report mappers","technical":"regen map","description":"Import tool reports, telemetry samples and instrumented decisions as JSON findings with source byte ranges."},
-      {"id":"data","label":"Structured data","technical":"JSON, YAML, TOML, CSV, SQL","data":{"kind":"component","role":"input"},"description":"Check the root type, exact number range and table shape for the chosen pair."},
+      {"id":"data","label":"Structured data","technical":"JSON, YAML, TOML, CSV, TSV, SQL","data":{"kind":"component","role":"input"},"description":"Check the root type, exact number range and table shape for the chosen pair."},
       {"id":"markup","label":"Markup","technical":"CommonMark, HTML, XML","data":{"kind":"component","role":"input"},"description":"Writers work with document blocks, inline content or ordered trees. Check the supported elements before selecting an inverse."},
       {"id":"requirements","label":"Requirements","technical":"ReqIF, Sphinx-Needs, SysML","data":{"kind":"component","role":"input"},"description":"A shared requirements view carries IDs, typed fields and directed link endpoints."},
       {"id":"workload","label":"Deployment and orchestration","technical":"critx.workload-spec/2","data":{"kind":"component","role":"input"},"description":"A workload projection carries service declarations. Review startup order and observed readiness separately."},
@@ -208,7 +208,7 @@ The five requirements profiles are `reqif`, `rst-needs`, `needs-json`, `sysml` a
 
 ## Review deployment configurations
 
-The ten deployment profiles exchange 90 directed pairs and 60 direct projections to and from JSON, YAML and TOML. Service tables travel through Compose and CSV to JSON Lines, all six markup formats and both SQL dumps. You can also derive `policy`, `inventory`, `packet` or `record`. See [Transform and rebuild deployments](deployment.md) and [Compare projections and derive policies](deployment-audit.md).
+Deployment profiles convert directly to each other and to and from JSON, YAML and TOML. Compose exchanges service rows directly with CSV and JSON Lines. TSV, markup formats and SQL dumps use CSV as an intermediate format. You can also derive `policy`, `inventory`, `packet` or `record`. See [Transform and rebuild deployments](deployment.md) and [Compare projections and derive policies](deployment-audit.md).
 
 ReGen never applies an output, evaluates Nix, or starts a service; `critx-workflow` consumes ReGen's deterministic outputs to stage and provision runner and verification infrastructure.
 
@@ -241,7 +241,7 @@ regen convert --from csv --to sql-sqlite --input readings.csv --output dump
 regen convert --from sql-sqlite --via auto --to commonmark --input dump/result.sql --output table
 ```
 
-Both dump profiles accept data from all 37 matrix profiles. An ADD bundle can supply inventory rows for a dump, but those rows alone cannot reconstruct the bundle. A destination still requires its own columns. For example, a Compose service table cannot supply Sphinx-Needs requirements.
+Both dump profiles exchange rows with TSV through CSV. Select `--via auto` for the [checked chains](convert.md#supported-conversions). An ADD bundle can supply inventory rows for a dump, but those rows alone cannot reconstruct the bundle. A destination still requires its own columns. For example, a Compose service table cannot supply Sphinx-Needs requirements.
 
 ### The typed form
 
@@ -374,11 +374,13 @@ The [CLI](agents/cli.md#normalize-and-convert) uses a separate `regen-sort-` dir
 
 Compare the CSV, XML and HTML examples at the intermediate step and after reconstruction. The [measurement check](../examples/transformations/README.md#measurement-verification) runs both directions in scratch with your executable and compares the resulting metrics with the figure downloads.
 
-### CSV tables
+### CSV and TSV tables
 
-Convert a CSV table to JSON Lines, a JSON array, or a single-table HTML fragment (`<table><thead><tr><th>...</th></tr></thead><tbody>...</tbody></table>`), and back in either direction. The first record names the columns, and `007` stays the string `"007"`. To write CSV from JSON Lines (`jsonl-to-csv-checked`) or a JSON array (`json-to-csv-checked`), supply identical ordered string fields in every object; a mismatch stops conversion at that record. For header costs and limits, see the [CSV profile](agents/formats.md#csv).
+Select `csv` for comma-separated fields or `tsv` for tab-separated fields. Both profiles require a header of distinct, nonempty names and the same number of fields in every row. Each field is text, so `007` stays the string `"007"`. In TSV a comma is ordinary text. Quote fields containing a tab, line break or double quote and double each embedded quote.
 
-For TOML, supply one nonempty `[[records]]` array of tables with no other root fields. JSON Lines preserves representable typed members. CSV requires the same ordered names and string values in every row.
+CSV and TSV convert directly to each other and to and from JSON Lines and JSON arrays. Supply identical ordered string fields in every object. A mismatch stops the conversion at that record. CSV also exchanges single-table HTML fragments directly. For TSV, select `--via auto` to reach HTML through CSV. See the [table profiles](agents/formats.md#csv-and-tsv) for the limits and byte offsets.
+
+For TOML, supply one nonempty `[[records]]` array of tables with no other root fields. JSON Lines preserves representable typed members. CSV and TSV require the same ordered names and string values in every row.
 
 A standalone CommonMark pipe table has a header, a separator row such as `| --- | --- |` and equal-width data rows. The writer encodes literal pipes, backslashes, whitespace and inline markup characters as character references. The HTML reader checks the rendered table before accepting the Markdown.
 

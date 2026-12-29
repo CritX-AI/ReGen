@@ -57,7 +57,7 @@ pub struct ProjectOptions {
     pub allow_loss: bool,
 }
 
-/// Supported deployment manifest formats (10 bidirectional profiles, 90 directed pairs).
+/// Supported deployment manifest formats.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum SpecFormat {
     Compose,

@@ -57,7 +57,7 @@ regen convert --from json --to toml --input input.json --output out
 regen normalize --format json --input input.json --output tidy
 ```
 
-The default build supports 40 profiles. The matrix groups 37 of them, including five requirements formats, ten deployment formats and nine CritX Foundation profiles. See [Convert between formats](convert.md) for the complete matrix.
+Run `regen capabilities` to list the profiles in your build. The [supported conversions table](convert.md#supported-conversions) groups direct conversions, checked chains and normalizations by source and target.
 
 For [Markdown with front matter](convert.md#markdown-with-front-matter), select the header syntax explicitly; both profiles normalize the whole file. For [HTML and XHTML](convert.md#convert-markup-through-xhtml), convert between a body fragment and an XHTML document directly.
 
@@ -81,7 +81,7 @@ For a direct conversion, `--evidence` selects what to keep (`REGEN_EVIDENCE` if 
 | `regen-summary.json` | `summary` | Counts by outcome, input and output digests, and producer information |
 | `regen-evidence.zip` | `complete` | The run record: parser bindings, what was written with its digest, every part of the input as `mapped` or `excluded`, and which output bytes came from which input bytes |
 
-`none` is the default and keeps the result alone. In the record, JSON, YAML, TOML, JSON Lines, CSV, XML, XHTML and the requirements formats keep compact rows; CommonMark and the front-matter formats keep a row for each part. `--records` and `--mode` were removed from `convert` and `normalize` in 2.1; each is refused and names the level that replaces it.
+`none` is the default and keeps the result alone. In the record, JSON, YAML, TOML, JSON Lines, CSV, TSV, XML, XHTML and the requirements formats keep compact rows; CommonMark and the front-matter formats keep a row for each part. `--records` and `--mode` were removed from `convert` and `normalize` in 2.1; each is refused and names the level that replaces it.
 
 JSON output is compact: no spaces after `,` and `:`. Numbers keep their digits.
 
@@ -95,8 +95,8 @@ regen roundtrip --from json --via toml --input input.json --output trip
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--from FORMAT --via FORMAT` | A supported pair: JSON via TOML, YAML, JSON Lines, or XML; YAML via JSON or TOML; TOML via YAML or, with explicit `--relation toml-values`, JSON; JSON Lines via JSON or CSV; CSV via JSON Lines; CommonMark via HTML or HTML via XHTML; XML via JSON or XHTML; XHTML via XML; and requirements profiles with conversions in both directions. Unsupported pairs exit 3 with `roundtrip_profile`. | Required |
-| `--relation FORMAT-values` | Same source values, order and number spelling | `document-values` for CommonMark and HTML; otherwise the source relation (`json-values`, `yaml-values`, `toml-values`, `jsonl-values`, `csv-values`, `xml-values`, `xhtml-values`, or the requirements profile's `-values`). |
+| `--from FORMAT --via FORMAT` | Choose a pair with a declared inverse in `regen capabilities` or a requirements pair with conversions in both directions. CSV and TSV each support the other delimiter, JSON and JSON Lines. Other supported routes include JSON via YAML or TOML, XML via XHTML, CommonMark via HTML and HTML via XHTML. For TOML via JSON, select `--relation toml-values`. Unsupported pairs exit 3 with `roundtrip_profile`. | Required |
+| `--relation FORMAT-values` | Same source values, order and number spelling | `document-values` for CommonMark and HTML; otherwise the source relation (`json-values`, `yaml-values`, `toml-values`, `jsonl-values`, `csv-values`, `tsv-values`, `xml-values`, `xhtml-values`, or the requirements profile's `-values`). |
 | `--relation bytes` | Identical file | |
 | `--preformat native` | Write the input in the writer's spelling first and compare against that | Off |
 
