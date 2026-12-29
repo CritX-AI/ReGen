@@ -151,6 +151,37 @@ fn scan<'a>(
         scan(c, edge, snapshot, paths, outlines);
     }
 }
+fn route_ports(line: &str, format: Format) -> Vec<&str> {
+    match format {
+        Format::Tikz => line
+            .split("([rg port={")
+            .skip(1)
+            .filter_map(|s| s.split_once('}').map(|p| p.0))
+            .collect(),
+        Format::Cetz => line
+            .split("port(\"")
+            .skip(1)
+            .filter_map(|s| s.split_once('"').map(|p| p.0))
+            .collect(),
+    }
+}
+
+fn route_arrows(line: &str, format: Format) -> (bool, bool) {
+    match format {
+        Format::Cetz => (
+            line.contains("start: (symbol:"),
+            line.contains("end: (symbol:"),
+        ),
+        Format::Tikz => line
+            .split_once("arrows={")
+            .and_then(|(_, s)| s.split_once('}'))
+            .and_then(|(s, _)| s.split_once('-'))
+            .map_or((false, line.contains(",-Triangle]")), |(a, b)| {
+                (!a.is_empty(), !b.is_empty())
+            }),
+    }
+}
+
 fn check_routes(
     view: &crate::diagram::View,
     source: &str,
@@ -198,18 +229,7 @@ fn check_routes(
                 .get(&(variant, edge.id.as_str()))
                 .ok_or("missing native path")?;
             let (from, to) = ends.map_or((&edge.from, &edge.to), |s| (&s.from, &s.to));
-            let ports: Vec<_> = match format {
-                Format::Tikz => line
-                    .split("([rg port={")
-                    .skip(1)
-                    .filter_map(|s| s.split_once('}').map(|p| p.0))
-                    .collect(),
-                Format::Cetz => line
-                    .split("port(\"")
-                    .skip(1)
-                    .filter_map(|s| s.split_once('"').map(|p| p.0))
-                    .collect(),
-            };
+            let ports = route_ports(line, format);
             let ribbon = matches!(view.layout, crate::diagram::Layout::Sankey { .. });
             // Each pair of control points shares its endpoints' frames.
             // CeTZ takes the endpoint before its controls, TikZ after them.
@@ -225,19 +245,7 @@ fn check_routes(
                 .collect();
             assert_eq!(ports, expected, "{}: {line}", edge.id);
             assert_eq!(line.contains(dash), *dashed, "{line}");
-            let (a, b) = match format {
-                Format::Cetz => (
-                    line.contains("start: (symbol:"),
-                    line.contains("end: (symbol:"),
-                ),
-                Format::Tikz => line
-                    .split_once("arrows={")
-                    .and_then(|(_, s)| s.split_once('}'))
-                    .and_then(|(s, _)| s.split_once('-'))
-                    .map_or((false, line.contains(",-Triangle]")), |(a, b)| {
-                        (!a.is_empty(), !b.is_empty())
-                    }),
-            };
+            let (a, b) = route_arrows(line, format);
             let stopped = end.ends_with("-blocked)");
             assert_eq!(
                 (a, b),
@@ -372,14 +380,19 @@ fn engineering_images_keep_waveforms_gate_curves_and_filled_ribbons() -> Result<
             "sequence" => assert!(svg.contains("stroke-dasharray=") && svg.contains("marker-end=")),
             "fault_tree" => assert!(svg.contains(" Q") && svg.contains(" C")),
             "timing_diagram" => {
-                assert!(svg.contains("DEADLINE") && svg.contains("stroke-dasharray="))
+                assert!(svg.contains("DEADLINE") && svg.contains("stroke-dasharray="));
             }
             _ => assert!(svg.contains("<text ")),
         }
         #[cfg(feature = "diagram-png")]
         {
             let png = render_images(bytes, &config()?, ImageFormat::Png, &limits, &NeverCancel)?;
-            assert!(png[0].source.starts_with(b"\x89PNG\r\n\x1a\n"));
+            assert!(
+                png.first()
+                    .ok_or("missing PNG")?
+                    .source
+                    .starts_with(b"\x89PNG\r\n\x1a\n")
+            );
         }
     }
     Ok(())
@@ -388,20 +401,20 @@ fn engineering_images_keep_waveforms_gate_curves_and_filled_ribbons() -> Result<
 #[test]
 fn blocked_routes_stop_outside_both_target_kinds_on_every_output() -> Result<(), Box<dyn Error>> {
     use crate::diagram::{canvas::DrawMode, draw, render_fragment};
-    use serde_json::json;
+    use serde_json::{Value, json};
     let limits = Limits::bounded();
     for layout in [
         json!({"kind":"architecture","direction":"right"}),
         json!({"kind":"data_flow","lanes":[{"id":"ops","label":"Operations"}],"steps":[{"id":"build","label":"Build"},{"id":"deploy","label":"Deploy"}]}),
     ] {
-        let mut nodes =
-            json!([{"id":"job","label":"Build job"},{"id":"runtime","label":"Runtime"}]);
-        if layout["kind"] == "data_flow" {
-            for (i, key) in ["build", "deploy"].iter().enumerate() {
-                nodes[i]["stage"] = json!(key);
-                nodes[i]["group"] = json!("ops");
-            }
-        }
+        let nodes = if layout.get("kind").and_then(Value::as_str) == Some("data_flow") {
+            json!([
+                {"id":"job","label":"Build job","stage":"build","group":"ops"},
+                {"id":"runtime","label":"Runtime","stage":"deploy","group":"ops"}
+            ])
+        } else {
+            json!([{"id":"job","label":"Build job"},{"id":"runtime","label":"Runtime"}])
+        };
         let bytes = serde_json::to_vec(
             &json!({"format":"regen.diagram/1","id":"routes","title":"Deployment policy","description":"An unreviewed job cannot deploy directly.","root":"road","views":[{
                 "id":"road","title":"Deployment policy","description":"Direct deployment is blocked.","size":"fit","layout":layout,"nodes":nodes,
@@ -409,25 +422,30 @@ fn blocked_routes_stop_outside_both_target_kinds_on_every_output() -> Result<(),
             }]}),
         )?;
         let book = decode(&bytes, &limits, &NeverCancel)?;
-        let view = &book.views[0];
+        let view = book.views.first().ok_or("missing deployment view")?;
         let drawing = draw(view, "road", &limits, &NeverCancel, DrawMode::INTERACTIVE)?;
         let geo = &drawing.geometry;
-        let bounds = &geo["nodes"]
-            .as_array()
+        let bounds = geo
+            .get("nodes")
+            .and_then(Value::as_array)
             .ok_or("missing geometry")?
             .iter()
-            .find(|r| r["id"] == "runtime")
-            .ok_or("missing target")?["bounds"];
-        let end = geo["paths"][0]["data"]["points"]
-            .as_array()
+            .find(|r| r.get("id").and_then(Value::as_str) == Some("runtime"))
+            .and_then(|r| r.get("bounds"))
+            .ok_or("missing target bounds")?;
+        let end = geo
+            .pointer("/paths/0/data/points")
+            .and_then(Value::as_array)
             .and_then(|points| points.last())
             .ok_or("missing stop")?;
-        let outside = [("x", "width"), ("y", "height")]
-            .into_iter()
-            .any(|(axis, size)| {
-                let d = 100. * end[axis].as_f64().unwrap() - bounds[axis].as_f64().unwrap();
-                d <= -400. || d >= bounds[size].as_f64().unwrap() + 400.
-            });
+        let mut outside = false;
+        for (axis, size) in [("x", "width"), ("y", "height")] {
+            let stop = end.get(axis).and_then(Value::as_f64).ok_or(axis)?;
+            let start = bounds.get(axis).and_then(Value::as_f64).ok_or(axis)?;
+            let extent = bounds.get(size).and_then(Value::as_f64).ok_or(size)?;
+            let d = 100. * stop - start;
+            outside |= d <= -400. || d >= extent + 400.;
+        }
         assert!(outside);
         let html = String::from_utf8(render_fragment(
             &bytes,
@@ -439,10 +457,18 @@ fn blocked_routes_stop_outside_both_target_kinds_on_every_output() -> Result<(),
         assert!(html.contains("-blocked)") && html.contains("stops before runtime"));
         for format in [Format::Tikz, Format::Cetz] {
             let figs = render(&bytes, &config()?, format, &limits, &NeverCancel)?;
-            check_routes(view, std::str::from_utf8(&figs[0].source)?, format, &limits)?;
+            check_routes(
+                view,
+                std::str::from_utf8(&figs.first().ok_or("missing figure")?.source)?,
+                format,
+                &limits,
+            )?;
         }
         let svg = render_images(&bytes, &config()?, ImageFormat::Svg, &limits, &NeverCancel)?;
-        assert!(std::str::from_utf8(&svg[0].source)?.contains("M7 0 H9 V8 H7 Z"));
+        assert!(
+            std::str::from_utf8(&svg.first().ok_or("missing SVG")?.source)?
+                .contains("M7 0 H9 V8 H7 Z")
+        );
         #[cfg(feature = "diagram-png")]
         assert!(
             !render_images(&bytes, &config()?, ImageFormat::Png, &limits, &NeverCancel)?.is_empty()

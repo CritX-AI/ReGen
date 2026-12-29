@@ -403,7 +403,6 @@ impl<'a> Scene<'a> {
     ) -> Result<()> {
         if let NodeValue::Element { local, .. } = &dom.value {
             let get = |key: &str| frame::attr(dom, key);
-            let num = |key: &str| number(get(key));
             let class = get("class");
             if matches!(local.as_str(), "defs" | "title" | "desc")
                 || matches!(class, "rgd-type-icon" | "rgd-kind-icon")
@@ -434,75 +433,80 @@ impl<'a> Scene<'a> {
                     ctx.style = styles.get(&(target, id)).ok_or_else(geometry)?;
                 }
             }
-            let dashed = !get("stroke-dasharray").is_empty()
-                || class
-                    .split_whitespace()
-                    .any(|c| matches!(c, "rgd-external" | "rgd-optional" | "rgd-boundary"));
             if class.split_whitespace().any(|c| c == "rgd-zone") {
                 ctx.style = "zone";
             }
-            let pos = |p| self.coord(ctx, p, ctx.node);
-            match local.as_str() {
-                "text" | "tspan" => self.text(dom, ctx)?,
-                "rect" => {
-                    let (x, y) = (num("x")?, num("y")?);
-                    self.writer.rect(
-                        &pos((x, y)),
-                        &pos((x + num("width")?, y + num("height")?)),
-                        get("rx").parse().unwrap_or(0.),
-                        ctx.style,
-                        class,
-                        dashed,
-                    )?;
-                }
-                "circle" if class == "rgd-bubble-preview" => {
-                    self.writer.preview_circle(
-                        &pos((num("cx")?, num("cy")?)),
-                        num("r")?,
-                        ctx.style,
-                    )?;
-                }
-                "ellipse" | "circle" => {
-                    let circle = local == "circle";
-                    self.writer.ellipse(
-                        &pos((num("cx")?, num("cy")?)),
-                        num(if circle { "r" } else { "rx" })?,
-                        num(if circle { "r" } else { "ry" })?,
-                        ctx.style,
-                        ctx.node
-                            .filter(|_| get("data-role") == "bounds")
-                            .map(|id| name(ctx.snapshot, id))
-                            .as_deref(),
-                    )?;
-                }
-                "line" => {
-                    let pts = [pos((num("x1")?, num("y1")?)), pos((num("x2")?, num("y2")?))];
-                    self.writer.line(&pts, false, ctx.style, "", "", dashed)?;
-                }
-                "path" if ctx.edge.is_some() => {
-                    self.edge(
-                        ctx,
-                        get("d"),
-                        get("marker-start"),
-                        get("marker-end"),
-                        dashed,
-                    )?;
-                }
-                "path" => self.outline(
-                    ctx,
-                    get("d"),
-                    get("marker-start"),
-                    get("marker-end"),
-                    dashed,
-                )?,
-                _ => (),
-            }
+            self.draw_element(dom, local, ctx)?;
         }
         for child in &dom.children {
             self.visit(child, ctx, styles)?;
         }
         Ok(())
     }
+    fn draw_element(&mut self, dom: &DomNode, local: &str, ctx: Context<'_>) -> Result<()> {
+        let get = |key: &str| frame::attr(dom, key);
+        let num = |key: &str| number(get(key));
+        let class = get("class");
+        let dashed = !get("stroke-dasharray").is_empty()
+            || class
+                .split_whitespace()
+                .any(|c| matches!(c, "rgd-external" | "rgd-optional" | "rgd-boundary"));
+        let pos = |p| self.coord(ctx, p, ctx.node);
+        match local {
+            "text" | "tspan" => self.text(dom, ctx)?,
+            "rect" => {
+                let (x, y) = (num("x")?, num("y")?);
+                self.writer.rect(
+                    &pos((x, y)),
+                    &pos((x + num("width")?, y + num("height")?)),
+                    get("rx").parse().unwrap_or(0.),
+                    ctx.style,
+                    class,
+                    dashed,
+                )?;
+            }
+            "circle" if class == "rgd-bubble-preview" => {
+                self.writer
+                    .preview_circle(&pos((num("cx")?, num("cy")?)), num("r")?, ctx.style)?;
+            }
+            "ellipse" | "circle" => {
+                let circle = local == "circle";
+                self.writer.ellipse(
+                    &pos((num("cx")?, num("cy")?)),
+                    num(if circle { "r" } else { "rx" })?,
+                    num(if circle { "r" } else { "ry" })?,
+                    ctx.style,
+                    ctx.node
+                        .filter(|_| get("data-role") == "bounds")
+                        .map(|id| name(ctx.snapshot, id))
+                        .as_deref(),
+                )?;
+            }
+            "line" => {
+                let pts = [pos((num("x1")?, num("y1")?)), pos((num("x2")?, num("y2")?))];
+                self.writer.line(&pts, false, ctx.style, "", "", dashed)?;
+            }
+            "path" if ctx.edge.is_some() => {
+                self.edge(
+                    ctx,
+                    get("d"),
+                    get("marker-start"),
+                    get("marker-end"),
+                    dashed,
+                )?;
+            }
+            "path" => self.outline(
+                ctx,
+                get("d"),
+                get("marker-start"),
+                get("marker-end"),
+                dashed,
+            )?,
+            _ => (),
+        }
+        Ok(())
+    }
+
     fn outline(
         &mut self,
         ctx: Context<'_>,
@@ -612,33 +616,7 @@ impl<'a> Scene<'a> {
             {
                 return Err(geometry());
             }
-            let projected = outline.project(
-                |i, p| {
-                    let port = if ribbon {
-                        Some(if i == 0 || i == 3 { from } else { to })
-                    } else if i == 0 {
-                        Some(from)
-                    } else if i + 1 == outline.vertices.len() {
-                        Some(to)
-                    } else {
-                        None
-                    };
-                    self.coord(ctx, p, port)
-                },
-                // Keep each horizontal tangent tied to the same bar as
-                // its endpoint if a typesetter grows a title frame.
-                |i, p| {
-                    self.coord(
-                        ctx,
-                        p,
-                        if ribbon {
-                            Some(if i == 0 || i == 3 { from } else { to })
-                        } else {
-                            None
-                        },
-                    )
-                },
-            );
+            let projected = self.project_edge(ctx, outline, from, to, ribbon);
             self.writer
                 .path(&projected, ctx.style, start, end, dashed, ribbon)?;
         } else if kind == "orthogonal" {
@@ -691,27 +669,66 @@ impl<'a> Scene<'a> {
             }?;
         }
         if end.ends_with("-blocked)") {
-            // A real bar, attached to the target frame, works independently of
-            // the host's available arrow-tip names and line dash settings.
-            let [.., previous, last] = array(data, "points")? else {
-                return Err(geometry());
-            };
-            let (x, y) = point(last)?;
-            let (u, v) = point(previous)?;
-            let (dx, dy) = if x == u && y != v {
-                (4., 0.)
-            } else if y == v && x != u {
-                (0., 4.)
-            } else {
-                return Err(geometry());
-            };
-            let bar = [
-                self.coord(ctx, (x - dx, y - dy), Some(to)),
-                self.coord(ctx, (x + dx, y + dy), Some(to)),
-            ];
-            self.writer.line(&bar, false, ctx.style, "", "", false)?;
+            self.stop_bar(ctx, data, to)?;
         }
         Ok(())
+    }
+
+    fn project_edge(
+        &self,
+        ctx: Context<'_>,
+        outline: &Path<XY>,
+        from: &str,
+        to: &str,
+        ribbon: bool,
+    ) -> Path<String> {
+        outline.project(
+            |i, p| {
+                let port = if ribbon {
+                    Some(if i == 0 || i == 3 { from } else { to })
+                } else if i == 0 {
+                    Some(from)
+                } else if i + 1 == outline.vertices.len() {
+                    Some(to)
+                } else {
+                    None
+                };
+                self.coord(ctx, p, port)
+            },
+            // Keep each horizontal tangent tied to the same bar as
+            // its endpoint if a typesetter grows a title frame.
+            |i, p| {
+                self.coord(
+                    ctx,
+                    p,
+                    if ribbon {
+                        Some(if i == 0 || i == 3 { from } else { to })
+                    } else {
+                        None
+                    },
+                )
+            },
+        )
+    }
+
+    // Attach a solid stop bar to the target frame independently of the
+    // host's available arrow-tip names and line dash settings.
+    fn stop_bar(&mut self, ctx: Context<'_>, data: &Value, to: &str) -> Result<()> {
+        let [.., previous, last] = array(data, "points")? else {
+            return Err(geometry());
+        };
+        let (x, y) = point(last)?;
+        let (prev_x, prev_y) = point(previous)?;
+        let (dx, dy) = match (x - prev_x, y - prev_y) {
+            (0., vertical) if vertical != 0. => (4., 0.),
+            (horizontal, 0.) if horizontal != 0. => (0., 4.),
+            _ => return Err(geometry()),
+        };
+        let bar = [
+            self.coord(ctx, (x - dx, y - dy), Some(to)),
+            self.coord(ctx, (x + dx, y + dy), Some(to)),
+        ];
+        self.writer.line(&bar, false, ctx.style, "", "", false)
     }
 }
 

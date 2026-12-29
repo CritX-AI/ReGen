@@ -428,15 +428,25 @@ fn flow_columns_share_one_pitch_from_two_to_four_stages() -> Test {
             return Err("missing flow view".into());
         };
         let drawing = draw(view, "flows", &limits, &NeverCancel, DrawMode::INTERACTIVE)?;
-        let columns = drawing.geometry["nodes"]
-            .as_array()
+        let columns = drawing
+            .geometry
+            .get("nodes")
+            .and_then(serde_json::Value::as_array)
             .ok_or("missing flow bars")?
             .iter()
-            .map(|n| n["bounds"]["x"].as_u64().ok_or("missing bar position"))
+            .map(|n| {
+                n.pointer("/bounds/x")
+                    .and_then(serde_json::Value::as_u64)
+                    .ok_or("missing bar position")
+            })
             .collect::<Result<Vec<_>, _>>()?;
         assert_eq!(columns.len(), source.lines().count());
-        assert!(columns.windows(2).all(|pair| pair[0] < pair[1]));
-        assert!(columns.windows(3).all(|w| w[1] - w[0] == w[2] - w[1]));
+        assert!(columns.array_windows().all(|[left, right]| left < right));
+        assert!(
+            columns
+                .array_windows()
+                .all(|[left, mid, right]| mid - left == right - mid)
+        );
         let bytes = serde_json::to_vec(&input.book)?;
         for appearance in [Appearance::Light, Appearance::Dark] {
             let svg = one(
