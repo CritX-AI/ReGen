@@ -66,6 +66,19 @@ pub(super) fn draw(
     Ok(drawing)
 }
 
+// Graph references use the declaration order, even after sorting the layout.
+fn at<T>(entries: &[T], index: usize) -> Result<&T> {
+    entries
+        .get(index)
+        .ok_or_else(|| invalid("missing layout entry"))
+}
+
+fn at_mut<T>(entries: &mut [T], index: usize) -> Result<&mut T> {
+    entries
+        .get_mut(index)
+        .ok_or_else(|| invalid("missing layout entry"))
+}
+
 struct Dag {
     rank: Vec<usize>,
     levels: Vec<Vec<usize>>,
@@ -92,16 +105,16 @@ fn dag(view: &View, relation: Relation) -> Result<Dag> {
     let rank = ranks(view, None)?.ok_or_else(|| invalid("cycle in directed acyclic graph"))?;
     let mut levels = vec![Vec::new(); 1 + rank.iter().copied().max().unwrap_or(0)];
     for (i, &r) in rank.iter().enumerate() {
-        levels[r].push(i);
+        at_mut(&mut levels, r)?.push(i);
     }
     // A project may have several starts or finishes. Connectivity ignores direction.
     let mut seen = vec![false; rank.len()];
-    seen[0] = true;
+    *at_mut(&mut seen, 0)? = true;
     for _ in 1..rank.len() {
         for &(a, b) in &links {
-            if seen[a] || seen[b] {
-                seen[a] = true;
-                seen[b] = true;
+            if *at(&seen, a)? || *at(&seen, b)? {
+                *at_mut(&mut seen, a)? = true;
+                *at_mut(&mut seen, b)? = true;
             }
         }
     }
@@ -217,27 +230,27 @@ fn schedule(view: &View, unit: &str) -> Result<(GridSize, Plan)> {
         });
     }
     for &i in graph.levels.iter().flatten() {
-        let es = graph
-            .links
-            .iter()
-            .filter(|&&(_, b)| b == i)
-            .map(|&(a, _)| tasks[a].ef)
-            .max()
-            .unwrap_or(0);
-        tasks[i].es = es;
-        tasks[i].ef = es + tasks[i].duration;
+        let mut start = 0;
+        for &(from, to) in &graph.links {
+            if to == i {
+                start = start.max(at(&tasks, from)?.ef);
+            }
+        }
+        let task = at_mut(&mut tasks, i)?;
+        task.es = start;
+        task.ef = start + task.duration;
     }
     let finish = tasks.iter().map(|t| t.ef).max().unwrap_or(0);
     for &i in graph.levels.iter().flatten().rev() {
-        let lf = graph
-            .links
-            .iter()
-            .filter(|&&(a, _)| a == i)
-            .map(|&(_, b)| tasks[b].ls)
-            .min()
-            .unwrap_or(finish);
-        tasks[i].lf = lf;
-        tasks[i].ls = lf - tasks[i].duration;
+        let mut latest = finish;
+        for &(from, to) in &graph.links {
+            if from == i {
+                latest = latest.min(at(&tasks, to)?.ls);
+            }
+        }
+        let task = at_mut(&mut tasks, i)?;
+        task.lf = latest;
+        task.ls = latest - task.duration;
     }
     let finish = format!("PROJECT FINISH {} {unit}", time(finish));
     let mut width = 192_f64;
@@ -257,8 +270,8 @@ fn schedule(view: &View, unit: &str) -> Result<(GridSize, Plan)> {
         .map(|e| text::width(&e.label, 9.) + 48.)
         .fold(48., f64::max);
     let gap = 2. * snap(gap.max(if view.size == Size::Fit { 64. } else { 48. }) / 2.);
-    let cols = graph.levels.len() as f64;
-    let rows = graph.levels.iter().map(Vec::len).max().unwrap_or(0) as f64;
+    let cols = grid_count(graph.levels.len())?;
+    let rows = grid_count(graph.levels.iter().map(Vec::len).max().unwrap_or(0))?;
     let sheet = GridSize::new(
         view,
         ((width + gap) * cols - gap).max(text::width(&finish, 14.)) + 48.,
@@ -277,20 +290,21 @@ fn schedule(view: &View, unit: &str) -> Result<(GridSize, Plan)> {
 }
 
 impl Schedule {
-    fn critical(&self, i: usize) -> bool {
-        let (a, b) = self.graph.links[i];
-        self.tasks[a].slack() == 0
-            && self.tasks[b].slack() == 0
-            && self.tasks[a].ef == self.tasks[b].es
+    fn critical(&self, (from, to): (usize, usize)) -> Result<bool> {
+        let source = at(&self.tasks, from)?;
+        let target = at(&self.tasks, to)?;
+        Ok(source.slack() == 0 && target.slack() == 0 && source.ef == target.es)
     }
     fn draw(&self, c: &mut Canvas<'_>, view: &View, sheet: GridSize) -> Result<()> {
-        let left = sheet.left((self.width + self.gap) * self.graph.levels.len() as f64 - self.gap);
+        let left =
+            sheet.left((self.width + self.gap) * grid_count(self.graph.levels.len())? - self.gap);
         let mut boxes = vec![box_at(0., 0., self.width, 152.); view.nodes.len()];
         for (col, level) in self.graph.levels.iter().enumerate() {
-            let top = sheet.top(208. * level.len() as f64 - 56.) + 24.;
+            let top = sheet.top(208. * grid_count(level.len())? - 56.) + 24.;
             for (row, &i) in level.iter().enumerate() {
-                boxes[i].x = left + col as f64 * (self.width + self.gap);
-                boxes[i].y = top + 208. * row as f64;
+                let bounds = at_mut(&mut boxes, i)?;
+                bounds.x = left + grid_count(col)? * (self.width + self.gap);
+                bounds.y = top + 208. * grid_count(row)?;
             }
         }
         let placed = view
@@ -304,14 +318,15 @@ impl Schedule {
             })
             .collect::<Vec<_>>();
         let mut routes = Vec::new();
-        for (i, e) in view.edges.iter().enumerate() {
+        for (e, &link) in view.edges.iter().zip(&self.graph.links) {
+            let critical = self.critical(link)?;
             let mut r = Route::flow(e);
-            r.tone = if self.critical(i) {
+            r.tone = if critical {
                 LineTone::Accent
             } else {
                 LineTone::Muted
             };
-            r.dashed = !self.critical(i);
+            r.dashed = !critical;
             r.source = Some(Port {
                 side: Side::Right,
                 offset: None,
@@ -335,61 +350,67 @@ impl Schedule {
         c.text(left, 32., &self.finish, "group", "start")?;
         c.connect_solved(&routes, &solution)?;
         for ((node, t), b) in view.nodes.iter().zip(&self.tasks).zip(boxes) {
-            c.node_open_titled(node, &format!("{}, {}", node.label, t.summary()))?;
-            c.bounds(
-                b,
-                if t.slack() == 0 {
-                    "rgd-focal"
-                } else {
-                    panel(node)
-                },
-                4.,
-            )?;
-            let x = b.x + 12.;
-            c.text(x, b.y + 20., &node.id, "technical", "start")?;
-            c.name(x, b.y + 40., &node.label, b.width - 24., "start")?;
-            c.text(
-                x,
-                b.y + 60.,
-                &format!("DUR {}", time(t.duration)),
-                "technical",
-                "start",
-            )?;
-            for y in [68., 116.] {
-                c.rect(box_at(b.x, b.y + y, b.width, 0.), "rgd-rule", 0.)?;
-            }
-            c.rect(box_at(b.cx(), b.y + 68., 0., 48.), "rgd-rule", 0.)?;
-            for (i, row) in t.rows().iter().enumerate() {
-                let y = b.y + 88. + i as f64 * 20.;
-                c.text(x, y, &row[0], "technical", "start")?;
-                c.text(b.cx() + 12., y, &row[1], "technical", "start")?;
-            }
-            c.text(
-                x,
-                b.y + 140.,
-                &format!("TF {}", time(t.slack())),
-                "technical",
-                "start",
-            )?;
-            c.rect(
-                box_at(b.right() - 80., b.y + 124., 68., 20.),
-                if t.slack() == 0 {
-                    "rgd-focal"
-                } else {
-                    "rgd-surface"
-                },
-                4.,
-            )?;
-            c.text(
-                b.right() - 46.,
-                b.y + 138.,
-                t.badge(),
-                "technical",
-                "middle",
-            )?;
-            c.finish_node(node, b)?;
+            t.draw(c, node, b)?;
         }
         Ok(())
+    }
+}
+
+impl Task {
+    fn draw(self, c: &mut Canvas<'_>, node: &Node, b: Rect) -> Result<()> {
+        c.node_open_titled(node, &format!("{}, {}", node.label, self.summary()))?;
+        c.bounds(
+            b,
+            if self.slack() == 0 {
+                "rgd-focal"
+            } else {
+                panel(node)
+            },
+            4.,
+        )?;
+        let x = b.x + 12.;
+        c.text(x, b.y + 20., &node.id, "technical", "start")?;
+        c.name(x, b.y + 40., &node.label, b.width - 24., "start")?;
+        c.text(
+            x,
+            b.y + 60.,
+            &format!("DUR {}", time(self.duration)),
+            "technical",
+            "start",
+        )?;
+        for y in [68., 116.] {
+            c.rect(box_at(b.x, b.y + y, b.width, 0.), "rgd-rule", 0.)?;
+        }
+        c.rect(box_at(b.cx(), b.y + 68., 0., 48.), "rgd-rule", 0.)?;
+        for (i, [start, finish]) in self.rows().iter().enumerate() {
+            let y = b.y + 88. + grid_count(i)? * 20.;
+            c.text(x, y, start, "technical", "start")?;
+            c.text(b.cx() + 12., y, finish, "technical", "start")?;
+        }
+        c.text(
+            x,
+            b.y + 140.,
+            &format!("TF {}", time(self.slack())),
+            "technical",
+            "start",
+        )?;
+        c.rect(
+            box_at(b.right() - 80., b.y + 124., 68., 20.),
+            if self.slack() == 0 {
+                "rgd-focal"
+            } else {
+                "rgd-surface"
+            },
+            4.,
+        )?;
+        c.text(
+            b.right() - 46.,
+            b.y + 138.,
+            self.badge(),
+            "technical",
+            "middle",
+        )?;
+        c.finish_node(node, b)
     }
 }
 
@@ -1381,15 +1402,14 @@ pub(super) struct Readings {
 fn computed_details(view: &View, plan: Plan) -> Result<Option<Readings>> {
     match plan {
         Plan::Schedule(s) => {
-            let edges = (0..view.edges.len())
-                .map(|i| {
-                    if s.critical(i) {
-                        "Critical dependency".into()
-                    } else {
-                        "Noncritical dependency".into()
-                    }
-                })
-                .collect();
+            let mut edges = Vec::with_capacity(view.edges.len());
+            for &link in &s.graph.links {
+                edges.push(if s.critical(link)? {
+                    "Critical dependency".into()
+                } else {
+                    "Noncritical dependency".into()
+                });
+            }
             Ok(Some(Readings {
                 heading: s.finish,
                 nodes: s.tasks.iter().map(|t| t.summary()).collect(),
