@@ -202,20 +202,17 @@ impl Limits {
     }
     /// The budget of an offline SQL dump conversion under a host capacity. Such a conversion
     /// connects to no database, so the capture ceiling of [`Limits::validate`] does not bind
-    /// it. Rows stream, so their number is not limited; retained inputs and outputs, one cell,
-    /// one row and the sort runs held in memory are fixed shares of the host's accounted
-    /// memory (`--capacity bounded` 256 MiB, `--capacity large` 1 GiB). The other limits are
-    /// the capture defaults, and the largest named capacity is the ceiling.
+    /// it. Rows stream. Retained inputs and outputs, one cell, one row and the sort runs
+    /// held in memory use fixed shares of the format budget (256 MiB for `--capacity bounded`
+    /// and 1 GiB for `--capacity large`). Custom host limits supply their own `memory_bytes`.
     ///
     /// # Errors
-    /// Refuses a host memory above the largest named capacity or below 64 MiB.
+    /// Refuses a memory budget below 64 MiB or above 1 GiB.
     pub fn offline_dump(host: &regen_core::contracts::Limits) -> Result<Self> {
-        // Site v2 adds memory for site inventories. Offline formats use
-        // the named capacity's ordinary working memory, not that extra space.
-        let memory = regen_core::capacity::SiteCapacity::of(host).map_or(
-            host.memory_bytes,
-            regen_core::capacity::SiteCapacity::evidence_memory_bytes,
-        );
+        let memory = regen_core::capacity::SiteCapacity::of(host)
+            .map_or(host.memory_bytes, |capacity| {
+                capacity.format_limits().memory_bytes
+            });
         if !(64 << 20..=OFFLINE_MEMORY).contains(&memory) {
             return Err(limit());
         }
@@ -269,7 +266,7 @@ impl Limits {
         self.within(&cap)
     }
 }
-/// The accounted memory of the largest named host capacity (`--capacity large`).
+/// The format memory budget of the largest named capacity (`--capacity large`).
 pub const OFFLINE_MEMORY: u64 = 1 << 30;
 const OFFLINE_ROWS: u64 = 1 << 48;
 pub struct Budget<'a> {
