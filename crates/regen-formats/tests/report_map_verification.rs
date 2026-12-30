@@ -339,6 +339,116 @@ fn cbmc_distinguishes_property_failures_incomplete_runs_and_verdicts() -> Test {
 }
 
 #[test]
+fn explicit_check_owners_override_harnesses_and_property_prefixes() -> Test {
+    for (format, input, owners) in [
+        (
+            Format::KaniJson,
+            r#"{"verification":"SUCCESSFUL","checks":[
+            {"id":"sensor.cover","harness":"other","status":"SUCCESS"},
+            {"id":"sensor.unwind","function":"third","status":"SUCCESS"}]}"#,
+            &["other", "third"][..],
+        ),
+        (
+            Format::KaniJson,
+            r#"{"harness":"sensor","results":[{"property":"sensor.cover","owner":"other","status":"SUCCESS"},
+            {"checks":[{"id":"plain","status":"SUCCESS"}]}]}"#,
+            &["other", "sensor"][..],
+        ),
+        (
+            Format::KaniJson,
+            r#"{"property":"sensor.cover","function":"other","status":"SUCCESS"}"#,
+            &["other"][..],
+        ),
+        (
+            Format::KaniJson,
+            r#"{"harnesses":[{"name":"sensor","checks":[
+            {"id":"plain","status":"SUCCESS"},{"id":"sensor.cover","harness_name":"other","status":"SUCCESS"}],
+            "result":{"owner":"nested","status":"SUCCESS","checks":[{"id":"plain","status":"SUCCESS"},
+                {"id":"sensor.cover","function":"third","status":"SUCCESS"}]}}]}"#,
+            &["sensor", "other", "nested", "third", "nested"][..],
+        ),
+        (
+            Format::CbmcJson,
+            r#"{"checks":[{"property":"sensor.cover","function":"other","status":"SUCCESS"}]}"#,
+            &["other"][..],
+        ),
+        (
+            Format::CbmcJson,
+            r#"{"function":"sensor","result":[
+            {"property":"ok","status":"SUCCESS"},{"property":"sensor.cover","owner":"other","status":"SUCCESS"}]}"#,
+            &["sensor", "other"][..],
+        ),
+    ] {
+        let report = map(format, input.as_bytes())?;
+        let rows: Vec<_> = report
+            .rows
+            .iter()
+            .filter_map(|row| row.fields.get("harness"))
+            .collect();
+        assert_eq!(rows.len(), owners.len());
+        for (field, owner) in rows.iter().zip(owners) {
+            assert_eq!(field.value, *owner);
+            assert_eq!(&input[field.bytes.clone()], format!("\"{owner}\""));
+        }
+    }
+    for input in [
+        r#"{"check":"sensor.cover","function":"other","class":"assertion","status":"SUCCESS"}"#,
+        r#"{"results":[{"check_id":"sensor.cover","function":"other","class":"assertion","status":"SUCCESS"}]}"#,
+        r#"{"harness":"sensor","result":{"id":"sensor.cover","owner":"other","class":"assertion","status":"SUCCESS"}}"#,
+    ] {
+        let report = map(Format::KaniJson, input.as_bytes())?;
+        assert_eq!(report.rows.len(), 1);
+        assert_eq!(report.rows[0].fields["harness"].value, "other");
+        assert_eq!(report.rows[0].fields["obligation"].value, "property");
+    }
+    for bad in [
+        r#"{"verification":"SUCCESSFUL","results":[{"check_id":"sensor.cover","function":"other","class":"cover","status":"SUCCESS","reachable":false}]}"#,
+        r#"{"id":"ok","function":"other","status":"SUCCESS","checks":[{"id":"bad","status":"FAILURE"}]}"#,
+        r#"{"checks":[{"id":"sensor.cover","harness":"sensor","function":"other","status":"SUCCESS"}]}"#,
+        r#"{"harness":"sensor","checks":[{"id":"ok","owner":"","status":"SUCCESS"}]}"#,
+    ] {
+        assert!(map(Format::KaniJson, bad.as_bytes()).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn structured_class_precedes_description_and_property_id() -> Test {
+    let input = br#"{"properties":[
+        {"property":"sensor.cover","class":"assertion","description":"cover sensor","status":"SUCCESS"},
+        {"property":"sensor.unwind","property_class":"assertion","description":"unwinding assertion loop","status":"SUCCESS"},
+        {"property":"sensor.unwind","kind":"cover","description":"unwinding assertion","status":"SUCCESS"},
+        {"property":"sensor.cover","class":"unwinding_assertion","description":"cover sensor","status":"SUCCESS"},
+        {"property":"ordinary","description":"cover branch","status":"SUCCESS"}]}"#;
+    for format in [Format::KaniJson, Format::CbmcJson] {
+        let report = map(format, input)?;
+        let kinds: Vec<_> = report
+            .rows
+            .iter()
+            .map(|row| &row.fields["obligation"].value)
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "property",
+                "property",
+                "cover",
+                "unwinding-assertion",
+                "cover"
+            ]
+        );
+    }
+    assert!(
+        map(
+            Format::KaniJson,
+            br#"{"cover":[{"id":"sensor.cover","class":"assertion","reachable":true}]}"#
+        )
+        .is_err()
+    );
+    Ok(())
+}
+
+#[test]
 fn kani_never_loses_failed_unwinding_or_unreachable_cover() -> Test {
     let input = br#"{"harnesses":[
         {"name":"demo::safe","checks":[

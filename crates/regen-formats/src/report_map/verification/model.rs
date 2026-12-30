@@ -53,16 +53,21 @@ fn outcome(status: &Text<'_>, kani: bool, cover: bool) -> Result<Outcome> {
 }
 
 fn obligation(id: &str, description: &str, kind: &str) -> &'static str {
+    if !kind.is_empty() {
+        return match kind.to_ascii_lowercase().as_str() {
+            "unwinding-assertion" | "unwinding_assertion" | "unwind" | "unwinding" => {
+                "unwinding-assertion"
+            }
+            "cover" => "cover",
+            _ => "property",
+        };
+    }
     let parts = || id.split(['.', ':']);
-    if matches!(
-        kind,
-        "unwinding-assertion" | "unwinding_assertion" | "unwind" | "unwinding"
-    ) || parts().any(|p| matches!(p, "unwinding-assertion" | "unwinding_assertion" | "unwind"))
+    if parts().any(|p| matches!(p, "unwinding-assertion" | "unwinding_assertion" | "unwind"))
         || description.starts_with("unwinding assertion")
     {
         "unwinding-assertion"
-    } else if kind.eq_ignore_ascii_case("cover")
-        || parts().any(|p| p == "cover")
+    } else if parts().any(|p| p == "cover")
         || description.starts_with("cover ")
         || description.starts_with("cover:")
     {
@@ -220,9 +225,68 @@ impl<'m, 's> Run<'m, 's> {
         Ok(())
     }
 
+    // A check's own name identifies the property. Only harness records can use
+    // "name" for the owner. Keep the selected token's original byte range.
+    fn owner<'a>(&self, record: Node<'a>, named: bool) -> Result<Option<Text<'a>>> {
+        let keys: &[&str] = if named {
+            &["harness", "harness_name", "function", "owner", "name"]
+        } else {
+            &["harness", "harness_name", "function", "owner"]
+        };
+        let owner = self.map.find(record, keys)?.map(Text::string).transpose()?;
+        if let Some(name) = &owner
+            && name.value.trim().is_empty()
+        {
+            return Err(fault(
+                "mapping_type",
+                1,
+                Some(name.bytes.start),
+                "supply a nonempty harness name",
+            ));
+        }
+        Ok(owner)
+    }
+
+    // A name alone can identify a harness. An explicit check ID still
+    // identifies a property when the same object also names its owner.
+    fn check_record(&self, item: Node<'_>) -> Result<bool> {
+        if self
+            .map
+            .find(
+                item,
+                &["property", "property_id", "id", "check", "check_id"],
+            )?
+            .is_none()
+        {
+            return Ok(false);
+        }
+        for key in [
+            "result",
+            "properties",
+            "checks",
+            "cover",
+            "unwinding_assertions",
+            "results",
+            "harnesses",
+            "harness_results",
+        ] {
+            if let Some(child) = self.map.find(item, &[key])? {
+                return Err(fault(
+                    "verification_report",
+                    1,
+                    child.start(),
+                    "separate a property result from a collection of checks",
+                ));
+            }
+        }
+        Ok(true)
+    }
+
     fn record(&mut self, record: Node<'_>) -> Result<()> {
         self.map.eval.visit(1, record)?;
         let mut recognized = false;
+        let before = self.map.report.rows.len();
+        let owner = self.owner(record, false)?;
         let mut verdict = if self.kani {
             self.map.find(
                 record,
@@ -246,38 +310,30 @@ impl<'m, 's> Run<'m, 's> {
         {
             self.saw_results = true;
             for entry in entries(group)? {
-                if self
-                    .map
-                    .find(entry, &["property", "property_id"])?
-                    .is_some()
-                {
-                    self.property(entry, None, "")?;
+                if self.check_record(entry)? {
+                    self.property(entry, owner.as_ref(), "")?;
                 } else {
-                    self.harness_record(entry, false)?;
+                    let local = self.owner(entry, true)?;
+                    let name = local.as_ref().or(owner.as_ref()).ok_or_else(|| {
+                        fault(
+                            "mapping_missing_member",
+                            1,
+                            entry.start(),
+                            "supply the harness name",
+                        )
+                    })?;
+                    self.harness_record(entry, name, None)?;
                 }
             }
             recognized = true;
         }
-        if self.kani
-            && self
-                .map
-                .find(record, &["property", "property_id"])?
-                .is_some()
-        {
-            let harness = self
-                .map
-                .find(record, &["harness", "harness_name"])?
-                .map(Text::string)
-                .transpose()?;
-            self.property(record, harness.as_ref(), "")?;
+        if self.kani && self.check_record(record)? {
+            self.property(record, None, "")?;
             recognized = true;
         } else if self.kani
-            && self
-                .map
-                .find(record, &["harness", "harness_name"])?
-                .is_some()
+            && let Some(name) = &owner
         {
-            self.harness_record(record, true)?;
+            self.harness_record(record, name, Some(before))?;
             recognized = true;
         } else {
             if self.kani
@@ -293,7 +349,7 @@ impl<'m, 's> Run<'m, 's> {
                 }
                 verdict = Some(status);
             }
-            recognized |= self.checks(record, None)?;
+            recognized |= self.checks(record, owner.as_ref())?;
         }
         if let Some(status) = verdict {
             self.verdict(&Text::string(status)?)?;
@@ -337,10 +393,14 @@ impl<'m, 's> Run<'m, 's> {
         Ok(())
     }
 
-    fn harness_record(&mut self, entry: Node<'_>, top_level: bool) -> Result<()> {
-        let name = Text::string(self.map.need(entry, &["harness", "harness_name", "name"])?)?;
+    fn harness_record(
+        &mut self,
+        entry: Node<'_>,
+        name: &Text<'_>,
+        run_start: Option<usize>,
+    ) -> Result<()> {
         // A top-level verification verdict describes the run, independent of this harness.
-        let labels: &[&str] = if top_level {
+        let labels: &[&str] = if run_start.is_some() {
             &["status"]
         } else {
             &[
@@ -352,13 +412,19 @@ impl<'m, 's> Run<'m, 's> {
             ]
         };
         let mut status = self.map.find(entry, labels)?;
-        let before = self.map.report.rows.len();
-        self.checks(entry, Some(&name))?;
+        // A top-level results array may already have supplied checks.
+        let before = run_start.unwrap_or(self.map.report.rows.len());
+        let mut nested_owner = None;
+        self.checks(entry, Some(name))?;
         if let Some(result) = self.map.find(entry, &["result"])?
             && result.len().is_none()
         {
-            let nested = if result.object() {
-                self.checks(result, Some(&name))?;
+            let nested = if result.object() && self.check_record(result)? {
+                self.property(result, Some(name), "")?;
+                None
+            } else if result.object() {
+                nested_owner = self.owner(result, false)?;
+                self.checks(result, nested_owner.as_ref().or(Some(name)))?;
                 self.map.find(result, &["status", "verification_status"])?
             } else {
                 Some(result)
@@ -371,9 +437,12 @@ impl<'m, 's> Run<'m, 's> {
                     "supply one verdict per harness",
                 ));
             }
+            if nested.is_none() {
+                nested_owner = None;
+            }
             status = status.or(nested);
         }
-        if top_level && status.is_none() && before == self.map.report.rows.len() {
+        if run_start.is_some() && status.is_none() && before == self.map.report.rows.len() {
             status = self.map.find(
                 entry,
                 &[
@@ -385,7 +454,11 @@ impl<'m, 's> Run<'m, 's> {
             )?;
         }
         if let Some(status) = status {
-            self.harness(&name, &Text::string(status)?, entry.selected_span(1)?)?;
+            self.harness(
+                nested_owner.as_ref().unwrap_or(name),
+                &Text::string(status)?,
+                entry.selected_span(1)?,
+            )?;
         } else if before == self.map.report.rows.len() {
             return Err(fault(
                 "verification_report",
@@ -406,13 +479,13 @@ impl<'m, 's> Run<'m, 's> {
             "cover",
             "unwinding_assertions",
         ] {
-            if !self.kani && !matches!(key, "result" | "properties") {
+            if !self.kani && !matches!(key, "result" | "properties" | "checks") {
                 continue;
             }
             let Some(group) = self.map.find(record, &[key])? else {
                 continue;
             };
-            if key == "result" && harness.is_some() && group.len().is_none() {
+            if self.kani && key == "result" && harness.is_some() && group.len().is_none() {
                 continue;
             }
             let kind = match key {
@@ -504,6 +577,17 @@ impl<'m, 's> Run<'m, 's> {
             .find(check, &["class", "kind", "property_class", "type"])?
             .map(Text::string)
             .transpose()?;
+        if let Some(class) = &class
+            && class.value.trim().is_empty()
+        {
+            return Err(fault(
+                "mapping_type",
+                1,
+                Some(class.bytes.start),
+                "supply a nonempty property class",
+            ));
+        }
+        let owner = self.owner(check, false)?;
         let kind = obligation(
             id.value,
             message.value,
@@ -516,7 +600,7 @@ impl<'m, 's> Run<'m, 's> {
             message,
             &status,
             kind,
-            harness,
+            owner.as_ref().or(harness),
         )?;
         if let Some(class) = &class {
             row.fields.insert("class".into(), self.map.field(class)?);
