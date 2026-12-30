@@ -1,0 +1,29 @@
+services:
+  collector:
+    image: "registry.example.org/stations/collector@sha256:5ace647c1cceee516fdacb1819dc362d7467e38724d0916c2f7475fbcc220823"
+    user: "10001"
+    environment:
+      AUDIT_DAYS: "90"
+      DB_DRIVER: "postgresql"
+      PGHOST: "postgres"
+      PGSSLMODE: "verify-full"
+      SCHEMA_SHA256: "84255450cf3e47b7277dfed8d303dbe3b01d16bbf6fd43c8de75e88f7ea4678c"
+    ports:
+      - "8443:8443/tcp"
+    restart: "always"
+    read_only: true
+  postgres:
+    image: "registry.example.org/stations/postgres@sha256:5be905d47e3500a4d487795824ae900edf33fdcf96ef6cf30d715f0b0305a271"
+    command:
+      - "postgres"
+      - "-c"
+      - "ssl=on"
+    user: "10002"
+    expose:
+      - "5432/tcp"
+    volumes:
+      - "pgdata:/var/lib/postgresql/data"
+    restart: "always"
+    read_only: true
+volumes:
+  pgdata: {}

@@ -1018,15 +1018,36 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
                 "{name} differs from Compose on regulated settings"
             )));
         }
+        let mut returned = File::new(
+            &format!("{id}-return"),
+            &format!("Compose from {name}"),
+            (2, 0),
+            Profile::Compose,
+            "application/yaml",
+            "fields",
+            project(format, SpecFormat::Compose, &file.bytes)?,
+        );
+        if workload(&mut returned, SpecFormat::Compose, digest)?.as_ref() != Some(&observed) {
+            return Err(bad(format!(
+                "check the regulated settings in Compose reconstructed from {name}"
+            )));
+        }
+        study.artifacts.push(artifact(
+            &returned.layer.id,
+            &returned.layer.label,
+            "trace",
+            &returned.layer.artifact.media_type,
+            &returned.bytes,
+        )?);
         study.connect(
             Route {
                 id,
                 label: verb,
                 adapter: &format!("compose-to-{}", profile.id()),
-                summary: "Read back both services, their image pins, UIDs, root filesystems, \
-                    storage, listeners and collector settings. Port 5432 stays internal.",
+                summary: "Port 5432 stays internal. Reconstructing Compose restores both \
+                    services with the same regulated settings and schema digest.",
                 exclude: None,
-                roundtrip: None,
+                roundtrip: Some(reversibility(compose.bytes == returned.bytes, true)),
             },
             &compose,
             None,

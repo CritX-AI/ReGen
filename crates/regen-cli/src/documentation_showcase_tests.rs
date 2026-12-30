@@ -1739,6 +1739,19 @@ fn deployment_review_embeds_the_sql_mappings_and_exact_html_changes()
             .and_then(|f| f.get("content")?.as_str())
             .ok_or("artifact")
     };
+    let relations = captured.model["relations"].as_array().ok_or("relations")?;
+    for (label, id) in [("Cluster", "kubernetes-return"), ("Host", "quadlet-return")] {
+        let route = relations
+            .iter()
+            .find(|r| r["label"] == label)
+            .ok_or("route")?;
+        assert_eq!(route["check"]["reversible"], "values", "{label}");
+        let returned = captured.capture_bytes(id).ok_or("missing Compose return")?;
+        assert_ne!(returned, body("compose")?.as_bytes());
+        assert!(
+            std::str::from_utf8(returned)?.contains(&sha256(body("postgres-schema")?.as_bytes()))
+        );
+    }
     let standard = body("service-guide")?;
     let regulated = body("regulated-guide")?;
     assert!(standard.contains("<table>"));
