@@ -144,10 +144,6 @@
 @container rgx (max-width:740px){
  .rgx-main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 30%}
  .rgx-frame .rgx-panel{padding:8px 12px;border-inline-start:0;border-top:1px solid var(--rgs-rule)}
- .rgx-bar [role=tablist]{flex:1 0 100%;justify-content:space-between}
- .rgx-bar [role=tab][aria-selected=true]{flex:auto}
- .rgx-frame .rgx-bar{gap:2px}
- .rgx-bar input{flex-basis:68px;max-width:none}
  .rgx-frame .rgx-ledger{grid-template-columns:repeat(4,minmax(0,1fr))}
  .rgx-ledger [data-rgx-step]{grid-column:1/-1}
  .rgx-frame:not([data-view=space]) .rgx-stage{padding:6px 10px}
@@ -155,6 +151,10 @@
  .rgx-frame .rgx-hop button{padding:6px}
 }
 @container rgx (max-width:600px){
+ .rgx-bar [role=tablist]{flex:1 0 100%;justify-content:space-between}
+ .rgx-bar [role=tab][aria-selected=true]{flex:auto}
+ .rgx-frame .rgx-bar{gap:2px}
+ .rgx-bar input{flex-basis:68px;max-width:none}
  .rgx-frame .rgx-wire-label small{display:none}
  .rgx-frame .rgx-columns .rgx-wire-label{font-size:10px;padding:2px}
  .rgx-scroll{padding-inline:5px}
