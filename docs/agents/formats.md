@@ -331,7 +331,7 @@ The `assurance-case` table carries `id,kind,status,statement,evidence,sha256` in
 
 Importing obligation rows creates a standalone `regen-table-projection` examination without readers or evidence. Requirement rows (`id,kind,title,status,links,statement`) can instead seed planned goals, `not_checked` obligations or declarative `test` steps with language `polyglot` and strength `V1`. A recipe table can specify `id,pillar,language,strength` directly.
 
-Policy derivation uses the source’s explicit fields. Requirements supply `cert_*` attributes. ReGen excludes prose by default and refuses an empty result with `cert_policy_empty`. Plans name evidence subjects. Recipe steps use the declared `output` or the step ID as the binding key. Deployment checks cover service IDs, image pins, read-only settings and ports in `workload.json`. Unpinned images give `cert_policy_unpinned_image`.
+Policy derivation uses the source’s explicit fields. Requirements supply `cert_*` attributes. ReGen excludes prose by default and refuses an empty result with `cert_policy_empty`. Plans name evidence subjects. Recipe steps use the declared `output` or the step ID as the binding key. Deployment criteria address `workload.json` by service ID. The required `/services/<id>/image` check binds the service key and image pin. ReGen escapes the ID as an RFC 6901 reference token and checks `read_only_rootfs` when true and `ports` when nonempty under the same key. Unpinned images give `cert_policy_unpinned_image`.
 
 ## Supported conversions
 
@@ -1294,7 +1294,7 @@ For [measurements and decisions](../report-mapping.md#map-measurements-and-runti
 
 The [measurement fixtures](../../crates/regen-formats/src/report_map/verification/measurements/tests.rs) give exact ranges for multiline fields, escaped names and duplicate IDs. The [CLI and MCP tests](../../crates/regen-cli/tests/in_process/mcp.rs) compare the returned report bytes and refusal diagnostics.
 
-The model-checking readers preserve the property ID as the SARIF rule ID. Check `fields.obligation` for `property`, `unwinding-assertion`, `cover`, `harness`, `summary`, `invocation` or `verification`. A Kani summary retains the failed and total check counts. A failed or unresolved obligation prevents successful completion. Mapping a producer's verdict confers no proof credit.
+The model-checking readers preserve the property ID as the SARIF rule ID. Check `fields.obligation` for `property`, `unwinding-assertion`, `cover`, `harness`, `summary`, `invocation` or `verification`. A check inherits its enclosing harness only when it omits the owner. The reader rejects conflicting owner fields. An explicit class takes precedence over the property ID and description. A Kani summary retains the failed and total check counts. A failed or unresolved obligation prevents successful completion. Mapping a producer's verdict confers no proof credit.
 
 Choose the [Clippy mapping](../../examples/report-mapping/clippy-jsonl.toml) for a Cargo stream, the [SARIF mapping](../../examples/report-mapping/sarif.toml) for a SARIF 2.1.0 JSON document, or the [JUnit mapping](../../examples/report-mapping/junit.toml) for XML. A catalog can pin the trusted tool, reader, policy and mapping. Both CLI and MCP admit the mapping before reading the report or any bound file.
 
