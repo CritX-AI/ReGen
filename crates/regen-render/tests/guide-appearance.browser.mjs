@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 export async function guideAppearance(browser, guide) {
-  const url = new URL('guide/verify/index.html', guide).href;
+  const url = new URL('guide/diagrams/index.html', guide).href;
   const sample = async () => {
     const marks = [...document.querySelectorAll('.corporate-mark img')].filter(n => n.getClientRects().length);
     if (marks.length !== 1) throw Error(`Expected a single visible CritX mark, got ${marks.length}`);
@@ -87,7 +87,7 @@ export async function guideSearch(browser, guide) {
       }
     }
     await page.setViewportSize({width:1440,height:860});
-    await page.goto(new URL('guide/map/index.html', guide).href);
+    await page.goto(new URL('guide/index.html', guide).href);
     const summary = page.locator('.guide-agents > summary');
     await page.evaluate(() => document.fonts.ready);
     const height = await summary.evaluate(node => node.getBoundingClientRect().height);
@@ -241,11 +241,12 @@ export async function guideMotion(browser, guide) {
     }));
     const desktop = await grid();
     assert.deepEqual(desktop.map(card => card.chapter), [
-      'start', 'verify', 'trace', 'diagrams', 'model', 'edit-from-browser', 'deployment', 'site', 'deployment-audit',
+      'start', 'verify', 'trace', 'diagrams', 'assurance-cases', 'edit-from-browser', 'deployment', 'model', 'site', 'deployment-audit',
     ]);
-    const [model, editor, deployment, site, audit] = desktop.slice(4);
-    assert.ok(editor.top >= model.bottom && deployment.top === editor.top && editor.right <= deployment.left);
-    assert.ok(site.top >= Math.max(editor.bottom, deployment.bottom) && site.top === audit.top && site.right <= audit.left);
+    const [cases, editor, deployment, model, site, audit] = desktop.slice(4);
+    assert.ok(editor.top >= cases.bottom && deployment.top === editor.top && editor.right <= deployment.left);
+    assert.ok(model.top >= Math.max(editor.bottom, deployment.bottom));
+    assert.ok(site.top >= model.bottom && site.top === audit.top && site.right <= audit.left);
     await page.setViewportSize({width:390,height:844});
     const mobile = await grid();
     for (const [i, card] of mobile.entries()) {

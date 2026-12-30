@@ -239,10 +239,10 @@ export async function zoomRowHeight(root) {
   const control=name=>bar.querySelector(`[aria-label="${name}"]`),heights=[];
   for(const name of ['Zoom out','Zoom in','Zoom out'])for(let i=0;i<20;i++){
     const b=control(name);heights.push(bar.getBoundingClientRect().height);if(!b||b.hidden||b.disabled)break;
-    const drawing=root.querySelector('.rgx-board');const before=board?drawing.getBoundingClientRect().width:camera.scale();
+    const drawing=root.querySelector('.rgx-graph');const before=board?drawing.getBoundingClientRect().width:camera.scale();
     b.click();await new Promise(requestAnimationFrame);if(before===(board?drawing.getBoundingClientRect().width:camera.scale()))break;
   }
-  if(camera)camera.restore(prior);else control('Fit drawing').click();return heights;
+  if(camera)camera.restore(prior);else control('Fit diagram').click();return heights;
 }
 
 // Exercise the actual case figure: every camera control keeps one icon form and its slot at every width.
@@ -641,296 +641,45 @@ export async function bookLayersInPlace(page, capture) {
 
 // Inspect what the reader gets, using the embedded record rather than the component's projections.
 export function questionEvidence(root,key) {
-  const scene=root.rgxExplorer.scene,dlg=root.querySelector('.rgx-dialog'),board=dlg.querySelector('.rgx-board');
-  const tab=dlg.querySelector(`[data-rgx-tab="${key}"]`),problems=[];
-  const equal=(a,b)=>{if(a!==b)problems.push([a,b]);},num=n=>n.toLocaleString('en-US'),unit=(n,u)=>`${num(n)} ${u}${n===1?'':'s'}`;
-  const noun=(n,plural)=>n===1?plural.replace(/(units|members|values|nodes|ranges|bytes|elements|items|documents|attributes)$/,s=>s.slice(0,-1)):plural;
-  const only=root.rgxExplorer.state.only,steps=scene.steps.filter(s=>!only || s.id===only),cells=new Map(scene.layers.flatMap(f=>f.cells.map(c=>[c.id,c]))),rows=new Set();
-  let pairs=0,diff=0,rules=0,fired=0;
-  for(const st of steps){
-    rules+=st.rules.length;fired+=st.rules.filter(r=>r.count>0).length;
-    for(const l of st.links){
-      const a=cells.get(l.from),b=cells.get(l.to);
-      if(l.state==='mapped' && a && b){pairs++;if((a.text!=null && b.text!=null && a.text!==b.text && !l.same?.includes('value')) || (a.kind && b.kind && a.kind!==b.kind && !l.same?.includes('class')))diff++;}
-      if(['excluded','omitted'].includes(l.state) && !l.outside_elements && (!a || scene.layers.find(f=>f.id===st.from[0]).cells.includes(a)))rows.add(JSON.stringify([st.rules[l.rule]?.label || l.state,l.state,!!st.rules[l.rule],st.scope?.universe]));
-    }
-  }
-  const held=`${steps.filter(s=>s.outcome==='held').length} of ${unit(steps.length,'step check')} held`,used=`${num(fired)} of ${num(rules)} fired`;
-  const brief={space:unit(steps.length,'step'),account:held,omitted:unit(rows.size,'row'),rules:used,difference:`${num(diff)} of ${unit(pairs,'listed pair')} differ`}[key];
-  const count=key==='account'?'':key==='rules'?`${num(fired)}/${num(rules)}`:key==='difference'?`${num(diff)}/${num(pairs)}`:brief?.split(' ')[0] || '';
-  equal(tab.querySelector('small').textContent,count);if(brief && !tab.title.endsWith(brief))problems.push([tab.title,brief]);
-  const panel=dlg.querySelector(`[role=tabpanel][id="${tab.getAttribute('aria-controls')}"]`);equal(panel?.getAttribute('aria-labelledby'),tab.id);
-  const body=n=>[...n.querySelectorAll('svg path')].map(p=>p.getAttribute('d')).join('|');
-  const keyBodies=new Set([...dlg.querySelectorAll('.rgx-key button[data-rgx-tone],.rgx-steps-bar button svg')].map(n=>n.matches('svg')?[...n.querySelectorAll('path')].map(p=>p.getAttribute('d')).join('|'):body(n)).filter(Boolean));
-  for(const n of dlg.querySelectorAll('.rgx-bar button[title],.rgx-selection button,.fc-travel,[data-rgx-up],.rgx-board-camera button'))if(body(n)&&keyBodies.has(body(n)))problems.push(['control repeats key',n.title]);
-  const actions={'Chain overview':'panels','Step coverage':'ledger','Exclusions and omissions':'sieve','Element trace':'path','Differences':'compare','Rule use':'rules-used',
-    'Navigation help':'information','About this listing':'information','Text view':'listing',Details:'record',Enter:'plus',Up:'up',Measures:'measures',
-    'Follow forward':'follow-forward','Follow back':'follow-back','Turn forward':'follow-forward','Turn back':'follow-back','Unfold chain':'unfold',
-    'Rule names':'rule-names','Find an element':'find','More tools':'more',Close:'close','Clear selection':'erase','Clear highlight':'clear-tone',
-    'Zoom in':'plus','Zoom out':'minus','Fit drawing':'fit','Show all steps':'step-filter','Trace this element':'trace-action','Enter full screen':'M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6',
-    'Exit full screen':'M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6'};
-  const keyMarks={mapped:'none',refused:'refused',failed:'failed',different:'bytes',excluded:'download',omitted:'arrow-left',consumed:'pause',generated:'play',template:'template',normalized:'settings-adjust',not_written:'document',unknown:'unchecked',remainder:'search',outside:'cube',held:'unchecked',unchecked:'unchecked'};
-  // Group silhouettes, not action names. A key mark must not look like an action.
-  const families={record:'stacked panels',panels:'folded panels',compare:'paired columns',ledger:'ruled grid',listing:'lines',
-    'rules-used':'lines with triangle',find:'lines with lens',document:'sheet',download:'arrow down',up:'arrow up',
-    'follow-forward':'bent arrow right','follow-back':'bent arrow left','arrow-left':'straight arrow left'};
-  const silhouettes=new Map();
-  const drawings=new Map();
-  for(const b of dlg.querySelectorAll('.rgx-bar button,.rgx-key button,.rgx-selection button,.fc-travel,[data-rgx-up]')){
-    if(!body(b))continue;const action=(b.ariaLabel||b.textContent).split(':')[0],figure=b.querySelector('svg').dataset.figure||body(b);
-    equal(figure,b.hasAttribute('data-rgx-tone')?keyMarks[b.dataset.rgxTone]:actions[action]);
-    // Details has two closed horizontal panels, not a sheet or an open arrow stroke.
-    if(figure==='record'){
-      const parts=body(b).match(/M[^M]+/gi)||[];
-      equal(parts.length,2);for(const part of parts)equal(/^M[\d ]+h\d+v\d+H\d+z$/i.test(part.trim()),true);
-    }
-    const family=families[figure]||body(b),role=b.hasAttribute('data-rgx-tone')?'key':action;
-    for(const [otherRole,otherFigure] of silhouettes.get(family)||[])if(otherRole!==role&&(otherRole==='key'||role==='key'||otherFigure!==figure))problems.push(['shared silhouette',family,otherRole,role]);
-    if(!silhouettes.has(family))silhouettes.set(family,new Map());silhouettes.get(family).set(role,figure);
-    if(!b.checkVisibility())continue;
-    const prior=drawings.get(body(b));if(prior&&prior!==action&&![prior,action].every(s=>['Navigation help','About this listing'].includes(s)))problems.push(['same drawing',prior,action]);
-    drawings.set(body(b),action);
-  }
-  if(key==='space'){
-    const frame=dlg.querySelector('.rgx-stage').getBoundingClientRect();
-    const stage=dlg.querySelector('.rgx-stage'),pose=stage.dataset.pose;
-    if(!pose||!stage.querySelector('.fc-panel'))problems.push('No chain');
-    if(pose==='strip')for(const mark of stage.querySelectorAll('.fc-panel,.fc-joint')){const r=mark.getBoundingClientRect();if(r.left<frame.left-1||r.right>frame.right+1||r.top<frame.top-1||r.bottom>frame.bottom+1)problems.push([mark.title||mark.dataset.panel,'outside unfolded chain']);}
-    const coverForms=new Set();
-    if(pose==='strip')for(const layer of scene.layers){
-      const name=stage.querySelector(`[data-panel="${CSS.escape(layer.id)}"] .fc-cover strong`);
-      equal(name?.checkVisibility({visibilityProperty:true})&&name.textContent,layer.label);
-      const cover=name.parentElement,external=new Set(scene.steps.flatMap(s=>s.links.filter(l=>l.outside_elements||!l.from).map(l=>l.from||l.to)));
-      let top=layer.cells.filter(c=>!c.within),inside=top.filter(c=>{const children=layer.cells.filter(k=>k.within===c.id);return c.holds||(!external.has(c.id)&&(!children.length||children.some(k=>!external.has(k.id))))}),level=null;
-      while(inside.length===1&&layer.cells.some(c=>c.within===inside[0].id)){level=inside[0];top=inside=layer.cells.filter(c=>c.within===level.id)}
-      if(!cover.title.includes(`${level?.label||'File'}: ${top.length} ${top.length===1?'entry':'entries'}`))problems.push(['wrong cover level',layer.label]);
-      const mini=[...cover.querySelectorAll('.fc-mini>span')];
-      equal(mini.map(n=>n.dataset.member).join(),top.slice(0,mini.length).map(c=>c.id).join());equal(mini.every(n=>n.querySelector('svg')&&!n.textContent&&!n.querySelector('[title]')),true);if(frame.width>1100&&cover.clientHeight>110&&top.length&&!mini.length)problems.push(['empty cover',layer.label]);
-      if(top.length){const row=cover.querySelector('.fc-mini'),shown=mini.some(n=>n.checkVisibility({visibilityProperty:true}));coverForms.add(!shown?'header':row.hasAttribute('data-marks')?'marks':'tiles')}
-      const source=scene.steps.filter(s=>s.from[0]===layer.id),header=cover.querySelector(':scope > .fc-band');
-      const at=source.length===1&&header?source[0]:null;
-      if(at&&!cover.ariaLabel.includes(at.label+':'))problems.push(['unnamed cover step',layer.label]);
-      const kindMarks={'member name':'flag',member:'flag',key:'flag',number:'kind-number',integer:'kind-number',boolean:'kind-bool',null:'kind-null',string:'kind-string',
-        array:'table-of-contents',object:'kind-object',table:'kind-object','inline table':'kind-object',root:'kind-object',for:'kind-expression',interpolation:'kind-expression',include:'kind-expression','template text':'kind-expression','html text':'book',syntax:'terminal','source bytes':'terminal','lexical trivia':'text-line-spacing'};
-      for(const n of mini){const c=cells.get(n.dataset.member),tones=new Map();equal(n.querySelector('svg')?.dataset.figure,c.count>1?'data':kindMarks[c.kind]||'data');
-        for(const l of at?.links||[]){if(l.outside_elements)continue;let k=cells.get(l.from);while(k&&k!==c)k=cells.get(k.within);if(k)tones.set(l.state,(tones.get(l.state)||0)+l.count)}
-        equal([...n.querySelectorAll('.fc-band i')].map(i=>[i.dataset.rgxTone,+i.style.flexGrow]).sort().toString(),[...tones].sort().toString());
-      }
-      for(const c of top)if(!cover.ariaLabel.includes(`${c.label}, ${num(c.holds?.total??c.count)} ${noun(c.holds?.total??c.count,c.holds?'members':c.kind||'units')}`))problems.push([c.label,'unnamed top entry']);
-      const total=cover.querySelector('.fc-total').textContent;
-      equal(cover.textContent,layer.label+total);equal(cover.ariaLabel,cover.title);if(!cover.ariaLabel.includes(total))problems.push([total,'unnamed total']);
-      if(layer.total!==undefined)equal(total,`${num(layer.total)} ${noun(layer.total,layer.unit||'elements')}`);
-    }
-    if(pose==='strip'){
-      if(coverForms.size>1)problems.push(['mixed cover forms',...coverForms]);
-      const joints=[...stage.querySelectorAll('.fc-joint')].map(n=>n.getBoundingClientRect());
-      if(matchMedia('(pointer:coarse)').matches)for(const cover of stage.querySelectorAll('.fc-cover')){const c=cover.getBoundingClientRect();if(joints.some(j=>c.left<j.right-.5&&c.right>j.left+.5&&c.top<j.bottom-.5&&c.bottom>j.top+.5))problems.push(['joint crosses cover',cover.title])}
-      const labels=[...stage.querySelectorAll('.fc-cover strong,.fc-total,.fc-mini>span')].filter(n=>n.checkVisibility({visibilityProperty:true})).flatMap(n=>{
-        const range=document.createRange();range.selectNodeContents(n);return [...range.getClientRects()];
-      });
-      const wires=[...stage.querySelectorAll('.fc-ink line,.fc-ink polyline')];let i=0;
-      for(const [j,st] of scene.steps.entries())for(const id of [...st.from,st.to].filter(Boolean)){
-        const wire=wires[i++];if(!wire){problems.push([st.label,id,'missing connector']);continue}
-        const len=wire.getTotalLength(),ctm=wire.getScreenCTM(),at=d=>wire.getPointAtLength(d).matrixTransform(ctm),end=at(len),r=joints[j];
-        const inside=(p,b,pad)=>p.x>b.left+pad&&p.x<b.right-pad&&p.y>b.top+pad&&p.y<b.bottom-pad;
-        if(!inside(end,r,-1)||inside(end,r,1))problems.push([st.label,id,'not at joint edge']);
-        for(let k=0;k<=Math.ceil(len);k++){
-          const p=at(Math.min(k,len));if(joints.some(b=>inside(p,b,.75))||labels.some(b=>inside(p,b,0))){
-            problems.push([st.label,id,'connector crosses label',p.x,p.y]);break;
-          }
-        }
-      }
-      equal(i,wires.length);
-    }
-    if(pose==='strip')for(const st of scene.steps){
-      const joint=stage.querySelector(`.fc-joint[data-step="${CSS.escape(st.id)}"]`);
-      const share=st.headline||(st.scope&&st.totals?{value:st.totals.carried,of:st.scope.measured,unit:st.scope.universe}:st.measures.find(m=>m.headline&&m.form==='share'));
-      equal(joint.ariaLabel,joint.title);if(share){equal(joint.textContent,`${num(share.value)}/${num(share.of)}`);if(!joint.title.includes(`${num(share.value)} of ${num(share.of)} ${noun(share.of,share.unit)}`))problems.push([st.label,'unnamed share'])}
-      if(scene.tracing&&st.totals&&scene.steps.filter(s=>s.from[0]===st.from[0]).length===1){
-        const marks=stage.querySelector(`[data-panel="${CSS.escape(st.from[0])}"] .fc-cover>.fc-band`);
-        const counts=new Map(),src=new Set(scene.layers.find(f=>f.id===st.from[0]).cells.map(c=>c.id));
-        for(const link of st.links)if(!link.outside_elements&&src.has(link.from)&&!link.to)counts.set(link.state,(counts.get(link.state)||0)+link.count);
-        if(st.totals.carried||marks.querySelector('[data-rgx-tone=mapped]'))counts.set('mapped',st.totals.carried);
-        const gap=st.scope.measured-[...counts.values()].reduce((a,b)=>a+b,0);if(gap>0)counts.set('remainder',gap);
-        equal([...marks.children].map(n=>[n.dataset.rgxTone,+n.style.flexGrow]).sort().toString(),[...counts].sort().toString());
-        const name=marks.parentElement.ariaLabel;if(counts.size&&(!name.includes(st.label+':')||!name.includes(`${num(st.scope.measured)} ${noun(st.scope.measured,st.scope.universe)}`)))problems.push(['unnamed cover counts',name]);
-        if(counts.size){equal(marks.ariaLabel,marks.title);for(const text of [st.label+':',`${num(st.scope.measured)} ${noun(st.scope.measured,st.scope.universe)}`])if(!marks.title.includes(text))problems.push(['unnamed band',text]);
-          for(const n of [marks.parentElement,joint])if(!n.title.includes(marks.title)||!n.ariaLabel.includes(marks.title))problems.push([st.label,'missing breakdown']);}
+  const scene=JSON.parse(root.querySelector('[data-rgx-scene]').textContent);
+  const dlg=root.querySelector('.rgx-dialog'),stage=dlg.querySelector('.rgx-stage'),problems=[];
+  const controls=[...dlg.querySelectorAll('[role=tab]')];
+  if(controls.map(b=>b.dataset.rgxTab).join(' ')!=='space trace account difference')problems.push('tab order');
+  if(!dlg.querySelector(`[data-rgx-tab="${key}"][aria-selected=true]`))problems.push('selected tab');
+  const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+  function fit(selector){
+    const visible=[...dlg.querySelectorAll(selector)].filter(n=>n.checkVisibility()&&n.getBoundingClientRect().width);
+    for(const [i,n] of visible.entries()){
+      if(n.scrollWidth>n.clientWidth+2||n.scrollHeight>n.clientHeight+2)problems.push(['clipped',n.textContent,n.clientHeight,n.scrollHeight]);
+      for(const other of visible.slice(i+1)){
+        if(overlap(n.getBoundingClientRect(),other.getBoundingClientRect()))problems.push(['overlap',n.textContent,other.textContent]);
       }
     }
-    if(pose==='spread'&&scene.tracing){
-      const st=steps[0],src=new Set(scene.layers.find(l=>l.id===st.from[0]).cells.map(c=>c.id)),counts=new Map();
-      for(const l of st.links){if(l.from&&l.to)continue;const section=!l.from?'begun':l.outside_elements||!src.has(l.from)?'extra':'source';
-        const k=section+'/'+l.state;counts.set(k,(counts.get(k)||0)+l.count)}
-      for(const wire of stage.querySelectorAll('.fc-ink path'))if(wire.textContent.includes(': no counterpart listed at ')&&(wire.hasAttribute('data-rgx-tone')||wire.hasAttribute('data-rgx-dim')!==!!root.rgxExplorer.state.highlight))problems.push(['outcome without a link',wire.textContent]);
-      const shown=stage.querySelectorAll('.fc-spine [data-section]');equal(shown.length,counts.size);
-      for(const b of shown){const section=b.dataset.section,n=counts.get(section+'/'+b.dataset.rgxTone);
-        equal(b.textContent,`${num(n)} ${scene.listing?.mode==='complete'?'':'listed '}${noun(n,section==='source'?st.scope?.universe||'units':'units')}`)}
-    }
-    for(const p of stage.querySelectorAll('.fc-panel:not(.fc-wing)')){
-      const index=p.querySelector('.fc-index'),first=p.querySelector('.fc-tile');if(!first)continue;
-      const file=scene.layers.find(f=>f.id===p.dataset.panel),within=cells.get(first.dataset.id).within;
-      const st=pose==='spread'?steps[0]:scene.steps.find(s=>s.from.includes(file.id));
-      let list=file.cells.filter(c=>c.within===within);
-      if(pose==='spread'&&file.id===st.to){const rank=new Map();const ids=[...stage.querySelector(`[data-panel="${CSS.escape(st.from[0])}"]`).querySelectorAll('.fc-tile')].map(n=>n.dataset.id);
-        const targets=new Set(list.map(c=>c.id)),ancestor=(id,accept)=>{for(let c=cells.get(id);c;c=cells.get(c.within))if(accept(c.id))return c.id};
-        for(const link of st.links){if(!link.from)continue;const id=ancestor(link.to,k=>targets.has(k)),i=ids.indexOf(ancestor(link.from,k=>ids.includes(k)));if(id)rank.set(id,Math.min(rank.get(id)??Infinity,i<0?ids.length+1:i))}
-        list.sort((a,b)=>(rank.get(a.id)??ids.length)-(rank.get(b.id)??ids.length));}
-      const direct=new Map(list.map(c=>[c.id,c.id]));for(const c of file.cells){let parent=c;while(parent&&!direct.has(parent.id))parent=cells.get(parent.within);if(parent)direct.set(c.id,direct.get(parent.id))}
-      const tones=new Map();for(const l of st?.links||[]){if(l.outside_elements)continue;const id=direct.get(file.id===st.to?l.to:l.from);if(!id)continue;if(!tones.has(id))tones.set(id,new Map());const m=tones.get(id);m.set(l.state,(m.get(l.state)||0)+l.count)}
-      const units=scene.listing?.mode==='complete'?'units':'listed units';
-      for(const tile of p.querySelectorAll('.fc-tile:has(.fc-counts)')){
-        const c=cells.get(tile.dataset.id),m=tones.get(c.id)||new Map(),summary=tile.querySelector('.fc-counts');
-        equal(summary.textContent,`${unit(c.holds.total,'member')}${[...m.values()].map(num).join('')}${m.size?' '+noun([...m.values()].reduce((a,b)=>a+b,0),units):''}`);
-        equal([...tile.querySelectorAll('.fc-band i')].map(i=>[i.dataset.rgxTone,+i.style.flexGrow]).sort().toString(),[...m].sort().toString());
-        if(m.size&&!tile.ariaLabel.endsWith(noun([...m.values()].reduce((a,b)=>a+b,0),units)))problems.push(['unnamed tile units',c.id]);
-      }
-      if(!index)continue;
-      const ticks=index.querySelector('.fc-ticks');if(ticks.childElementCount>ticks.clientWidth/2)problems.push(['too many ticks',file.label]);
-      for(const [i,tick] of [...ticks.children].entries()){
-        const start=Math.floor(i*list.length/ticks.childElementCount),end=Math.floor((i+1)*list.length/ticks.childElementCount),sum=new Map();let neutral=0;
-        for(const c of list.slice(start,end)){if(!tones.has(c.id))neutral++;for(const [state,n] of tones.get(c.id)||[])sum.set(state,(sum.get(state)||0)+n)}
-        equal([...tick.children].map(n=>[n.dataset.rgxTone,+n.style.flexGrow]).sort().toString(),[...sum].sort().toString());
-        if(neutral&&!tick.title.includes('No link at this step: '+neutral))problems.push(['unlinked entry',tick.title]);
-      }
-    }
-    for(const b of stage.querySelectorAll('.fc-tile[data-id],.fc-facing[data-id]')){
-      const c=cells.get(b.dataset.id),p=cells.get(c.within),prefix=p?.address?.replace(/\/$/,'')+'/';
-      const relative=pose==='solo'&&b.matches('.fc-tile')&&p&&(c.label.startsWith(p.label+'.')||c.label.endsWith('…'))&&c.address?.startsWith(prefix)&&c.address.slice(prefix.length);
-      equal(b.querySelector('strong').textContent,relative||c.label);
-    }
-    const visible=n=>n.checkVisibility({visibilityProperty:true}),overlaps=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
-    const tiles=[...stage.querySelectorAll('.fc-panel .fc-tile')];
-    for(const b of [...tiles,...stage.querySelectorAll('.fc-facing')])if(!stage.hasAttribute('data-flight')&&visible(b)&&!visible(b.querySelector('strong')))problems.push(['hidden name',b.dataset.id]);
-    if(pose==='solo'&&!stage.hasAttribute('data-flight'))for(const tile of tiles){
-      const name=tile.querySelector('.fc-name strong'),range=document.createRange();
-      for(const text of name.childNodes)if(text.nodeType===Node.TEXT_NODE){range.selectNodeContents(text);const rects=[...range.getClientRects()];
-        if(rects.length>1&&rects.reduce((sum,r)=>sum+r.width,0)<=name.parentElement.clientWidth+.5)problems.push(['avoidable split',text.textContent]);}
-      if(frame.width>1100&&tile.closest('.fc-panel').querySelector('.fc-index')&&getComputedStyle(name).fontSize!=='13px')problems.push(['scaled paged name',tile.dataset.id]);
-    }
-    const ending=stage.querySelector('.fc-end-plate');
-    if(ending&&!stage.hasAttribute('data-flight')){
-      const page=stage.querySelector('.fc-panel:not(.fc-wing)').getBoundingClientRect(),r=ending.getBoundingClientRect();
-      const below=r.top>=page.bottom-.5,ctx=document.createElement('canvas').getContext('2d');
-      if(below&&(Math.abs(page.left-r.left)>1||Math.abs(page.width-r.width)>1))problems.push(['ending not aligned below page',page.width,r.width]);
-      if(!below&&frame.width<590)problems.push(['ending beside narrow page',frame.width]);
-      for(const name of ending.querySelectorAll('strong')){
-        const font=getComputedStyle(name);ctx.font=`${font.fontWeight} ${font.fontSize} ${font.fontFamily}`;
-        const measure=Math.min(ctx.measureText('0').width*22,ctx.measureText(name.textContent).width);
-        if(!below&&name.getBoundingClientRect().width<measure-1)problems.push(['short ending measure',name.textContent,measure]);
-      }
-    }
-    if(pose!=='strip'&&!stage.hasAttribute('data-flight')){
-      const obstacles=[...tiles,...stage.querySelectorAll('.fc-panel .fc-ancestor')].map(n=>[n,n.getBoundingClientRect()]);
-      for(const n of stage.querySelectorAll('.fc-wing,.fc-facing,.fc-end-plate'))if(visible(n))for(const [b,r] of obstacles)if(overlaps(n.getBoundingClientRect(),r))problems.push(['mark on front',n.dataset.id||n.dataset.panel||n.className,b.dataset.id||b.className,[n.offsetLeft,n.offsetTop,r.x-frame.x,r.y-frame.y,r.width,r.height]]);
-      for(const path of stage.querySelectorAll('.fc-ink path[d]'))for(const length of [0,path.getTotalLength()]){
-        const point=path.getPointAtLength(length).matrixTransform(path.getScreenCTM());
-        const radius=Number(path.getAttribute('stroke-width'))/2;
-        for(const tile of tiles)if(overlaps({left:point.x-radius,right:point.x+radius,top:point.y-radius,bottom:point.y+radius},tile.getBoundingClientRect()))problems.push(['ribbon end on tile',tile.dataset.id,path.textContent,[point.x,point.y]]);
-      }
-    }
-    if(!stage.hasAttribute('data-flight'))for(const face of stage.querySelectorAll('.fc-panel,.fc-ancestor,.fc-end-plate')){if(!visible(face))continue;
-      const r=face.getBoundingClientRect();if(r.left<frame.left-1||r.right>frame.right+1||r.top<frame.top-1||r.bottom>frame.bottom+1)problems.push([face.className,'outside plate',[r.x-frame.x,r.y-frame.y,r.width,r.height],[frame.width,frame.height],stage.scrollTop]);
-    }
-    const overlays=[...stage.querySelectorAll('.fc-facing,.fc-end-plate,.fc-more-peers,.fc-stop,.fc-travel,.fc-rule,.fc-joint,.fc-spine button')].filter(n=>n.checkVisibility({visibilityProperty:true}));
-    for(const [i,a] of overlays.entries())for(const b of overlays.slice(i+1)){
-      const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();if(x.left<y.right-.5&&x.right>y.left+.5&&x.top<y.bottom-.5&&x.bottom>y.top+.5)problems.push(['overlapping marks',a.title,b.title]);
-    }
-    const walk=document.createTreeWalker(stage,NodeFilter.SHOW_TEXT);while(walk.nextNode()){
-      const t=walk.currentNode,n=t.parentElement;if(!t.textContent.trim()||n.closest('svg,.fc-options')||!n.checkVisibility({visibilityProperty:true}))continue;
-      const range=document.createRange();range.selectNodeContents(t);const r=range.getBoundingClientRect();
-      for(const token of t.textContent.matchAll(n.closest('.fc-end-plate')?/[^\s._/:\-]+/gu:/\d[\d,]*|[^\s]:|×\s*\d+/g)){
-        range.setStart(t,token.index);range.setEnd(t,token.index+token[0].length);
-        if(new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size>1)problems.push([token[0],'split label']);
-      }
-      const panel=n.closest('.fc-panel'),face=n.closest('.fc-ancestor,.fc-tile,.fc-cover,.fc-facing,.fc-joint')||panel||stage,b=face.getBoundingClientRect();
-      if(panel){const m=new DOMMatrix(getComputedStyle(panel).transform);if(Math.abs(m.m33-1)>.001)problems.push([t.textContent,'turned face'])}
-      const plane=panel||face,scale=plane.offsetWidth?plane.getBoundingClientRect().width/parseFloat(getComputedStyle(plane).width):1;
-      if(parseFloat(getComputedStyle(n).fontSize)*scale<11.98||r.left<Math.max(b.left,frame.left)-1||r.right>Math.min(b.right,frame.right)+1||r.top<Math.max(b.top,frame.top)-1||r.bottom>Math.min(b.bottom,frame.bottom)+1)problems.push([t.textContent,'cut or small',r.height]);
-    }
-    return problems;
   }
-  const heading=dlg.querySelector('.rgx-clusters>h3 span');
-  equal(heading.previousElementSibling.textContent,tab.ariaLabel);
-  equal(tab.title.startsWith(tab.ariaLabel),true);
-  // A connector must enter the edge of a visible mark, with a straight
-  // approach long enough for the arrowhead, never through an intervening label.
-  const shapes=[...board.querySelectorAll('.rgx-mark')].map(g=>g.querySelectorAll(':scope > .rgx-shape')).map(rs=>rs[rs.length-1].getBBox());
-  const near=(a,b)=>Math.abs(a-b)<.1;
-  for(const marker of board.querySelectorAll('marker')){
-    // Gecko reports an empty box for paths in <defs>. Measure the same
-    // path in the board's coordinate system without painting it.
-    const path=marker.querySelector('path').cloneNode(false);
-    path.setAttribute('visibility','hidden');board.append(path);
-    const edge=path.getBBox();path.remove();
-    if(!near(edge.x+edge.width,marker.refX.baseVal.value))problems.push(['connector extends past marker',marker.id]);
-  }
-  for(const path of board.querySelectorAll('.rgx-connector')){
-    const len=path.getTotalLength(),end=path.getPointAtLength(len),tail=path.getPointAtLength(len-10);
-    if(Math.hypot(end.x-tail.x,end.y-tail.y)<9.9)problems.push(['short approach',path.getAttribute('d')]);
-    if(!shapes.some(r=>near(end.x,tail.x)?(near(end.y,r.y)||near(end.y,r.y+r.height))&&end.x>r.x&&end.x<r.x+r.width:
-      (near(end.x,r.x)||near(end.x,r.x+r.width))&&end.y>r.y&&end.y<r.y+r.height))problems.push(['detached arrow',end.x,end.y]);
-    if(key==='difference'){
-      const d=board.dataset.rgxAxis==='down',start=path.getPointAtLength(0);
-      for(const p of [start,end])if(!shapes.some(r=>d?near(p.x,r.x+r.width/2)&&(near(p.y,r.y)||near(p.y,r.y+r.height)):
-        near(p.y,r.y+r.height/2)&&(near(p.x,r.x)||near(p.x,r.x+r.width))))problems.push(['off-center comparison',p.x,p.y]);
+  fit('.rgx-bar button,.rgx-bar input');
+  if(stage.dataset.pose==='overview'){
+    const buttons=stage.querySelectorAll('.rgx-graph button');
+    if(buttons.length!==scene.layers.length+scene.steps.length)problems.push('missing node');
+    if(stage.querySelectorAll('path').length!==scene.steps.reduce((n,s)=>n+s.from.length+Number(!!s.to),0))problems.push('missing connection');
+    fit('.rgx-graph button');
+  }else if(stage.dataset.pose==='step'){
+    fit('[data-cell],.rgx-wire-label');
+    const files=[...stage.querySelectorAll('[data-rgx-file]')].map(n=>n.dataset.rgxFile);
+    const step=scene.steps.find(s=>[...s.from,s.to].filter(Boolean).join('|')===files.join('|'));
+    if(!step)problems.push('unrecorded comparison');
+    else{
+      const cells=new Set([...stage.querySelectorAll('[data-cell]')].map(b=>b.dataset.cell));
+      const drawn=step.links.filter(l=>(!l.from||cells.has(l.from))&&(!l.to||cells.has(l.to))&&(l.from||l.to));
+      if(stage.querySelectorAll('.rgx-lines path').length!==drawn.length)problems.push('missing wire');
+    }
+  }else if(key==='account'){
+    for(const row of stage.querySelectorAll('.rgx-ledger')){
+      const step=scene.steps.find(s=>s.id===row.querySelector('[data-rgx-step]').dataset.rgxStep);
+      const counts=[...row.querySelectorAll(':scope>div>b')].map(n=>n.textContent);
+      for(const [i,n] of [[0,step.scope?.measured],[1,step.totals?.carried],[3,step.scope?.outside]])
+        if(n!=null&&counts[i]!==n.toLocaleString('en-US'))problems.push([step.id,counts,n]);
     }
   }
-  const note=st=>{
-    const sampled=scene.listing?.mode==='sampled',source=new Set(scene.layers.find(f=>f.id===st.from[0])?.cells.map(c=>c.id));
-    const by=new Map();let outsideEnds=0;const ends=['excluded','omitted','refused','not_written','consumed','failed','unknown'];
-    for(const l of st.links)if(ends.includes(l.state)){if(l.outside_elements||l.from&&!source.has(l.from))outsideEnds+=l.count;else by.set(l.state,(by.get(l.state)||0)+l.count)}
-    const left=(by.get('excluded')||0)+(by.get('omitted')||0),other=[...by].filter(([s])=>!['omitted','excluded'].includes(s));
-    const states=other.map(([s,n])=>`${num(n)} ${s.replaceAll('_',' ')}`);
-    if(!st.scope||!st.totals)return `The record gives no totals for this step. Listed links (${scene.listing?.mode||'rule ribbons'}): ${num(st.links.length)}.`;
-    if(!st.to){const share=st.measures.find(m=>m.id==='refusal.declared'&&m.form==='share'&&m.of>0);const verdict=st.outcome==='refused'&&share?(share.value===share.of?'Refused as declared':share.value===0?'Refused without a declared code':'Refused'):({held:'Held',failed:'Not held',refused:'Refused',unchecked:'Not checked'})[st.outcome];return `${verdict}. No target${states.length?': '+states.join(', '):''}.`}
-    const gap=st.scope.measured-st.totals.carried-[...by.values()].reduce((a,b)=>a+b,0);
-    const closure=gap>0?`${num(gap)} not accounted for`:gap<0?`${num(-gap)} more than measured`:states.length?'':sampled||st.totals.ended!==left+outsideEnds?'closure not established':'none unaccounted for';
-    return `${num(st.scope.measured)} ${noun(st.scope.measured,st.scope.universe)} measured: ${[`${num(st.totals.carried)} carried`,`${num(left)} left out`,...states].join(', ')}${sampled?' (sampled listing)':''}${closure?'; '+closure:''}.`;
-  };
-  const outcomes={failed:'not held',unchecked:'not checked',refused:'refused'},other=steps.filter(s=>s.outcome!=='held').map(s=>`${s.label}: ${outcomes[s.outcome]}`);
-  const answer={account:steps.length===1?note(steps[0]):`${held}.${other.length?' '+other.join('; ')+'.':''}`,rules:`${used}. Rules count applications; the ends count units on listed links.`,omitted:`${unit(rows.size,'row')} for declared exclusions and omissions of the measured source.`,difference:(diff?`${num(diff)} of ${unit(pairs,'listed pair')} differ in recorded text or kind.`:`No difference in recorded text or kind is shown for ${unit(pairs,'listed pair')}.`)+' Recorded text is cut to 48 characters.'};
-  if(key==='trace'){
-    const id=board.querySelector('[data-rgx-current]')?.dataset.rgxEndpoint;
-    if(!id)answer.trace='Find an element or select a container to follow its listed links.';
-    else {
-      const c=cells.get(id),front=new Set([id]),reached=new Set(),ends=new Set();
-      if(c.holds)for(const n of cells.values())if(front.has(n.within))front.add(n.id);
-      for(const src of front)for(const st of scene.steps)for(const l of st.links.filter(l=>l.from===src)){
-        if(l.to){reached.add(l.to);if(cells.get(l.to).count===1)front.add(l.to);}
-        else ends.add(`${st.label}, ${l.state.replaceAll('_',' ')}`);
-      }
-      const files=scene.layers.filter(f=>!f.cells.includes(c) && f.cells.some(n=>reached.has(n.id))).map(f=>f.label);
-      const result=[files.length && `reaches ${files.join(', ')}`,ends.size && `ends at ${[...ends].join('; ')}`].filter(Boolean).join('; ');
-      const lead=`${c.label}${c.count>1?` (group of ${num(c.count)})`:''} ${result || 'has no further listed target'}.`;
-      if(!heading.textContent.startsWith(lead))problems.push([heading.textContent,lead]);
-    }
-  }
-  if(answer[key])equal(heading.textContent,answer[key]);
-  if(key==='account')for(const st of steps){
-
-    const sentence=steps.length===1?heading.textContent:[...board.querySelectorAll('.rgx-step-head')].find(g=>g.getAttribute('aria-label').startsWith(st.label+', '))?.getAttribute('aria-label');
-    if(!sentence?.includes(note(st)))problems.push([st.label,sentence,note(st)]);
-  }
-  if(key==='omitted')for(const st of steps){
-    const counts=new Map();for(const l of st.links.filter(l=>['excluded','omitted'].includes(l.state))){
-      const label=st.rules[l.rule]?.label || l.state[0].toUpperCase()+l.state.slice(1),u=l.outside_elements?cells.get(l.from).kind:st.scope.universe;
-      const k=`${label}~${u}`;counts.set(k,(counts.get(k)||0)+l.count);
-    }
-    const marks=new Map([...board.querySelectorAll('.rgx-matrix-cell')].map(c=>[c.getAttribute('aria-label'),c]));
-    const bars=new Map([...board.querySelectorAll('.rgx-band')].map(r=>[r.querySelector('title').textContent,r]));
-    for(const [k,n] of counts){
-      const [label,u]=k.split('~'),name=`${st.label}, ${label}: ${num(n)} ${noun(n,u)}`,mark=marks.get(name),bar=bars.get(name);
-      if(!mark || !bar){problems.push([name,'missing cell or bar']);continue;}
-      const peak=Math.max(...[...counts].filter(([key])=>key.split('~')[1]===u).map(([,v])=>v));
-      const fraction=bar.getBBox().width/(mark.querySelector('.rgx-shape').getBBox().width-14);
-      if(Math.abs(fraction-n/peak)>.001)problems.push([name,'bar scale',fraction,n/peak]);
-    }
-  }
-  for(const line of board.querySelectorAll('tspan')){
-    const r=line.closest('.rgx-mark').querySelector('rect.rgx-shape').getBBox(),l=line.getBBox();
-    if(l.x<r.x-1 || l.x+l.width>r.x+r.width+1 || l.y+l.height>r.y+r.height+1)problems.push([line.textContent,'outside node']);
-  }
-  if(heading.parentElement.scrollWidth>heading.parentElement.clientWidth+1)problems.push(['answer clipped']);
+  if(stage.scrollWidth>stage.clientWidth+1)problems.push('board wider than pane');
   return problems;
 }
