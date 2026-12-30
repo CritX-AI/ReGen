@@ -156,6 +156,14 @@ impl File {
         self.layer.totals.listed += 1;
         Ok(())
     }
+    fn fields_by_address(&self) -> BTreeMap<&str, &str> {
+        self.layer
+            .elements
+            .iter()
+            .zip(&self.values)
+            .map(|(element, value)| (element.address.as_str(), value.as_str()))
+            .collect()
+    }
     fn part(&mut self, key: &str, label: &str, kind: &str, start: usize, end: usize) -> Result<()> {
         let part = text(&self.bytes)?
             .get(start..end)
@@ -983,6 +991,7 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         Some(&pg),
         &compose,
     )?;
+    let compose_fields = compose.fields_by_address();
     let mut targets = Vec::new();
     for (id, name, verb, format, profile, media, lane) in [
         (
@@ -1030,6 +1039,11 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         if workload(&mut returned, SpecFormat::Compose, digest)?.as_ref() != Some(&observed) {
             return Err(bad(format!(
                 "check the regulated settings in Compose reconstructed from {name}"
+            )));
+        }
+        if returned.fields_by_address() != compose_fields {
+            return Err(bad(format!(
+                "check the field addresses and values in Compose reconstructed from {name}"
             )));
         }
         study.artifacts.push(artifact(
