@@ -16,12 +16,32 @@ Choose a Foundation profile by the information you need to keep. The `foundation
 | `test-discovery` | Test suites, case names, discovery status and ignored flags |
 | `assurance-case` | GSN nodes as `id,kind,status,statement,evidence,sha256` rows or Sphinx-Needs items. Reimporting rows starts a new case without support links. |
 | `examination` | Obligations as rows or Sphinx-Needs items, and cited artifacts as inventory entries |
-| `record` | Lifecycle, review, handoff, measurement, equivalence and other [supported records](agents/formats.md#critx-foundation). |
-| `add-bundle` | CritX ADD handoff bundles (`critx.add-bundle/1`). Project their bound artifacts to an inventory or packet. |
+| `record` | Repository graphs, architectural overlays, briefs, lifecycle, review, handoff, measurement, equivalence and other [supported records](agents/formats.md#critx-foundation). |
+| `add-bundle` | CritX ADD handoff bundles (`critx.add-bundle/2` and historical `critx.add-bundle/1`). Project their bound artifacts to an inventory or packet. |
 
 To export an assurance case to `inventory` or `packet`, pass `--mapping inventory.json`. A citation specifies a path and digest. ReGen checks both against the supplied inventory to obtain the byte length. It refuses missing or conflicting bindings and never opens a path from the argument.
 
 The CLI and MCP also accept `cert-policy` and `critx-cert-policy` for `policy`. Select `binder` or `add-bundle` to restrict input to that family. Their `critx-` aliases remain available. Use [surgical edits](convert.md#edit-and-restore-a-file) to retain the original formatting.
+
+## Export repository records
+
+Use `record` to validate a Foundation 0.4.0 repository graph, architectural overlay or orientation brief. ReGen checks the supplied JSON locally. A path in the graph identifies an original file. ReGen never opens that path during conversion.
+
+A `critx.repo-graph/2` inventory lists each original from `nodes[].source` once, in key order. An ADD inventory also includes the bound guidelines lock, assurance case, graph, optional overlay and infrastructure inventory, reviews, transformations and gate evidence. If references to one key disagree about its length or digest, conversion stops.
+
+```sh
+regen convert --from record --to inventory --input repo-graph.json --output files
+regen project --from add-bundle --to csv --via auto --input bundle.json --output evidence
+```
+
+A `critx.repo-brief/1` table lists each field by section and item ID. The table retains missing sections and omission counts so a reader can tell what the brief covers. Use JSON Lines for further processing or a markup table for review.
+
+```sh
+regen normalize --format record --to jsonl --input repo-brief.json --output rows
+regen convert --from record --to markdown --via auto --input repo-brief.json --output review
+```
+
+To inspect dependencies and note freshness together, [open a repository diagram](diagrams.md#generate-repository-overview-books).
 
 ## Find a checked conversion
 

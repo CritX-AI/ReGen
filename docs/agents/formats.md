@@ -68,7 +68,7 @@ A format outside the core catalog carries its own profile document, bound by its
 | `NeedsJson` | `needs-json` | `needs-json-format1` | `rst` | `needs.json` as the exchange contract `ub-needs-exchange` 1.1.0 reads it |
 | `SysmlJson` | `sysml-json` | `sysml20-api-20250201-elements` | `sysml-json` | Systems Modeling API element array and its requirements view |
 | `Sysml` | `sysml` | `sysml20-textual-requirements` | `sysml` | SysML 2.0 textual notation: the requirement members, the rest carried |
-| `CritxInventory` .. `CritxRecord` | [Foundation readers](#critx-foundation), including `binder` and `add-bundle` | CLI name | `foundation` | Closed Foundation 0.3.0 UTF-8 JSON |
+| `CritxInventory` .. `CritxRecord` | [Foundation readers](#critx-foundation), including `binder` and `add-bundle` | CLI name | `foundation` | Closed Foundation 0.4.0 and historical UTF-8 JSON |
 | `CertPolicy` .. `CertExamination` | Four [CritX CERT profiles](#critx-cert) (`policy`, `test-discovery`, `assurance-case`, `examination`) | `critx-cert-policy/1`, `critx.test-discovery/1`, `critx.assurance-case/2`, `critx.examination/1` | `foundation` | Closed CritX CERT UTF-8 JSON schemas |
 | `Compose` .. `Salt` | `compose` .. `salt` (10 names) | `<name>-workload-v2` | `workload` | Bounded deterministic deployment and CM profiles over `critx.workload-spec/2` |
 
@@ -289,7 +289,22 @@ The `foundation` feature enables the CritX Foundation profiles and the narrower 
 | `plan` | `critx.plan/1` with revision, criteria, scope and orchestration, or `critx.verification-recipe/1`. Sphinx-Needs receives one `req` per criterion or step. |
 | `record` | The preceding formats, wire trust pins, assurance plans, profiles, native envelopes, runs, decisions, critic verdicts, release authorizations, reviews, review requirements, proof receipts, ADD handoffs, target measurements, instrumentation equivalence and the four [CERT record types](#critx-cert). |
 
-`critx.add-bundle/1` accepts at most 1 MiB. The reader checks gate order, trace counts, policy version, authority boundaries and single-original bindings before inventory or packet projection. `add-bundle` and `critx-add-bundle` select just this contract. For lifecycle and review inputs, equal references collapse by key. Conflicting lengths or digests stop projection.
+The `add-bundle` and `critx-add-bundle` readers accept ADD bundles up to 1 MiB. The broader `record` reader accepts the same versions. ReGen checks gate order, trace counts, policy version, authority boundaries and single-original bindings before inventory or packet projection. Equal references collapse by key. Conflicting lengths or digests stop projection.
+
+| ADD version | Required graph reference | Optional overlay reference | Stale count in `trace_summary` |
+| --- | --- | --- | --- |
+| `critx.add-bundle/2` | `critx.repo-graph/2` | `repo_graph_overlay` of type `critx.repo-graph-overlay/1` | `stale_overlay_notes` |
+| `critx.add-bundle/1` | `critx.repo-graph/1` | `repo_graph_forge` of type `critx.repo-graph-forge/1` | `stale_forged_notes` |
+
+Keep the fields of each version together. The reader rejects mixed versions. Both `authority_boundary.domain_acceptance` and `authority_boundary.release_authorized` must be false in the current ADD and repository records.
+
+The `record` reader validates these closed Foundation 0.4.0 records within the selected input limits.
+
+- `critx.repo-graph/2` accepts up to 16 MiB. ReGen checks ordered IDs, containment, edge endpoints, target definitions and input references. The inventory projection sorts unique source bindings by key. CSV and JSON Lines use `key,bytes,sha256`.
+- `critx.repo-graph-overlay/1` accepts up to 4 MiB. ReGen checks subsystem membership lists, declarations, annotations and citation ranges. Resolving external references and checking freshness require the [matching graph](../diagrams.md#generate-repository-overview-books).
+- `critx.repo-brief/1` accepts up to 8192 bytes. CSV and JSON Lines use `section,id,value`. The section gives the field path. The ID identifies the enclosing item or its position in a list. A brief supplies orientation data and can omit original file bindings.
+
+Use `--via auto` for chained projections. The `project --from` and `normalize --format` commands also accept a target with `--to` for these Foundation inputs. Omitting `--to` on `normalize` preserves the record format.
 
 Foundation 0.3.0 defines three additional records with an `id`, a positive `revision`, a bound `inventory` and an `authority` object. Keep the authority flags false. The inventory identifies the original bytes by key, byte length and SHA-256. ReGen checks the record and projects its references. CERT examines the originals separately.
 

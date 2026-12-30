@@ -171,8 +171,8 @@ Choose the record that contains the relationship you want to inspect. ReGen read
 | `trace` | `regen.element-trace/1` or `/2` | Conversion steps, artifact structure and source-to-target byte ranges |
 | `workload` | Workload review, public workload or stack verdict | Services, target decisions and outstanding obligations |
 | `rollout` | `critx.rollout-review/1` | Startup waves, strict precedence and service readiness |
-| `repo-graph` | `critx.repo-graph/1` or `regen.graph/1` | Subsystems, packages, definitions and bindings |
-| `requirements` | `regen.requirement-set/1` or `critx.add-bundle/1` | Requirement statements, missing links or aggregate trace counts |
+| `repo-graph` | `critx.repo-graph/2` with optional architectural overlay, `critx.repo-graph/1` or `regen.graph/1` | Subsystems, packages, definitions and bindings |
+| `requirements` | `regen.requirement-set/1`, `critx.add-bundle/2` or `critx.add-bundle/1` | Requirement statements, missing links or aggregate trace counts |
 | `metrics` | A transformation metrics record or measure set | How many source units reached each disposition |
 | `measurement` | `critx.target-measurement/1` or `critx.instrumentation-equivalence/1` | Channel minima, clock domain or instrumentation budget |
 
@@ -235,14 +235,29 @@ regen diagram --from measurement --input instrumentation.json --to svg --output 
 
 ### Generate repository overview books
 
-To maintain an architectural overview that agents update automatically and humans inspect or forge with architectural annotations, supply either a `critx.repo-graph/1` JSON artifact (such as one emitted by `critx-workflow repo-graph` with `.critx/repo-graph.forge.json` overlays) or a `regen.graph/1` lineage graph to `regen diagram --from repo-graph`:
+Use `regen diagram --from repo-graph` to inspect a repository graph. The default architecture layout shows components and their dependencies. The `bubble_graph` layout sizes each bubble by the bytes it owns. The shorter name `bubble` selects the same layout.
 
 ```sh
-regen diagram --from repo-graph --depth full --input repo-graph.json --output repo-book
 regen diagram --from repo-graph --depth summary --to svg --input repo-graph.json --output repo-svg
+regen diagram --from repo-graph --layout bubble_graph --depth full --input repo-graph.json --output repo-book
 ```
 
-Each depth produces a bounded `regen.diagram/1` book within nine nodes, twelve edges, and three groups per view: `summary` draws top-level subsystems and packages; `steps` adds build and verification workflow stages alongside forged notes; `structure` adds per-package module and contract views; and `full` links exported symbols, tests, requirement IDs, and GSN assurance nodes. Use `regen graph` when you also want the zero-JavaScript occurrence ledger and conjunctive path obligation check over a `regen.graph/1` file.
+A `critx.repo-graph/2` record supplies the observations. To include an architectural overlay, pass one JSON object with the graph in `graph` and a `critx.repo-graph-overlay/1` record in `overlay`. The diagram reader also accepts `repo_graph` and `repo_graph_overlay` as field names, or an overlay embedded in the graph. Use complete records with matching workspace IDs. A standalone `record` conversion keeps the two contracts separate.
+
+At full depth, open a subsystem, a package and a module to reach symbols, test links, requirements and GSN evidence. Without subsystems, the book starts at packages and directories. Unassigned items remain accessible. Historical `critx.repo-graph/1` bubbles follow directories. Use `regen graph` for the occurrence ledger and path checks on a `regen.graph/1` evidence graph.
+
+Each source contributes its byte length once. Other occurrences identify the owner. Zero-byte items have a minimum visible area. The inspector shows the original key, line, byte length, digest and incoming and outgoing links where available. For annotations it compares the bound digest with the source digest or the digest of the canonical target row. A missing target or absent binding has its own status.
+
+| Bubble arrow | Meaning |
+| --- | --- |
+| Solid | Observed dependency, import or read from a build target to an input |
+| Dashed | Architectural overlay link, input or annotation |
+| Dotted | Requirement implementation, verification or GSN evidence |
+| Dash-dot | Stale annotation binding |
+
+Click a parent bubble or press Enter to open it. Shift+Enter inspects the parent in place. Select a leaf or an arrow to read its details below the drawing. Arrow keys move between bubbles. The breadcrumb path appears on the first descent. Escape closes an open panel or clears a selection first, then goes up one level. Backspace and Alt+Up go up directly. Home returns to the root. Zoom in over a parent to enter it, or zoom out past the fitted view to return to the previous framing and focus.
+
+Use `summary`, `steps` or `structure` for the first one, two or three levels. A bubble book allows 160 views with up to 32 nodes and 64 edges each. The architecture layout allows nine nodes and twelve edges per view. Follow a numbered overflow bubble for another page. The view and item details report counts when a limit prevents expansion. Open **Text and settings** for the line key, source records and snapshot digests.
 
 ## Exchange diagrams
 

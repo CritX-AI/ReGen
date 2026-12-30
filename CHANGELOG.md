@@ -2,6 +2,9 @@
 
 ## 2.2.0 (unreleased)
 
+- Added Foundation 0.4.0 [repository records and ADD handoffs](docs/formats.md#export-repository-records). Export original file bindings or a repository brief as a table. Historical ADD bundles remain readable.
+- Added [repository bubble views](docs/diagrams.md#generate-repository-overview-books) for subsystems, packages, modules and symbol details. Inspect a read, declaration, verification link or stale note and return to the previous framing with the keyboard or wheel.
+
 - Promoted all ten deployment, IaC, and configuration-management formats (Compose, Kubernetes, Pod, NixOS OCI, Podman Quadlet, Ansible, Terraform HCL, Puppet, Chef, and Salt, enabled by default under `workload`) to first-class two-way profiles in `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, `regen measure`, `regen rules`, `regen model`, and `--via` chains, including bidirectional `critx.workload-spec/2` exchange with JSON, YAML, and TOML.
 - Added bounded AsciiDoc and plain reStructuredText conversions, CommonMark pipe tables, HTML normalization and ordered CSV exchange with SQLite and PostgreSQL dumps. TOML accepts row data under `[[records]]`.
 - Added tab-separated tables (`tsv`) to the `csv` feature. TSV exchanges ordered string fields with CSV, JSON Lines, JSON and TOML. The reader preserves unquoted commas and reports field spans in the original UTF-8 bytes.

@@ -19,8 +19,8 @@
 | `trace` | `regen.element-trace/1` or `/2` for conversion steps, structure and byte spans |
 | `workload` | `critx.workload-review/2`, `critx.public-workload/1` or `critx.stack-verdict/1` for services, targets and obligations |
 | `rollout` | `critx.rollout-review/1` for startup waves. At `steps` or `full`, open the DAG check for `startup-schedule`. Zero total float identifies critical services. A common readiness gate can join independent branches. Larger graphs group waves after computing service float. |
-| `repo-graph` | `critx.repo-graph/1` with optional forged notes or `regen.graph/1` for packages and bindings |
-| `requirements` | `regen.requirement-set/1` for paged trace rows or `critx.add-bundle/1` for aggregate counts and bindings. At `structure` or `full`, open domain or binding trees. |
+| `repo-graph` | `critx.repo-graph/2` with optional architectural overlay, `critx.repo-graph/1` or `regen.graph/1` for packages and bindings |
+| `requirements` | `regen.requirement-set/1` for paged trace rows. Use `critx.add-bundle/2` or `critx.add-bundle/1` for aggregate counts and bindings. At `structure` or `full`, open domain or binding trees. |
 | `metrics` | `regen.metrics/1`, `regen.measure-set/1` or `regen.transformation-metrics` and `regen.transformation-metrics-set` versions 1 and 2. Inspect source counts by disposition. Mixed units and missing records use case counts. At `steps` or `full`, open member details for up to 25 cases. Use `summary` for up to 256 cases. |
 | `measurement` | `critx.target-measurement/1` for channel minima in samples or `critx.instrumentation-equivalence/1` with `timing_budget` for deadline and overhead in microseconds. Report these as declarations. |
 

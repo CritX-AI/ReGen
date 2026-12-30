@@ -208,12 +208,13 @@ Choose the generator with `--from`. Each reads one JSON record and produces a na
 | --- | --- | --- |
 | `trace` | `regen.element-trace/1` or `/2` | Steps, artifacts and mapped byte ranges |
 | `workload` | `critx.workload-review/2`, `critx.public-workload/1`, `critx.stack-verdict/1` | Services, decisions and obligations |
-| `repo-graph` | `critx.repo-graph/1` or `regen.graph/1` | Packages, definitions and bindings |
-| `requirements` | `regen.requirement-set/1` or `critx.add-bundle/1` | Trace rows or aggregate counts without inferred links |
+| `repo-graph` | `critx.repo-graph/2` with optional architectural overlay, `critx.repo-graph/1` or `regen.graph/1` | Packages, definitions and bindings |
+| `requirements` | `regen.requirement-set/1`, `critx.add-bundle/2` or `critx.add-bundle/1` | Trace rows or aggregate counts without inferred links |
 | `metrics` | `regen.metrics/1`, `regen.measure-set/1`, `regen.transformation-metrics` or `regen.transformation-metrics-set` at version 1 or 2 | Sankey flows by disposition |
 | `measurement` | `critx.target-measurement/1` or `critx.instrumentation-equivalence/1` | Sample minima or declared timing budget |
 | `rollout` | `critx.rollout-review/1` | Startup waves and, at `steps` or `full` depth, critical dependencies and float |
 
+- `--from repo-graph --layout bubble_graph` (alias `bubble`) accepts an observed graph or an object containing `graph` and `overlay`. The renderer checks each contract, resolves references within the workspace and treats a target input as a directed read from the target to its source. See [repository books](../diagrams.md#generate-repository-overview-books) for grouping, freshness, limits and traversal.
 - `--depth summary|steps|structure|full` selects the overview, operations, artifact details or the combined book (default `full`). Rows and channels can span views at any depth. Native and text inputs refuse `--depth` with `usage` (exit 2).
 - Generated books export to all targets (HTML, SVG, PNG, TikZ, CeTZ, native JSON, and topology Mermaid or PlantUML) and install `diagram-exchange.json` (`regen.diagram-exchange/1`) binding source SHA-256 and contract profile. `regen workload --diagram NEW_DIR` and `regen trace --diagram NEW_DIR` install the standalone HTML book in one step.
 

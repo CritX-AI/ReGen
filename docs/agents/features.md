@@ -265,7 +265,7 @@ Select features on the crate your application calls. A library may ship without 
 | --- | --- | --- | --- |
 | `default` | Nothing | No additional features | Implemented |
 | `json` | Nothing | Strict JSON, the provider, `rules`, `model`, `measure` | Implemented |
-| `foundation` | `json` | Closed Foundation 0.3.0 records and file projections | Implemented |
+| `foundation` | `json` | Closed Foundation 0.4.0 and historical records, file and brief projections | Implemented |
 | `jsonl` | `json` | JSON Lines | Implemented |
 | `yaml` | `json`, the vendored `granit-parser` and `serde-saphyr` | YAML 1.2 core, string keys | Implemented |
 | `toml` | `json`, `toml`, `toml_edit`, `toml_parser` | TOML 1.1 | Implemented |
@@ -310,7 +310,7 @@ Select features on the crate your application calls. A library may ship without 
 | `site` | `exploration`, `tera` | `site` |
 | `scss` | `site`, `grass_compiler` | Compile Sass and SCSS through a supplied filesystem |
 | `graph` | `html` | `graph` |
-| `diagram` | `html` | `diagram`, `showcase`, `explorer`, `viewport` |
+| `diagram` | `html`, `regen-formats/foundation` | `diagram`, `showcase`, `explorer`, `viewport` |
 | `diagram-png` | `diagram`, `resvg` and `png` | PNG figures from the native drawing |
 | `exploration` | `html`, `url` | `exploration`, `viewport` |
 | `html-convert` | `html`, `regen-formats/html-convert`, `pulldown-cmark` | The native body-fragment reader and checked Markdown inverse |
