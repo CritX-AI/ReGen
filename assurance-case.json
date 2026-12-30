@@ -60,7 +60,7 @@
         },
         {
           "path": "docs/data/format-matrix.json",
-          "sha256": "sha256:ae6d0f671276b7b94bf0258d4d587a62aaba0ab40889ec6cf75150cbf5f7d327"
+          "sha256": "sha256:2a853090481d91cffe2c054afbd4636cf2b4be69d4cfbdb38d5f7482dfec667e"
         },
         {
           "path": "proof-tools.toml",
@@ -80,7 +80,7 @@
         },
         {
           "path": "crates/regen-formats/src/lib.rs",
-          "sha256": "sha256:fa8e87f40e2d9556a9151f32d78052ff90a0c401d55b4f42b7d42701c8fafa55"
+          "sha256": "sha256:8db41d0950fc47f46bcd5c22a865932cc6be4633ce545743cb8b687340b35436"
         },
         {
           "path": "crates/regen-formats/src/csv.rs",
@@ -389,7 +389,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-render/src/diagram/graph_layout.rs",
-        "sha256": "sha256:bd27f0d68837a62d2dfe3ea67ee445469776b3a7fd43c5dfff31eb20d3455a54",
+        "sha256": "sha256:8e9f697802e3b6cd452f612041621b1d9a4b10cf80a41c9890458308761c5451",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -699,13 +699,13 @@
     {
       "id": "Sn51",
       "kind": "solution",
-      "statement": "The CLI suite checks four depths for traces, workload receipts, rollouts and repository graphs. It checks view budgets, reachable repository details, selected export targets, capacity boundaries and malformed input refusals.",
+      "statement": "The CLI tests check trace, workload, rollout and repository diagrams at four depths. They check architecture and bubble views of a graph with an architectural overlay, target reads, view limits and preservation of the installed book after an invalid authority flag.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/transformation_diagrams.rs",
-        "sha256": "sha256:6793121208f017031eca8bbeecf93260b4b280ec59354ac752e50c5fcfe3d487",
+        "sha256": "sha256:5eeeb9507c20e41d9f758df8a95eb20d64b1691541c2cabfaf4e6115be4cf1b6",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -720,7 +720,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/support/chains.rs",
-        "sha256": "sha256:3e36e608b5b01475a4c1dfd7ab3c8bd66bb90b1d6fdc97f368eb9bf7c327e358",
+        "sha256": "sha256:631f6f634d61ae1f42e36229f54de23077a2b730f525e544670d6e4c6662dd11",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -768,13 +768,13 @@
     {
       "id": "Sn56",
       "kind": "solution",
-      "statement": "The tests check canonical data exchange, packet binders, recipes, bound target observations, instrumentation references and inventory projections. They reject conflicting references and malformed fields. Verifying referenced files requires their original bytes.",
+      "statement": "The tests check packet binders, recipes, measurements, instrumentation references and inventory projections. They check both ADD versions, graph source bindings, overlay citations and brief tables. They reject mixed versions, conflicting references and invalid authority flags. Verifying referenced files requires their original bytes.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/foundation.rs",
-        "sha256": "sha256:a4347d922830afb5952c305293ed3ed3f8399fff224302c50f31ea37b904b8c8",
+        "sha256": "sha256:06d7e91aabb20bbaa721f9b1eafac49537434ff25f19ed45b8f094ad76ef8c6f",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -879,7 +879,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/src/route/formal.rs",
-        "sha256": "sha256:8443af992f212ec0db28bd7cc96711d1f2d2d05e15c047a579dfb34082adb2d9",
+        "sha256": "sha256:1323865fc7234050554bc6593c532f67f476bae4bf40d2eb931b266fa1e6e6e3",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
