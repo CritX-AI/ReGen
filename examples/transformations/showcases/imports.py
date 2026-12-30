@@ -151,6 +151,7 @@ def specification(directory):
         ('spec', 'Specification', 'entries.md', 'input', 'text/markdown'),
         ('output', 'Requirement set', 'entries-set.json', 'output', 'application/json'),
         ('record', 'Import report', 'entries-import.json', 'evidence', 'application/json'))]
+    artifacts[1]['kind'] = 'requirements'
     record = json.loads((directory / 'entries-import.json').read_bytes())
     requirement_set = record['set']
     source, = requirement_set['sources']

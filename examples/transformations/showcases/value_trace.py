@@ -131,7 +131,7 @@ def record(binary, directory, work):
     table = (work / 'report/index.html').read_bytes()
     (directory / 'table.html').write_bytes(table)
     (directory / 'render.json').write_bytes((work / 'report/regen-render.json').read_bytes())
-    artifact('template', 'Table template', 'summary.html.tera', 'configuration', 'text/plain')
+    artifact('template', 'Table template', 'summary.html.tera', 'configuration', 'text/x-tera')
     output = artifact('table', 'Summary table', 'table.html', 'output', 'text/html')
     evidence = artifact('observations', 'Render observations', 'render.json', 'evidence', 'application/json')
     add_table(trace, json.loads((directory / 'render.json').read_bytes()), table, evidence, output)

@@ -75,10 +75,13 @@ def documents(directory, binary, scratch, *, replay=False):
         raise ValueError('the guide requires the complete element trace')
     artifacts, relations, views = [], [], []
 
-    def artifact(key, label, path, role, media='text/plain', data=None):
+    def artifact(key, label, path, role, media='text/plain', data=None, *, kind=None):
         data = (directory / path).read_bytes() if data is None else data
         binding = dict(bytes=len(data), sha256=sha256(data).hexdigest())
-        artifacts.append(dict(id=key, label=label, href=path, role=role, media_type=media, **binding))
+        item = dict(id=key, label=label, href=path, role=role, media_type=media, **binding)
+        if kind:
+            item['kind'] = kind
+        artifacts.append(item)
         return binding['sha256']
 
     trace['title'] = title
@@ -86,12 +89,13 @@ def documents(directory, binary, scratch, *, replay=False):
     for layer, name, caption, role in matching_rows(trace['layers'], names, [label, *(s[1] for s in steps)],
             ['input', *('reconstruction' if s[0] == 'Reconstruct' else 'output' for s in steps)]):
         layer['label'] = caption
-        identity = artifact(layer['id'], caption, name, role, 'text/plain' if requirements else layer['artifact']['media_type'])
+        identity = artifact(layer['id'], caption, name, role, 'text/plain' if requirements else layer['artifact']['media_type'],
+                            kind='requirements' if requirements else None)
         if identity != layer['artifact']['sha256']:
             raise ValueError(f'{name}: trace names different bytes')
     if requirements:
         for key, caption, path in [('config', 'Configuration', 'ubproject.toml'), ('mapping', 'Mapping', 'mapping.json'), ('loss', 'Loss selection', 'loss.json')]:
-            artifact(key, caption, path, 'configuration')
+            artifact(key, caption, path, 'configuration', kind='data')
     for i, (step, (verb, caption, name, measured)) in enumerate(matching_rows(trace['steps'], steps)):
         step['label'] = verb
         path = measured + '/regen-metrics.json'
