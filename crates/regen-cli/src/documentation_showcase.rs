@@ -1757,7 +1757,9 @@ fn append_launch(launch: &launch::Launch, artifacts: &mut Vec<Value>) -> Result<
         ),
     ] {
         let mut item = artifact(id, label, "output", media, bytes)?;
-        item["kind"] = json!("deployment");
+        item.as_object_mut()
+            .ok_or_else(|| Error::missing("launch artifact object"))?
+            .insert("kind".into(), json!("deployment"));
         artifacts.push(item);
     }
     Ok(())
