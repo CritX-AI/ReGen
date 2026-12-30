@@ -13,6 +13,7 @@ fuzz/corpus/tsv/*.tsv -text -whitespace
 examples/deployment/** text eol=lf
 examples/documentation/showcase/** text eol=lf
 # Preserve original license texts, exported artwork and generated diagrams byte for byte.
+assets/readme/*.svg -text -whitespace
 libraries/regen-docs/**/*-OFL.txt -text -whitespace
 libraries/regen-docs/font-notices.txt -text -whitespace
 libraries/regen-docs/newbrand/*.svg -text -whitespace

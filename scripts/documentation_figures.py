@@ -12,15 +12,67 @@ ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / 'examples/documentation'
 
 
-def book(name, title, description, nodes, edges, layout='architecture', direction='down'):
+def view(name, title, description, nodes, edges, layout):
+    return {'id': name, 'title': title, 'description': description, 'size': 'fit',
+            'layout': layout, 'nodes': nodes,
+            'edges': [{'id': f'link-{n}', 'from': source, 'to': target,
+                       **({'label': label} if label else {})}
+                      for n, (source, target, label) in enumerate(edges, 1)]}
+
+
+def book(name, title, description, nodes, edges, layout=None, children=()):
+    root = view(name, title, description, nodes, edges, layout or {'kind': 'architecture', 'direction': 'down'})
     return {'format': 'regen.diagram/1', 'id': name, 'root': name, 'title': title,
-            'description': description, 'views': [{
-                'id': name, 'title': title, 'description': description, 'size': 'fit',
-                'layout': {'kind': layout, 'direction': direction}, 'nodes': nodes,
-                'edges': [{'id': f'link-{n}', 'from': source, 'to': target,
-                           **({'label': label} if label else {})}
-                          for n, (source, target, label) in enumerate(edges, 1)],
-            }]}
+            'description': description, 'views': [root, *children]}
+
+
+def crate_dataflow():
+    layout = {'kind': 'data_flow',
+              'lanes': [{'id': 'files', 'label': 'Input files'},
+                        {'id': 'model', 'label': 'Application state'},
+                        {'id': 'web', 'label': 'Preview and export'}],
+              'steps': [{'id': step, 'label': step.title()}
+                        for step in ('bind', 'read', 'transform', 'review', 'store', 'report')]}
+    nodes = [{'id': crate, 'label': f'regen-{crate}', 'group': lane, 'stage': step,
+              'data': {'kind': 'component', 'role': role}}
+             for crate, lane, step, role in (
+                 ('core', 'files', 'bind', 'input'),
+                 ('build', 'files', 'read', 'backend'),
+                 ('db', 'model', 'read', 'backend'),
+                 ('formats', 'model', 'transform', 'backend'),
+                 ('render', 'web', 'transform', 'backend'),
+                 ('state', 'model', 'review', 'backend'),
+                 ('dev', 'web', 'review', 'boundary'),
+                 ('host', 'model', 'store', 'store'),
+                 ('cli', 'web', 'report', 'boundary'))]
+    edges = [('core', 'build', 'Artifact IDs'), ('build', 'formats', 'Documents'),
+             ('build', 'db', 'SQL'), ('build', 'render', 'Templates'),
+             ('db', 'formats', 'Rows'), ('formats', 'state', 'JSON'),
+             ('render', 'dev', 'Pages'), ('state', 'host', 'State'),
+             ('host', 'cli', 'JSON file'), ('dev', 'cli', 'Preview URL')]
+    return book('crate-dataflow', 'Data flow through the workspace',
+                'An application can supply an exported state file to the CLI. Site previews use a separate path.',
+                nodes, edges, layout)
+
+
+def layout_bubbles():
+    # Name labels alone keep both exports within the README's SVG budget.
+    # A technical label would also embed the monospace font and its notices.
+    layout = {'kind': 'bubble_graph', 'metric': 'modules'}
+    packages, children = [], []
+    for package, role, modules in [('Collector', 'backend', ('sensor', 'buffer', 'clock', 'config', 'upload')),
+                                   ('Storage', 'store', ('schema', 'queries', 'migrate', 'pool')),
+                                   ('API', 'boundary', ('routes', 'auth', 'response')),
+                                   ('Tests', 'external', ('fixtures', 'integration'))]:
+        key = package.lower()
+        packages.append({'id': key, 'label': package, 'weight': len(modules), 'child': key,
+                         'data': {'kind': 'component', 'role': role}})
+        children.append(view(key, package, f'Modules in {package}.',
+                             [{'id': name, 'label': name} for name in modules], [], layout))
+    return book('layout-bubbles', 'Packages in a collector repository',
+                'Each package contains one disk per module. Package area scales with module count.',
+                packages, [('collector', 'storage', 'Stores data'), ('api', 'storage', 'Reads samples'),
+                           ('tests', 'collector', 'Tests ingest')], layout, children)
 
 
 def documents():
@@ -70,7 +122,7 @@ def documents():
                 break
             ids |= reached
         yield book(key, title, trace['summary'], [n for n in nodes if n['id'] in ids],
-                   [edge for edge in edges if edge[0] in ids], direction='right')
+                   [edge for edge in edges if edge[0] in ids], {'kind': 'architecture', 'direction': 'right'})
 
 
 def number_trace(trace):
@@ -92,7 +144,7 @@ def number_trace(trace):
             raise ValueError('The selected trace no longer carries the same spelling and value')
         edges.append((source, target, step['label']))
     return book('number-trace', 'Element trace for /number', 'JSON number to TOML integer and back.',
-                nodes, edges, 'flowchart', 'right')
+                nodes, edges, {'kind': 'flowchart', 'direction': 'right'})
 
 
 def render(binary, work):
@@ -105,7 +157,7 @@ def render(binary, work):
     number = number_trace(json.loads((work / 'measured/regen-trace.json').read_bytes()))
     review = json.loads((ROOT / 'examples/diagrams/graph/flowchart.json').read_bytes())
     palette = json.loads((DOC / 'diagram-palette.json').read_bytes())
-    for model in (*documents(), number, review):
+    for model in (*documents(), number, review, crate_dataflow(), layout_bubbles()):
         key = model['root']
         (work / 'book.json').write_text(json.dumps(model, ensure_ascii=False), encoding='utf-8')
         for mode in (['light'] if key == 'review' else ['light', 'dark']):
@@ -113,6 +165,8 @@ def render(binary, work):
                       'appearance': mode, 'background': 'transparent'}
             if key != 'review':
                 config['palette'] = palette
+            if len(model['views']) > 1:
+                config['view'] = key
             (work / 'style.json').write_text(json.dumps(config), encoding='utf-8')
             run('diagram', '--input', 'book.json', '--config', 'style.json', '--to', 'svg', '--output', 'figure')
             output = (ROOT / 'examples/diagrams/publication/review.svg' if key == 'review'
