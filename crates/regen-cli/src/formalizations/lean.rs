@@ -87,6 +87,56 @@ fn math(prop: &[Token<'_>]) -> String {
     prop.iter().map(display).collect::<Vec<_>>().join(" ")
 }
 
+// A relational premise need not use Lean's conventional h prefix. Do not
+// turn typed parameters such as (height : Nat) into assumptions.
+fn hypothesis(name: &str, prop: &[Token<'_>]) -> bool {
+    if prop.iter().any(|token| {
+        matches!(
+            token.text,
+            "=" | "≠"
+                | "!="
+                | "<"
+                | ">"
+                | "≤"
+                | "≥"
+                | "<="
+                | ">="
+                | "∈"
+                | "∉"
+                | "⊆"
+                | "⊂"
+                | "∀"
+                | "∃"
+                | "∧"
+                | "∨"
+                | "¬"
+                | "↔"
+                | "<->"
+                | "True"
+                | "False"
+        )
+    }) {
+        return true;
+    }
+    name.starts_with('h')
+        && prop.first().is_some_and(|token| {
+            !matches!(
+                token.text,
+                "Nat"
+                    | "Int"
+                    | "Bool"
+                    | "String"
+                    | "List"
+                    | "Array"
+                    | "Option"
+                    | "Type"
+                    | "Prop"
+                    | "ℕ"
+                    | "ℤ"
+            )
+        })
+}
+
 fn signature(path: &str, line: usize, tokens: &[Token<'_>]) -> Result<(String, String, usize)> {
     let fail = || {
         invalid(format!(
@@ -120,9 +170,8 @@ fn signature(path: &str, line: usize, tokens: &[Token<'_>]) -> Result<(String, S
             if stack.is_empty() && start.is_none() && t == ")" {
                 let group = tokens.get(binder + 1..i).ok_or_else(fail)?;
                 if let [name, colon, prop @ ..] = group
-                    && name.text.starts_with('h')
                     && colon.text == ":"
-                    && !prop.is_empty()
+                    && hypothesis(name.text, prop)
                 {
                     hypotheses.push(format!("({})", math(prop)));
                 }

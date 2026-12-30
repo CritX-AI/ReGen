@@ -51,7 +51,7 @@ structure Bound where
   val : Nat
 /-- Reducing a bound preserves admission. -/
 theorem narrow (x y : Nat)
-    (h : x ≤ y) :
+    (h : x ≤ y) (height : Nat) (ok : y ≤ height) :
     x ≤ y ∧ x ≠ y → x < y := by
   omega
 /-- The two branches agree. -/
@@ -158,7 +158,7 @@ fn formalizations_join_declarations_workspace_verdicts_and_trace_links()
     assert_eq!(
         lean.pointer("/declarations/1/proposition_math")
             .ok_or("missing /declarations/1/proposition_math")?,
-        r"(x \le y) \implies x \le y \land x \neq y \implies x < y"
+        r"(x \le y) \implies (y \le \operatorname{height}) \implies x \le y \land x \neq y \implies x < y"
     );
     let complex = lean
         .pointer("/declarations/2/proposition_math")
