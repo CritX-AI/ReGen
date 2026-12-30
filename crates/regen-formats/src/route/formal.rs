@@ -107,7 +107,7 @@ fn registered(a: P, b: P) -> bool {
     DIRECT[a as usize] & (1 << b as u8) != 0
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Via {
     nodes: [P; 6],
     len: usize,
@@ -242,46 +242,97 @@ pub(super) fn select(a: P, b: P) -> Option<Via> {
     Via::join(via, &[])
 }
 
+// The same list generates the match and the test axis. The match catches
+// future variants even after the last discriminant used to compute COUNT.
 #[cfg(any(test, kani))]
-const AXIS: &[P] = &[
+macro_rules! profile_axis {
+    ($($name:ident),+ $(,)?) => {
+        const AXIS: &[P; COUNT] = &[$(P::$name),+];
+        const _: () = {
+            let mut seen = 0u64;
+            let mut rest = AXIS.as_slice();
+            while let [p, tail @ ..] = rest {
+                let bit = match p {
+                    $(P::$name)|+ => 1u64 << (*p as u8),
+                };
+                assert!(seen & bit == 0);
+                seen |= bit;
+                rest = tail;
+            }
+        };
+    };
+}
+
+#[cfg(any(test, kani))]
+profile_axis!(
     Json,
     Yaml,
     Toml,
     Jsonl,
     Csv,
     Tsv,
+    SqlPg,
+    SqlSqlite,
     CommonMark,
     AsciiDoc,
     Rst,
     Html,
-    Xhtml,
+    YamlFrontmatter,
+    TomlFrontmatter,
     Xml,
-    SqlPg,
-    SqlSqlite,
+    Xhtml,
     Reqif,
     RstNeeds,
     NeedsJson,
     Sysml,
     SysmlJson,
     Compose,
-    P::K8s,
-    P::Pod,
-    P::Nixos,
-    P::Quadlet,
-    P::Ansible,
-    P::Terraform,
-    P::Puppet,
-    P::Chef,
-    P::Salt,
+    Quadlet,
+    K8s,
+    Pod,
+    Nixos,
+    Ansible,
+    Terraform,
+    Puppet,
+    Chef,
+    Salt,
     CritxInventory,
     CritxPacket,
+    CritxBinder,
     CritxPlan,
+    CritxAddBundle,
+    CritxRecord,
     CertPolicy,
     CertTestDiscovery,
     CertAssuranceCase,
     CertExamination,
-    CritxRecord,
-];
+);
+
+#[cfg(any(test, kani))]
+fn checked_selection(a: P, b: P) -> Option<Via> {
+    let path = select(a, b);
+    assert_eq!(path, select(a, b));
+    assert_eq!(domain(a, b), domain(b, a));
+    if a == b || registered(a, b) {
+        assert!(path.is_none());
+    }
+    // Only the frontmatter bridge is bidirectional here. A bundle
+    // projects to an inventory, which cannot reconstruct the bundle.
+    if matches!(
+        (a, b),
+        (YamlFrontmatter | TomlFrontmatter, Yaml | Toml)
+            | (Yaml | Toml, YamlFrontmatter | TomlFrontmatter)
+    ) {
+        assert!(path.is_some_and(|via| via.as_slice() == [Json]));
+    }
+    if a == CritxAddBundle && b == Jsonl {
+        assert!(path.is_some_and(|via| via.as_slice() == [CritxInventory]));
+    }
+    if a == Jsonl && b == CritxAddBundle {
+        assert!(path.is_none());
+    }
+    path
+}
 
 #[cfg(any(test, kani))]
 fn invariants(a: P, b: P, via: Via) {
@@ -306,14 +357,19 @@ fn invariants(a: P, b: P, via: Via) {
 
 #[cfg(kani)]
 #[kani::proof]
-#[kani::unwind(9)]
+#[kani::unwind(7)]
 fn selected_paths_compose() {
     let x: u8 = kani::any();
     let y: u8 = kani::any();
     kani::assume(x < AXIS.len() as u8 && y < AXIS.len() as u8);
     let a = AXIS[x as usize];
     let b = AXIS[y as usize];
-    let path = select(a, b);
+    let path = checked_selection(a, b);
+    kani::cover!(a == b, "identity stays direct");
+    kani::cover!(
+        a == P::CritxBinder && b == Json && registered(a, b),
+        "binder export"
+    );
     kani::cover!(
         path.is_none() && a != b && registered(a, b),
         "direct precedence"
@@ -323,11 +379,45 @@ fn selected_paths_compose() {
         "separate domains"
     );
     if let Some(via) = path {
+        invariants(a, b, via);
         kani::cover!(via.len == 1, "one intermediate");
         kani::cover!(via.len >= 4, "long chain");
         kani::cover!(a == SqlPg && b == CritxPacket, "SQL to manifest");
-        invariants(a, b, via);
+        kani::cover!(
+            a == YamlFrontmatter && b == Toml,
+            "YAML frontmatter via JSON"
+        );
+        kani::cover!(
+            a == TomlFrontmatter && b == Yaml,
+            "TOML frontmatter via JSON"
+        );
+        kani::cover!(a == CritxAddBundle && b == Jsonl, "bundle via inventory");
     }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(7)]
+fn via_capacity() {
+    let mut path = Via::new();
+    for _ in 0..6 {
+        let index: u8 = kani::any();
+        kani::assume(index < AXIS.len() as u8);
+        // J-TEST: select from the complete axis under the bound above.
+        let node = AXIS[index as usize];
+        let before = path;
+        assert!(path.push(node).is_some());
+        assert!(path.len == before.len + 1);
+        assert!(path.as_slice().starts_with(before.as_slice()));
+        assert!(path.as_slice().last() == Some(&node));
+    }
+    let full = path;
+    assert!(path.push(Json).is_none());
+    assert!(path == full);
+    kani::cover!(
+        path.len == 6,
+        "overflow leaves the six intermediates intact"
+    );
 }
 
 #[cfg(all(test, feature = "json"))]
@@ -340,12 +430,13 @@ fn all_profile_pairs_compose() {
                 registered(a, b),
                 Route::checked().any(|r| (r.key().1, r.key().2) == (a, b))
             );
+            let selected = checked_selection(a, b);
             let path = Chain::select(a, b);
             if !a.available() || !b.available() {
                 assert!(path.is_none());
                 continue;
             }
-            if let Some(via) = select(a, b) {
+            if let Some(via) = selected {
                 invariants(a, b, via);
                 let mut from = a;
                 let available = via.as_slice().iter().copied().chain([b]).all(|to| {
