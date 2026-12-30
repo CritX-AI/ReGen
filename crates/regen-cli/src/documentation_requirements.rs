@@ -1,385 +1,322 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Verify operational verification-cell requirements (`REQ-REL-1..6`) against hardened Compose
-//! and independent readback of Kubernetes, Podman Quadlet, and the Compose reconstruction.
+//! Two distributions of the same guide. ReqIF and the policy consume only
+//! the labelled appendix of the enriched Sphinx-Needs document.
 use super::*;
-use regen_core::requirement_set::Requirement;
-use regen_formats::{
-    requirement_set,
-    workload_spec::{self, ServiceSpec, SpecFormat, WorkloadSpec},
-};
 
-pub(super) const INPUT: &str = "examples/documentation/showcase/requirements.md";
-const IDS: [&str; 6] = [
-    "REQ-REL-1",
-    "REQ-REL-2",
-    "REQ-REL-3",
-    "REQ-REL-4",
-    "REQ-REL-5",
-    "REQ-REL-6",
-];
-pub(super) const NAMES: [&str; 3] = ["bundle-store", "regen-mcp", "cert-gate"];
-const TARGETS: [&str; 3] = ["k8s", "quadlet", "rebuilt-compose"];
-#[derive(Debug)]
-pub(super) struct Requirements {
-    rows: [Requirement; 6],
+pub(super) const MAPPING:&[u8]=br#"{"format":"regen.requirements-mapping/1","reqif":{"timestamp":"2026-04-14T08:00:00Z","source_tool":"ReGen","title":"Station readings","string_max_length":4000}}"#;
+pub(super) const LOSS:&[u8]=br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse"}"#;
+
+fn append(file: &mut File, key: &str, label: &str, kind: &str, block: &str) -> Result<()> {
+    let start = file.bytes.len();
+    file.bytes.extend_from_slice(block.as_bytes());
+    file.bytes.push(b'\n');
+    file.part(key, label, kind, start, start + block.len())
+}
+fn complete(file: &mut File) {
+    file.layer.artifact.bytes = file.bytes.len() as u64;
+    file.layer.artifact.sha256 = sha256(&file.bytes);
 }
 
-fn invalid(message: impl Into<String>) -> Error {
-    Error::invalid("docs_showcase_requirements", message)
-}
-
-pub(super) fn import(source: &[u8], limits: &Limits) -> Result<Requirements> {
-    let mut rows = requirement_set::import(
+// CommonMark admits a pipe table as a standalone document. Convert one
+// block at a time and take the HTML bridge only for that table.
+fn shared(study: &mut Study, source: Vec<u8>, limits: &Limits) -> Result<(File, File)> {
+    let mut md = File::new(
+        "markdown",
+        "CommonMark",
+        (0, 3),
         Profile::CommonMark,
-        (INPUT, source),
-        &requirement_set::Resources::default(),
-        limits,
-        &NeverCancel,
-    )?
-    .set
-    .requirements;
-    let ids = || invalid("expected exactly REQ-REL-1 through REQ-REL-6");
-    rows.sort_unstable_by(|a, b| a.id.cmp(&b.id));
-    let rows: [Requirement; 6] = rows.try_into().map_err(|_rows| ids())?;
-    for (row, id) in rows.iter().zip(IDS) {
-        if row.id != id {
-            return Err(ids());
-        }
-        if row.domain.as_deref() != Some("deployment")
-            || !row.targets.as_ref().is_some_and(|targets| {
-                targets.len() == TARGETS.len()
-                    && TARGETS
-                        .iter()
-                        .all(|&target| targets.iter().any(|t| t == target))
-            })
-        {
-            return Err(invalid(format!(
-                "{id} must declare deployment and targets k8s, quadlet, rebuilt-compose"
-            )));
-        }
+        "text/markdown",
+        "blocks",
+        source,
+    );
+    let mut rst = File::new(
+        "service-rst",
+        "RST",
+        (1, 3),
+        Profile::Rst,
+        "text/x-rst",
+        "blocks",
+        vec![],
+    );
+    let mut standard = File::new(
+        "service-guide",
+        "Standard HTML",
+        (1, 4),
+        Profile::Html,
+        "text/html",
+        "blocks",
+        vec![],
+    );
+    let raw = text(&md.bytes)?.to_owned();
+    let mut start = 0;
+    for (i, block) in raw.trim_end().split("\n\n").enumerate() {
+        let (kind, label) = if block.starts_with('|') {
+            ("table", "Configuration table")
+        } else if block.starts_with('#') {
+            ("heading", block.trim_start_matches('#').trim())
+        } else {
+            ("paragraph", block)
+        };
+        let key = format!("/guide/{i}");
+        md.part(&key, label, kind, start, start + block.len())?;
+        start += block.len() + 2;
+        let html = convert(Profile::CommonMark, Profile::Html, block.as_bytes(), limits)?;
+        let other = if kind == "table" {
+            convert(Profile::Html, Profile::Rst, &html, limits)?
+        } else {
+            convert(Profile::CommonMark, Profile::Rst, block.as_bytes(), limits)?
+        };
+        let canonical = text(&html)?.trim_end().replace(">\n<", "><");
+        append(&mut standard, &key, label, kind, &canonical)?;
+        append(&mut rst, &key, label, kind, text(&other)?.trim_end())?;
+        rst.bytes.push(b'\n');
     }
-    Ok(Requirements { rows })
+    complete(&mut standard);
+    complete(&mut rst);
+    study.connect(Route{
+id:"publish",
+label:"Publish",
+adapter:"commonmark-to-html-checked",
+summary:"Render each CommonMark block for standard distribution. The standalone table keeps its header and both configuration rows.",
+exclude:None,
+roundtrip:None
+},&md,None,&standard)?;
+    study.connect(Route{
+id:"prepare",
+label:"Prepare",
+adapter:"commonmark-to-rst-checked",
+summary:"Convert headings and paragraphs directly to reStructuredText. The standalone pipe table passes through checked HTML to a simple RST table.",
+exclude:None,
+roundtrip:None
+},&md,None,&rst)?;
+    study.file(md)?;
+    Ok((rst, standard))
 }
 
-pub(super) fn service<'a>(spec: &'a WorkloadSpec, name: &str) -> Result<&'a ServiceSpec> {
-    spec.services
-        .iter()
-        .find(|s| s.id == name)
-        .ok_or_else(|| invalid(format!("missing service {name}")))
+fn locate(file: &mut File, id: &str, kind: &str, prefix: &str, end: &str) -> Result<()> {
+    let raw = text(&file.bytes)?;
+    let start = raw
+        .find(prefix)
+        .ok_or_else(|| bad(format!("missing {id} in {}", file.layer.label)))?;
+    let size = raw
+        .get(start..)
+        .and_then(|tail| tail.find(end))
+        .ok_or_else(|| bad(format!("missing end of {id}")))?;
+    file.part(id, id, kind, start, start + size + end.len())
 }
 
-/// Validate the two observed dependency edges and their earliest slots. A
-/// proposal has no live readiness observations and has two open obligations.
-pub(super) fn schedule(report: &Value) -> Result<Vec<Value>> {
-    let fail = || invalid("expected three startup waves and two health gates without conflicts");
-    let slots = report["slots"].as_array().ok_or_else(fail)?;
-    let edges = report["strict_dependencies"].as_array().ok_or_else(fail)?;
-    if report["status"] != "proposal"
-        || report["applied"] != false
-        || slots.len() != 3
-        || edges.len() != 2
-        || report["condition_dictionary"]["2"] != "service_healthy"
-        || ["port_conflicts", "mount_conflicts", "diagnostics"]
-            .iter()
-            .any(|key| report[key] != json!([]))
+pub(super) fn record(
+    study: &mut Study,
+    md: Vec<u8>,
+    appendix: Vec<u8>,
+    observations: &Value,
+    limits: &Limits,
+) -> Result<()> {
+    let (rst, standard) = shared(study, md, limits)?;
+    let mut needs = File::new(
+        "needs",
+        "Sphinx-Needs",
+        (2, 3),
+        Profile::RstNeeds,
+        "text/x-rst",
+        "blocks",
+        [rst.bytes.as_slice(), &appendix].concat(),
+    );
+    needs.layer.elements.clone_from(&rst.layer.elements);
+    needs.layer.totals = rst.layer.totals;
+    needs.values.clone_from(&rst.values);
+    let mut reqif = File::new(
+        "reqif",
+        "ReqIF",
+        (3, 2),
+        Profile::Reqif,
+        "application/reqif+xml",
+        "requirements",
+        convert(Profile::RstNeeds, Profile::Reqif, &appendix, limits)?,
+    );
+    let returned = convert(Profile::Reqif, Profile::RstNeeds, &reqif.bytes, limits)?;
+    if returned != appendix {
+        return Err(bad(
+            "ReqIF did not restore the canonical Sphinx-Needs appendix",
+        ));
+    }
+    study.artifacts.push(artifact(
+        "needs-return",
+        "Returned requirements",
+        "trace",
+        "text/x-rst",
+        &returned,
+    )?);
+    let mut policy = File::new(
+        "policy",
+        "CERT policy",
+        (3, 3),
+        Profile::CertPolicy,
+        "application/json",
+        "criteria",
+        convert(Profile::RstNeeds, Profile::CertPolicy, &appendix, limits)?,
+    );
+    let doc = json_value(&policy.bytes)?;
+    let criteria = list(&doc, "criteria")?;
+    let raw = text(&appendix)?;
+    let mut directives = raw.split(".. req:: ");
+    let intro = directives
+        .next()
+        .and_then(|s| s.strip_prefix(".. _PG-SRS:\n\n"))
+        .ok_or_else(|| bad("label the integration appendix PG-SRS"))?
+        .trim_end();
+    if criteria.len() != 6
+        || !intro.starts_with("PostgreSQL integration\n")
+        || intro.lines().count() != 2
     {
-        return Err(fail());
+        return Err(bad("expected PostgreSQL integration and six CERT criteria"));
     }
-    let mut keys = Vec::new();
-    let mut schedule = Vec::new();
-    for (wave, name) in NAMES.into_iter().enumerate() {
-        let slot = slots
-            .iter()
-            .find(|slot| slot["wave"] == wave)
-            .ok_or_else(fail)?;
-        let key = &slot["key"];
-        if report["key_dictionary"][format!("compose/0/1/{}", key[3])] != name
-            || key != &json!(["compose", 0, 1, key[3]])
+    let mut offset_in_needs = rst.bytes.len()
+        + raw
+            .find(".. req:: ")
+            .ok_or_else(|| bad("missing requirements"))?;
+    needs.part(
+        "/integration",
+        "PostgreSQL integration",
+        "heading",
+        rst.bytes.len(),
+        offset_in_needs,
+    )?;
+    let mut rendered = format!("{}{intro}\n\n", text(&rst.bytes)?);
+    let paths = [
+        "/transport",
+        "/database",
+        "/images",
+        "/execution",
+        "/migration",
+        "/audit_days",
+    ];
+    for (i, (criterion, path)) in criteria.iter().zip(paths).enumerate() {
+        let id = format!("REQ-{:02}", i + 1);
+        let directive = directives
+            .next()
+            .ok_or_else(|| bad(format!("missing {id}")))?;
+        let (options, body) = directive
+            .trim_end()
+            .split_once("\n\n   ")
+            .ok_or_else(|| bad(format!("supply one paragraph for {id}")))?;
+        if !options.lines().any(|line| line == format!("   :id: {id}"))
+            || body.contains('\n')
+            || field(criterion, "id")? != id
+            || field(criterion, "check")? != "binding_field_equals"
+            || field(criterion, "path")? != "deployment.txt"
+            || field(criterion, "pointer")? != path
+            || observations
+                .pointer(path)
+                .is_none_or(|value| Some(value) != criterion.get("expected"))
         {
-            return Err(fail());
-        }
-        if let Some(prev) = keys.last()
-            && !edges.iter().any(|edge| {
-                &edge["provider"] == *prev
-                    && &edge["consumer"] == key
-                    && edge["mode"] == "ready"
-                    && edge["condition"] == 2
-            })
-        {
-            return Err(fail());
-        }
-        keys.push(key);
-        let gate = wave.checked_sub(1).and_then(|i| NAMES.get(i)).map_or_else(
-            || "Initial service".to_owned(),
-            |prev| format!("{prev} healthy"),
-        );
-        schedule.push(json!({"wave":wave+1,"service":name,"gate":gate}));
-    }
-    Ok(schedule)
-}
-
-#[derive(Debug)]
-pub(super) enum Readback {
-    Satisfied(String),
-    Conditional(String),
-}
-
-impl Readback {
-    pub(super) fn satisfied(&self) -> bool {
-        matches!(self, Self::Satisfied(_))
-    }
-
-    pub(super) fn cell(&self) -> String {
-        match self {
-            Self::Satisfied(value) => format!("satisfied — {value}"),
-            Self::Conditional(value) => format!("conditional — {value}"),
-        }
-    }
-}
-
-impl Requirements {
-    pub(super) fn rows(&self) -> &[Requirement; 6] {
-        &self.rows
-    }
-
-    pub(super) fn verify(&self, spec: &WorkloadSpec) -> Result<()> {
-        use workload_spec::{DependencyCondition, MountKind, ProbeAction, RestartPolicy};
-        let mut users = Vec::new();
-        let mut mounts = Vec::new();
-        let mut memory = 0u32;
-        let mut tenths = 0u32;
-        let mut published = Vec::new();
-        if spec.services.len() != 3 {
-            return Err(invalid("expected three services"));
-        }
-        for (i, name) in NAMES.into_iter().enumerate() {
-            let svc = service(spec, name)?;
-            let fail = || {
-                invalid(format!(
-                    "check the image, listeners, mounts, hardening, limits and health dependencies of {name}"
-                ))
-            };
-            let db = i == 0;
-            let uid = if db { "70" } else { "65532" };
-            let user = svc.user.as_ref().ok_or_else(fail)?;
-            if !user.run_as_non_root
-                || user.user.as_deref() != Some(uid)
-                || user.group.as_deref() != Some(uid)
-                || !svc.read_only_rootfs
-                || !svc.no_new_privileges
-                || svc.cap_drop != ["ALL"]
-                || svc.replicas != 1
-                || !svc
-                    .image
-                    .split_once("@sha256:")
-                    .is_some_and(|(_, pin)| regen_core::valid_digest(pin))
-            {
-                return Err(fail());
-            }
-            users.push(format!("{uid}:{uid}"));
-            let [p] = svc.ports.as_slice() else {
-                return Err(fail());
-            };
-            if p.protocol != "tcp"
-                || p.host_ip.is_some()
-                || p.target != [5432, 8787, 8443][i]
-                || p.published.is_some() != (name == "cert-gate")
-            {
-                return Err(fail());
-            }
-            if let Some(host) = p.published {
-                published.push(format!("{host}:{}/{}", p.target, p.protocol));
-            }
-            let mut volumes = svc.mounts.iter().filter(|m| m.kind == MountKind::Volume);
-            let m = volumes.next().ok_or_else(fail)?;
-            if volumes.next().is_some()
-                || m.read_only == db
-                || !svc
-                    .mounts
-                    .iter()
-                    .any(|v| v.kind == MountKind::Tmpfs && v.target == "/tmp")
-                || (db
-                    && !svc
-                        .mounts
-                        .iter()
-                        .any(|v| v.kind == MountKind::Tmpfs && v.target == "/var/run/postgresql"))
-            {
-                return Err(fail());
-            }
-            mounts.push(format!(
-                "{}:{}:{}",
-                m.source.as_deref().ok_or_else(fail)?,
-                m.target,
-                if m.read_only { "ro" } else { "rw" }
-            ));
-            let (mem, cpu) = if db { (512, 10) } else { (256, 5) };
-            if svc.limits.memory != Some(format!("{mem}M"))
-                || svc.limits.cpus != Some(format!("{}.{}", cpu / 10, cpu % 10))
-            {
-                return Err(fail());
-            }
-            memory += mem;
-            tenths += cpu;
-            let ProbeAction::Exec { command } = &svc.healthcheck.as_ref().ok_or_else(fail)?.action
-            else {
-                return Err(fail());
-            };
-            if svc.restart != RestartPolicy::OnFailure
-                || !command
-                    .iter()
-                    .any(|w| w.contains(["pg_isready", "--health-http", "--health"][i]))
-                || svc.depends_on.len() != usize::from(!db)
-                || svc.depends_on.first().is_some_and(|d| {
-                    d.service != NAMES[i - 1] || d.condition != DependencyCondition::ServiceHealthy
-                })
-            {
-                return Err(fail());
-            }
-        }
-        let acceptance = [
-            format!("{} SHA-256 pins", spec.services.len()),
-            published.join(", "),
-            mounts.join(", "),
-            users.join(", "),
-            format!("{memory}M / {}.{} CPU", tenths / 10, tenths % 10),
-            format!("{}, on-failure", NAMES.join(" -> ")),
-        ];
-        for (row, actual) in self.rows.iter().zip(acceptance) {
-            if row.acceptance != actual {
-                return Err(invalid(format!(
-                    "{} expected {}, read {actual}",
-                    row.id, row.acceptance
-                )));
-            }
-        }
-        Ok(())
-    }
-
-    /// Compare all service values against independent readback of each target.
-    /// The Kubernetes projection sets the restart policy to `Always` and exposes
-    /// container-only ports through `ClusterIP` Services.
-    /// Podman Quadlet and reconstructed Compose restore the full specification.
-    pub(super) fn readback(
-        &self,
-        spec: &WorkloadSpec,
-        format: SpecFormat,
-        bytes: &[u8],
-    ) -> Result<[Readback; 6]> {
-        use Readback::{Conditional, Satisfied};
-        let got = workload_spec::parse_spec(format, bytes)?;
-        let mut expected = spec.clone();
-        if format == SpecFormat::K8s {
-            for svc in &mut expected.services {
-                svc.restart = workload_spec::RestartPolicy::Always;
-                for port in &mut svc.ports {
-                    if port.scope == workload_spec::PortScope::ContainerOnly {
-                        port.scope = workload_spec::PortScope::ClusterService;
-                        port.service_port = Some(port.target);
-                    }
-                }
-            }
-        }
-        if got.services != expected.services
-            || (matches!(format, SpecFormat::Quadlet | SpecFormat::Compose) && got != expected)
-        {
-            return Err(invalid(format!(
-                "{} readback differs from the expected verification cell specification",
-                format.as_str()
+            return Err(bad(format!(
+                "{id} does not match the deployment readback at {path}"
             )));
         }
-        let [pin, port, mount, user, budget, start] = self.rows.each_ref().map(|r| &r.acceptance);
-        let (images, ports, volumes, hardening, quota, order) = match format {
-            SpecFormat::K8s => (
-                "Deployment images",
-                Conditional(format!("ClusterIP is internal. Publishing {port} requires an external Ingress, Gateway or LoadBalancer.")),
-                "PVCs and volumeMounts",
-                "securityContext",
-                "resources.limits",
-                Conditional("io.critx.depends-on annotations do not enforce three startup waves. readinessProbe gates traffic only. Deployments use Always instead of on-failure.".to_owned()),
-            ),
-            SpecFormat::Quadlet => (
-                "Image",
-                Satisfied(format!("PublishPort = {port}")),
-                "Volume",
-                "ReadOnly and DropCapability",
-                "PodmanArgs",
-                Satisfied("After and Requires with Notify=healthy and restart on failure.".to_owned()),
-            ),
-            SpecFormat::Compose => (
-                "services.*.image",
-                Satisfied(format!("services.cert-gate.ports[0] = {port}")),
-                "volumes",
-                "user and security_opt",
-                "deploy.resources.limits",
-                Satisfied(start.clone()),
-            ),
-            _ => return Err(invalid("unexpected deployment target")),
-        };
-        Ok([
-            Satisfied(format!("{images} ({pin})")),
-            ports,
-            Satisfied(format!("{volumes} = {mount}")),
-            Satisfied(format!("{hardening} ({user})")),
-            Satisfied(format!("{quota} = {budget}")),
-            order,
-        ])
+        let start = offset_in_needs + ".. req:: ".len();
+        offset_in_needs = start + directive.len();
+        needs.part(
+            &id,
+            &id,
+            "requirement",
+            start - ".. req:: ".len(),
+            start + directive.trim_end().len(),
+        )?;
+        locate(
+            &mut reqif,
+            &id,
+            "SPEC-OBJECT",
+            &format!("<SPEC-OBJECT IDENTIFIER=\"{id}\""),
+            "</SPEC-OBJECT>",
+        )?;
+        let encoded = serde_json::to_string(criterion).map_err(|e| bad(e.to_string()))?;
+        let offset = text(&policy.bytes)?
+            .find(&encoded)
+            .ok_or_else(|| bad(format!("missing criterion {id}")))?;
+        policy.part(&id, &id, "criterion", offset, offset + encoded.len())?;
+        rendered.push_str(&format!("{id}. {body}\n\n"));
     }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn requirements_verify_compose_and_projected_targets()
-    -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let req = import(&fs::read(root.join(INPUT))?, &Limits::bounded())?;
-        let source = fs::read(root.join("examples/documentation/showcase/compose.yaml"))?;
-        let spec = workload_spec::parse_spec(SpecFormat::Compose, &source)?;
-        req.verify(&spec)?;
-        let opts = workload_spec::ProjectOptions {
-            public_data: true,
-            projection_only: true,
-            allow_loss: false,
-        };
-        for format in [SpecFormat::K8s, SpecFormat::Quadlet] {
-            let projected =
-                workload_spec::project_spec(SpecFormat::Compose, format, &source, opts)?;
-            let candidate = projected.candidate.ok_or("missing candidate")?;
-            let cells = req.readback(&spec, format, &candidate)?;
-            assert!(
-                cells
-                    .get(1)
-                    .is_some_and(|v| v.cell().contains("8443:8443/tcp"))
-            );
-            let conditional = IDS
-                .into_iter()
-                .zip(&cells)
-                .filter_map(|(id, cell)| (!cell.satisfied()).then_some(id))
-                .collect::<Vec<_>>();
-            if format == SpecFormat::K8s {
-                assert_eq!(conditional, ["REQ-REL-2", "REQ-REL-6"]);
-            } else {
-                assert!(conditional.is_empty());
-            }
-            let changed = std::str::from_utf8(&candidate)?.replace("pg_isready", "wrong_probe");
-            assert!(req.readback(&spec, format, changed.as_bytes()).is_err());
-            if format == SpecFormat::Quadlet {
-                let rebuilt = workload_spec::project_spec(
-                    SpecFormat::Quadlet,
-                    SpecFormat::Compose,
-                    &candidate,
-                    opts,
-                )?
-                .candidate
-                .ok_or("missing rebuilt Compose")?;
-                assert!(
-                    req.readback(&spec, SpecFormat::Compose, &rebuilt)?
-                        .iter()
-                        .all(Readback::satisfied)
-                );
-            }
+    if directives.next().is_some() {
+        return Err(bad("unexpected extra requirement"));
+    }
+    let mut regulated = File::new(
+        "regulated-guide",
+        "Regulated HTML",
+        (3, 4),
+        Profile::Html,
+        "text/html",
+        "blocks",
+        convert(Profile::Rst, Profile::Html, rendered.as_bytes(), limits)?,
+    );
+    let html = text(&regulated.bytes)?;
+    if !html.starts_with(text(&standard.bytes)?) {
+        return Err(bad("the shared HTML blocks differ"));
+    }
+    let lines = html.lines().map(str::to_owned).collect::<Vec<_>>();
+    if lines.len() != needs.values.len() {
+        return Err(bad("unexpected regulated HTML structure"));
+    }
+    let mut offset = 0;
+    for (line, e) in lines.iter().zip(&needs.layer.elements) {
+        if e.kind == "requirement" && !line.starts_with(&format!("<p>{}. ", e.label)) {
+            return Err(bad("missing requirement block in HTML"));
         }
-        Ok(())
+        regulated.part(&e.address, &e.label, &e.kind, offset, offset + line.len())?;
+        offset += line.len() + 1;
     }
+    study.connect(Route{
+id:"enrich",
+label:"Enrich",
+adapter:"sphinx-needs-appendix",
+summary:"Keep the RST guide and append the PostgreSQL integration section with six named requirements and their CERT checks.",
+exclude:None,
+roundtrip:None
+},&rst,None,&needs)?;
+    let only = Some("Only requirement directives are exported");
+    study.connect(Route{
+id:"export",
+label:"Export",
+adapter:"rst-needs-to-reqif",
+summary:"Export the six directives to ReqIF. The inverse restores the complete appendix byte for byte after excluding ReqIF-specific metadata.",
+exclude:only,
+roundtrip:Some("bytes")
+},&needs,None,&reqif)?;
+    study.connect(Route{
+id:"derive",
+label:"Derive",
+adapter:"rst-needs-to-critx-cert-policy-checked",
+summary:"Compare each policy criterion with deployment.txt, the readback of Compose, Kubernetes and Podman Quadlet. All six field comparisons hold.",
+exclude:only,
+roundtrip:None
+},&needs,None,&policy)?;
+    study.connect(Route{
+id:"render",
+label:"Render",
+adapter:"rst-to-html-checked",
+summary:"Render the shared RST and one numbered paragraph per requirement. The CERT attributes stay in the machine-readable appendix.",
+exclude:None,
+roundtrip:None
+},&needs,None,&regulated)?;
+    let summary = format!(
+        "All {} shared headings, paragraphs and tables are byte-identical. The only additions are PostgreSQL integration and REQ-01 through REQ-06.",
+        standard.values.len()
+    );
+    study.connect(
+        Route {
+            id: "html-diff",
+            label: "Compare",
+            adapter: "html-block-comparison",
+            summary: &summary,
+            exclude: None,
+            roundtrip: None,
+        },
+        &standard,
+        None,
+        &regulated,
+    )?;
+    for file in [rst, standard, needs, reqif, policy, regulated] {
+        study.file(file)?;
+    }
+    Ok(())
 }

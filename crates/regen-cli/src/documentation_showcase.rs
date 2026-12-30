@@ -13,8 +13,6 @@ use regen_render::template_measure;
 mod deployment;
 #[path = "documentation_launch.rs"]
 mod launch;
-#[path = "documentation_requirements.rs"]
-mod requirements;
 
 pub(super) struct Case {
     pub model: Value,
@@ -185,7 +183,9 @@ impl Case {
                 artifact["id"]
                     .as_str()
                     .ok_or_else(|| Error::missing("native showcase id"))?,
-                if artifact["media_type"] == "text/html" {
+                if artifact["id"] == "postgres-schema" {
+                    "pg.sql"
+                } else if artifact["media_type"] == "text/html" {
                     "html"
                 } else {
                     "txt"
@@ -226,16 +226,6 @@ impl Case {
                 .as_str()
                 .ok_or_else(|| Error::missing("canonical showcase asset path"))?;
             artifact["href"] = json!(relative(from, &format!("{asset_root}/{file}")));
-            // The standalone audit already embeds every projection. Keep the
-            // canonical manifest and download intact without embedding the
-            // same HTML, inert preview and source a second time on each page.
-            if asset_root.ends_with("/deployment-review")
-                && artifact["id"] == "report"
-                && let Some(Value::String(body)) =
-                    artifact.as_object_mut().and_then(|o| o.remove("content"))
-            {
-                artifact["bytes"] = json!(body.len());
-            }
         }
         Ok(model)
     }

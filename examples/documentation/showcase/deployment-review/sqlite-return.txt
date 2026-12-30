@@ -1,0 +1,6 @@
+CREATE TABLE "reading" ("station_id" "INT" NOT NULL, "sample_time" "TEXT" NOT NULL, "temperature" "REAL" NOT NULL, CONSTRAINT "reading_primary_key_0" PRIMARY KEY ("station_id", "sample_time"), CONSTRAINT "reading_foreign_key_1" FOREIGN KEY ("station_id") REFERENCES "station" ("id")) STRICT;
+INSERT INTO "reading" VALUES (1, '2026-04-14T08:00:00Z', 11.25);
+INSERT INTO "reading" VALUES (2, '2026-04-14T08:00:00Z', 12.5);
+CREATE TABLE "station" ("id" "INT" NOT NULL, "name" "TEXT" NOT NULL, CONSTRAINT "station_primary_key_0" PRIMARY KEY ("id")) STRICT;
+INSERT INTO "station" VALUES (1, 'North pier');
+INSERT INTO "station" VALUES (2, 'West lock');

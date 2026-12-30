@@ -963,7 +963,6 @@ clippy::expect_used	regen-build	crates/regen-build/tests/witness_population.rs	o
 clippy::expect_used	regen-build	crates/regen-build/tests/witness_population.rs	operation_recipe_identity_cannot_be_duplicated_by_changing_its_expectation	dfd58a898f8789a4	1
 clippy::expect_used	regen-build	crates/regen-build/tests/witness_population.rs	universe_identity_cannot_be_duplicated_by_changing_its_description	d99c29acaf207bfe	1
 clippy::expect_used	regen-build	crates/regen-build/tests/witness_population.rs	witness_join_requires_the_complete_ordered_executor_observations	ac17e4c283919eda	1
-clippy::expect_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_record_tracks_changed_requirements_and_rejects_an_omitted_column	514e7d305737e84a	1
 clippy::expect_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale	fad4f916cd82d788	1
 clippy::expect_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	the_landing_fragment_fits_the_html_budget_of_one_page	4eba787f07ac975e	1
 clippy::expect_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	the_landing_fragment_fits_the_html_budget_of_one_page	58ad8dd76cc0aab3	1
@@ -2215,11 +2214,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::the_shell_carries_plex_and_the_terminess_subset_with_their_licenses	5635fb830f58a76a	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::unresolved_or_misplaced_references_refuse_the_build	7dbcece0a5119d5b	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation.rs	tests::unresolved_or_misplaced_references_refuse_the_build	e196e4b4f47eaa02	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_deployment.rs	deployment_relation	6a6180a2b3450f79	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_deployment.rs	generated_layer	dc5c972d86055bae	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_deployment.rs	projection_view	3755ff60a4791059	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_deployment.rs	projection_view	9497f9fa86b3e2c7	2
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_deployment.rs	projection_view	ead97f86172996e1	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_dev.rs	Builder for GuideBuilder::build	1f60ea5d331a4737	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_dev.rs	Builder for GuideBuilder::build	4e716f8e54963b48	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_dev.rs	Builder for GuideBuilder::build	7bfc2eb4f7351092	1
@@ -2251,11 +2245,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_memo.rs	re
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_memo.rs	reproduce	8dfde755c9457f72	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_memo.rs	reproduce	b1506f84ca7908f3	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_memo.rs	reproduce	c36b79f6659ec874	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_requirements.rs	Requirements::verify	1caf111ee16ea66d	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_requirements.rs	Requirements::verify	406b8d63b18a9bb7	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_requirements.rs	Requirements::verify	e52eed62ea7550ae	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_requirements.rs	schedule	40f071131aa16638	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_requirements.rs	schedule	778e326e09741bf9	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase.rs	Adapter<'_>::showcase_fragment	d9f6d694e221fc2a	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase.rs	Case::capture	0f4a654ecc4defae	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase.rs	Case::presentation	0f4a654ecc4defae	1
@@ -2284,26 +2273,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase.r
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase.rs	verify_project	87f192328f7c65db	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	a_project_figure_requires_its_recording_version_and_original_inputs	104100c3c86572af	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	a_project_figure_requires_its_recording_version_and_original_inputs	1c95c92fd719b241	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_record_tracks_changed_requirements_and_rejects_an_omitted_column	028dce64ed71f28b	2
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	04c448a88ab6f096	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	165491f69bcd2750	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	1e85c87cfd30f55f	2
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	2587cff1cf198758	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	46869f6f1d4fb460	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	49ea4ed13270695f	2
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	59caf45ee3b6f0df	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	5a9aecfbe1edc03e	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	5cfff02c90ea4b13	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	63a2aa758a0618cb	2
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	70f0685906e38440	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	90bf0ffd4441f7e3	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	a33a6264000471b3	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	af3ee22919df37a5	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	be3f45a0c497bfac	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	cb367d2a071f6f64	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	de846efb235d6724	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	e450139d7eeac0cb	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	f08d1ba4f6a95034	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	drill_down_views_restate_native_records_and_adapter_tables	1f2fb93d0e2ac72e	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	drill_down_views_restate_native_records_and_adapter_tables	2a80f333f89422de	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	drill_down_views_restate_native_records_and_adapter_tables	3bd0e33cbe610edc	1
@@ -2414,9 +2383,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_v
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_views.rs	compare_view	d9faa1bb79792c8e	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_views.rs	compare_view	f7ea0f6356982bfb	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_views.rs	flat	b2d0edbe7a669be9	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_views.rs	grouped_render_views	1092165da8e7967e	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_views.rs	grouped_render_views	93e7a5b95cf5d648	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_views.rs	grouped_render_views	aff13801ef101a82	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_views.rs	launch_reviews	0e9c31cf748d4327	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_views.rs	launch_reviews	122c89dc6c9fe43a	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/src/documentation_showcase_views.rs	launch_reviews	13876f0a00c414fb	1
@@ -8653,7 +8619,6 @@ clippy::must_use_candidate	regen-render	crates/regen-render/src/diagram/model.rs
 clippy::must_use_candidate	regen-render	crates/regen-render/src/diagram/model.rs	Size::dimensions	f9d55adf2525345c	1
 clippy::must_use_candidate	regen-render	crates/regen-render/src/diagram/palette.rs	Dimension::field	22c5549c73619734	1
 clippy::must_use_candidate	regen-render	crates/regen-render/src/diagram/palette.rs	default_palette	6c9717aef8e891bd	1
-clippy::must_use_candidate	regen-render	crates/regen-render/src/explorer.rs	Scene::tables	e5d771d9dd0f63bd	1
 clippy::must_use_candidate	regen-render	crates/regen-render/src/explorer.rs	Scene::with_headlines	b9721a7b4392530c	1
 clippy::must_use_candidate	regen-render	crates/regen-render/src/fonts.rs	coverage	0f4e3322f4113c83	1
 clippy::must_use_candidate	regen-render	crates/regen-render/src/fonts.rs	covers	26a80fd2224ea213	1
@@ -11621,8 +11586,6 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	coverage_of	bce04a25305cbc52	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	coverage_of	f1491f80b7d1f79b	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	coverage_of	fab05f8598e036b2	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	6848a67204ff0bd8	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal	697d87e89ff6a888	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	drill_down_views_restate_native_records_and_adapter_tables	12dd205f41910061	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	drill_down_views_restate_native_records_and_adapter_tables	1a3e59bf689be5ca	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/src/documentation_showcase_tests.rs	drill_down_views_restate_native_records_and_adapter_tables	203188d628f23279	1

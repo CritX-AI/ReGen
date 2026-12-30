@@ -1669,9 +1669,9 @@ fn the_landing_fragment_fits_the_html_budget_of_one_page()
         deploy_html.contains("data-rgx-scene")
             && deploy_html.contains("Explore")
             && deploy_html.contains("element-trace.txt")
-            && deploy_html.contains("id=\"landing-showcase~level-refuse-unpinned\"")
-            && deploy_html.contains("id=\"landing-showcase~level-render-rows\"")
-            && deploy_html.contains("id=\"landing-showcase~level-rules-compose-quadlet\"")
+            && deploy_html.contains("id=\"landing-showcase~level-migrate\"")
+            && deploy_html.contains("id=\"landing-showcase~level-html-diff\"")
+            && deploy_html.contains("id=\"landing-showcase~level-quadlet\"")
     );
     // Verify the horizontal `wide` SVG fits desktop viewports cleanly without falling back to a skinny tower.
     let wide_marker = "data-rgs-arrangement=\"wide\"";
@@ -1715,7 +1715,7 @@ fn the_landing_fragment_fits_the_html_budget_of_one_page()
 }
 
 #[test]
-fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
+fn deployment_review_embeds_the_sql_mappings_and_exact_html_changes()
 -> std::result::Result<(), Box<dyn std::error::Error>> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -1727,234 +1727,78 @@ fn deployment_review_embeds_element_trace_adapter_views_and_unpinned_refusal()
     let captured = deployment::measure(&limits, &mut |path| {
         root.capture(path, Ceilings::of(&limits).attachment)
     })?;
-    let model = &captured.model;
-    assert_eq!(
-        model["explore"],
-        json!({"trace": "element-trace", "metrics": "metrics"})
-    );
-    let artifacts = model["artifacts"].as_array().ok_or("artifacts")?;
-    let find = |id: &str| artifacts.iter().find(|a| a["id"] == id).unwrap();
-    for id in [
-        "requirements",
-        "legacy-cell",
-        "compose",
-        "k8s-manifest",
-        "podman-quadlet",
-        "rebuilt-compose",
-        "service-table",
-        "cell-policy",
-        "gate-policy",
-        "edited-policy",
-        "edit-trace",
-        "release-inventory",
-        "field-trace",
-        "report",
-        "rollout-review",
-        "k8s-receipt",
-        "quadlet-receipt",
-        "rebuilt-receipt",
-        "render-coverage",
-        "report-template",
-        "render-policy",
-        "report-observations",
-        "refusal",
-        "metrics",
-        "element-trace",
-    ] {
-        assert_eq!(find(id)["id"], id);
-    }
-    let refusal: Value = serde_json::from_str(find("refusal")["content"].as_str().unwrap())?;
-    assert_eq!(refusal["code"], "sha256_pin_required");
-    assert_eq!(refusal["policy_refusal_code"], "cert_policy_unpinned_image");
-    assert_eq!(refusal["target_produced"], false);
-    let views = model["views"].as_array().ok_or("views")?;
-    for id in [
-        "k8s-manifest",
-        "podman-quadlet",
-        "reconstruct",
-        "service-table",
-        "cell-policy",
-        "release-inventory",
-        "surgical-edit",
-        "refuse-unpinned",
-        "render",
-        "render-rows",
-        "render-files",
-        "render-sources",
-        "rules-ansible-compose",
-        "rules-compose-k8s",
-        "rules-compose-quadlet",
-        "rules-quadlet-compose",
-        "rules-compose-csv",
-        "rules-compose-cert-policy",
-        "rules-compose-inventory",
-        "rules-surgical-edit",
-        "rules-template",
-    ] {
-        assert!(views.iter().any(|v| v["id"] == id), "missing view {id}");
-    }
-    let trace_bytes = captured
-        .capture_bytes("element-trace")
-        .ok_or("missing element-trace capture")?;
-    let trace: Value = serde_json::from_slice(trace_bytes)?;
-    assert_eq!(trace["listing"]["mode"], "complete");
-    let layers = trace["layers"].as_array().ok_or("layers")?;
-    for layer in layers {
-        let id = layer["id"].as_str().ok_or("layer id")?;
-        let source = captured
-            .capture_bytes(id)
-            .or_else(|| find(id)["content"].as_str().map(str::as_bytes))
-            .ok_or("layer bytes")?;
-        assert_eq!(layer["artifact"]["sha256"], sha256(source), "{id}");
-        let mut ranges = BTreeMap::new();
-        for element in layer["elements"].as_array().ok_or("elements")? {
-            let path = element["address"].as_str().ok_or("address")?;
-            if let Some(span) = element["span"].as_object() {
-                let start = span["start"].as_u64().ok_or("start")? as usize;
-                let end = span["end"].as_u64().ok_or("end")? as usize;
-                let text = std::str::from_utf8(source)?
-                    .get(start..end)
-                    .ok_or("invalid UTF-8 byte range")?;
-                if element["role"] == "value" && path.starts_with("/services/") {
-                    ranges.insert(path, (start, end, text));
-                }
-            }
-        }
-        if matches!(id, "podman-quadlet" | "k8s-manifest") {
-            let (start, end, duration) = ranges["/services/cert-gate/healthcheck/start_period"];
-            let (_, interval_end, _) = ranges["/services/cert-gate/healthcheck/interval"];
-            assert!(start >= interval_end, "{id} overlaps the interval");
-            assert_eq!(duration, if id == "k8s-manifest" { "5" } else { "5s" });
-            let line = std::str::from_utf8(&source[..end])?
-                .lines()
-                .last()
-                .ok_or("empty line")?;
-            assert!(
-                ["initialDelaySeconds", "HealthStartPeriod"]
-                    .iter()
-                    .any(|key| line.contains(key)),
-                "{id}: {line}"
-            );
-            assert_ne!(
-                ranges["/services/cert-gate/deploy/resources/limits/memory"].0,
-                ranges["/services/regen-mcp/deploy/resources/limits/memory"].0
-            );
-        }
-    }
-    let relations = model
-        .get("relations")
+    let files = captured
+        .model
+        .get("artifacts")
         .and_then(Value::as_array)
-        .ok_or("relations")?;
-    for (view, satisfied, outcome) in [
-        ("k8s-manifest", 4, "failed"),
-        ("podman-quadlet", 6, "held"),
-        ("reconstruct", 6, "held"),
-    ] {
-        let check = relations
+        .ok_or("files")?;
+    let body = |id: &str| {
+        files
             .iter()
-            .filter_map(|row| row.get("check"))
-            .find(|check| check.get("view").and_then(Value::as_str) == Some(view))
-            .ok_or("target readback")?;
+            .find(|f| f.get("id").and_then(Value::as_str) == Some(id))
+            .and_then(|f| f.get("content")?.as_str())
+            .ok_or("artifact")
+    };
+    let standard = body("service-guide")?;
+    let regulated = body("regulated-guide")?;
+    assert!(standard.contains("<table>"));
+    let added = regulated
+        .strip_prefix(standard)
+        .ok_or("shared guide changed")?;
+    assert_eq!(added.lines().count(), 7);
+    assert!(added.starts_with("<h1>PostgreSQL integration</h1>"));
+    let policy: Value = serde_json::from_str(body("policy")?)?;
+    let observations: Value = serde_json::from_str(body("deployment")?)?;
+    for (i, c) in policy
+        .get("criteria")
+        .and_then(Value::as_array)
+        .ok_or("criteria")?
+        .iter()
+        .enumerate()
+    {
+        let id = format!("REQ-{:02}", i + 1);
+        assert!(added.contains(&id) && body("reqif")?.contains(&id));
         assert_eq!(
-            check.get("measure").ok_or("measure")?,
-            &json!({"covered":satisfied,"total":6,"unit":"requirements"})
+            observations.pointer(c.get("pointer").and_then(Value::as_str).ok_or("pointer")?),
+            c.get("expected")
         );
-        assert_eq!(check.get("outcome").ok_or("outcome")?, outcome);
-        let rules = views
-            .iter()
-            .find(|row| row.get("id").and_then(Value::as_str) == Some(view))
-            .ok_or("readback view")?
-            .get("rules")
-            .and_then(Value::as_array)
-            .ok_or("rules")?;
-        assert_eq!(rules.len(), 6);
-        for (i, rule) in rules.iter().enumerate() {
-            let status = if view == "k8s-manifest" && matches!(i, 1 | 5) {
-                "conditional"
-            } else {
-                "satisfied"
-            };
-            assert!(
-                rule.get("detail")
-                    .and_then(Value::as_str)
-                    .ok_or("detail")?
-                    .starts_with(&format!("REQ-REL-{} / {status}", i + 1))
-            );
-        }
     }
-    let report = std::str::from_utf8(content(artifacts, "report")?)?;
-    assert!(report.contains("conditional — ClusterIP"));
-    assert!(report.contains("conditional — io.critx.depends-on"));
-    let reconstruction = relations
-        .iter()
-        .find(|row| row.pointer("/check/view").and_then(Value::as_str) == Some("reconstruct"))
-        .ok_or("missing reconstruction")?;
-    assert_eq!(reconstruction["from"], "podman-quadlet");
-    assert_eq!(reconstruction["to"], "rebuilt-compose");
-    assert_eq!(reconstruction["check"]["reversible"], "values");
-    assert_eq!(refusal["target_bytes"], 0);
-    let legacy = find("legacy-cell")["content"]
-        .as_str()
-        .ok_or("legacy Ansible input")?;
-    assert_eq!(
-        refusal["offset"].as_u64(),
-        legacy
-            .find("\"ghcr.io/critx-ai/critx-cert-gate:latest\"")
-            .map(|n| n as u64)
+    let trace = captured.capture_bytes("element-trace").ok_or("trace")?;
+    let scene =
+        regen_render::explorer::from_records(Some(trace), Some(body("metrics")?.as_bytes()), &[])?
+            .ok_or("scene")?;
+    scene.validate()?;
+    let step = |id: &str| scene.steps.iter().find(|s| s.id == id).ok_or("step");
+    let sql = step("migrate")?;
+    assert!(sql.rules.iter().any(|r| r.label == "REAL to float8"));
+    assert!(
+        sql.rules
+            .iter()
+            .any(|r| r.label == "Carry scalar" && r.count == 10)
     );
-    let metrics_str = find("metrics")["content"]
-        .as_str()
-        .ok_or("inline metrics")?;
-    let metrics: Value = serde_json::from_str(metrics_str)?;
-    assert_eq!(trace["metrics_sha256"], sha256(metrics_str.as_bytes()));
-    let coverage = metrics["metrics"]
-        .as_array()
-        .ok_or("metrics")?
-        .iter()
-        .find(|m| m["id"] == "coverage.scalars")
-        .ok_or("coverage")?;
-    assert_eq!(coverage["value"], 64);
-    assert_eq!(coverage["of"], 64);
+    let delta = step("html-diff")?;
     assert_eq!(
-        coverage["parts"]
-            .as_array()
-            .ok_or("coverage per layer")?
-            .len(),
+        delta
+            .links
+            .iter()
+            .filter(|l| l.state == regen_render::explorer::State::Generated)
+            .count(),
+        7
+    );
+    assert_eq!(
+        delta
+            .links
+            .iter()
+            .filter(|l| l.same.contains(&regen_render::explorer::Same::Lexeme))
+            .count(),
         6
     );
-    assert_eq!(metrics["population"]["cases"], 10);
-    assert_eq!(metrics["population"]["completed"], 9);
-    assert_eq!(metrics["population"]["refused"], 1);
-    let scene =
-        regen_render::explorer::from_records(Some(trace_bytes), Some(metrics_str.as_bytes()), &[])?
-            .ok_or("explorer scene")?;
-    scene.validate()?;
-    let refuse_step = scene
-        .steps
-        .iter()
-        .find(|step| step.id == "refuse-unpinned")
-        .ok_or("refuse-unpinned step")?;
-    assert_eq!(
-        refuse_step
-            .links
-            .iter()
-            .filter(|link| link.state == regen_render::explorer::State::Refused)
-            .count(),
-        1
-    );
-    assert!(
-        refuse_step
-            .links
-            .iter()
-            .filter(|link| link.state == regen_render::explorer::State::NotWritten)
-            .count()
-            >= 10
-    );
+    assert_eq!(step("configure")?.from.len(), 2);
     Ok(())
 }
 
 #[test]
-fn deployment_record_tracks_changed_requirements_and_rejects_an_omitted_column()
+fn deployment_record_tracks_changed_requirements_and_refuses_a_mismatched_policy()
 -> std::result::Result<(), Box<dyn std::error::Error>> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
@@ -1974,52 +1818,20 @@ fn deployment_record_tracks_changed_requirements_and_rejects_an_omitted_column()
         fs::create_dir_all(target.parent().ok_or("parent")?)?;
         fs::copy(checkout.join(path), target)?;
     }
-    // Editing only requirements.md without updating compose.yaml must fail readback verification.
-    let source = directory.0.join(requirements::INPUT);
-    let changed_req = fs::read_to_string(&source)?.replace("8443:8443/tcp", "9443:8443/tcp");
-    fs::write(&source, &changed_req)?;
-    let inputs = Inputs::default();
-    let root = InputRoot::authorize(&directory.0, &inputs)?;
-    assert!(
-        matches!(DEPLOYMENT.recorded(&root, &limits), Err(e) if e.message.contains("requirements.md changed"))
-    );
-    assert!(
-        DEPLOYMENT.record(&root, &limits).is_err(),
-        "mismatched requirements.md and compose.yaml must fail closed"
-    );
-    // Updating compose.yaml to match propagates 9443:8443/tcp to every projected target, CERT policy, and report.
-    let compose_path = directory.0.join(deployment::INPUTS[2]);
-    let changed_compose =
-        fs::read_to_string(&compose_path)?.replace("8443:8443/tcp", "9443:8443/tcp");
-    fs::write(&compose_path, changed_compose)?;
-    let inputs = Inputs::default();
-    let root = InputRoot::authorize(&directory.0, &inputs)?;
-    let (bytes, _) = DEPLOYMENT.record(&root, &limits)?;
-    let record: Value = serde_json::from_slice(&bytes)?;
-    let products = record["model"]["artifacts"].as_array().ok_or("products")?;
-    for id in [
-        "k8s-manifest",
-        "podman-quadlet",
-        "rebuilt-compose",
-        "service-table",
-        "cell-policy",
-        "field-trace",
-        "report",
-    ] {
-        let text = std::str::from_utf8(content(products, id)?)?;
-        assert!(text.contains("9443"), "{id}");
-    }
-    let template = directory.0.join(deployment::INPUTS[4]);
+    let source = directory
+        .0
+        .join(DEPLOYMENT.inputs.last().ok_or("appendix")?);
     fs::write(
-        &template,
-        fs::read_to_string(&template)?.replace("{{ row.quadlet }}", "{{ row.k8s }}"),
+        &source,
+        fs::read_to_string(&source)?.replace("verify-full", "disable"),
     )?;
     let inputs = Inputs::default();
     let root = InputRoot::authorize(&directory.0, &inputs)?;
     let error = DEPLOYMENT
         .record(&root, &limits)
-        .expect_err("missing Quadlet column");
-    assert!(error.message.contains("/rows/0/quadlet"), "{error}");
+        .err()
+        .ok_or("accepted a mismatched TLS policy")?;
+    assert!(error.message.contains("REQ-01"), "{error}");
     Ok(())
 }
 
