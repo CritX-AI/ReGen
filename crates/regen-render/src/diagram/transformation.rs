@@ -119,7 +119,7 @@ fn invalid(code: &'static str, message: impl Into<String>) -> Error {
 
 /// Inclusive capture and parse limit for generated diagram sources. As with graph
 /// products, reserve room for the decoded JSON, the projection and its rendering.
-/// Receipts use the report budget (4 MiB bounded, 16 MiB large after reservation).
+/// Each source can use up to an eighth of the product budget.
 /// Honor a caller's tighter control limit for restricted readers as well.
 #[must_use]
 pub fn input_maximum(limits: &Limits) -> u64 {
@@ -140,7 +140,7 @@ pub fn input_maximum(limits: &Limits) -> u64 {
 pub fn input_refusal(observed: u64, ceiling: u64) -> Error {
     let budget = "diagram_input_bytes";
     Error::limit(format!(
-        "diagram source: budget {budget}, observed {observed}, ceiling {ceiling} bytes. Reduce the input or use --capacity large (up to 16 MiB)."
+        "diagram source: budget {budget}, observed {observed}, ceiling {ceiling} bytes. Reduce the input or use --capacity large (up to 64 MiB)."
     )).with_refusal(regen_core::LimitRefusal {
         budget, what: "diagram source", observed, ceiling,
         unit: regen_core::Quantity::Bytes, exact: true, for_record: false,

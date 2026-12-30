@@ -150,7 +150,8 @@ impl SiteCapacity {
     pub const fn report_bytes(self) -> u64 {
         match self {
             Self::BoundedV1 | Self::BoundedV2 => 16 * 1024 * 1024,
-            Self::LargeV1 | Self::LargeV2 => 64 * 1024 * 1024,
+            Self::LargeV1 => 64 * 1024 * 1024,
+            Self::LargeV2 => 256 * 1024 * 1024,
         }
     }
     /// Accounted working memory of one build; admission, not a measured RSS.
@@ -160,13 +161,15 @@ impl SiteCapacity {
             None => self.evidence_memory_bytes(),
         }
     }
-    /// Working-memory base for complete evidence. Larger v2 site accounting
-    /// budgets admit more metadata without increasing the evidence budgets.
+    /// Working-memory base for complete evidence, independent of site metadata.
+    /// Bounded v2 keeps the original base. Large v2 uses 4 GiB of its
+    /// 16 GiB accounting limit as the base for products and provenance.
     #[must_use]
     pub const fn evidence_memory_bytes(self) -> u64 {
         match self {
             Self::BoundedV1 | Self::BoundedV2 => 256 * 1024 * 1024,
-            Self::LargeV1 | Self::LargeV2 => 1024 * 1024 * 1024,
+            Self::LargeV1 => 1024 * 1024 * 1024,
+            Self::LargeV2 => 4 * 1024 * 1024 * 1024,
         }
     }
     /// In-memory generated pages, reports and inventories; excludes streamed copies.
@@ -196,15 +199,15 @@ impl SiteCapacity {
         }
         limits
     }
-    /// Format commands use the original byte budgets, without site accounting.
-    /// The population ceiling scales with the evidence working-memory budget.
+    /// Format commands retain the v1 byte and population budgets for each name.
     #[must_use]
     pub const fn format_limits(self) -> Limits {
-        let mut limits = match self {
-            Self::BoundedV1 | Self::BoundedV2 => Self::BoundedV1.limits(),
-            Self::LargeV1 | Self::LargeV2 => Self::LargeV1.limits(),
+        let base = match self {
+            Self::BoundedV1 | Self::BoundedV2 => Self::BoundedV1,
+            Self::LargeV1 | Self::LargeV2 => Self::LargeV1,
         };
-        limits.units *= self.evidence_memory_bytes() / Self::BoundedV1.evidence_memory_bytes();
+        let mut limits = base.limits();
+        limits.units *= base.evidence_memory_bytes() / Self::BoundedV1.evidence_memory_bytes();
         limits
     }
 
@@ -515,16 +518,15 @@ mod tests {
     }
 
     #[test]
-    fn expanded_working_memory_does_not_expand_named_evidence_products() {
-        for (legacy, expanded) in [
-            (SiteCapacity::BoundedV1, SiteCapacity::BoundedV2),
-            (SiteCapacity::LargeV1, SiteCapacity::LargeV2),
+    fn only_large_v2_expands_the_named_product_budget() {
+        for (legacy, expanded, factor, bytes) in [
+            (SiteCapacity::BoundedV1, SiteCapacity::BoundedV2, 1, 32 << 20),
+            (SiteCapacity::LargeV1, SiteCapacity::LargeV2, 4, 512 << 20),
         ] {
             assert!(expanded.memory_bytes() > legacy.memory_bytes());
-            assert_eq!(
-                product_bytes(&expanded.limits()),
-                product_bytes(&legacy.limits())
-            );
+            assert_eq!(product_bytes(&expanded.limits()), bytes);
+            assert_eq!(bytes, factor * product_bytes(&legacy.limits()));
+            assert_eq!(expanded.format_limits(), legacy.format_limits());
         }
         let mut custom = SiteCapacity::BoundedV2.limits();
         custom.memory_bytes = 64 * 1024 * 1024;

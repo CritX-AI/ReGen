@@ -387,7 +387,7 @@ selection is read from data.
 --capacity bounded (regen.site-capacity.bounded/2): 16,384 generated files,
 65,536 captured sources and 65,536 copies; 16 MiB for site reports.
 --capacity large (regen.site-capacity.large/2): 262,144 generated files,
-1,048,576 captured sources and 1,048,576 copies; 64 MiB for site reports.
+1,048,576 captured sources and 1,048,576 copies. Site reports share 256 MiB.
 Sites and previews default to bounded; documentation, docs-dev and editor-session
 default to large. regen-site.json (of a documentation
 build with --evidence complete, or in a complete site record) records the
@@ -419,7 +419,7 @@ Press Enter for a graceful stop. --ticks bounds runs; --json streams native even
 Graph requires the optional graph feature. It composes the ordinary graph provider
 and installs index.html, filtered.html, graph.svg, graph-data.json and regen-graph.json.
 The input graph is admitted under the capacity's product bound (4 MiB bounded,
-16 MiB large), like each product. Every product is measured before any is
+64 MiB large), like each product. Every product is measured before any is
 produced; a drawing the capacity cannot hold is refused, naming the capacity
 that would admit it.
 It defaults to all occurrences and no path. Repeat --select ID for multiple
@@ -2292,7 +2292,7 @@ fn failure_document(
             &mut document,
             "next",
             serde_json::json!({
-                "action":"reduce_input", "message":"Reduce the input or use --capacity large (up to 16 MiB)."
+                "action":"reduce_input", "message":"Reduce the input or use --capacity large (up to 64 MiB)."
             }),
         );
     }

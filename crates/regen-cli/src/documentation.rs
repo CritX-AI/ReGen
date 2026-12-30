@@ -52,12 +52,8 @@ mod spans;
 mod svg;
 
 const ADAPTER: &str = "regen-docs-markdown/1";
-/// The builder's per-input ceilings under the selected limits. Each is a fixed
-/// share of the capacity's product bytes (`memory_bytes / 8`, everything one
-/// build holds): one Markdown source and one attachment 1/32, one page's
-/// normalized body and its JSON record 1/16. The bounded capacity keeps the
-/// values the builder always had; the large capacity, the default of the
-/// documentation commands, admits four times as much.
+/// The builder bounds each Markdown source and attachment at 1/32 of the
+/// product budget and each normalized body and its JSON record at 1/16.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Ceilings {
     markdown: u64,
@@ -6216,6 +6212,14 @@ mod tests {
                 normalized: 8_388_608
             }
         );
+        assert_eq!(
+            Ceilings::of(&SiteCapacity::LargeV2.limits()),
+            Ceilings {
+                markdown: 16_777_216,
+                attachment: 16_777_216,
+                normalized: 33_554_432
+            }
+        );
     }
     #[test]
     fn footer_notice_limit_applies_before_and_after_escaping()
@@ -6290,7 +6294,7 @@ mod tests {
             "README.md",
             "large.webm",
             "ceiling of 1048576 bytes",
-            "the large capacity admits up to 4194304 bytes (--capacity large)",
+            "the large capacity admits up to 16777216 bytes (--capacity large)",
         ] {
             assert!(error.message.contains(part), "{part}: {}", error.message);
         }
@@ -6302,7 +6306,7 @@ mod tests {
             large
         );
         // Above the large ceiling no named capacity admits it.
-        let larger = vec![0u8; 4_194_304 + 1];
+        let larger = vec![0u8; 16_777_216 + 1];
         let (directory, args) = generic_consumer(
             "[Larger](larger.webm)\n",
             &[("larger.webm", larger.as_slice())],
