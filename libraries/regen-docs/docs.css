@@ -189,9 +189,15 @@ article > p:has(> a[href$="/releases/latest"] > strong) {
 }
 :is(.guide-svg-embed, .guide-lightbox) text { -webkit-user-select: text; user-select: text; cursor: text; }
 .guide-svg-embed[data-theme-variant="dark"] { display: none; }
+/* The guide resolves local screenshots to file paths without GitHub's theme fragments. */
+article > p:has(> img[src*="/assets/screenshots/"]) { max-width: none; }
+article img[src*="/assets/screenshots/"][src$="-light.png"] { display: block; margin-inline: auto; }
+article img[src*="/assets/screenshots/"][src$="-dark.png"] { display: none; }
 @media screen and (forced-colors: none) {
   :root[data-theme="dark"] .guide-svg-embed[data-theme-variant="dark"] { display: grid; }
   :root[data-theme="dark"] .guide-svg-embed[data-theme-variant="light"] { display: none; }
+  :root[data-theme="dark"] article img[src*="/assets/screenshots/"][src$="-dark.png"] { display: block; margin-inline: auto; }
+  :root[data-theme="dark"] article img[src*="/assets/screenshots/"][src$="-light.png"] { display: none; }
 }
 .guide-lightbox {
   box-sizing: border-box; inline-size: min(96vw, 110rem); max-block-size: 94vh; overflow: auto;

@@ -125,6 +125,9 @@ Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same val
 
 Open `explored/explore.html` offline. In the top bar, enter `9007199254740993` in **Find…** and select `number` under **Input**. **Element trace** shows the rule on each link. Follow **number → integer** into TOML and **integer → number** back to JSON. **Reconstruct** checks that the values returned. Converting the rebuilt JSON again reproduces the TOML byte for byte. [Follow the path to its source bytes](https://regen.critx.ai/guide/trace/).
 
+![Interactive chain overview and element trace in explore.html](assets/screenshots/chain-explorer-light.png#gh-light-mode-only)
+![Interactive chain overview and element trace in explore.html](assets/screenshots/chain-explorer-dark.png#gh-dark-mode-only)
+
 [![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-light.svg#gh-light-mode-only)](assets/readme/number-trace-light.svg)
 [![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-dark.svg#gh-dark-mode-only)](assets/readme/number-trace-dark.svg)
 

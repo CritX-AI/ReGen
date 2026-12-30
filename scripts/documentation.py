@@ -38,7 +38,7 @@ MAX_FILES = 65536
 MAX_FILE = 64 * 1024 * 1024
 MAX_TOTAL = 1024 * 1024 * 1024
 MAX_SOURCE = 256 * 1024 * 1024
-SOURCE_DIRS = ("assets/readme", "libraries", "crates", "extensions", "providers/site-images", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github", "proofs/lean/assessment")
+SOURCE_DIRS = ("assets/readme", "assets/screenshots", "libraries", "crates", "extensions", "providers/site-images", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github", "proofs/lean/assessment")
 SOURCE_FILES = ("regen.project.json", "assurance-case.json", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", ".gitignore") + tuple(f"assets/brand/{name}" for name in BRAND_FILES)
 # Sn62 cites the public starter exercise, not the rest of the CI workspace.
 SOURCE_FILES += ("ci/starters.py",)
