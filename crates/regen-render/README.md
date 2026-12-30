@@ -175,15 +175,11 @@ article. If browser full screen is unavailable, the figure fills the viewport.
 ## Coverage explorer
 
 `regen_render::explorer` (feature `diagram`) opens on **Chain overview**.
-Choose **Step coverage** for counts and outcomes at each step, or **Element
-trace** to follow recorded links across artifacts. The trace groups elements by
-container, including its members, and shows rules on the links. Read step
-verdicts at the step heads, not in the link key. **Text view** lists the drawing.
+**Chain overview** places artifacts by rank and lane. Left and Right follow connected steps. Up and Down change lanes. Press Enter on a file to browse its elements or on a joint to compare adjacent representations. The inspector shows the selected step’s metrics and rules. Left and Right on a selected element follow its counterparts. Choose a branch with Up or Down and Enter.
 
-An article shows up to 16 individual elements and 12 link bundles before
-folding. [Full screen](#full-screen) shows up to 32 of each, with at most six
-bundles per step. Select a fold to follow the remaining links. **Details**
-opens the selected path below a narrow board.
+**Element trace** follows recorded links across files. **Find…** matches names, addresses, text and identifiers. **Coverage & exclusions** groups measured units and declared ends by step. **Differences** compares paired values and classes and lists structural additions and endings. Escape or Backspace leaves one level. Home returns to the graph.
+
+The comparison displays up to 60 elements per file at once. Following a link brings both endpoints into view. An optional `span` on a cell gives the byte offsets `start` (inclusive) and `end` (exclusive) in the artifact.
 
 ### Build a scene from trace and metrics records
 
@@ -221,30 +217,9 @@ Hover, tap or focus a group for the explanation; use Up and Down to move
 between rows and Escape to dismiss it. **Producer only** identifies a result
 the host did not recheck. **Declared** identifies supplied data.
 
-Choose a step below the board to filter the views. The trace keeps the path
-and marks that step. Select **All** or press the step again to clear the filter.
-Press an outcome in the key to highlight it. **More tools** holds controls
-that do not fit beside the tabs. In a short frame it also holds the step row,
-key and selection; pressed icons in the bar clear each active choice.
+Select **All steps** to clear a filter in **Coverage & exclusions** or **Differences**. Select a reason to see the affected elements. An element can end in one projection and continue into another. The inspector lists its endings and links to every recorded counterpart.
 
-Select an item for its card and **Details** for the recorded path, conditions
-or measures. Open a joint to compare the step on facing pages or a file to
-browse its containers. The scene identifies sampled or grouped listings. In
-a large container the index shows the current window among its direct members.
-
-| To navigate | Action |
-| --- | --- |
-| Page through members | Brackets [ and ], or comma and period |
-| Visit and open entries | Up and Down, then Enter |
-| Follow recorded links | Left and Right, select a highlighted counterpart or choose a branch |
-| Return to a parent | **Up**, Escape or Backspace |
-| Return to a specific level | Select its frame or path name; **Enclosing levels** lists folded names and Escape closes that list first |
-| Return to the opening overview | Home |
-
-Press the overview before using the wheel or a pinch to enter and leave.
-An element carried into the last file stays there without a forward control
-or end plate. If the record says an element ended at a step, a plate gives
-the outcome, step and recorded rule or reason. Other branches remain available.
+Press the overview to engage the drawing. Drag to pan, pinch or use Alt with the wheel to zoom, and choose **Fit diagram** to restore the full view.
 
 ### Hosting the explorer
 
@@ -275,19 +250,10 @@ A part is stable within its scene. Store it as an opaque string and pass it
 back unchanged. `''` opens the unfiltered overview. An unknown part also
 shows the overview. The last `rgx-change` reports the part actually shown.
 
-- `step:<id>` selects a step, `step:<id>:<rule index>` its rule, and
-  `step:<id>:outcome:<section>:<state>` a spine outcome with Details open.
-- `file:<id>` opens a file and `container:<id>` opens a container.
-  `element:<id>` selects a member there with its recorded ending, if any.
-  A bare element ID opens its trace instead; `view ` distinguishes a place
-  that matches a bare ID.
-- `question:<key>` opens `account`, `omitted`, `difference`, `rules`, `trace`
-  or `find`. Trace and find require element records. Append `|<place>` to
-  restore a recorded selection. An inspection without its own address reopens
-  the question, including the element on a trace.
-- `card:<selection>|<page>` keeps a page open with another card or no card.
-- `filter:<id>` restores a step filter. Append `|` and the place within it
-  to restore both. An empty filter ID means all steps.
+- `step:<id>` opens a comparison. `step:<id>:<rule index>` opens its rule in the inspector.
+- `file:<id>` opens a file. `element:<id>` selects an element there. A bare element ID opens its trace. The prefix `view ` distinguishes a place that matches a bare ID.
+- `question:trace`, `question:account` and `question:difference` open the other three views. `question:omitted` opens the accounting view with **Exclusions and omissions** selected. The earlier keys `find` and `rules` lead to the trace and step inspector.
+- `filter:<step id>|question:<key>` limits the accounting or difference view to a step.
 
 Listen on the root for three bubbling events. Each carries `{part}` in
 `event.detail`, in the same form `open` accepts. `rgx-open` fires after
@@ -306,16 +272,9 @@ By default the component replaces the fragment with
 `#<root id>~explore[~<encoded part>]`. A mounted root follows that address on
 arrival, Back, Forward and reload, and closes when the page moves to another fragment. On a page where the host routes any explorer, give every root `data-rgx-address="host"`. With `data-rgx-address="host"` it neither
 reads nor writes the address: the host calls `open(part)` or `close()` from
-its own route. Escape exits full screen first, then steps out of the current
-tool, container, pose or question drill-down; at the top it closes. Do not
-capture Escape. An unused Escape bubbles to the page.
+its own route. Escape steps out of the selected element, the open file or comparison and finally the explorer. An unused Escape bubbles to the page.
 
-When the frame covers the viewport the explorer contains focus and makes
-the surroundings inert until it returns. Size the root, not the dialog.
-**Explore** opens the comparison for a single step, or resumes the reader’s place in a longer chain. The top level reports `part: ''` in either case. Opening a part or returning home keeps the reader’s choice of Text view.
-Apart from the documented entry, do not query, style or observe controls inside the root.
-`root.rgxExplorer.camera.homed` remains available to read: it is false during
-a held look-around and true again when the view recentres.
+When the frame covers the viewport the explorer contains focus and makes the surroundings inert until it returns. Size the root. `open('')` restores the overview. `root.rgxExplorer.camera.homed` reports whether the drawing is fitted to the frame.
 
 ### Inspect a generated scene
 

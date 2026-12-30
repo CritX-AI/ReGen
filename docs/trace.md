@@ -13,7 +13,7 @@ The [catalog](../examples/documentation/showcase/value-trace/catalog.yaml) lists
 
 1. Open [Render](#doc-showcase-1~level-render) and inspect the source line and byte ranges for each cell under **Stage information**. Choose **Explore**, then **Element trace**. In **Find an element**, search for `catalog[1].count`. Select the cell in **Summary table** for entry `B24`.
 2. Follow the `{{ item.count }}` lookup back to `/catalog/1/count` in **Catalog JSON**. The integer on line 7 of the YAML supplied this value. The other `12` came from line 4.
-3. At the JSON branch, follow the same occurrence into **Catalog TOML**. **Rule use** identifies the conversion from integer to number on input and from number to integer on output.
+3. At the JSON branch, follow the same occurrence into **Catalog TOML**. The step inspector identifies the conversion from integer to number on input and from number to integer on output.
 
 The [element trace](../examples/documentation/showcase/value-trace/showcase-trace.json) records these UTF-8 byte ranges. Each range starts at zero-based offset `start` and ends just before `end`.
 
@@ -38,45 +38,32 @@ regen measure --from json --to toml --input input.json --output explored \
 Convert: … 9 of 16 rules exercised. Installed explored/regen-metrics.json and regen-trace.json and explore.html. Evidence none from the default: no record kept.
 ```
 
-Open `explored/explore.html` offline. In **Chain overview**, open **Input**, **Output** or **Reconstruction** to browse the file. Select a joint between files to compare a step. The step row shows `Convert 8/8` and `Reconstruct 8/8`. ReGen checks value coverage and fidelity separately in each direction. To check whether **Reconstruct** is reversible byte for byte, ReGen converts the rebuilt JSON to TOML and compares it with the first TOML output.
+Open `explored/explore.html` offline. In **Chain overview**, open **Input**, **Output** or **Reconstruction** to browse the file. Select a joint between files to compare a step. The joints show `Convert 8/8` and `Reconstruct 8/8`. ReGen checks value coverage and fidelity separately in each direction. To check whether **Reconstruct** is reversible byte for byte, ReGen converts the rebuilt JSON to TOML and compares it with the first TOML output.
 
 With `--candidate --inverse`, ReGen checks the inverse on the supplied output but does not rerun the forward conversion. With `--inverse-candidate`, ReGen compares the supplied reconstruction with the original input. The metrics record that comparison; the trace has no executed inverse step.
 
-A tile identifies an element and shows its value or member count. Ribbons connect counterparts or show where a path ends. Bands and index ticks mark outcomes at the compared step, or the next step when browsing a file. A plain tick means no listed link at this step. The last rows group punctuation and spacing.
-
-For a large container, select a position in the index or move the window with `[` and `]` or comma and period. Choose **Up** for the parent, or select a name in the path. **Enclosing levels** lists folded names.
+Each row shows the element name, kind and recorded text. In a step comparison, lines connect counterparts. Select a rule badge to inspect its applications. Use **Previous** and **Next** to page through large files.
 
 ### Follow one element
 
-Select `number` in its container. **Details** shows each step:
-
-```text
-Input: number (number), starts here
-Output: number (integer), carried by number → integer (Convert), unchanged: value, class, address, lexeme
-Reconstruction: number (number), carried by integer → number (Reconstruct), unchanged: value, class, address, lexeme
-```
-
-The JSON number became a TOML integer and returned as a JSON number. At each step, the digits and address stayed the same. Press Right to follow the selected value and Left to return. **Copy path** copies the list.
+Enter `/number` in **Find…** and choose the input value. **Element trace** lists both conversions, with the addresses, byte spans and rule on each link. The JSON number becomes a TOML integer and returns as a JSON number. The digits and address stay the same. **Copy path** copies the sequence of linked identifiers.
 
 Run the same measurement on the [multiline input.json](../examples/documentation/input.json). In `regen-trace.json`, the value at `/number` occupies bytes 29–45 in the input and 28–44 in the output, with the end offset excluded.
 
 ### Change the view
 
-A one-step chain opens on its comparison. Longer chains open unfolded. Hover or use the arrow keys to visit a file cover and read the measured breakdown. Check the unit before comparing counts. The catalog conversions count typed values, including names and containers. Render measures the six scalar values that supply the table cells.
+**Chain overview** places artifacts by stage and branch. Select a joint to see the source and target side by side. The inspector lists step metrics and separates exercised rules from unused rules. Check each metric’s unit before comparing counts.
 
 | Control | Action |
 | --- | --- |
-| **Rule names** | Shows rule names on a selected path, or a rule count to open at a step |
-| **Measures** | Shows the recorded headline measures |
-| Wheel over a detail view | Scrolls within the view. Press the board first, then use Alt with the wheel to zoom. |
-| **Enter** | Opens the file or focused entry |
-| Backspace in the drawing | Steps back to the parent, then to the overview |
-| Outcome in the key | Highlights links with that outcome; press again to clear |
-| Step below the board | Filters **Step coverage**, **Exclusions and omissions**, **Rule use**, **Differences** and **Chain overview**; marks the selected step on **Element trace** |
+| Left and Right | Follow a connection upstream or downstream, including diagonal connections. |
+| Up and Down | Change lanes in the overview or move between elements in a file. |
+| Enter | Open the selected file or step. On an element, open its trace. |
+| Left or Right on an element | Jump to its counterpart. For several matches, choose one with Up or Down and press Enter. |
+| Escape or Backspace | Leave the selection, then the comparison or file, then the explorer. |
+| Home | Return to the full overview. |
 
-In **Chain overview**, press the drawing to zoom with the wheel or pinch. Drag to turn the chain. Up and Down visit entries. Left and Right follow a selected link; at a branch, choose a destination with Up or Down and press Enter. Where a path ends early, read the outcome, step and rule or reason. Other branches can continue.
-
-Home restores the opening view. **Close** returns to the lineage. Copy the address to reopen the same view, file, container, selection or step.
+Drag to pan. Use the zoom buttons or pinch to change the scale. **Fit diagram** shows all branches. **Coverage & exclusions** shows the measured source, carried units, declared ends and units outside scope. **Differences** compares paired values and lists additions and endings. Copy the page address to reopen a selection.
 
 ## Find its bytes
 

@@ -30,12 +30,12 @@ In the larger example above, select **Convert** for forward counts, **Reconstruc
 
 | View | What to check |
 | --- | --- |
-| **Measures** | Hover, tap or focus the three symbols for basis, scope and checker. **Producer only** means the measuring host did not recheck the result. |
-| **Step coverage** | Each row measures its own source on a common count scale. Select a segment for elements or scope. Counts to the right cover units outside the source and units the step wrote. |
-| **Exclusions and omissions** | Compare bars only within one step and unit. A dash means no matching end in the listing, not a guarantee of no loss. |
-| **Differences** | Compare text and kind at both ends of a rule. A changed spelling can preserve the value. A missing comparison is not a mismatch; a total cannot identify which value changed. |
+| **Chain overview** | Select a step and open its metrics. Each measure identifies its basis, scope and checker. |
+| **Element trace** | Find a value by name, address or text and follow its recorded links. |
+| **Coverage & exclusions** | Compare each carried count with its measured source. Filter by **Exclusions and omissions** to inspect declared reasons and affected elements. |
+| **Differences** | Compare text and kind at both ends of a rule. A changed spelling can preserve the value. |
 
-Use [Element trace or Chain overview](trace.md) to follow one value. In a short frame, **More tools** opens the steps, key and selection.
+Use [the keyboard controls](trace.md#change-the-view) to move between adjacent files.
 
 ### Restored to the byte
 

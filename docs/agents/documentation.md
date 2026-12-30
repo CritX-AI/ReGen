@@ -44,13 +44,9 @@ To offer **Explore**, add the optional root member `explore`. Its `trace` and `m
 
 ### Read a chain or follow a value
 
-**Chain overview** opens a comparison for one step or unfolds a longer chain. Press a joint to compare a step or a file to browse its containers. Choose **Up** for the parent, an enclosing frame or a name in the path. **Enclosing levels** lists names folded into a narrow path. An ending value stays on its last page beside the outcome and recorded rule or reason.
+**Chain overview** places artifacts by rank and lane. Left and Right follow connected steps. Up and Down change lanes. Press Enter on a file to browse its elements or on a joint to compare adjacent representations. The inspector shows the selected step’s metrics and rules. Left and Right on a selected element follow its counterparts. Choose a branch with Up or Down and Enter.
 
-- **Step coverage** counts measured units by outcome. **Exclusions and omissions** separates declared ends of the measured source from units outside it. Compare bars only within one step and one unit.
-- **Element trace** connects listed elements across artifacts. Start from an element address or find a starting point by file. A narrow frame shows the path vertically. Choose **Details** to open it below the board. Listed links do not count rule applications.
-- Step badges filter the boards. A trace keeps its path and marks the selected step instead. A key entry highlights an outcome without navigating. **Details** opens the long record. **More tools** holds tools that do not fit beside the tabs. In short frames, pressed icons clear the active step, highlight and selection; **More tools** opens their full rows.
-
-Use Up and Down to visit entries, Enter to open one, Left and Right to follow a selected value, Backspace to step out and Home to return to the opening overview. **Text view** keeps selected groups in reading order.
+**Element trace** follows recorded links across files. **Find…** matches names, addresses, text and identifiers. **Coverage & exclusions** groups measured units and declared ends by step. **Differences** compares paired values and classes and lists structural additions and endings. Escape or Backspace leaves one level. Home returns to the graph.
 
 ## Hosting the explorer
 
@@ -72,11 +68,10 @@ close icon.
 
 A part is stable within its scene. Store it as an opaque string and pass it back unchanged to restore the selection. To open a specific place, use these forms:
 
-- `''` opens the unfiltered overview. `step:<id>` selects a step, `step:<id>:<rule index>` its rule and `step:<id>:outcome:<section>:<state>` a spine outcome with **Details** open.
-- `file:<id>` opens a file and `container:<id>` opens a container. `element:<id>` selects a member there with its recorded ending, if any. A bare element ID opens its trace instead. Use `view ` to distinguish a place that matches a bare ID.
-- `question:<key>` opens `account`, `omitted`, `difference`, `rules`, `trace` or `find`. Append `|<place>` to restore a recorded selection. A board inspection without its own address reopens the question, including the element on a trace. Trace and find require element records.
-- `card:<selection>|<page>` keeps a page open with a different card or no card.
-- `filter:<id>` restores a step filter. Append `|` and a place to navigate within it. An empty filter ID means all steps.
+- `step:<id>` opens a comparison. `step:<id>:<rule index>` opens its rule in the inspector.
+- `file:<id>` opens a file. `element:<id>` selects an element there. A bare element ID opens its trace. The prefix `view ` distinguishes a place that matches a bare ID.
+- `question:trace`, `question:account` and `question:difference` open the other three views. `question:omitted` opens the accounting view with **Exclusions and omissions** selected. The earlier keys `find` and `rules` lead to the trace and step inspector.
+- `filter:<step id>|question:<key>` limits the accounting or difference view to a step.
 
 A part that names nothing in the scene opens the overview. The last `rgx-change` always reports the part shown.
 
@@ -95,11 +90,8 @@ A part that names nothing in the scene opens the overview. The last `rgx-change`
   `#<root id>~explore[~<encoded part>]`. While mounted, it follows arrivals,
   Back, Forward and reload, and closes when the page moves to another fragment. On a page where the host routes any explorer, give every root `data-rgx-address="host"`. With `data-rgx-address="host"` it never reads or
   writes the address. The host calls `open(part)` or `close()` from its route.
-- Leave Escape to the explorer. It exits full screen first, steps out of a
-  tool, container, pose or question drill-down, then closes at the top level.
-  Only unused Escapes bubble. A viewport-sized explorer supplies modal
-  semantics, contains focus and makes its surroundings inert.
-- **Explore** opens the comparison in a one-step scene and resumes the reader’s place in a longer chain. `open('')` returns either scene to its opening overview; its part is `''`. `root.rgxExplorer.camera.homed` is false during a held look-around and true after recentering.
+- Leave Escape to the explorer. A viewport-sized explorer contains focus and makes its surroundings inert.
+- `open('')` returns to the overview. `root.rgxExplorer.camera.homed` records whether the drawing is fitted to the frame.
 
 Use this interface rather than inspecting, observing or styling the dialog or its contents.
 
@@ -135,14 +127,12 @@ A per-generation cache shares the static case across pages. After editing an inp
 
 ## Stage checks
 
-The landing page and the deployment and report chapters use [deployment-review](../deployment.md#from-legacy-ansible-to-multi-target-deployment). Its inputs include `legacy-cell.ansible.yaml`, `requirements.md`, `compose.yaml`, `gate-policy.toml`, `deployment-report.html`, and `render-policy.json`.
+The landing page and the deployment and report chapters use [deployment-review](../deployment.md#from-local-storage-to-postgresql). The recorder reads `local-pod.json`, `local-schema.sqlite.sql`, `service-guide.md` and `regulated.rst`.
 
-- `refuse-unpinned` records `sha256_pin_required` at the byte offset of the mutable `cert-gate:latest` image. The refusal produces no target bytes.
-- `workload_spec::project_spec` projects the pinned Compose stack to Kubernetes YAML and Podman Quadlet. The Kubernetes deployment satisfies four of the six requirements. External access to the ClusterIP service and enforcement of startup and restart conditions remain conditional.
-- `reconstruct` reads the generated Quadlet units back into Compose. The comparison covers all three services and both health gates. The CSV exchange independently checks the service values through `compose-to-csv-checked` and `csv-to-compose-checked`.
-- `cell-policy` compares the derived CERT policies. `release-inventory` identifies the 14 deliverables in the verification cell by key, length and SHA-256.
-- `surgical-edit` replaces `/operator_contact` with a salted commitment in `gate-policy.toml` and verifies byte-exact restoration with the private openings.
-- `field-trace` connects requirement IDs to the generated fields. The report groups the measured results under `render-rows`, `render-files`, and `render-sources`. **Explore** reads `element-trace.txt` and the bound metrics on the landing, deployment, and report pages.
+- The SQL codecs read both dumps and the SQLite return. The recorder compares the typed rows and schema on return and connects native types by column address.
+- `workload_spec::project_spec` projects the local Pod to Compose. The recorder replaces the SQLite mount with a PostgreSQL connection and binds the converted schema digest. It projects the result to Kubernetes and Quadlet and reads all three manifests. `deployment.txt` records the resulting settings and file digests.
+- The CommonMark reader converts each shared block to HTML and reStructuredText. The pipe table passes through the checked HTML reader on the way to RST. The recorder appends the Sphinx-Needs specification and exports its six requirements to ReqIF and CERT policy. It compares the returned appendix with its input and checks every policy pointer against the manifest observations.
+- The input to the RST-to-HTML converter includes the six requirement bodies. The recorder compares the emitted HTML blocks byte for byte with the standard edition. `html-comparison.txt` lists both sets of offsets and the additions. **Explore** reads the links in `element-trace.txt` and the bound metrics.
 
 The conversion, verification, trace and getting-started chapters retain `document-engine` to teach a different question: what survives a JSON-to-TOML round trip? Its two branches consume the same reconstructed bytes.
 
