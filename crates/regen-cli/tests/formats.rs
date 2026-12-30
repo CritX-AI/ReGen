@@ -434,6 +434,74 @@ fn gsn_installs_one_bound_book_and_preserves_it_on_refusal()
 
 #[cfg(feature = "diagram")]
 #[test]
+fn gsn_shortens_the_description_but_retains_and_validates_every_citation()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    let run = |cites: &[Value]| {
+        let case = json!({
+            "format":"critx.assurance-case/2",
+            "case":{"id":"top","title":"Recorder","subject":"Temperature","root_goal":"G1",
+                "revision":{"number":1,"predecessor_sha256":null},"modules":[]},
+            "nodes":[
+                {"id":"G1","kind":"goal","statement":"The recorder meets the specification.",
+                 "claim_kind":"design_goal","status":"not_run","undeveloped":true,"uninstantiated":false},
+                {"id":"C1","kind":"context","statement":"Applicable specifications.",
+                 "status":"supported","undeveloped":false,"uninstantiated":false,"cites":cites}
+            ],
+            "links":[{"id":"L1","kind":"in_context_of","from":"G1","to":"C1"}],
+            "authority_boundary":{"domain_acceptance":false,"external_authority":false}
+        }).to_string();
+        let set = json!({"format":"critx.assurance-set/1","root":"top","cases":[{
+            "id":"top","key":"case.json","byte_len":case.len(),"sha256":regen_core::sha256(case.as_bytes())
+        }]});
+        dir.write("case.json", case.as_bytes());
+        dir.write("set.json", set.to_string().as_bytes());
+        dir.run(
+            "gsn",
+            &[
+                "--input",
+                "set.json",
+                "--source",
+                "case.json=case.json",
+                "--output",
+                "out",
+                "--json",
+            ],
+        )
+    };
+    let digest = format!("sha256:{}", regen_core::sha256(b"specification"));
+    let mut cites: Vec<_> = (0..60)
+        .map(|i| json!({"path":format!("spec/file-{i}.txt"),"sha256":digest}))
+        .collect();
+    success(run(&cites));
+    let files = dir.files("out");
+    let book: Value = serde_json::from_slice(files.get("diagram-data.json").ok_or("book")?)?;
+    let description = book
+        .pointer("/views/0/nodes/1/description")
+        .and_then(Value::as_str)
+        .ok_or("context description")?;
+    assert_eq!(description.chars().count(), 4096);
+    assert!(description.ends_with('…'));
+    let trace: Value = serde_json::from_slice(files.get("trace.json").ok_or("trace")?)?;
+    assert_eq!(
+        trace.get("losses"),
+        Some(&json!([{"view":"top-v1","node":"C1","field":"description","reason":"shortened"}]))
+    );
+    assert_eq!(
+        trace.pointer("/cases/0/mapping/nodes/1/cites"),
+        Some(&json!(cites))
+    );
+
+    *cites.last_mut().ok_or("last citation")? = json!({"path":"../escape","sha256":digest});
+    let refused = run(&cites);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&refused.stdout).contains("citation leaves the set directory"));
+    assert_eq!(dir.files("out"), files);
+    Ok(())
+}
+
+#[cfg(feature = "diagram")]
+#[test]
 fn diagram_exchange_binds_the_original_and_commits_only_valid_results()
 -> Result<(), Box<dyn std::error::Error>> {
     let dir = Directory::new();
