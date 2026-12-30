@@ -484,7 +484,9 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       if (record.dataset.rgsOutcome !== 'unchecked') { const said = document.createElement('span'); said.className = 'rgs-assessed';
         said.textContent = [record.querySelector('.rgs-line .rgs-word'), record.querySelector('.rgs-assessed')].filter(Boolean).map(part => part.textContent).join('. '); text.append(said); }
       const omitted = record.querySelector('.rgs-omitted'); if (omitted) { const less = document.createElement('span'); less.className = 'rgs-omitted'; less.textContent = omitted.textContent; text.append(less); }
-      told.dataset.rgsOutcome = record.dataset.rgsOutcome; told.replaceChildren(...[title.querySelector('svg')?.cloneNode(true)].filter(Boolean), text);
+      told.dataset.rgsOutcome = record.dataset.rgsOutcome;
+      told.toggleAttribute('data-rgs-partial', record.hasAttribute('data-rgs-partial'));
+      told.replaceChildren(...[title.querySelector('svg')?.cloneNode(true)].filter(Boolean), text);
       over.setAttribute('aria-label', top ? top.dataset.rgsTitle : title.textContent); root.toggleAttribute('data-rgs-inside', !!top);
       if (top) { tell(top); roveRules(top); }
       history.replaceState(history.state, '', top ? `#${encodeURIComponent(top.id)}` : location.pathname + location.search);
