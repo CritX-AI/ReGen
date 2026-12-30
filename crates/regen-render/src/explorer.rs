@@ -13,7 +13,7 @@
 //! and nothing can be traced. Every count comes from a record; the one sum made
 //! here is the count of a closed row that stands for several listed ends.
 use super::icons;
-use regen_core::{Error, Result};
+use regen_core::{Error, NeverCancel, Result, contracts::Limits};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -474,7 +474,7 @@ impl Scene {
                 || !text(&layer.label, 120)
                 || !loose(&layer.unit, 40)
                 || layer.rank > 31
-                || layer.lane.abs() > 15
+                || layer.lane.unsigned_abs() > 15
                 || layer.cells.len() > 8192
                 || (!self.tracing && !layer.cells.is_empty())
             {
@@ -1292,6 +1292,7 @@ fn above(taken: &mut BTreeSet<(u32, i32)>, rank: u32) -> (u32, i32) {
 
 /// The scene of the records a showcase names under `explore`: a trace with or
 /// without metrics, or metrics alone. `None` where it names neither.
+/// Each record admits up to 4 MiB, 64 levels of nesting and 1,000,000 JSON values.
 pub fn from_records(
     trace: Option<&[u8]>,
     metrics: Option<&[u8]>,
@@ -1315,6 +1316,12 @@ pub(super) fn from_records_with_html(
     checks: &[Check],
     html: &BTreeMap<&str, &str>,
 ) -> Result<Option<Scene>> {
+    // Check both records, including fields serde will skip, before allocating either model.
+    let mut limits = Limits::bounded();
+    limits.input_resource_bytes = super::diagram::transformation::input_maximum(&limits);
+    for bytes in [trace, metrics].into_iter().flatten() {
+        regen_formats::json::check(bytes, &limits, &NeverCancel)?;
+    }
     let bad = |error: serde_json::Error| refuse(error.to_string());
     let (mut title, mut records, mut headlines, mut whole) =
         (String::new(), Vec::new(), BTreeMap::new(), Vec::new());
@@ -1780,7 +1787,8 @@ pub(super) fn from_records_with_html(
                         count: members
                             .iter()
                             .map(|&index| terminals[index].count)
-                            .sum::<u64>()
+                            .try_fold(0u64, u64::checked_add)
+                            .ok_or_else(|| refuse("terminal unit counts exceed u64"))?
                             .max(1),
                         address: None,
                         text: None,
