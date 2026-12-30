@@ -875,9 +875,17 @@ fn workload(file: &mut File, format: SpecFormat, digest: &str) -> Result<Option<
             "check the {format:?} PostgreSQL endpoint, TLS, image pins and migration digest"
         )));
     }
-    Ok(Some(
-        json!({"transport":setting("PGSSLMODE")?,"database":"internal","images":"sha256","execution":"nonroot-readonly","migration":"verified","audit_days":setting("AUDIT_DAYS")?.parse::<u32>().map_err(|e|bad(format!("expected an audit day count: {e}")))?}),
-    ))
+    let days = setting("AUDIT_DAYS")?
+        .parse::<u32>()
+        .map_err(|e| bad(format!("expected an audit day count: {e}")))?;
+    Ok(Some(json!({
+        "transport":setting("PGSSLMODE")?,
+        "database":"internal",
+        "images":"sha256",
+        "execution":"nonroot-readonly",
+        "migration":"verified",
+        "audit_days":days
+    })))
 }
 
 pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
@@ -933,14 +941,20 @@ pub(super) fn measure(limits: &Limits, read: &mut Reader<'_>) -> Result<Case> {
         "application/sql",
         &back.bytes,
     )?);
-    study.connect(Route{
-id:"migrate",
-label:"Migrate",
-adapter:"sql-sqlite-to-pg",
-summary:"Compare declared column types, keys and seed cells. The inverse restores column affinities, nullability, constraints and typed rows.",
-exclude:None,
-roundtrip:Some(reversibility(sqlite.bytes==back.bytes,true))
-},&sqlite,None,&pg)?;
+    study.connect(
+        Route {
+            id: "migrate",
+            label: "Migrate",
+            adapter: "sql-sqlite-to-pg",
+            summary: "Compare declared column types, keys and seed cells. The inverse restores \
+                column affinities, nullability, constraints and typed rows.",
+            exclude: None,
+            roundtrip: Some(reversibility(sqlite.bytes == back.bytes, true)),
+        },
+        &sqlite,
+        None,
+        &pg,
+    )?;
     let digest = &pg.layer.artifact.sha256;
     workload(&mut pod, SpecFormat::Pod, digest)?;
     let mut compose = File::new(
@@ -954,14 +968,21 @@ roundtrip:Some(reversibility(sqlite.bytes==back.bytes,true))
     );
     let observed = workload(&mut compose, SpecFormat::Compose, digest)?
         .ok_or_else(|| bad("missing Compose checks"))?;
-    study.connect(Route{
-id:"configure",
-label:"Configure",
-adapter:"pod-to-compose-with-postgresql",
-summary:"The collector keeps its image, listener and process settings. PostgreSQL replaces the SQLite file and volume. The collector binds the migrated dump by SHA-256.",
-exclude:Some("PostgreSQL replaces local SQLite storage"),
-roundtrip:None
-},&pod,Some(&pg),&compose)?;
+    study.connect(
+        Route {
+            id: "configure",
+            label: "Configure",
+            adapter: "pod-to-compose-with-postgresql",
+            summary: "The collector keeps its image, listener and process settings. PostgreSQL \
+                replaces the SQLite file and volume. The collector binds the migrated \
+                dump by SHA-256.",
+            exclude: Some("PostgreSQL replaces local SQLite storage"),
+            roundtrip: None,
+        },
+        &pod,
+        Some(&pg),
+        &compose,
+    )?;
     let mut targets = Vec::new();
     for (id, name, verb, format, profile, media, lane) in [
         (
@@ -997,14 +1018,20 @@ roundtrip:None
                 "{name} differs from Compose on regulated settings"
             )));
         }
-        study.connect(Route{
-id,
-label:verb,
-adapter:&format!("compose-to-{}",profile.id()),
-summary:"Read back both services, their image pins, UIDs, root filesystems, storage, listeners and collector settings. Port 5432 stays internal.",
-exclude:None,
-roundtrip:None
-},&compose,None,&file)?;
+        study.connect(
+            Route {
+                id,
+                label: verb,
+                adapter: &format!("compose-to-{}", profile.id()),
+                summary: "Read back both services, their image pins, UIDs, root filesystems, \
+                    storage, listeners and collector settings. Port 5432 stays internal.",
+                exclude: None,
+                roundtrip: None,
+            },
+            &compose,
+            None,
+            &file,
+        )?;
         targets.push(file);
     }
     let mut observations = observed;

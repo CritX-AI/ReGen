@@ -4536,7 +4536,7 @@ mod tests {
             assert!(html.contains("@container rgs-flows (min-width:520px)"));
             let positions = areas(mid, "<a class=\"rgs-chip");
             if deployment {
-                assert_eq!(positions.len(), 12);
+                assert_eq!(positions.len(), 13);
                 traceable(mid);
             } else {
                 let [original, _, _, _, _, null, refusal, ..] = positions.as_slice() else {

@@ -73,22 +73,34 @@ fn shared(study: &mut Study, source: Vec<u8>, limits: &Limits) -> Result<(File, 
     }
     complete(&mut standard);
     complete(&mut rst);
-    study.connect(Route{
-id:"publish",
-label:"Publish",
-adapter:"commonmark-to-html-checked",
-summary:"Render each CommonMark block for standard distribution. The standalone table keeps its header and both configuration rows.",
-exclude:None,
-roundtrip:None
-},&md,None,&standard)?;
-    study.connect(Route{
-id:"prepare",
-label:"Prepare",
-adapter:"commonmark-to-rst-checked",
-summary:"Convert headings and paragraphs directly to reStructuredText. The standalone pipe table passes through checked HTML to a simple RST table.",
-exclude:None,
-roundtrip:None
-},&md,None,&rst)?;
+    study.connect(
+        Route {
+            id: "publish",
+            label: "Publish",
+            adapter: "commonmark-to-html-checked",
+            summary: "Render each CommonMark block for standard distribution. The standalone \
+                table keeps its header and both configuration rows.",
+            exclude: None,
+            roundtrip: None,
+        },
+        &md,
+        None,
+        &standard,
+    )?;
+    study.connect(
+        Route {
+            id: "prepare",
+            label: "Prepare",
+            adapter: "commonmark-to-rst-checked",
+            summary: "Convert headings and paragraphs directly to reStructuredText. The \
+                standalone pipe table passes through checked HTML to a simple RST table.",
+            exclude: None,
+            roundtrip: None,
+        },
+        &md,
+        None,
+        &rst,
+    )?;
     study.file(md)?;
     Ok((rst, standard))
 }
@@ -265,39 +277,63 @@ pub(super) fn record(
         regulated.part(&e.address, &e.label, &e.kind, offset, offset + line.len())?;
         offset += line.len() + 1;
     }
-    study.connect(Route{
-id:"enrich",
-label:"Enrich",
-adapter:"sphinx-needs-appendix",
-summary:"Keep the RST guide and append the PostgreSQL integration section with six named requirements and their CERT checks.",
-exclude:None,
-roundtrip:None
-},&rst,None,&needs)?;
+    study.connect(
+        Route {
+            id: "enrich",
+            label: "Enrich",
+            adapter: "sphinx-needs-appendix",
+            summary: "Keep the RST guide and append the PostgreSQL integration section with \
+                six named requirements and their CERT checks.",
+            exclude: None,
+            roundtrip: None,
+        },
+        &rst,
+        None,
+        &needs,
+    )?;
     let only = Some("Only requirement directives are exported");
-    study.connect(Route{
-id:"export",
-label:"Export",
-adapter:"rst-needs-to-reqif",
-summary:"Export the six directives to ReqIF. The inverse restores the complete appendix byte for byte after excluding ReqIF-specific metadata.",
-exclude:only,
-roundtrip:Some("bytes")
-},&needs,None,&reqif)?;
-    study.connect(Route{
-id:"derive",
-label:"Derive",
-adapter:"rst-needs-to-critx-cert-policy-checked",
-summary:"Compare each policy criterion with deployment.txt, the readback of Compose, Kubernetes and Podman Quadlet. All six field comparisons hold.",
-exclude:only,
-roundtrip:None
-},&needs,None,&policy)?;
-    study.connect(Route{
-id:"render",
-label:"Render",
-adapter:"rst-to-html-checked",
-summary:"Render the shared RST and one numbered paragraph per requirement. The CERT attributes stay in the machine-readable appendix.",
-exclude:None,
-roundtrip:None
-},&needs,None,&regulated)?;
+    study.connect(
+        Route {
+            id: "export",
+            label: "Export",
+            adapter: "rst-needs-to-reqif",
+            summary: "Export the six directives to ReqIF. The inverse restores the complete \
+                appendix byte for byte after excluding ReqIF-specific metadata.",
+            exclude: only,
+            roundtrip: Some("bytes"),
+        },
+        &needs,
+        None,
+        &reqif,
+    )?;
+    study.connect(
+        Route {
+            id: "derive",
+            label: "Derive",
+            adapter: "rst-needs-to-critx-cert-policy-checked",
+            summary: "Compare each policy criterion with deployment.txt, the readback of \
+                Compose, Kubernetes and Podman Quadlet. All six field comparisons hold.",
+            exclude: only,
+            roundtrip: None,
+        },
+        &needs,
+        None,
+        &policy,
+    )?;
+    study.connect(
+        Route {
+            id: "render",
+            label: "Render",
+            adapter: "rst-to-html-checked",
+            summary: "Render the shared RST and one numbered paragraph per requirement. The \
+                CERT attributes stay in the machine-readable appendix.",
+            exclude: None,
+            roundtrip: None,
+        },
+        &needs,
+        None,
+        &regulated,
+    )?;
     let summary = format!(
         "All {} shared headings, paragraphs and tables are byte-identical. The only additions are PostgreSQL integration and REQ-01 through REQ-06.",
         standard.values.len()
