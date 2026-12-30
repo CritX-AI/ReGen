@@ -1740,17 +1740,43 @@ fn deployment_review_embeds_the_sql_mappings_and_exact_html_changes()
             .ok_or("artifact")
     };
     let relations = captured.model["relations"].as_array().ok_or("relations")?;
-    for (label, id) in [("Cluster", "kubernetes-return"), ("Host", "quadlet-return")] {
+    for (label, id, source, media) in [
+        (
+            "Cluster",
+            "kubernetes-return",
+            "compose",
+            "application/yaml",
+        ),
+        ("Host", "quadlet-return", "compose", "application/yaml"),
+        (
+            "Publish",
+            "service-guide-return",
+            "markdown",
+            "text/markdown",
+        ),
+        ("Prepare", "service-rst-return", "markdown", "text/markdown"),
+    ] {
         let route = relations
             .iter()
             .find(|r| r["label"] == label)
             .ok_or("route")?;
         assert_eq!(route["check"]["reversible"], "values", "{label}");
-        let returned = captured.capture_bytes(id).ok_or("missing Compose return")?;
-        assert_ne!(returned, body("compose")?.as_bytes());
-        assert!(
-            std::str::from_utf8(returned)?.contains(&sha256(body("postgres-schema")?.as_bytes()))
-        );
+        let file = files
+            .iter()
+            .find(|f| f["id"] == id)
+            .ok_or("return artifact")?;
+        assert_eq!(file["role"], "trace");
+        assert_eq!(file["media_type"], media);
+        let returned = captured.capture_bytes(id).ok_or("missing return trace")?;
+        assert_eq!(file["sha256"], sha256(returned));
+        assert_ne!(returned, body(source)?.as_bytes());
+        let text = std::str::from_utf8(returned)?;
+        if source == "compose" {
+            assert!(text.contains(&sha256(body("postgres-schema")?.as_bytes())));
+        } else {
+            assert_eq!(text.trim_end().split("\n\n").count(), 6);
+            assert!(text.contains("| Setting | Purpose |"));
+        }
     }
     let standard = body("service-guide")?;
     let regulated = body("regulated-guide")?;

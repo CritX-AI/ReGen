@@ -2,6 +2,7 @@
 //! Two distributions of the same guide. ReqIF and the policy consume only
 //! the labelled appendix of the enriched Sphinx-Needs document.
 use super::*;
+use regen_core::BoundedBytes;
 
 pub(super) const MAPPING:&[u8]=br#"{"format":"regen.requirements-mapping/1","reqif":{"timestamp":"2026-04-14T08:00:00Z","source_tool":"ReGen","title":"Station readings","string_max_length":4000}}"#;
 pub(super) const LOSS:&[u8]=br#"{"format":"regen.requirements-loss/2","residue":"exclude","text":"refuse","computed":"refuse"}"#;
@@ -15,6 +16,40 @@ fn append(file: &mut File, key: &str, label: &str, kind: &str, block: &str) -> R
 fn complete(file: &mut File) {
     file.layer.artifact.bytes = file.bytes.len() as u64;
     file.layer.artifact.sha256 = sha256(&file.bytes);
+}
+
+// Verify each reconstructed block against its target before joining the
+// CommonMark blocks. The RST table takes the HTML bridge in both directions.
+fn return_block(
+    output: &mut BoundedBytes,
+    index: usize,
+    target: Profile,
+    block: &[u8],
+    via_html: bool,
+    limits: &Limits,
+) -> Result<()> {
+    let project = |from, to, bytes: &[u8]| {
+        if via_html {
+            let html = convert(from, Profile::Html, bytes, limits)?;
+            convert(Profile::Html, to, &html, limits)
+        } else {
+            convert(from, to, bytes, limits)
+        }
+    };
+    let returned = project(target, Profile::CommonMark, block)?;
+    if project(Profile::CommonMark, target, &returned)? != block {
+        return Err(bad(format!(
+            "check /guide/{index}: reconstructed CommonMark changed the {} block",
+            target.id()
+        )));
+    }
+    let separator = if index == 0 { "" } else { "\n" };
+    writeln!(
+        output,
+        "{separator}{}",
+        text(&returned)?.trim_end_matches('\n')
+    )
+    .map_err(|_| output.write_error("attachment_bytes", "reconstructed CommonMark guide"))
 }
 
 // CommonMark admits a pipe table as a standalone document. Convert one
@@ -47,6 +82,9 @@ fn shared(study: &mut Study, source: Vec<u8>, limits: &Limits) -> Result<(File, 
         "blocks",
         vec![],
     );
+    let maximum = Ceilings::of(limits).attachment;
+    let mut html_return = BoundedBytes::new(maximum);
+    let mut rst_return = BoundedBytes::new(maximum);
     let raw = text(&md.bytes)?.to_owned();
     let mut start = 0;
     for (i, block) in raw.trim_end().split("\n\n").enumerate() {
@@ -66,6 +104,15 @@ fn shared(study: &mut Study, source: Vec<u8>, limits: &Limits) -> Result<(File, 
         } else {
             convert(Profile::CommonMark, Profile::Rst, block.as_bytes(), limits)?
         };
+        return_block(&mut html_return, i, Profile::Html, &html, false, limits)?;
+        return_block(
+            &mut rst_return,
+            i,
+            Profile::Rst,
+            &other,
+            kind == "table",
+            limits,
+        )?;
         let canonical = text(&html)?.trim_end().replace(">\n<", "><");
         append(&mut standard, &key, label, kind, &canonical)?;
         append(&mut rst, &key, label, kind, text(&other)?.trim_end())?;
@@ -73,15 +120,31 @@ fn shared(study: &mut Study, source: Vec<u8>, limits: &Limits) -> Result<(File, 
     }
     complete(&mut standard);
     complete(&mut rst);
+    let html_return = html_return.into_bytes();
+    let rst_return = rst_return.into_bytes();
+    study.artifacts.push(artifact(
+        "service-guide-return",
+        "CommonMark from HTML",
+        "trace",
+        "text/markdown",
+        &html_return,
+    )?);
+    study.artifacts.push(artifact(
+        "service-rst-return",
+        "CommonMark from RST",
+        "trace",
+        "text/markdown",
+        &rst_return,
+    )?);
     study.connect(
         Route {
             id: "publish",
             label: "Publish",
             adapter: "commonmark-to-html-checked",
-            summary: "Render each CommonMark block for standard distribution. The standalone \
-                table keeps its header and both configuration rows.",
+            summary: "Rendering the reconstructed CommonMark reproduces each HTML block, \
+                including the table header and both configuration rows.",
             exclude: None,
-            roundtrip: None,
+            roundtrip: Some(reversibility(md.bytes == html_return, true)),
         },
         &md,
         None,
@@ -92,10 +155,10 @@ fn shared(study: &mut Study, source: Vec<u8>, limits: &Limits) -> Result<(File, 
             id: "prepare",
             label: "Prepare",
             adapter: "commonmark-to-rst-checked",
-            summary: "Convert headings and paragraphs directly to reStructuredText. The \
-                standalone pipe table passes through checked HTML to a simple RST table.",
+            summary: "The reconstructed CommonMark reproduces each RST block. Headings and \
+                paragraphs convert directly. The table passes through HTML in both directions.",
             exclude: None,
-            roundtrip: None,
+            roundtrip: Some(reversibility(md.bytes == rst_return, true)),
         },
         &md,
         None,

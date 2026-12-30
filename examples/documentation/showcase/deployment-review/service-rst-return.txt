@@ -1,0 +1,14 @@
+# Station&#32;readings
+
+The&#32;collector&#32;accepts&#32;temperature&#32;readings&#32;over&#32;HTTPS\.&#32;Each&#32;reading&#32;belongs&#32;to&#32;a&#32;station&#32;and&#32;has&#32;a&#32;UTC&#32;timestamp\.
+
+## Configuration
+
+| Setting | Purpose |
+| --- | --- |
+| DB&#95;DRIVER | Storage&#32;engine |
+| AUDIT&#95;DAYS | Retention&#32;period&#32;in&#32;days |
+
+## Operations
+
+Start&#32;the&#32;collector&#32;after&#32;the&#32;schema&#32;migration\.&#32;Check&#32;the&#32;latest&#32;timestamp&#32;for&#32;each&#32;station&#32;before&#32;resuming&#32;ingestion\.
