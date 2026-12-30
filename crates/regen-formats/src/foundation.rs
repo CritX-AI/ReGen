@@ -223,47 +223,50 @@ fn rows(v: &V, csv: bool) -> V {
         json!({"key":b["key"],"bytes":if csv{V::String(n.to_string())}else{n.clone()},"sha256":b["sha256"]})
     }).collect())
 }
+fn manifest(v: &V) -> Result<V> {
+    match string(&v["format"]) {
+        ADD | LEGACY_ADD => Ok(inventory(protocol::bindings(v)?)),
+        GRAPH => Ok(inventory(repository::sources(v))),
+        PLAN
+        | RECIPE
+        | MEASUREMENT
+        | EQUIVALENCE
+        | "critx.review/1"
+        | "critx.review-requirements/1"
+        | "critx.run/1"
+        | "critx.decision/1"
+        | "critx.critic-verdict/1"
+        | "critx.profile/1"
+        | "critx.release-authorization/1"
+        | "critx.release-authorization/2"
+        | "critx-proof-receipt/1" => Ok(inventory(protocol::artifacts(v)?)),
+        _ => Err(invalid()),
+    }
+}
+
 fn project(from: P, to: P, v: V, ctx: &crate::Context<'_>) -> Result<V> {
     let target = match (from, to) {
-        (P::CritxRecord | P::CritxAddBundle, P::CritxInventory | P::CritxPacket)
-            if matches!(string(&v["format"]), ADD | LEGACY_ADD) =>
-        {
-            let v = inventory(protocol::bindings(&v)?);
-            if to == P::CritxPacket {
-                wire::packet_from(&v)
-            } else {
-                Ok(v)
-            }
+        (P::CritxPacket, P::CritxInventory) if v["format"] == PACKET => wire::inventory_from(&v),
+        (P::CritxRecord | P::CritxAddBundle, P::CritxInventory) if v["format"] != INVENTORY => {
+            manifest(&v)
         }
-        (P::CritxInventory | P::CritxRecord, P::CritxPacket) if v["format"] == INVENTORY => {
+        (P::CritxRecord | P::CritxAddBundle | P::CritxInventory, P::CritxPacket)
+            if v["format"] == INVENTORY =>
+        {
             wire::packet_from(&v)
         }
-        (P::CritxPacket, P::CritxInventory) if v["format"] == PACKET => wire::inventory_from(&v),
-        (P::CritxRecord, P::CritxInventory | P::CritxPacket)
-            if matches!(
-                string(&v["format"]),
-                PLAN | RECIPE
-                    | MEASUREMENT
-                    | EQUIVALENCE
-                    | "critx.review/1"
-                    | "critx.review-requirements/1"
-                    | "critx.run/1"
-                    | "critx.decision/1"
-                    | "critx.critic-verdict/1"
-                    | "critx.profile/1"
-                    | "critx.release-authorization/1"
-                    | "critx.release-authorization/2"
-                    | "critx-proof-receipt/1"
-            ) =>
+        (P::CritxRecord | P::CritxAddBundle, P::CritxPacket)
+            if !string(&v["format"]).starts_with("critx-wire.") =>
         {
-            let manifest = inventory(protocol::artifacts(&v)?);
-            if to == P::CritxPacket {
-                wire::packet_from(&manifest)
-            } else {
-                Ok(manifest)
-            }
+            wire::packet_from(&manifest(&v)?)
         }
-        (P::CritxInventory, P::Csv | P::Jsonl) => Ok(rows(&v, to == P::Csv)),
+        (P::CritxRecord, P::Csv | P::Jsonl) if v["format"] == BRIEF => {
+            return Ok(projection::brief_rows(v));
+        }
+        (P::CritxRecord, P::Csv | P::Jsonl) if v["format"] != INVENTORY => {
+            Ok(rows(&manifest(&v)?, to == P::Csv))
+        }
+        (P::CritxInventory | P::CritxRecord, P::Csv | P::Jsonl) => Ok(rows(&v, to == P::Csv)),
         (P::Csv | P::Jsonl, P::CritxInventory) => from_rows(&v, from == P::Csv),
         _ => return Ok(v),
     }?;

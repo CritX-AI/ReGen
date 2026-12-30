@@ -154,6 +154,7 @@ fn leg(p: P, from: bool) -> Option<&'static [P]> {
         Csv | Tsv | Jsonl | Html | SqlPg | SqlSqlite | RstNeeds | Compose | CritxInventory
         | CertPolicy | CertTestDiscovery | CertAssuranceCase | CertExamination => Some(&[]),
         CritxPlan => Some(if from { &[RstNeeds] } else { &[] }),
+        CritxRecord if from => Some(&[]),
         CritxPacket | CritxRecord => Some(&[CritxInventory]),
         CritxAddBundle if from => Some(&[CritxInventory]),
         CommonMark | AsciiDoc | Rst | Xhtml => Some(&[Html]),
@@ -206,7 +207,7 @@ pub(super) fn select(a: P, b: P) -> Option<Via> {
         return None;
     }
     let via: &[P] = match (a, b) {
-        (CritxPacket | CritxAddBundle | CritxRecord, Jsonl)
+        (CritxPacket | CritxAddBundle, Jsonl)
         | (Jsonl, CritxPacket | CritxRecord)
         | (CertExamination | CertAssuranceCase, CritxPacket) => &[CritxInventory],
         (w, Jsonl) | (Jsonl, w) if is_workload(w) => &[Compose],

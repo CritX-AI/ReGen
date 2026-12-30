@@ -519,3 +519,66 @@ fn bundle_versions_do_not_mix() -> Test {
     refuses(&legacy);
     Ok(())
 }
+
+#[test]
+fn original_bindings_are_unique_sorted_and_complete() -> Test {
+    let graph: Value = serde_json::from_slice(GRAPH)?;
+    let mut repeated = graph.clone();
+    repeated["nodes"][4]["source"] = graph["nodes"][0]["source"].clone();
+    let raw = serde_json::to_vec(&repeated)?;
+    let inventory: Value =
+        serde_json::from_slice(&convert(P::CritxRecord, P::CritxInventory, &raw)?)?;
+    assert_eq!(
+        inventory["entries"],
+        json!([graph["nodes"][1]["source"], graph["nodes"][0]["source"]])
+    );
+    let mut bundle: Value = serde_json::from_slice(BUNDLE)?;
+    let binding = |key: &str, format: &str| json!({"key":key,"format":format,"sha256":regen_core::sha256(OVERLAY),"byte_len":OVERLAY.len()});
+    bundle["repo_graph_overlay"] = binding("overlay", "critx.repo-graph-overlay/1");
+    bundle["infra_inventory"] = binding("infra", "critx.inventory/1");
+    bundle["reviews"] = json!([binding("review", "critx.review/1")]);
+    bundle["transformations"] = json!([binding("transform", "regen.trace/1")]);
+    let raw = serde_json::to_vec(&bundle)?;
+    let inv = convert(P::CritxAddBundle, P::CritxInventory, &raw)?;
+    assert_eq!(inv, convert(P::CritxRecord, P::CritxInventory, &raw)?);
+    let entries: Value = serde_json::from_slice(&inv)?;
+    let keys: Vec<_> = entries["entries"]
+        .as_array()
+        .ok_or("entries")?
+        .iter()
+        .map(|b| &b["key"])
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "Cargo.toml",
+            "assurance-case.json",
+            "critx-guidelines.lock",
+            "infra",
+            "overlay",
+            "repo-graph.json",
+            "review",
+            "src/lib.rs",
+            "transform"
+        ]
+    );
+    for format in [P::Csv, P::Jsonl].into_iter().filter(|p| p.available()) {
+        assert_eq!(
+            convert(P::CritxRecord, format, &raw)?,
+            convert(P::CritxInventory, format, &inv)?
+        );
+        let rows = String::from_utf8(convert(P::CritxRecord, format, BRIEF)?)?;
+        for term in [
+            "checks.command",
+            "cargo test --locked",
+            "assurance.notes.status",
+            "fresh",
+            "authority_boundary.release_authorized",
+            "false",
+        ] {
+            assert!(rows.contains(term), "{term}");
+        }
+    }
+    assert!(convert(P::CritxRecord, P::CritxInventory, BRIEF).is_err());
+    Ok(())
+}

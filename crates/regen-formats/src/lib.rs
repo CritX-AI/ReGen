@@ -906,6 +906,16 @@ pub const FOUNDATION_CONVERSIONS: &[(&str, Profile, Profile)] = &[
         Profile::Toml,
     ),
     (
+        "critx-record-to-csv-checked",
+        Profile::CritxRecord,
+        Profile::Csv,
+    ),
+    (
+        "critx-record-to-jsonl-checked",
+        Profile::CritxRecord,
+        Profile::Jsonl,
+    ),
+    (
         "critx-record-to-critx-inventory-checked",
         Profile::CritxRecord,
         Profile::CritxInventory,

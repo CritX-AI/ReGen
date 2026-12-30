@@ -695,7 +695,34 @@ impl Args {
             }
             at += 2;
         }
+        // A Foundation projection with two explicit endpoints is the same
+        // checked conversion on every entry point. Keep configured project
+        // operations and same-format normalization on their usual paths.
+        parsed.foundation_projection()?;
         Ok(parsed)
+    }
+    fn foundation_projection(&mut self) -> Result<()> {
+        if matches!(self.command.as_str(), "project" | "normalize")
+            && self.values.contains_key("--to")
+            && self
+                .values
+                .get("--from")
+                .or_else(|| self.values.get("--format"))
+                .is_some_and(|p| {
+                    matches!(
+                        format_cli::canonical_format_name(p),
+                        "record" | "add-bundle"
+                    )
+                })
+        {
+            if let Some(format) = self.values.remove("--format")
+                && self.values.insert("--from".into(), format).is_some()
+            {
+                return Err(Error::invalid("usage", "select one source format"));
+            }
+            self.command = "convert".into();
+        }
+        Ok(())
     }
     fn configured_transform(&self) -> bool {
         matches!(

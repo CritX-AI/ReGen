@@ -301,3 +301,15 @@ pub(super) fn brief(v: &V) -> bool {
                 }
         })
 }
+
+// graph() has already established agreement across all citations of a key.
+pub(super) fn sources(v: &V) -> Vec<V> {
+    array(&v["nodes"])
+        .iter()
+        .filter_map(|n| n.get("source"))
+        .map(|s| (string(&s["key"]), s))
+        .collect::<BTreeMap<_, _>>()
+        .into_values()
+        .cloned()
+        .collect()
+}

@@ -237,6 +237,7 @@ fn stated_capacity(args: &Args, limits: &Limits) -> Option<&'static str> {
 /// Backward-compatible legacy `critx-*` format aliases map to their canonical CLI format names.
 pub(super) fn canonical_format_name(name: &str) -> &str {
     match name {
+        "markdown" => "commonmark",
         "critx-inventory" => "inventory",
         "critx-packet" => "packet",
         "critx-binder" => "binder",

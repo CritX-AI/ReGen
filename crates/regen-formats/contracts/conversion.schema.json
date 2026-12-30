@@ -26,6 +26,8 @@
       "critx-record-to-json-checked",
       "critx-record-to-yaml-checked",
       "critx-record-to-toml-checked",
+      "critx-record-to-csv-checked",
+      "critx-record-to-jsonl-checked",
       "critx-record-to-critx-inventory-checked",
       "critx-record-to-critx-packet-checked",
       "critx-record-to-critx-binder-checked",

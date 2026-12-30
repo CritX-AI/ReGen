@@ -133,44 +133,42 @@ pub(crate) fn rules(a: P, b: P) -> Option<&'static [Rule]> {
         (P::Compose, P::CritxInventory) => Some(COMPOSE_INVENTORY),
         #[cfg(feature = "rst")]
         (P::CritxPlan, P::RstNeeds) => Some(PLAN_RST_NEEDS),
-        (P::CritxInventory, P::Csv) => Some(EXPORT),
+        (P::CritxInventory | P::CritxRecord, P::Csv) => Some(EXPORT),
+
         (P::Csv, P::CritxInventory) => Some(IMPORT),
         (P::CritxInventory | P::CritxAddBundle, P::CritxPacket)
         | (P::CritxPacket, P::CritxInventory) => Some(MANIFEST),
-        (P::CritxInventory, P::Jsonl) | (P::Jsonl | P::CritxAddBundle, P::CritxInventory) => {
-            Some(RECORDS)
-        }
+        (P::CritxInventory | P::CritxRecord, P::Jsonl)
+        | (P::Jsonl | P::CritxAddBundle | P::CritxRecord, P::CritxInventory) => Some(RECORDS),
         _ => None,
     }
 }
 fn enumerate(v: &V, p: P, mut visit: impl FnMut(&str, String)) {
     let (array_key, field) = match p {
+        P::CritxRecord => {
+            match string(&v["format"]) {
+                super::GRAPH => {
+                    for (i, node) in array(&v["nodes"]).iter().enumerate() {
+                        if let Some(source) = node.get("source") {
+                            visit(string(&source["key"]), format!("/nodes/{i}/source"));
+                        }
+                    }
+                }
+                super::INVENTORY => {
+                    for (i, row) in array(&v["entries"]).iter().enumerate() {
+                        visit(string(&row["key"]), format!("/entries/{i}"));
+                    }
+                }
+                super::ADD | super::LEGACY_ADD => enumerate_bundle(v, visit),
+                _ => {}
+            }
+            return;
+        }
         P::CritxInventory => ("entries", "key"),
         P::CritxPacket => ("occurrences", "path"),
         P::Csv | P::Jsonl => ("", "key"),
         P::CritxAddBundle => {
-            for k in [
-                "guidelines_lock",
-                "assurance_case",
-                "repo_graph",
-                "repo_graph_forge",
-                "repo_graph_overlay",
-                "infra_inventory",
-            ] {
-                if let Some(row) = v.get(k) {
-                    visit(string(&row["key"]), format!("/{k}"));
-                }
-            }
-            for k in ["reviews", "transformations"] {
-                for (i, row) in array(&v[k]).iter().enumerate() {
-                    visit(string(&row["key"]), format!("/{k}/{i}"));
-                }
-            }
-            for (i, g) in array(&v["gates"]).iter().enumerate() {
-                for (j, b) in array(&g["evidence"]).iter().enumerate() {
-                    visit(string(&b["key"]), format!("/gates/{i}/evidence/{j}"));
-                }
-            }
+            enumerate_bundle(v, visit);
             return;
         }
         _ => return,
@@ -206,4 +204,71 @@ pub(super) fn moves(ctx: &Context<'_>, a: P, b: P, before: &V, after: &V) {
             ctx.moved(&src, &tgt, 4);
         }
     });
+}
+
+fn enumerate_bundle(v: &V, mut visit: impl FnMut(&str, String)) {
+    for k in [
+        "guidelines_lock",
+        "assurance_case",
+        "repo_graph",
+        "repo_graph_forge",
+        "repo_graph_overlay",
+        "infra_inventory",
+    ] {
+        if let Some(row) = v.get(k) {
+            visit(string(&row["key"]), format!("/{k}"));
+        }
+    }
+    for k in ["reviews", "transformations"] {
+        for (i, row) in array(&v[k]).iter().enumerate() {
+            visit(string(&row["key"]), format!("/{k}/{i}"));
+        }
+    }
+    for (i, g) in array(&v["gates"]).iter().enumerate() {
+        for (j, b) in array(&g["evidence"]).iter().enumerate() {
+            visit(string(&b["key"]), format!("/gates/{i}/evidence/{j}"));
+        }
+    }
+}
+
+// Brief tables describe the supplied record, including absence and omission
+// markers. An identifier or a partial citation is never a file binding.
+pub(super) fn brief_rows(mut brief: V) -> V {
+    fn emit(out: &mut Vec<V>, section: &str, name: &str, value: &V) {
+        match value {
+            V::Object(fields) => {
+                let name = value["id"].as_str().unwrap_or(name);
+                for (field, child) in fields {
+                    if field != "id" {
+                        emit(out, &format!("{section}.{field}"), name, child);
+                    }
+                }
+            }
+            V::Array(rows) if !rows.is_empty() => {
+                for (i, row) in rows.iter().enumerate() {
+                    let index = (i + 1).to_string();
+                    emit(
+                        out,
+                        section,
+                        if name.is_empty() { &index } else { name },
+                        row,
+                    );
+                }
+            }
+            _ => {
+                let text = value
+                    .as_str()
+                    .map_or_else(|| value.to_string(), str::to_owned);
+                out.push(serde_json::json!({"section":section,"id":name,"value":text}));
+            }
+        }
+    }
+    brief.sort_all_objects();
+    let mut out = Vec::new();
+    if let Some(fields) = brief.as_object() {
+        for (section, value) in fields {
+            emit(&mut out, section, "", value);
+        }
+    }
+    V::Array(out)
 }

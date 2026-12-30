@@ -246,7 +246,7 @@ fn foundation_tables(base: &[&'static Adapter]) -> &'static [Adapter] {
                     inverse,preformatted:"bytes",otherwise:crate::measure::laws::value_relation(source),
                     except:"only canonical bindings survive packet and row projections; narrowing checks the format"
                 });
-                Adapter{id,source,target,rules,round_trip,held_by:&[HeldBy{test:"foundation_records",file:"crates/regen-formats/tests/foundation.rs",corpus:"Foundation 0.3.0 records and projections"}]}
+                Adapter{id,source,target,rules,round_trip,held_by:&[HeldBy{test:"foundation_records",file:"crates/regen-formats/tests/foundation.rs",corpus:"Foundation 0.4.0 and historical records and projections"}]}
             }).collect()
     })
 }

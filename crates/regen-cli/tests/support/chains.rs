@@ -2422,3 +2422,86 @@ fn every_direct_matrix_cell_has_a_cli_witness() -> Test {
     );
     Ok(())
 }
+
+#[cfg(all(feature = "foundation", feature = "tsv", feature = "html-convert"))]
+#[test]
+fn foundation_repository_projections() -> Test {
+    let dir = Directory::new();
+    let graph = include_bytes!("../../../regen-formats/tests/fixtures/repo-graph.json");
+    let brief = include_bytes!("../../../regen-formats/tests/fixtures/repo-brief.json");
+    let bundle = include_bytes!("../../../regen-formats/tests/fixtures/add-bundle.json");
+    let overlay = include_bytes!("../../../regen-formats/tests/fixtures/repo-graph-overlay.json");
+    for (from, input, expected) in [
+        ("record", graph.as_slice(), "src/lib.rs"),
+        ("record", brief.as_slice(), "cargo test --locked"),
+        ("add-bundle", bundle.as_slice(), "critx-guidelines.lock"),
+    ] {
+        dir.write("input", input);
+        for (command, flag, to) in [
+            ("convert", "--from", "csv"),
+            ("convert", "--from", "jsonl"),
+            ("project", "--from", "tsv"),
+            ("normalize", "--format", "html"),
+            ("convert", "--from", "markdown"),
+        ] {
+            success(dir.run(
+                command,
+                &[
+                    flag,
+                    from,
+                    "--to",
+                    to,
+                    "--via",
+                    "auto",
+                    "--evidence",
+                    "none",
+                    "--input",
+                    "input",
+                    "--output",
+                    "out",
+                    "--json",
+                ],
+            ));
+            let files = dir.files("out");
+            assert!(
+                files.values().any(|b| String::from_utf8_lossy(b)
+                    .replace("&#32;", " ")
+                    .contains(expected)),
+                "{from} to {to}"
+            );
+        }
+    }
+    for raw in [
+        graph.as_slice(),
+        brief.as_slice(),
+        bundle.as_slice(),
+        overlay.as_slice(),
+    ] {
+        dir.write("input", raw);
+        super::normalized(&dir, "record", "input", "checked");
+        let before = dir.files("checked");
+        assert!(before.values().any(|bytes| bytes == raw));
+        dir.write(
+            "input",
+            std::str::from_utf8(raw)?
+                .replace(
+                    "\"release_authorized\":false",
+                    "\"release_authorized\":true",
+                )
+                .as_bytes(),
+        );
+        assert_eq!(
+            dir.run(
+                "normalize",
+                &[
+                    "--format", "record", "--input", "input", "--output", "checked"
+                ]
+            )
+            .status
+            .code(),
+            Some(2)
+        );
+        assert_eq!(dir.files("checked"), before);
+    }
+    Ok(())
+}
