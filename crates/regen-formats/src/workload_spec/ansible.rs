@@ -33,7 +33,7 @@ const FORBIDDEN_MODULES: &[&str] = &[
     "ansible.builtin.expect",
 ];
 
-const CONTAINER_MODULES: &[&str] = &[
+pub(super) const CONTAINER_MODULES: &[&str] = &[
     "containers.podman.podman_container",
     "community.docker.docker_container",
     "podman_container",

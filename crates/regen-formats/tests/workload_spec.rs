@@ -109,6 +109,296 @@ fn yaml_stream_handles_19_doc_k8s_and_quoted_delimiters_with_bounds()
     Ok(())
 }
 
+fn field_anchors(format: SpecFormat) -> [&'static str; 6] {
+    use SpecFormat::{Ansible, Chef, Compose, K8s, Nixos, Pod, Puppet, Quadlet, Salt, Terraform};
+    // This fixture repeats the entrypoint in the probe, the mount in the
+    // arguments, and the listener in both the arguments and environment.
+    match format {
+        Compose => [
+            "entrypoint:",
+            "command:",
+            "ports:",
+            "volumes:",
+            "environment:",
+            "healthcheck:",
+        ],
+        K8s => [
+            "command:",
+            "args:",
+            "containerPort:",
+            "mountPath:",
+            "env:",
+            "readinessProbe:",
+        ],
+        Pod => [
+            "\"command\"",
+            "\"args\"",
+            "\"containerPort\"",
+            "\"mountPath\"",
+            "\"env\"",
+            "\"readinessProbe\"",
+        ],
+        Nixos => [
+            "\"entrypoint\"",
+            "\"cmd\"",
+            "\"ports\"",
+            "\"volumes\"",
+            "\"environment\"",
+            "--health-cmd=",
+        ],
+        Quadlet => [
+            "Entrypoint=",
+            "Exec=",
+            "PublishPort=",
+            "Volume=",
+            "Environment=",
+            "HealthCmd=",
+        ],
+        Ansible => [
+            "entrypoint:",
+            "command:",
+            "ports:",
+            "volume:",
+            "env:",
+            "healthcheck:",
+        ],
+        Terraform => [
+            "entrypoint",
+            "command",
+            "internal =",
+            "container_path",
+            "env ",
+            "healthcheck {",
+        ],
+        Puppet => [
+            "entrypoint",
+            "command",
+            "ports ",
+            "volumes ",
+            "env ",
+            "healthcheck ",
+        ],
+        Chef => [
+            "entrypoint ",
+            "command ",
+            "port ",
+            "volumes ",
+            "env ",
+            "healthcheck(",
+        ],
+        Salt => [
+            "entrypoint:",
+            "command:",
+            "port_bindings:",
+            "binds:",
+            "environment:",
+            "healthcheck:",
+        ],
+    }
+}
+
+fn check_field_spans(format: SpecFormat, layer: &regen_formats::measure::trace::Layer, text: &str) {
+    use SpecFormat::{K8s, Pod, Quadlet, Terraform};
+    let [entry, args, ports, mounts, env, probe] = field_anchors(format);
+    let check = |field: &str, anchor: &str, token: &str| {
+        let address = format!("/services/ledger/{field}");
+        let span = layer
+            .elements
+            .iter()
+            .find(|e| e.address == address)
+            .and_then(|e| e.span)
+            .unwrap_or_else(|| panic!("{format:?}: missing {address} in {text}"));
+        let section = text
+            .find(anchor)
+            .unwrap_or_else(|| panic!("{format:?}: absent {anchor}"));
+        let at = section
+            + text[section..]
+                .find(token)
+                .unwrap_or_else(|| panic!("{format:?}: absent {token} in {anchor}"));
+        let range = usize::try_from(span.start).unwrap()..usize::try_from(span.end).unwrap();
+        assert!(
+            range.start >= section && range.start <= at && range.end >= at + token.len(),
+            "{format:?} {address}: {range:?} misses {token} at {at} under {anchor}"
+        );
+    };
+    check(
+        "image",
+        if format == Quadlet { "Image=" } else { "image" },
+        PINNED_APP,
+    );
+    check("entrypoint", entry, "/usr/local/bin/ledger-gw");
+    check("args", args, "--listen=0.0.0.0:8443");
+    check("ports/0", ports, "8443");
+    check("mounts/0", mounts, "/etc/ledger");
+    check(
+        "mounts/1",
+        match format {
+            K8s | Pod => mounts,
+            Terraform => "mounts {",
+            Quadlet => "Tmpfs=",
+            _ => "tmpfs",
+        },
+        "/tmp",
+    );
+    for (name, value) in [
+        ("LISTEN_ADDR", "0.0.0.0:8443"),
+        ("RUST_LOG", "info"),
+        ("OTEL_SERVICE_NAME", "ledger"),
+    ] {
+        let anchor = &text[text.find(env).unwrap()..];
+        let key = &anchor[..anchor.find(name).unwrap() + name.len()];
+        check(&format!("env/{name}"), key, value);
+    }
+    check("healthcheck", probe, "/usr/local/bin/ledger-gw");
+}
+
+#[test]
+fn mount_path_survives_argument_change_and_image_comparison_uses_the_entire_pin()
+-> Result<(), Box<dyn std::error::Error>> {
+    let source = single_service_compose();
+    let options = ProjectOptions {
+        public_data: true,
+        projection_only: true,
+        allow_loss: false,
+    };
+    let projection = workload_spec::project_spec(
+        SpecFormat::Compose,
+        SpecFormat::K8s,
+        source.as_bytes(),
+        options,
+    )?;
+    let candidate = String::from_utf8(projection.candidate.ok_or("missing Deployment")?)?;
+    let changed = candidate.replace("--config=/etc/ledger/", "--config=/usr/local/config/");
+    assert_ne!(candidate, changed);
+    let pin = format!("{}0", &PINNED_APP[..PINNED_APP.len() - 1]);
+    let other = candidate.replace(PINNED_APP, &pin);
+    assert_ne!(candidate, other);
+    for (document, same_pin) in [(&candidate, true), (&changed, true), (&other, false)] {
+        let trace = workload_spec::trace_spec_projection(
+            SpecFormat::Compose,
+            SpecFormat::K8s,
+            source.as_bytes(),
+            document.as_bytes(),
+            &projection.receipt,
+        )?;
+        let target = &trace.layers[1].elements;
+        let mount = target
+            .iter()
+            .find(|e| e.address == "/services/ledger/mounts/0")
+            .and_then(|e| e.span)
+            .ok_or("mountPath")?;
+        let key = "mountPath: \"";
+        let start = document.find(key).ok_or("mount key")? + key.len();
+        assert_eq!(
+            usize::try_from(mount.start)?..usize::try_from(mount.end)?,
+            start..start + "/etc/ledger".len()
+        );
+        let image = trace.steps[0]
+            .links
+            .iter()
+            .find(|link| {
+                target[usize::try_from(link.to).unwrap()].address == "/services/ledger/image"
+            })
+            .ok_or("image link")?;
+        assert_eq!(image.same.iter().any(|key| key == "value"), same_pin);
+    }
+    Ok(())
+}
+
+#[test]
+fn service_and_scalar_boundaries_disambiguate_repeated_values()
+-> Result<(), Box<dyn std::error::Error>> {
+    let compose = format!(
+        "services:\n  zebra:\n    image: \"{PINNED_APP}\"\n    command: [\"/app\"]\n    args: [\"/app\"]\n  alpha:\n    image: \"{PINNED_APP}\"\n    volumes: [\"/one:/app/data\", \"/two:/app\"]\n    command: [\"/app\", \"/app\"]\n"
+    );
+    let trace = workload_spec::trace_spec_projection(
+        SpecFormat::Compose,
+        SpecFormat::Compose,
+        compose.as_bytes(),
+        compose.as_bytes(),
+        &Value::Null,
+    )?;
+    let fields = &trace.layers[0].elements;
+    let span = |address: &str| fields.iter().find(|e| e.address == address).unwrap().span;
+    assert_eq!(
+        usize::try_from(span("/services/zebra/image").unwrap().start)?,
+        compose.find(PINNED_APP).unwrap()
+    );
+    assert_eq!(
+        usize::try_from(span("/services/alpha/image").unwrap().start)?,
+        compose.rfind(PINNED_APP).unwrap()
+    );
+    assert_eq!(
+        usize::try_from(span("/services/alpha/mounts/1").unwrap().start)?,
+        compose.find("/two:/app").unwrap() + "/two:".len()
+    );
+    assert!(span("/services/alpha/args").is_none());
+    assert_eq!(
+        usize::try_from(span("/services/zebra/args").ok_or("command")?.start)?,
+        compose.find("/app").ok_or("command word")?
+    );
+
+    let ports = format!(
+        "services:\n  api:\n    image: \"{PINNED_APP}\"\n    ports: [\"8080:80/TCP\", {{target: 80, published: 8081}}]\n"
+    );
+    let trace = workload_spec::trace_spec_projection(
+        SpecFormat::Compose,
+        SpecFormat::Compose,
+        ports.as_bytes(),
+        ports.as_bytes(),
+        &Value::Null,
+    )?;
+    let port = |i| {
+        trace.layers[0]
+            .elements
+            .iter()
+            .find(|e| e.address == format!("/services/api/ports/{i}"))
+            .unwrap()
+            .span
+    };
+    assert_eq!(
+        usize::try_from(port(0).ok_or("short port")?.start)?,
+        ports.find("8080:80/TCP").ok_or("short token")?
+    );
+    assert!(port(1).is_none());
+    Ok(())
+}
+
+#[test]
+fn hash_values_cannot_impersonate_environment_assignments() -> Result<(), Box<dyn std::error::Error>>
+{
+    let env = "{ 'A' => 'one', 'B' => 'A=one' }";
+    for (format, text) in [
+        (
+            SpecFormat::Puppet,
+            format!("podman::container {{ 'api': image => '{PINNED_APP}', env => {env}, }}\n"),
+        ),
+        (
+            SpecFormat::Chef,
+            format!("docker_container 'api' do\n  image '{PINNED_APP}'\n  env({env})\nend\n"),
+        ),
+    ] {
+        let trace = workload_spec::trace_spec_projection(
+            format,
+            format,
+            text.as_bytes(),
+            text.as_bytes(),
+            &Value::Null,
+        )?;
+        let span = trace.layers[0]
+            .elements
+            .iter()
+            .find(|e| e.address == "/services/api/env/A")
+            .and_then(|e| e.span)
+            .ok_or("A")?;
+        assert_eq!(
+            usize::try_from(span.start)?,
+            text.find("'one'").ok_or("first value")? + 1
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn all_ninety_directed_deployment_pairs_and_byte_span_traces_succeed()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -180,7 +470,11 @@ fn all_ninety_directed_deployment_pairs_and_byte_span_traces_succeed()
             assert!(trace.steps[0].totals.carried >= 10);
             let src_text = std::str::from_utf8(src_bytes)?;
             let cand_text = std::str::from_utf8(candidate_bytes)?;
-            for (layer, text) in [(&trace.layers[0], src_text), (&trace.layers[1], cand_text)] {
+            for (format, layer, text) in [
+                (*from, &trace.layers[0], src_text),
+                (to, &trace.layers[1], cand_text),
+            ] {
+                check_field_spans(format, layer, text);
                 let mut spanned = 0usize;
                 for elem in &layer.elements {
                     if let Some(span) = elem.span {

@@ -2,6 +2,7 @@
 //! Bounded Puppet 8 manifest (`podman::container`, `docker::run`, `docker::container`)
 //! reader and canonical emitter.
 
+use super::trace::{Fields, Locations};
 use super::{
     DependencyCondition, DependencySpec, EnvSource, Healthcheck, MAX_LIST_ITEMS, MAX_SERVICES,
     MountKind, MountSpec, ProbeAction, ResourceLimits, RestartPolicy, ServiceSpec, WorkloadSpec,
@@ -12,6 +13,7 @@ use super::{
 use regen_core::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::ops::Range;
 
 const MAX_TOKENS: usize = 32_768;
 const MAX_DEPTH: usize = 24;
@@ -36,7 +38,7 @@ enum Tok {
     TildeArrow,
 }
 
-fn tokenize_puppet(text: &str) -> Result<Vec<Tok>> {
+fn tokenize_puppet(text: &str, mut mark: impl FnMut(Range<usize>)) -> Result<Vec<Tok>> {
     let bytes = text.as_bytes();
     let mut i = 0usize;
     let mut out = Vec::new();
@@ -46,6 +48,7 @@ fn tokenize_puppet(text: &str) -> Result<Vec<Tok>> {
             "invalid_encoding_or_structure",
             "Puppet manifest exceeds token bound",
         )?;
+        let start = i;
         let b = bytes[i];
         if b.is_ascii_whitespace() {
             i += 1;
@@ -78,16 +81,19 @@ fn tokenize_puppet(text: &str) -> Result<Vec<Tok>> {
         if b == b'=' && bytes.get(i + 1) == Some(&b'>') {
             out.push(Tok::FatArrow);
             i += 2;
+            mark(start..i);
             continue;
         }
         if b == b'-' && bytes.get(i + 1) == Some(&b'>') {
             out.push(Tok::Arrow);
             i += 2;
+            mark(start..i);
             continue;
         }
         if b == b'~' && bytes.get(i + 1) == Some(&b'>') {
             out.push(Tok::TildeArrow);
             i += 2;
+            mark(start..i);
             continue;
         }
         match b {
@@ -235,6 +241,7 @@ fn tokenize_puppet(text: &str) -> Result<Vec<Tok>> {
                 ));
             }
         }
+        mark(start..i);
     }
     Ok(out)
 }
@@ -251,6 +258,7 @@ enum PVal {
 
 #[derive(Debug)]
 struct PResource {
+    fields: Fields,
     kind: String,
     title: String,
     attrs: BTreeMap<String, PVal>,
@@ -258,6 +266,7 @@ struct PResource {
 
 struct PParser<'a> {
     toks: &'a [Tok],
+    spans: &'a [Range<usize>],
     pos: usize,
     resources: Vec<PResource>,
     chain_edges: Vec<(String, String)>,
@@ -400,6 +409,7 @@ impl<'a> PParser<'a> {
                 "invalid_encoding_or_structure",
                 "Expected ':' after Puppet resource title",
             )?;
+            let mut fields = Fields::default();
             let mut attrs = BTreeMap::new();
             while let Some(at) = self.peek() {
                 if matches!(at, Tok::RBrace) {
@@ -423,7 +433,11 @@ impl<'a> PParser<'a> {
                     "invalid_encoding_or_structure",
                     "Expected '=>' after Puppet attribute name",
                 )?;
-                let val = self.parse_val(depth + 1)?;
+                let first = self.pos;
+                let val = self.parse_val(depth + 1, Some((&attr_key, &mut fields)))?;
+                if !matches!(val, PVal::Hash(_)) {
+                    fields.tokens(&attr_key, self.spans, first..self.pos);
+                }
                 require(
                     !attrs.contains_key(&attr_key),
                     "duplicate_key",
@@ -441,6 +455,7 @@ impl<'a> PParser<'a> {
             )?;
             last_declared = Some(title.clone());
             self.resources.push(PResource {
+                fields,
                 kind: word.clone(),
                 title,
                 attrs,
@@ -452,7 +467,58 @@ impl<'a> PParser<'a> {
         ))
     }
 
-    fn parse_val(&mut self, depth: usize) -> Result<PVal> {
+    // Keep hash members separate. An environment value can itself spell
+    // another member's KEY=VALUE assignment.
+    fn parse_hash(
+        &mut self,
+        depth: usize,
+        mut attribute: Option<(&str, &mut Fields)>,
+    ) -> Result<PVal> {
+        let mut map = BTreeMap::new();
+        while let Some(t) = self.peek() {
+            if matches!(t, Tok::RBrace) {
+                self.pos += 1;
+                return Ok(PVal::Hash(map));
+            }
+            let key = match self.next() {
+                Some(Tok::Str(s) | Tok::Ident(s)) => s.clone(),
+                _ => {
+                    return Err(invalid(
+                        "invalid_encoding_or_structure",
+                        "Expected key in Puppet hash",
+                    ));
+                }
+            };
+            require(
+                matches!(self.next(), Some(Tok::FatArrow)),
+                "invalid_encoding_or_structure",
+                "Expected '=>' in Puppet hash",
+            )?;
+            let first = self.pos;
+            let val = self.parse_val(depth + 1, None)?;
+            if let Some((prefix, fields)) = attribute.as_mut()
+                && matches!(*prefix, "env" | "healthcheck")
+                && !self.spans.is_empty()
+            {
+                fields.tokens(&format!("{prefix}.{key}"), self.spans, first..self.pos);
+            }
+            require(
+                !map.contains_key(&key),
+                "duplicate_key",
+                "Duplicate key in Puppet hash",
+            )?;
+            map.insert(key, val);
+            if matches!(self.peek(), Some(Tok::Comma)) {
+                self.pos += 1;
+            }
+        }
+        Err(invalid(
+            "invalid_encoding_or_structure",
+            "Unterminated Puppet hash",
+        ))
+    }
+
+    fn parse_val(&mut self, depth: usize, attribute: Option<(&str, &mut Fields)>) -> Result<PVal> {
         require(
             depth <= MAX_DEPTH,
             "invalid_encoding_or_structure",
@@ -505,7 +571,7 @@ impl<'a> PParser<'a> {
                         "arguments_shape",
                         "Puppet array exceeds maximum entry count",
                     )?;
-                    items.push(self.parse_val(depth + 1)?);
+                    items.push(self.parse_val(depth + 1, None)?);
                     if matches!(self.peek(), Some(Tok::Comma)) {
                         self.pos += 1;
                     }
@@ -515,43 +581,7 @@ impl<'a> PParser<'a> {
                     "Unterminated Puppet array",
                 ))
             }
-            Some(Tok::LBrace) => {
-                let mut map = BTreeMap::new();
-                while let Some(t) = self.peek() {
-                    if matches!(t, Tok::RBrace) {
-                        self.pos += 1;
-                        return Ok(PVal::Hash(map));
-                    }
-                    let key = match self.next() {
-                        Some(Tok::Str(s) | Tok::Ident(s)) => s.clone(),
-                        _ => {
-                            return Err(invalid(
-                                "invalid_encoding_or_structure",
-                                "Expected key in Puppet hash",
-                            ));
-                        }
-                    };
-                    require(
-                        matches!(self.next(), Some(Tok::FatArrow)),
-                        "invalid_encoding_or_structure",
-                        "Expected '=>' in Puppet hash",
-                    )?;
-                    let val = self.parse_val(depth + 1)?;
-                    require(
-                        !map.contains_key(&key),
-                        "duplicate_key",
-                        "Duplicate key in Puppet hash",
-                    )?;
-                    map.insert(key, val);
-                    if matches!(self.peek(), Some(Tok::Comma)) {
-                        self.pos += 1;
-                    }
-                }
-                Err(invalid(
-                    "invalid_encoding_or_structure",
-                    "Unterminated Puppet hash",
-                ))
-            }
+            Some(Tok::LBrace) => self.parse_hash(depth, attribute),
             _ => Err(invalid(
                 "invalid_encoding_or_structure",
                 "Unexpected token in Puppet value",
@@ -597,7 +627,10 @@ fn pval_refs(v: &PVal) -> Vec<String> {
     clippy::too_many_lines,
     reason = "J-INTERFACE: converts Puppet podman::container / docker::run / docker::container declarations to WorkloadSpec"
 )]
-pub(super) fn parse_puppet(input: &[u8]) -> Result<WorkloadSpec> {
+pub(super) fn parse_puppet(
+    input: &[u8],
+    mut locations: Option<&mut Locations>,
+) -> Result<WorkloadSpec> {
     let screen = screens()?;
     let text = std::str::from_utf8(input).map_err(|_err| {
         invalid(
@@ -605,9 +638,15 @@ pub(super) fn parse_puppet(input: &[u8]) -> Result<WorkloadSpec> {
             "Puppet manifest must be UTF-8",
         )
     })?;
-    let toks = tokenize_puppet(text)?;
+    let mut spans = Vec::new();
+    let toks = tokenize_puppet(text, |span| {
+        if locations.is_some() {
+            spans.push(span);
+        }
+    })?;
     let mut parser = PParser {
         toks: &toks,
+        spans: &spans,
         pos: 0,
         resources: Vec::new(),
         chain_edges: Vec::new(),
@@ -638,6 +677,9 @@ pub(super) fn parse_puppet(input: &[u8]) -> Result<WorkloadSpec> {
             .and_then(pval_str)
             .unwrap_or(res.title.as_str());
         screen.validate_service_id(svc_id)?;
+        if let Some(dest) = &mut locations {
+            dest.insert(svc_id.to_owned(), res.fields.clone());
+        }
         let image =
             res.attrs.get("image").and_then(pval_str).ok_or_else(|| {
                 invalid("image_type_or_length", "Puppet container requires image")

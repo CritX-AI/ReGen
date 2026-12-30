@@ -3451,6 +3451,14 @@ fn parse_quadlet_extended(input: &[u8]) -> Result<WorkloadSpec> {
 /// # Errors
 /// Refuses oversized, malformed, unpinned, or secret-bearing inputs without echoing submitted values.
 pub fn parse_spec(format: SpecFormat, input: &[u8]) -> Result<WorkloadSpec> {
+    parse_with_locations(format, input, None)
+}
+
+fn parse_with_locations(
+    format: SpecFormat,
+    input: &[u8],
+    locations: Option<&mut trace::Locations>,
+) -> Result<WorkloadSpec> {
     check_size(input)?;
     match format {
         SpecFormat::Compose => parse_compose(input),
@@ -3459,9 +3467,9 @@ pub fn parse_spec(format: SpecFormat, input: &[u8]) -> Result<WorkloadSpec> {
         SpecFormat::Nixos => parse_nixos_extended(input),
         SpecFormat::Quadlet => parse_quadlet_extended(input),
         SpecFormat::Ansible => ansible::parse_ansible(input),
-        SpecFormat::Terraform => terraform::parse_terraform(input),
-        SpecFormat::Puppet => puppet::parse_puppet(input),
-        SpecFormat::Chef => chef::parse_chef(input),
+        SpecFormat::Terraform => terraform::parse_terraform(input, locations),
+        SpecFormat::Puppet => puppet::parse_puppet(input, locations),
+        SpecFormat::Chef => chef::parse_chef(input, locations),
         SpecFormat::Salt => salt::parse_salt(input),
     }
 }

@@ -2,6 +2,7 @@
 //! Bounded Terraform / OpenTofu HCL2 (and `.tf.json`) reader and `tofu fmt`-exact
 //! `kreuzwerker/docker` emitter.
 
+use super::trace::{Fields, Locations};
 use super::{
     DependencyCondition, DependencySpec, EnvSource, Healthcheck, MAX_LIST_ITEMS, MAX_SERVICES,
     MountKind, MountSpec, PortMapping, PortScope, ResourceLimits, RestartPolicy, ServiceSpec,
@@ -13,6 +14,7 @@ use regen_core::Result;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::ops::Range;
 
 const MAX_TOKENS: usize = 32_768;
 const MAX_DEPTH: usize = 24;
@@ -32,7 +34,7 @@ enum Tok {
     Dot,
 }
 
-fn tokenize_hcl(text: &str) -> Result<Vec<Tok>> {
+fn tokenize_hcl(text: &str, mut mark: impl FnMut(Range<usize>)) -> Result<Vec<Tok>> {
     let bytes = text.as_bytes();
     let mut i = 0usize;
     let mut out = Vec::new();
@@ -42,6 +44,7 @@ fn tokenize_hcl(text: &str) -> Result<Vec<Tok>> {
             "invalid_encoding_or_structure",
             "Terraform HCL exceeds token bound",
         )?;
+        let start = i;
         let b = bytes[i];
         if b.is_ascii_whitespace() {
             i += 1;
@@ -194,6 +197,7 @@ fn tokenize_hcl(text: &str) -> Result<Vec<Tok>> {
                 ));
             }
         }
+        mark(start..i);
     }
     Ok(out)
 }
@@ -210,6 +214,7 @@ enum HclVal {
 
 #[derive(Debug, Clone)]
 struct HclBlock {
+    fields: Fields,
     kind: String,
     labels: Vec<String>,
     attrs: BTreeMap<String, HclVal>,
@@ -218,6 +223,7 @@ struct HclBlock {
 
 struct HclParser<'a> {
     toks: &'a [Tok],
+    spans: &'a [Range<usize>],
     pos: usize,
 }
 
@@ -285,12 +291,14 @@ impl<'a> HclParser<'a> {
             "invalid_encoding_or_structure",
             "Expected '{' to open Terraform block",
         )?;
+        let mut fields = Fields::default();
         let mut attrs = BTreeMap::new();
         let mut blocks = Vec::new();
         while let Some(t) = self.peek() {
             if matches!(t, Tok::RBrace) {
                 self.pos += 1;
                 return Ok(HclBlock {
+                    fields,
                     kind,
                     labels,
                     attrs,
@@ -306,7 +314,9 @@ impl<'a> HclParser<'a> {
             if matches!(self.toks.get(self.pos + 1), Some(Tok::Eq)) {
                 let k = key.clone();
                 self.pos += 2;
+                let first = self.pos;
                 let val = self.parse_value(depth + 1)?;
+                fields.tokens(&k, self.spans, first..self.pos);
                 require(
                     !attrs.contains_key(&k),
                     "duplicate_key",
@@ -1097,6 +1107,7 @@ fn json_obj_to_hcl_block(
         }
     }
     Ok(HclBlock {
+        fields: Fields::default(),
         kind: kind.to_owned(),
         labels,
         attrs,
@@ -1144,24 +1155,52 @@ fn parse_terraform_json(input: &[u8]) -> Result<Vec<HclBlock>> {
     Ok(blocks)
 }
 
-pub(super) fn parse_terraform(input: &[u8]) -> Result<WorkloadSpec> {
+impl HclBlock {
+    fn container_fields(&self) -> Fields {
+        let mut fields = self.fields.clone();
+        for child in &self.blocks {
+            for (key, values) in &child.fields.0 {
+                fields
+                    .0
+                    .entry(format!("{}.{}", child.kind, key))
+                    .or_default()
+                    .extend_from_slice(values);
+            }
+        }
+        fields
+    }
+}
+
+fn terraform_blocks(input: &[u8], trace: bool) -> Result<Vec<HclBlock>> {
     let text = std::str::from_utf8(input).map_err(|_err| {
         invalid(
             "invalid_encoding_or_structure",
             "Terraform source must be UTF-8",
         )
     })?;
-    let top_blocks = if text.trim_start().starts_with('{') {
-        parse_terraform_json(input)?
+    if text.trim_start().starts_with('{') {
+        parse_terraform_json(input)
     } else {
-        let toks = tokenize_hcl(text)?;
+        let mut spans = Vec::new();
+        let toks = tokenize_hcl(text, |span| {
+            if trace {
+                spans.push(span);
+            }
+        })?;
         let mut parser = HclParser {
             toks: &toks,
+            spans: &spans,
             pos: 0,
         };
-        parser.parse_top_blocks()?
-    };
+        parser.parse_top_blocks()
+    }
+}
 
+pub(super) fn parse_terraform(
+    input: &[u8],
+    mut locations: Option<&mut Locations>,
+) -> Result<WorkloadSpec> {
+    let top_blocks = terraform_blocks(input, locations.is_some())?;
     let mut services: BTreeMap<String, ServiceSpec> = BTreeMap::new();
     let mut label_to_service: BTreeMap<String, String> = BTreeMap::new();
     let mut raw_dep_refs: Vec<(String, Vec<String>)> = Vec::new();
@@ -1183,6 +1222,9 @@ pub(super) fn parse_terraform(input: &[u8]) -> Result<WorkloadSpec> {
                     "Supply at most 64 Terraform container resources",
                 )?;
                 let (svc, deps) = parse_tf_container_block(block, rlabel, &mut named_volumes)?;
+                if let Some(dest) = &mut locations {
+                    dest.insert(svc.id.clone(), block.container_fields());
+                }
                 for sh in &svc.secret_handles {
                     secret_handles.insert(sh.clone());
                 }
@@ -1202,6 +1244,17 @@ pub(super) fn parse_terraform(input: &[u8]) -> Result<WorkloadSpec> {
                     "Supply at most 64 Terraform container resources",
                 )?;
                 let svc = parse_tf_k8s_deployment(block, rlabel)?;
+                if let Some(dest) = &mut locations
+                    && let Some(container) = ["spec", "template", "spec", "container"]
+                        .iter()
+                        .try_fold(block, |parent, key| {
+                            parent.blocks.iter().find(|b| b.kind == *key)
+                        })
+                {
+                    let mut fields = container.container_fields();
+                    fields.kubernetes_command();
+                    dest.insert(svc.id.clone(), fields);
+                }
                 require(
                     !services.contains_key(&svc.id),
                     "duplicate_service",

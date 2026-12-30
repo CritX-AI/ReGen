@@ -1204,7 +1204,6 @@ clippy::if_not_else	regen-formats	crates/regen-formats/src/asciidoc.rs	write_blo
 clippy::if_not_else	regen-formats	crates/regen-formats/src/rst_markup.rs	Writer<'_>::write	d3e3e47326342dd6	1
 clippy::if_not_else	regen-formats	crates/regen-formats/src/toml.rs	from_json_checked::write	647531ea23ae5481	1
 clippy::if_not_else	regen-formats	crates/regen-formats/src/workload_spec/records.rs	spec_from_rows	61faeaaab02a0b51	1
-clippy::if_not_else	regen-formats	crates/regen-formats/src/workload_spec/trace.rs	find_near_key	257e5b14724b695b	1
 clippy::if_not_else	regen-render	crates/regen-render/src/diagram/transformation.rs	from_repo_graph	2b87dc1d8cf2ef9f	1
 clippy::if_same_then_else	regen-formats	crates/regen-formats/src/provider.rs	profile_from_id::e_hint	7cafd394149f5237	1
 clippy::ignored_unit_patterns	regen-db	extensions/regen-db/examples/offline.rs	copy_file	9bfb236ddbd6f84e	1
@@ -9550,15 +9549,14 @@ clippy::too_many_lines	regen-formats	crates/regen-formats/src/sysml_json/write.r
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/toml/syntax.rs	inventory	cea1c376b562de48	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec.rs	emit_nixos_extended	6e98465862e6ca07	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/ansible.rs	parse_ansible_healthcheck	630d18190b8087ac	1
-clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/chef.rs	tokenize_chef	2702659331a8d367	1
+clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/chef.rs	tokenize_chef	33b43aae37dd7824	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/profile.rs	convert	7239f78abf9a8a02	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/profile.rs	push_probe	6d0e6af6a6c58565	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/profile.rs	tests::all_deployment_profiles_normalize_and_convert_bidirectionally	f6d9ffc982b4860b	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/puppet.rs	PParser<'a>::parse_single_statement	65a32aa8f8756e59	1
-clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/puppet.rs	PParser<'a>::parse_val	3e73ddf6c2ba728e	1
-clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/puppet.rs	tokenize_puppet	689f5487f7313459	1
+clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/puppet.rs	tokenize_puppet	55bd6265edacabc2	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/terraform.rs	parse_tf_k8s_deployment	c7201052b83502be	1
-clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/terraform.rs	tokenize_hcl	4e1a2606169653a0	1
+clippy::too_many_lines	regen-formats	crates/regen-formats/src/workload_spec/terraform.rs	tokenize_hcl	c7b2a75b118bfd54	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/xml.rs	Tokenizer<'a, 'c>::token	f9e4087644faf1da	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/yaml.rs	Document<'a>::inventory_bound	586c1161c7704531	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/yaml.rs	compare	4c169996eb9b3ab1	1
@@ -9784,7 +9782,6 @@ clippy::trivially_copy_pass_by_ref	regen-formats	crates/regen-formats/src/rules.
 clippy::trivially_copy_pass_by_ref	regen-state	crates/regen-state/src/logo.rs	valid_mapping	59a007fa4b25e0f3	1
 clippy::type_complexity	regen-cli	crates/regen-cli/src/trace_cli.rs	run	8a5d1f36ae41761d	1
 clippy::type_complexity	regen-formats	crates/regen-formats/src/workload_spec/records.rs	inventory_entries	ca13f4e41b762551	1
-clippy::type_complexity	regen-formats	crates/regen-formats/src/workload_spec/trace.rs	build_layer	c8ba29caa5568145	1
 clippy::unicode_not_nfc	regen-formats	crates/regen-formats/tests/profiles.rs	ta01_02_03_json_roots_presence_precision_and_spelling	1cf58d9a7f70dd1b	1
 clippy::uninlined_format_args	regen-build	crates/regen-build/src/control/object.rs	tests::object_report_keeps_closed_fields_and_wire_authority	b868fe819fe07b33	1
 clippy::uninlined_format_args	regen-formats	crates/regen-formats/tests/xml.rs	malformed_input_is_refused_and_never_panics	e4d3cd584f157f00	1

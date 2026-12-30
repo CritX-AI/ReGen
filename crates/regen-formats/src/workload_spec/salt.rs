@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 
 const FORBIDDEN_STATES: &[&str] = &["cmd.run", "cmd.script", "cmd.wait", "cmd.call", "cmd"];
 
-const CONTAINER_STATES: &[&str] = &[
+pub(super) const CONTAINER_STATES: &[&str] = &[
     "docker_container.running",
     "podman.running",
     "container_resource.running",

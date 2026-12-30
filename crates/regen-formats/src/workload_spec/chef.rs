@@ -2,6 +2,7 @@
 //! Bounded declarative Chef Infra recipe (`docker_container` / `podman_container`)
 //! reader and cleanroom-validated Ruby DSL emitter.
 
+use super::trace::{Fields, Locations};
 use super::{
     DependencyCondition, DependencySpec, EnvSource, Healthcheck, MAX_LIST_ITEMS, MAX_SERVICES,
     MountKind, MountSpec, ProbeAction, ResourceLimits, RestartPolicy, ServiceSpec, WorkloadSpec,
@@ -12,6 +13,7 @@ use super::{
 use regen_core::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::ops::Range;
 
 const MAX_TOKENS: usize = 32_768;
 const MAX_DEPTH: usize = 24;
@@ -77,7 +79,7 @@ fn check_forbidden_ruby_constructs(text: &str) -> Result<()> {
     Ok(())
 }
 
-fn tokenize_chef(text: &str) -> Result<Vec<Tok>> {
+fn tokenize_chef(text: &str, mut mark: impl FnMut(Range<usize>)) -> Result<Vec<Tok>> {
     let bytes = text.as_bytes();
     let mut i = 0usize;
     let mut out = Vec::new();
@@ -87,10 +89,12 @@ fn tokenize_chef(text: &str) -> Result<Vec<Tok>> {
             "invalid_encoding_or_structure",
             "Chef recipe exceeds token bound",
         )?;
+        let start = i;
         let b = bytes[i];
         if b == b'\n' {
             out.push(Tok::Newline);
             i += 1;
+            mark(start..i);
             continue;
         }
         if b.is_ascii_whitespace() {
@@ -106,6 +110,7 @@ fn tokenize_chef(text: &str) -> Result<Vec<Tok>> {
         if b == b'=' && bytes.get(i + 1) == Some(&b'>') {
             out.push(Tok::FatArrow);
             i += 2;
+            mark(start..i);
             continue;
         }
         match b {
@@ -252,6 +257,7 @@ fn tokenize_chef(text: &str) -> Result<Vec<Tok>> {
                 ));
             }
         }
+        mark(start..i);
     }
     Ok(out)
 }
@@ -270,10 +276,12 @@ struct CResource {
     kind: String,
     name: String,
     props: Vec<(String, Vec<CVal>)>,
+    fields: Fields,
 }
 
 struct CParser<'a> {
     toks: &'a [Tok],
+    spans: &'a [Range<usize>],
     pos: usize,
 }
 
@@ -292,6 +300,41 @@ impl<'a> CParser<'a> {
         let t = self.toks.get(self.pos)?;
         self.pos += 1;
         Some(t)
+    }
+
+    fn property_args(&mut self, prop: &str, fields: &mut Fields) -> Result<Vec<CVal>> {
+        let mut args = Vec::new();
+        let has_parens = matches!(self.peek(), Some(Tok::LParen));
+        if has_parens {
+            self.pos += 1;
+        }
+        while let Some(t) = self.peek() {
+            if has_parens && matches!(t, Tok::RParen) {
+                self.pos += 1;
+                break;
+            }
+            if !has_parens && matches!(t, Tok::Newline) {
+                break;
+            }
+            args.push(self.parse_val(0, Some((prop, fields)))?);
+            if matches!(self.peek(), Some(Tok::Comma)) {
+                self.pos += 1;
+                if has_parens {
+                    self.skip_newlines();
+                }
+            } else {
+                if has_parens {
+                    self.skip_newlines();
+                    require(
+                        matches!(self.next(), Some(Tok::RParen)),
+                        "invalid_encoding_or_structure",
+                        "Expected ')' closing Chef property arguments",
+                    )?;
+                }
+                break;
+            }
+        }
+        Ok(args)
     }
 
     fn parse_recipe(&mut self) -> Result<Vec<CResource>> {
@@ -329,6 +372,7 @@ impl<'a> CParser<'a> {
                 "invalid_encoding_or_structure",
                 "Expected 'do' to open Chef resource block",
             )?;
+            let mut fields = Fields::default();
             let mut props = Vec::new();
             loop {
                 self.skip_newlines();
@@ -340,42 +384,16 @@ impl<'a> CParser<'a> {
                     Some(Tok::Ident(prop)) => {
                         let prop = prop.clone();
                         self.pos += 1;
-                        let mut args = Vec::new();
-                        let has_parens = matches!(self.peek(), Some(Tok::LParen));
-                        if has_parens {
-                            self.pos += 1;
-                        }
-                        while let Some(t) = self.peek() {
-                            if has_parens && matches!(t, Tok::RParen) {
-                                self.pos += 1;
-                                break;
-                            }
-                            if !has_parens && matches!(t, Tok::Newline) {
-                                break;
-                            }
-                            args.push(self.parse_val(0)?);
-                            if matches!(self.peek(), Some(Tok::Comma)) {
-                                self.pos += 1;
-                                if has_parens {
-                                    self.skip_newlines();
-                                }
-                            } else {
-                                if has_parens {
-                                    self.skip_newlines();
-                                    require(
-                                        matches!(self.next(), Some(Tok::RParen)),
-                                        "invalid_encoding_or_structure",
-                                        "Expected ')' closing Chef property arguments",
-                                    )?;
-                                }
-                                break;
-                            }
-                        }
+                        let first = self.pos;
+                        let args = self.property_args(&prop, &mut fields)?;
                         require(
                             props.len() < MAX_LIST_ITEMS,
                             "arguments_shape",
                             "Too many properties in Chef resource",
                         )?;
+                        if !matches!(args.first(), Some(CVal::Hash(_))) {
+                            fields.tokens(&prop, self.spans, first..self.pos);
+                        }
                         props.push((prop, args));
                     }
                     _ => {
@@ -391,12 +409,66 @@ impl<'a> CParser<'a> {
                 "services_count",
                 "Too many Chef resources",
             )?;
-            resources.push(CResource { kind, name, props });
+            resources.push(CResource {
+                kind,
+                name,
+                props,
+                fields,
+            });
         }
         Ok(resources)
     }
 
-    fn parse_val(&mut self, depth: usize) -> Result<CVal> {
+    // Keep hash members separate. An environment value can itself spell
+    // another member's KEY=VALUE assignment.
+    fn parse_hash(
+        &mut self,
+        depth: usize,
+        mut attribute: Option<(&str, &mut Fields)>,
+    ) -> Result<CVal> {
+        let mut map = BTreeMap::new();
+        loop {
+            self.skip_newlines();
+            if matches!(self.peek(), Some(Tok::RBrace)) {
+                self.pos += 1;
+                return Ok(CVal::Hash(map));
+            }
+            let key = match self.next() {
+                Some(Tok::Str(s) | Tok::Sym(s) | Tok::Ident(s)) => s.clone(),
+                _ => {
+                    return Err(invalid(
+                        "invalid_encoding_or_structure",
+                        "Expected key in Chef hash",
+                    ));
+                }
+            };
+            require(
+                matches!(self.next(), Some(Tok::FatArrow)),
+                "invalid_encoding_or_structure",
+                "Expected '=>' in Chef hash",
+            )?;
+            let first = self.pos;
+            let val = self.parse_val(depth + 1, None)?;
+            if let Some((prefix, fields)) = attribute.as_mut()
+                && matches!(*prefix, "env" | "healthcheck")
+                && !self.spans.is_empty()
+            {
+                fields.tokens(&format!("{prefix}.{key}"), self.spans, first..self.pos);
+            }
+            require(
+                !map.contains_key(&key),
+                "duplicate_key",
+                "Duplicate key in Chef hash",
+            )?;
+            map.insert(key, val);
+            self.skip_newlines();
+            if matches!(self.peek(), Some(Tok::Comma)) {
+                self.pos += 1;
+            }
+        }
+    }
+
+    fn parse_val(&mut self, depth: usize, attribute: Option<(&str, &mut Fields)>) -> Result<CVal> {
         require(
             depth <= MAX_DEPTH,
             "invalid_encoding_or_structure",
@@ -409,7 +481,7 @@ impl<'a> CParser<'a> {
             Some(Tok::Bool(b)) => Ok(CVal::Bool(*b)),
             Some(Tok::LParen) => {
                 self.skip_newlines();
-                let v = self.parse_val(depth + 1)?;
+                let v = self.parse_val(depth + 1, attribute)?;
                 self.skip_newlines();
                 require(
                     matches!(self.next(), Some(Tok::RParen)),
@@ -431,48 +503,14 @@ impl<'a> CParser<'a> {
                         "arguments_shape",
                         "Chef array exceeds maximum length",
                     )?;
-                    items.push(self.parse_val(depth + 1)?);
+                    items.push(self.parse_val(depth + 1, None)?);
                     self.skip_newlines();
                     if matches!(self.peek(), Some(Tok::Comma)) {
                         self.pos += 1;
                     }
                 }
             }
-            Some(Tok::LBrace) => {
-                let mut map = BTreeMap::new();
-                loop {
-                    self.skip_newlines();
-                    if matches!(self.peek(), Some(Tok::RBrace)) {
-                        self.pos += 1;
-                        return Ok(CVal::Hash(map));
-                    }
-                    let key = match self.next() {
-                        Some(Tok::Str(s) | Tok::Sym(s) | Tok::Ident(s)) => s.clone(),
-                        _ => {
-                            return Err(invalid(
-                                "invalid_encoding_or_structure",
-                                "Expected key in Chef hash",
-                            ));
-                        }
-                    };
-                    require(
-                        matches!(self.next(), Some(Tok::FatArrow)),
-                        "invalid_encoding_or_structure",
-                        "Expected '=>' in Chef hash",
-                    )?;
-                    let val = self.parse_val(depth + 1)?;
-                    require(
-                        !map.contains_key(&key),
-                        "duplicate_key",
-                        "Duplicate key in Chef hash",
-                    )?;
-                    map.insert(key, val);
-                    self.skip_newlines();
-                    if matches!(self.peek(), Some(Tok::Comma)) {
-                        self.pos += 1;
-                    }
-                }
-            }
+            Some(Tok::LBrace) => self.parse_hash(depth, attribute),
             _ => Err(invalid(
                 "invalid_encoding_or_structure",
                 "Unexpected token in Chef property value",
@@ -513,14 +551,23 @@ fn extract_chef_target(target: &str) -> Option<String> {
     clippy::too_many_lines,
     reason = "J-INTERFACE: parses declarative Chef docker_container / podman_container resources"
 )]
-pub(super) fn parse_chef(input: &[u8]) -> Result<WorkloadSpec> {
+pub(super) fn parse_chef(
+    input: &[u8],
+    mut locations: Option<&mut Locations>,
+) -> Result<WorkloadSpec> {
     let screen = screens()?;
     let text = std::str::from_utf8(input)
         .map_err(|_err| invalid("invalid_encoding_or_structure", "Chef recipe must be UTF-8"))?;
     check_forbidden_ruby_constructs(text)?;
-    let toks = tokenize_chef(text)?;
+    let mut spans = Vec::new();
+    let toks = tokenize_chef(text, |span| {
+        if locations.is_some() {
+            spans.push(span);
+        }
+    })?;
     let mut parser = CParser {
         toks: &toks,
+        spans: &spans,
         pos: 0,
     };
     let resources = parser.parse_recipe()?;
@@ -541,6 +588,9 @@ pub(super) fn parse_chef(input: &[u8]) -> Result<WorkloadSpec> {
         )?;
         let svc_id = res.name.as_str();
         screen.validate_service_id(svc_id)?;
+        if let Some(dest) = &mut locations {
+            dest.insert(svc_id.to_owned(), res.fields.clone());
+        }
 
         let mut image: Option<String> = None;
         let mut repo: Option<String> = None;

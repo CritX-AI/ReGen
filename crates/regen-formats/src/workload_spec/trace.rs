@@ -4,7 +4,8 @@
 
 use super::{
     EnvSource, MountKind, ProbeAction, RestartPolicy, ServiceSpec, SpecFormat, WorkloadSpec,
-    format_port_record, format_user_spec, healthcheck_cmd_words, parse_memory_to_mib, parse_spec,
+    format_port_record, format_port_short, format_user_spec, healthcheck_cmd_words,
+    parse_memory_to_mib, parse_with_locations,
 };
 use crate::measure::trace::{
     Element, Group, Layer, LayerArtifact, Link, Rule, Scope, Span, Step, StepTotals, Terminal,
@@ -25,47 +26,86 @@ fn clip_str(text: &str, max: usize) -> String {
     if out.is_empty() { "-".to_owned() } else { out }
 }
 
-fn find_in_window(haystack: &str, window: (usize, usize), needle: &str) -> Option<Span> {
-    if needle.is_empty() {
-        return None;
-    }
-    let slice = haystack.get(window.0..window.1)?;
-    let rel = slice.find(needle)?;
-    let start = window.0 + rel;
-    let end = start + needle.len();
-    Some(Span {
-        start: start as u64,
-        end: end as u64,
-    })
-}
+mod locations;
+pub(super) use locations::{Fields, Locations};
 
-fn find_near_key(
-    haystack: &str,
-    window: (usize, usize),
-    keys: &[&str],
-    value_needle: &str,
-) -> Option<Span> {
-    let slice = haystack.get(window.0..window.1)?;
-    for key in keys {
-        if let Some(krel) = slice.find(key) {
-            let search_from = window.0 + krel;
-            let search_end = (search_from + 512).min(window.1);
-            if !value_needle.is_empty()
-                && let Some(span) =
-                    find_in_window(haystack, (search_from, search_end), value_needle)
-            {
-                return Some(span);
-            }
-            return Some(Span {
-                start: search_from as u64,
-                end: (search_from + key.len()) as u64,
+impl Fields {
+    /// Match only complete native tokens in the selected attribute. A repeated
+    /// value without a unique owner carries no byte-location claim.
+    fn select(
+        &self,
+        text: &str,
+        keys: &[&str],
+        select: impl Fn(&str) -> Option<(usize, usize)>,
+    ) -> Option<Span> {
+        let mut spans = keys
+            .iter()
+            .filter_map(|key| self.0.get(*key))
+            .flatten()
+            .filter_map(|range| {
+                let raw = text.get(range.clone())?;
+                let unquoted = ['"', '\'']
+                    .into_iter()
+                    .find_map(|q| raw.strip_prefix(q)?.strip_suffix(q));
+                let (offset, len) = select(unquoted.unwrap_or(raw))?;
+                let start = range
+                    .start
+                    .checked_add(usize::from(unquoted.is_some()))?
+                    .checked_add(offset)?;
+                let end = start.checked_add(len)?;
+                (len > 0 && end <= range.end && text.get(start..end).is_some()).then_some(Span {
+                    start: start as u64,
+                    end: end as u64,
+                })
             });
-        }
+        let first = spans.next()?;
+        spans.next().is_none().then_some(first)
     }
-    if !value_needle.is_empty() {
-        find_in_window(haystack, window, value_needle)
-    } else {
-        None
+
+    fn exact(&self, text: &str, keys: &[&str], needle: &str) -> Option<Span> {
+        self.select(text, keys, |token| {
+            (token == needle).then_some((0, token.len()))
+        })
+    }
+
+    fn word(&self, text: &str, keys: &[&str], first: &str) -> Option<Span> {
+        self.select(text, keys, |token| {
+            let suffix = token.strip_prefix(first)?;
+            (suffix.is_empty() || suffix.starts_with(' ')).then_some((0, first.len()))
+        })
+    }
+
+    fn mount(&self, text: &str, target: &str) -> Option<Span> {
+        self.select(
+            text,
+            &[
+                "volumes",
+                "volume",
+                "binds",
+                "Volume",
+                "Tmpfs",
+                "tmpfs",
+                "volumes.container_path",
+                "volumes.target",
+                "mounts.target",
+                "volumeMounts.mountPath",
+            ],
+            |token| {
+                let offset = if let Some((source, _)) = token.split_once(':') {
+                    source.len() + 1
+                } else {
+                    0
+                };
+                let path = token.get(offset..)?.split(':').next()?;
+                (path == target).then_some((offset, path.len()))
+            },
+        )
+        .or_else(|| {
+            self.select(text, &["extraOptions"], |token| {
+                let path = token.strip_prefix("--tmpfs=")?.split(':').next()?;
+                (path == target).then_some(("--tmpfs=".len(), path.len()))
+            })
+        })
     }
 }
 
@@ -135,7 +175,29 @@ pub(super) fn service_windows(
     windows
 }
 
-struct FieldEntry {
+// Equality is on the parsed field, including list boundaries, handle types,
+// probe timing, port scope and options omitted from the display text.
+#[derive(PartialEq)]
+enum FieldValue<'a> {
+    String(&'a str),
+    Words(&'a [String]),
+    User(&'a super::UserSpec),
+    Env(&'a EnvSource),
+    Port(&'a super::PortMapping),
+    Mount(&'a super::MountSpec),
+    Health(&'a super::Healthcheck),
+    Flag(bool),
+    Limits(&'a super::ResourceLimits),
+    Restart(RestartPolicy),
+    Dependencies(&'a [super::DependencySpec]),
+    Replicas(u32),
+    Update(&'a super::UpdatePolicy),
+}
+
+type FieldMap<'a> = BTreeMap<String, (u64, &'static str, FieldValue<'a>)>;
+
+struct FieldEntry<'a> {
+    value: FieldValue<'a>,
     key: String,
     kind: &'static str,
     class: &'static str,
@@ -149,28 +211,24 @@ struct FieldEntry {
     clippy::too_many_lines,
     reason = "J-INTERFACE: enumerates every canonical WorkloadSpec service field with exact UTF-8 byte-span matching"
 )]
-fn extract_service_fields(
+fn extract_service_fields<'a>(
     format: SpecFormat,
     text: &str,
-    window: (usize, usize),
-    svc: &ServiceSpec,
-) -> Vec<FieldEntry> {
-    let full = (0, text.len());
-    let find_best = |keys: &[&str], needle: &str| {
-        find_near_key(text, window, keys, needle)
-            .or_else(|| find_near_key(text, full, keys, needle))
-    };
+    native: &Fields,
+    svc: &'a ServiceSpec,
+) -> Vec<FieldEntry<'a>> {
+    let exact = |keys: &[&str], value: &str| native.exact(text, keys, value);
     let mut fields = Vec::new();
 
     // 1. image
     fields.push(FieldEntry {
+        value: FieldValue::String(&svc.image),
         key: format!("/services/{}/image", svc.id),
         kind: "image",
         class: "string",
         label: clip_str(&format!("{}.image", svc.id), 48),
         text: clip_str(&svc.image, 48),
-        span: find_in_window(text, window, &svc.image)
-            .or_else(|| find_in_window(text, full, &svc.image)),
+        span: exact(&["image", "Image"], &svc.image),
         disposition_field: "image",
     });
 
@@ -178,8 +236,9 @@ fn extract_service_fields(
     if let Some(ep) = &svc.entrypoint {
         let joined = ep.join(" ");
         let first = ep.first().map_or("", String::as_str);
-        let span = find_best(&["entrypoint", "Entrypoint=", "command"], first);
+        let span = native.word(text, &["entrypoint", "Entrypoint"], first);
         fields.push(FieldEntry {
+            value: FieldValue::Words(ep),
             key: format!("/services/{}/entrypoint", svc.id),
             kind: "entrypoint",
             class: "string",
@@ -194,8 +253,9 @@ fn extract_service_fields(
     if !svc.args.is_empty() {
         let joined = svc.args.join(" ");
         let first = svc.args.first().map_or("", String::as_str);
-        let span = find_best(&["command", "cmd", "Exec=", "args"], first);
+        let span = native.word(text, &["command", "cmd", "Exec", "args"], first);
         fields.push(FieldEntry {
+            value: FieldValue::Words(&svc.args),
             key: format!("/services/{}/args", svc.id),
             kind: "args",
             class: "string",
@@ -208,8 +268,9 @@ fn extract_service_fields(
 
     // 4. working_dir
     if let Some(wd) = &svc.working_dir {
-        let span = find_best(&["working_dir", "workingDir", "WorkingDir=", "workdir"], wd);
+        let span = exact(&["working_dir", "workingDir", "WorkingDir", "workdir"], wd);
         fields.push(FieldEntry {
+            value: FieldValue::String(wd),
             key: format!("/services/{}/working_dir", svc.id),
             kind: "working_dir",
             class: "string",
@@ -224,8 +285,10 @@ fn extract_service_fields(
     if let Some(u) = &svc.user {
         let formatted = format_user_spec(u).unwrap_or_else(|| "non-root".to_owned());
         let uid = u.user.as_deref().unwrap_or(&formatted);
-        let span = find_best(&["user", "User=", "runAsUser", "username"], uid);
+        let span = exact(&["user", "username"], &formatted)
+            .or_else(|| exact(&["User", "runAsUser", "security_context.run_as_user"], uid));
         fields.push(FieldEntry {
+            value: FieldValue::User(u),
             key: format!("/services/{}/user", svc.id),
             kind: "user",
             class: "string",
@@ -249,10 +312,16 @@ fn extract_service_fields(
                 name.as_str()
             }
         };
-        let span = find_in_window(text, window, &format!("{k}={search_needle}"))
-            .or_else(|| find_near_key(text, window, &[k.as_str()], search_needle))
-            .or_else(|| find_near_key(text, full, &[k.as_str()], search_needle));
+        let span = exact(&[&format!("env.{k}")], search_needle)
+            .or_else(|| {
+                exact(
+                    &["env", "environment", "Environment"],
+                    &format!("{k}={search_needle}"),
+                )
+            })
+            .or_else(|| exact(&["env.name"], k));
         fields.push(FieldEntry {
+            value: FieldValue::Env(v),
             key: format!("/services/{}/env/{k}", svc.id),
             kind: "env",
             class: "string",
@@ -266,28 +335,47 @@ fn extract_service_fields(
     // 7. ports/<i>
     for (i, p) in svc.ports.iter().enumerate() {
         let short = format_port_record(p);
-        let port_num = p
-            .service_port
-            .or(p.published)
-            .unwrap_or(p.target)
-            .to_string();
-        let span = find_in_window(text, window, &short)
+        let wire = format_port_short(p);
+        let span = native
+            .select(
+                text,
+                &[
+                    "ports",
+                    "port",
+                    "port_bindings",
+                    "published_ports",
+                    "PublishPort",
+                    "ExposeHostPort",
+                    "expose",
+                ],
+                |token| {
+                    (token.eq_ignore_ascii_case(&wire) || wire.strip_suffix("/tcp") == Some(token))
+                        .then_some((0, token.len()))
+                },
+            )
             .or_else(|| {
-                find_best(
+                // A target alone cannot distinguish multiple published ports.
+                if svc
+                    .ports
+                    .iter()
+                    .filter(|other| other.target == p.target)
+                    .count()
+                    != 1
+                {
+                    return None;
+                }
+                exact(
                     &[
-                        "PublishPort=",
-                        "ExposeHostPort=",
-                        "expose",
-                        "ports",
-                        "port_bindings",
-                        "port",
-                        "containerPort",
+                        "ports.containerPort",
+                        "ports.target",
+                        "ports.internal",
+                        "port.container_port",
                     ],
-                    &port_num,
+                    &p.target.to_string(),
                 )
-            })
-            .or_else(|| find_in_window(text, full, &port_num));
+            });
         fields.push(FieldEntry {
+            value: FieldValue::Port(p),
             key: format!("/services/{}/ports/{i}", svc.id),
             kind: "port",
             class: "string",
@@ -308,10 +396,9 @@ fn extract_service_fields(
             }
             (_, None) => m.target.clone(),
         };
-        let span = find_in_window(text, window, &desc)
-            .or_else(|| find_in_window(text, window, &m.target))
-            .or_else(|| find_in_window(text, full, &m.target));
+        let span = native.mount(text, &m.target);
         fields.push(FieldEntry {
+            value: FieldValue::Mount(m),
             key: format!("/services/{}/mounts/{i}", svc.id),
             kind: "mount",
             class: "string",
@@ -333,16 +420,31 @@ fn extract_service_fields(
         };
         let words = healthcheck_cmd_words(hc);
         let needle = words.first().map_or("", String::as_str);
-        let span = find_best(
-            &[
-                "HealthCmd=",
-                "healthcheck",
-                "readinessProbe",
-                "--health-cmd",
-            ],
-            needle,
-        );
+        let span = native
+            .word(
+                text,
+                &[
+                    "HealthCmd",
+                    "healthcheck",
+                    "healthcheck.test",
+                    "readinessProbe",
+                ],
+                needle,
+            )
+            .or_else(|| {
+                native.word(
+                    text,
+                    &["extraOptions", "extra_parameters"],
+                    &format!("--health-cmd={needle}"),
+                )
+            })
+            .or_else(|| match &hc.action {
+                ProbeAction::HttpGet { path, .. } => exact(&["readinessProbe"], path),
+                ProbeAction::TcpSocket { port } => exact(&["readinessProbe"], &port.to_string()),
+                ProbeAction::Exec { .. } => None,
+            });
         fields.push(FieldEntry {
+            value: FieldValue::Health(hc),
             key: format!("/services/{}/healthcheck", svc.id),
             kind: "healthcheck",
             class: "string",
@@ -355,16 +457,18 @@ fn extract_service_fields(
 
     // 10. read_only_rootfs
     if svc.read_only_rootfs {
-        let span = find_best(
+        let span = exact(
             &[
-                "ReadOnly=true",
+                "ReadOnly",
                 "read_only",
                 "readOnlyRootFilesystem",
-                "--read-only",
+                "security_context.read_only_root_filesystem",
             ],
-            "",
-        );
+            "true",
+        )
+        .or_else(|| exact(&["extraOptions", "extra_parameters"], "--read-only"));
         fields.push(FieldEntry {
+            value: FieldValue::Flag(svc.read_only_rootfs),
             key: format!("/services/{}/read_only_rootfs", svc.id),
             kind: "hardening",
             class: "boolean",
@@ -377,16 +481,38 @@ fn extract_service_fields(
 
     // 11. no_new_privileges
     if svc.no_new_privileges {
-        let span = find_best(
-            &[
-                "NoNewPrivileges=true",
-                "no_new_privileges",
-                "no-new-privileges",
-                "allowPrivilegeEscalation",
-            ],
-            "",
-        );
+        let span = exact(&["NoNewPrivileges", "no_new_privileges"], "true")
+            .or_else(|| {
+                exact(
+                    &[
+                        "allowPrivilegeEscalation",
+                        "security_context.allow_privilege_escalation",
+                    ],
+                    "false",
+                )
+            })
+            .or_else(|| {
+                native.select(
+                    text,
+                    &[
+                        "security_opt",
+                        "security_opts",
+                        "extraOptions",
+                        "extra_parameters",
+                    ],
+                    |token| {
+                        matches!(
+                            token,
+                            "no-new-privileges"
+                                | "no-new-privileges:true"
+                                | "--security-opt=no-new-privileges"
+                        )
+                        .then_some((0, token.len()))
+                    },
+                )
+            });
         fields.push(FieldEntry {
+            value: FieldValue::Flag(svc.no_new_privileges),
             key: format!("/services/{}/no_new_privileges", svc.id),
             kind: "hardening",
             class: "boolean",
@@ -401,11 +527,23 @@ fn extract_service_fields(
     if !svc.cap_drop.is_empty() {
         let joined = svc.cap_drop.join(",");
         let first = svc.cap_drop.first().map_or("", String::as_str);
-        let span = find_best(
-            &["DropCapability=", "cap_drop", "capabilities", "--cap-drop"],
+        let span = exact(
+            &[
+                "DropCapability",
+                "cap_drop",
+                "capabilities",
+                "capabilities.drop",
+            ],
             first,
-        );
+        )
+        .or_else(|| {
+            exact(
+                &["extraOptions", "extra_parameters"],
+                &format!("--cap-drop={first}"),
+            )
+        });
         fields.push(FieldEntry {
+            value: FieldValue::Words(&svc.cap_drop),
             key: format!("/services/{}/cap_drop", svc.id),
             kind: "hardening",
             class: "string",
@@ -438,11 +576,30 @@ fn extract_service_fields(
             })
             .or_else(|| svc.limits.cpus.clone())
             .unwrap_or_default();
-        let span = find_best(
-            &["memory", "mem_limit", "--memory", "cpus", "limits"],
-            &needle,
-        );
+        let (keys, option): (&[&str], _) = if svc.limits.memory.is_some() {
+            (&["memory", "mem_limit", "memory_limit"], "--memory")
+        } else {
+            (&["cpu", "cpus"], "--cpus")
+        };
+        let flag = format!("{option}={needle}");
+        let span = exact(keys, &needle)
+            .or_else(|| exact(&["extraOptions", "extra_parameters"], &flag))
+            .or_else(|| {
+                native.select(text, &["PodmanArgs"], |token| {
+                    let mut matches = token.match_indices(&flag).filter(|&(offset, _)| {
+                        token
+                            .get(..offset)
+                            .is_some_and(|s| s.is_empty() || s.ends_with(char::is_whitespace))
+                            && token
+                                .get(offset + flag.len()..)
+                                .is_some_and(|s| s.is_empty() || s.starts_with(char::is_whitespace))
+                    });
+                    let (offset, _) = matches.next()?;
+                    matches.next().is_none().then_some((offset, flag.len()))
+                })
+            });
         fields.push(FieldEntry {
+            value: FieldValue::Limits(&svc.limits),
             key: format!("/services/{}/limits", svc.id),
             kind: "limits",
             class: "string",
@@ -461,17 +618,12 @@ fn extract_service_fields(
             SpecFormat::Quadlet | SpecFormat::Nixos => svc.restart.as_systemd(),
             _ => val,
         };
-        let span = find_best(
-            &[
-                "Restart=",
-                "restart_policy",
-                "restartPolicy",
-                "restart",
-                "autoStart",
-            ],
+        let span = exact(
+            &["Restart", "restart_policy", "restartPolicy", "restart"],
             needle,
         );
         fields.push(FieldEntry {
+            value: FieldValue::Restart(svc.restart),
             key: format!("/services/{}/restart", svc.id),
             kind: "restart",
             class: "string",
@@ -491,20 +643,25 @@ fn extract_service_fields(
             .collect::<Vec<_>>()
             .join(",");
         let first_dep = svc.depends_on.first().map_or("", |d| d.service.as_str());
-        let span = find_best(
+        let span = exact(
             &[
                 "depends_on",
                 "dependsOn",
-                "After=",
-                "Requires=",
-                "Wants=",
                 "require",
                 "subscribes",
                 "io.critx.depends-on",
             ],
             first_dep,
-        );
+        )
+        .or_else(|| {
+            native.word(
+                text,
+                &["After", "Requires", "Wants"],
+                &format!("{first_dep}.service"),
+            )
+        });
         fields.push(FieldEntry {
+            value: FieldValue::Dependencies(&svc.depends_on),
             key: format!("/services/{}/depends_on", svc.id),
             kind: "dependency",
             class: "string",
@@ -518,8 +675,9 @@ fn extract_service_fields(
     // 16. replicas
     if svc.replicas > 1 {
         let rep = svc.replicas.to_string();
-        let span = find_best(&["replicas"], &rep);
+        let span = exact(&["replicas"], &rep);
         fields.push(FieldEntry {
+            value: FieldValue::Replicas(svc.replicas),
             key: format!("/services/{}/replicas", svc.id),
             kind: "scaling",
             class: "number",
@@ -533,11 +691,12 @@ fn extract_service_fields(
     // 17. update
     if let Some(up) = &svc.update {
         let desc = format!("surge={} unavailable={}", up.max_surge, up.max_unavailable);
-        let span = find_best(
-            &["update_config", "rollingUpdate", "max_surge", "maxSurge"],
-            "",
+        let span = exact(
+            &["update_config", "rollingUpdate"],
+            &up.max_surge.to_string(),
         );
         fields.push(FieldEntry {
+            value: FieldValue::Update(up),
             key: format!("/services/{}/update", svc.id),
             kind: "rollout",
             class: "string",
@@ -551,15 +710,16 @@ fn extract_service_fields(
     fields
 }
 
-fn build_layer(
+fn build_layer<'a>(
     id: &str,
     label: &str,
     role: &str,
     rank: u64,
     format: SpecFormat,
     bytes: &[u8],
-    spec: &WorkloadSpec,
-) -> Result<(Layer, BTreeMap<String, (u64, &'static str, String)>)> {
+    parsed: &'a (WorkloadSpec, Locations),
+) -> Result<(Layer, FieldMap<'a>)> {
+    let (spec, locations) = parsed;
     let text = std::str::from_utf8(bytes)
         .map_err(|_err| Error::invalid("trace_utf8", "Workload artifact must be UTF-8"))?;
     let windows = service_windows(format, text, &spec.services);
@@ -569,7 +729,9 @@ fn build_layer(
 
     for (svc_idx, svc) in spec.services.iter().enumerate() {
         let window = windows.get(svc_idx).copied().unwrap_or((0, text.len()));
-        let fields = extract_service_fields(format, text, window, svc);
+        let absent = Fields::default();
+        let fields =
+            extract_service_fields(format, text, locations.get(&svc.id).unwrap_or(&absent), svc);
         let count = fields.len() as u64;
         groups.push(Group {
             label: clip_str(&svc.id, 48),
@@ -585,7 +747,7 @@ fn build_layer(
             let elem_idx = elements.len() as u64;
             by_key.insert(
                 field.key.clone(),
-                (elem_idx, field.disposition_field, field.text.clone()),
+                (elem_idx, field.disposition_field, field.value),
             );
             elements.push(Element {
                 address: field.key,
@@ -626,8 +788,8 @@ fn build_layer(
     Ok((layer, by_key))
 }
 
-/// Build a schema-valid `regen.element-trace/1` record with exact UTF-8 byte spans
-/// linking every declared service field from `source` bytes to `target` candidate bytes.
+/// Link typed service fields in a `regen.element-trace/1` record. An element
+/// has a UTF-8 byte span only when the native field has a unique match.
 ///
 /// # Errors
 /// Refuses unparseable source or candidate bytes or invalid trace limits.
@@ -642,8 +804,16 @@ pub fn trace_spec_projection(
     candidate_bytes: &[u8],
     receipt: &Value,
 ) -> Result<Trace> {
-    let source_spec = parse_spec(source, source_bytes)?;
-    let target_spec = parse_spec(target, candidate_bytes)?;
+    let parse = |format, bytes: &[u8]| -> Result<_> {
+        let mut locations = Locations::new();
+        let spec = parse_with_locations(format, bytes, Some(&mut locations))?;
+        let text = std::str::from_utf8(bytes)
+            .map_err(|_err| Error::invalid("trace_utf8", "Workload artifact must be UTF-8"))?;
+        locations::collect(format, text, &mut locations);
+        Ok((spec, locations))
+    };
+    let source_spec = parse(source, source_bytes)?;
+    let target_spec = parse(target, candidate_bytes)?;
 
     let source_id = format!("source-{}", source.as_str());
     let target_id = format!("target-{}", target.as_str());
@@ -689,12 +859,12 @@ pub fn trace_spec_projection(
     let mut reconstructed_count = 0u64;
     let mut omitted_count = 0u64;
 
-    for (key, &(src_idx, disp_field, ref src_text)) in &source_map {
+    for (key, &(src_idx, disp_field, ref src_value)) in &source_map {
         let svc_name = key
             .strip_prefix("/services/")
             .and_then(|rest| rest.split('/').next())
             .unwrap_or("");
-        if let Some(&(tgt_idx, _, ref tgt_text)) = target_map.get(key) {
+        if let Some(&(tgt_idx, _, ref tgt_value)) = target_map.get(key) {
             matched_targets.insert(tgt_idx);
             let is_reconstructed =
                 reconstructed_fields.contains(&(svc_name.to_owned(), disp_field.to_owned()));
@@ -706,7 +876,7 @@ pub fn trace_spec_projection(
                 0u64
             };
             let mut same = vec!["address".to_owned(), "class".to_owned()];
-            if src_text == tgt_text {
+            if src_value == tgt_value {
                 same.push("value".to_owned());
             }
             links.push(Link {
