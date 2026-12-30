@@ -1199,7 +1199,13 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
             }
             if chain_offered("examination", peer) {
                 let table = convert("examination", peer, &exam, &[], "workload.json")?;
-                convert(peer, "examination", &table, &[], "svc.gate.read_only_rootfs")?;
+                convert(
+                    peer,
+                    "examination",
+                    &table,
+                    &[],
+                    "svc.gate.read_only_rootfs",
+                )?;
             }
         }
         for target in ["reqif", "needs-json", "sysml", "sysml-json"] {
