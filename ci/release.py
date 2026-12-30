@@ -36,7 +36,7 @@ from release_inventory import Stop
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 10 * 1024 * 1024  # crates.io default maximum compressed upload
 # Exact generated data covered by the rights holder's interoperability grant.
-SHAPES_SHA256 = 'bfa23491e6d273bb3fb92954b6bfbb219229d20dabea5d61bc35a9a601294e8e'
+SHAPES_SHA256 = 'd14d695678c738c5919a1cb290c67f57e823eafd050a4fb83ebd75ab471feb51'
 WAIT_BUDGET = 3 * 60 * 60  # total rate-limit sleep across the publish job
 INDEX_POLLS, INDEX_INTERVAL = 60, 5
 CRATES_IO_SOURCE = 'registry+https://github.com/rust-lang/crates.io-index'  # wait up to five minutes for the index after an upload
