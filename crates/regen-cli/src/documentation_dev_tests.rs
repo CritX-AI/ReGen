@@ -1211,7 +1211,12 @@ fn development_session_inspects_sources_only_on_request_under_one_selected_capac
     );
     assert_eq!(index["generation"]["mode"], "full");
     let adapter: Value = serde_json::from_slice(&fs::read(generation_dir.join("adapter.json"))?)?;
-    assert_eq!(adapter["generation"]["limits"]["report_bytes"], 268_435_456);
+    assert_eq!(
+        adapter
+            .pointer("/generation/limits/report_bytes")
+            .and_then(Value::as_u64),
+        Some(268_435_456)
+    );
     let catalog: Value =
         serde_json::from_slice(&fs::read(full_output.join("editor-session.json"))?)?;
     assert_eq!(catalog["live"], true);

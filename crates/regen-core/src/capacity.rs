@@ -520,7 +520,12 @@ mod tests {
     #[test]
     fn only_large_v2_expands_the_named_product_budget() {
         for (legacy, expanded, factor, bytes) in [
-            (SiteCapacity::BoundedV1, SiteCapacity::BoundedV2, 1, 32 << 20),
+            (
+                SiteCapacity::BoundedV1,
+                SiteCapacity::BoundedV2,
+                1,
+                32 << 20,
+            ),
             (SiteCapacity::LargeV1, SiteCapacity::LargeV2, 4, 512 << 20),
         ] {
             assert!(expanded.memory_bytes() > legacy.memory_bytes());
