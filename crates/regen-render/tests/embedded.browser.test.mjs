@@ -152,7 +152,7 @@ const skip = !selected ? 'Generate native pages with scripts/embedded_pages.py' 
   !(process.env.FIREFOX || process.env.CHROMIUM && process.env.PLAYWRIGHT_MODULE) && 'Select Firefox and geckodriver, or Chromium and Playwright';
 // Bound the complete collection independently of its per-interaction deadlines.
 test('embedded reader interactions stay inside the figure', {skip, timeout:process.env.REGEN_DIAGRAM_MATRIX ? 7200000 : 3600000}, async t => {
-  const {pages:paths,binary} = JSON.parse(selected); assert.equal(paths.length,11);
+  const {pages:paths,binary} = JSON.parse(selected); assert.equal(paths.length,12);
   const gecko=process.env.FIREFOX;
   const engine=gecko ? (await import('./firefox-transport.mjs')).firefox : (await import(process.env.PLAYWRIGHT_MODULE)).chromium;
   let launches=0;
@@ -209,6 +209,23 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
     pathToFileURL(resolve(paths[0])).href, pathToFileURL(resolve(paths[7])).href,
     // Two standalone examples: data-flow (one view with a line key) and kanban (a board without one).
     pathToFileURL(resolve(paths[8])).href, pathToFileURL(resolve(paths[9])).href];
+  await t.test('a native palette above 4 MiB keeps diagram selection active', async () => {
+    await withClosed(await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'}), async page => {
+      await page.goto(pathToFileURL(resolve(paths[11])).href);
+      const book = page.locator('.rgd-book');
+      const length = await book.locator('template[data-rgd-colors]').evaluate(t => t.content.textContent.length);
+      assert.ok(length > 4 * 1024 * 1024, `Expected a large palette, got ${length} code units`);
+      assert.equal(await book.evaluate(b => b.querySelector('.rgd-error')?.textContent ?? null), null);
+      assert.equal(await page.locator('[data-rgd-fallback]').count(), 0);
+      assert.ok(await book.evaluate(b => b.hasAttribute('data-rgd-mounted')));
+      const view = book.locator('.rgd-view:not([hidden])');
+      const selected = view.locator('[data-detail-node="n0"][data-selected]');
+      await view.locator('a[data-node="n0"]').press('Enter');
+      assert.equal(await selected.count(), 1);
+      await view.locator('[data-rgd-action="clear"]').press('Enter');
+      assert.equal(await selected.count(), 0);
+    });
+  });
   await t.test('Enter selects two visible boxes without changing a fitted camera', async () => {
     await withClosed(await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'}), async page => {
       await page.goto(framePages[3]); await page.waitForFunction(()=>document.querySelector('.rgd-book[data-rgd-mounted]'));

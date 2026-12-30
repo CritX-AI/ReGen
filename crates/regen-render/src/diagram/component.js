@@ -410,9 +410,10 @@
     // A book with several views, or an assurance case, reads in one frame with a top bar.
     const barred = !!book.querySelector(':scope > .rgd-index');
     const lineKeys = new Map();
-    const template = book.querySelector(':scope > template[data-rgd-colors]');
-    if (!template || template.content.textContent.length > 4194304) throw new Error('Missing or oversized native color table.');
-    const colors = JSON.parse(template.content.textContent);
+    const colorTable = book.querySelector(':scope > template[data-rgd-colors]')?.content.textContent;
+    // Bound UTF-16 code units by the largest native byte budget, product_maximum(&SiteCapacity::LARGEST.limits()).
+    if (colorTable === undefined || colorTable.length > 268435456) throw new Error('Missing or oversized native color table.');
+    const colors = JSON.parse(colorTable);
     if (colors.format !== 'regen.diagram-colors/1' || !Array.isArray(colors.styles) || !colors.styles.length || colors.styles.length > 2048
       || !Array.isArray(colors.views) || colors.views.length !== views.length) throw new Error('Invalid native color table.');
     for (const style of colors.styles) for (const appearance of ['light', 'dark']) {
