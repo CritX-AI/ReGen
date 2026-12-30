@@ -187,7 +187,7 @@ pub(super) fn render(
         limits,
     )?;
     closure.add("landing.json", ResourceKind::Data, "application/json", encode(&json!({"title":"ReGen: document transformation engine",
-        "description":"Reproducible transformations between supported formats, with baked-in traceability, coverage, and reversibility assessment.","data":{"showcase":fragment,"format_matrix":format_matrix,"guides":guides,"assembly_links":links,"records":evidence == Records::Complete && !live}}))?, limits)?;
+        "description":"Reproducible transformations between supported formats, with baked-in traceability, coverage, and reversibility assessment.","data":{"showcase":fragment,"showcase_assets":ASSETS,"format_matrix":format_matrix,"guides":guides,"assembly_links":links,"records":evidence == Records::Complete && !live}}))?, limits)?;
     closure.add(
         "language.json",
         ResourceKind::Data,

@@ -49,12 +49,28 @@ def documents():
                   {'id': 'refusal', 'label': 'TOML refused', 'technical': 'No output'}])
     edges.extend([('formatted', 'compare', ''), ('rebuilt', 'compare', ''), ('null', 'refusal', 'Convert')])
     yield book('round-trip', 'Value coverage through a JSON round trip', trace['summary'], nodes, edges)
-    nodes = [{'id': key, 'label': layer['label'], 'technical': f"{layer['artifact']['bytes']} bytes"}
-             for key, layer in layers.items()]
-    nodes.append({'id': 'refusal', 'label': 'Refusal', 'technical': 'TOML has no null'})
-    edges = [(source, step['target'] or 'refusal', step['label'] if index == 0 else '')
+    case = json.loads((DOC / 'showcase/deployment-review.json').read_bytes())
+    capture = case['captures']['element-trace']
+    trace_bytes = (ROOT / capture['path']).read_bytes()
+    if len(trace_bytes) != capture['bytes'] or hashlib.sha256(trace_bytes).hexdigest() != capture['sha256']:
+        raise ValueError('The retained element trace differs from its deployment-review capture')
+    trace = json.loads(trace_bytes)
+    nodes = [{'id': layer['id'], 'label': layer['label'], 'technical': f"{layer['artifact']['bytes']} bytes"}
+             for layer in trace['layers']]
+    edges = [(source, step['target'], step['label'] if index == 0 else '')
              for step in trace['steps'] for index, source in enumerate(step['sources'])]
-    yield book('chain', trace['title'], trace['summary'], nodes, edges)
+    # ReGen limits architecture drawings to nine nodes. Split at the two
+    # independent components, retaining every file and joint in the record.
+    for key, start, title in [('chain', 'sqlite', 'PostgreSQL deployment'),
+                              ('guide', 'markdown', 'Two editions of the service guide')]:
+        ids = {start}
+        while True:
+            reached = {node for a, b, _ in edges if a in ids or b in ids for node in (a, b)}
+            if reached <= ids:
+                break
+            ids |= reached
+        yield book(key, title, trace['summary'], [n for n in nodes if n['id'] in ids],
+                   [edge for edge in edges if edge[0] in ids], direction='right')
 
 
 def number_trace(trace):

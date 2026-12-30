@@ -836,22 +836,19 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
         );
         let built = files(&directory.0.join(stage));
         let landing = fs::read_to_string(directory.0.join(stage).join("index.html")).unwrap();
-        let report = "guide/assets/showcase/deployment-review/report.html";
+        let report = "guide/assets/showcase/deployment-review/regulated-guide.html";
         assert!(landing.contains(&format!("href=\"{report}\"")));
         let html = fs::read_to_string(directory.0.join(stage).join(report))?;
         for term in [
-            "REQ-REL-2",
-            "services.cert-gate.ports[0]",
-            "8443:8443&#x2F;tcp",
-            "cert-policy:&#x2F;etc&#x2F;cert:ro",
-            "65532:65532",
-            "PublishPort=8443:8443&#x2F;tcp",
-            "Kubernetes YAML",
-            "Podman Quadlet",
-            "Rebuilt Compose",
-            "critx-cert-policy/1",
-            "REDACTED:sha256:",
-            "3 waves",
+            "Station readings",
+            "<table>",
+            "PostgreSQL integration",
+            "REQ-01",
+            "REQ-02",
+            "REQ-03",
+            "REQ-04",
+            "REQ-05",
+            "REQ-06",
         ] {
             assert!(html.contains(term), "{stage}: missing {term}");
         }
@@ -936,9 +933,10 @@ fn check_landing_attachment(directory: &Directory) -> Result<(), Box<dyn std::er
         Some(regen_core::sha256(&fs::read(root.join(companion))?).as_str())
     );
     for input in [
-        "examples/documentation/showcase/requirements.md",
-        "examples/documentation/showcase/compose.yaml",
-        "examples/documentation/showcase/deployment-report.html",
+        "examples/documentation/showcase/local-pod.json",
+        "examples/documentation/showcase/local-schema.sqlite.sql",
+        "examples/documentation/showcase/service-guide.md",
+        "examples/documentation/showcase/regulated.rst",
         "examples/documentation/showcase/deployment-review.json",
         "crates/regen-cli/src/documentation_deployment.rs",
         "crates/regen-cli/src/documentation_requirements.rs",

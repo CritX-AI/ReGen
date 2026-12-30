@@ -10,12 +10,11 @@ const { Refusal, requireThat, digest, localPath, inside, below, directory, captu
 // Only these checkout paths can be opened by the showcase lens. The matching
 // private generation supplies the digests, never a browser-provided path.
 const contributors = [
-  ["Deployment requirements", "examples/documentation/showcase/requirements.md", "IDs, intent and acceptance literals"],
-  ["Legacy Ansible", "examples/documentation/showcase/legacy-cell.ansible.yaml", "Unpinned input and refusal"],
-  ["Hardened Compose", "examples/documentation/showcase/compose.yaml", "Pinned stack and health dependencies"],
-  ["Gate policy", "examples/documentation/showcase/gate-policy.toml", "Operator contact before redaction"],
-  ["Design and readback", "crates/regen-cli/src/documentation_requirements.rs", "Map the design and compare the target readbacks"],
-  ["Report template", "examples/documentation/showcase/deployment-report.html", "Trace, design and file inventory"],
+  ["Deployment requirements", "examples/documentation/showcase/regulated.rst", "Sphinx-Needs IDs and CERT checks"],
+  ["Local workload", "examples/documentation/showcase/local-pod.json", "Podman service and SQLite volume"],
+  ["SQLite dump", "examples/documentation/showcase/local-schema.sqlite.sql", "Keys, column types and seed rows"],
+  ["Service guide", "examples/documentation/showcase/service-guide.md", "Shared configuration and operations"],
+  ["Design and readback", "crates/regen-cli/src/documentation_requirements.rs", "ReqIF exchange, CERT checks and HTML comparison"],
   ["Rendering policy", "examples/documentation/showcase/render-policy.json", "Rules for the report"],
   ["Launch plan", "examples/documentation/showcase/launch-site.json", "Pod rendering inputs and output"],
   ["Pod template", "examples/documentation/showcase/launch-pod.json.tera", "Job arguments and public environment"],

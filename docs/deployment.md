@@ -54,37 +54,23 @@ REGEN_EXTERNAL_VALIDATORS_BIN="$HOME/.local/share/critx/test-envs/bin" \
 
 An explicit directory must exist and supply every required wrapper. With no override, the test looks in the same default directory and checks only the projected values if the directory is absent. The wrappers check different properties: for example, `nixfmt` parses the unevaluated module, and the Chef wrapper evaluates the generated fixture in a Ruby resource recorder. Run them only on these trusted fixtures. A pass does not establish runtime equivalence.
 
-## From legacy Ansible to multi-target deployment
+## From local storage to PostgreSQL
 
-An offline ReGen 2.2 and CritX CERT verification cell runs three services inside a 1 GiB and 2.0 vCPU budget: `bundle-store` starts first, `regen-mcp` waits for `pg_isready` before opening its internal MCP HTTP listener, and `cert-gate` waits for `regen-mcp` health before publishing HTTPS on `8443:8443/tcp`.
+ReGen can carry a database schema and a workload through separate conversions and join them at a deployment manifest. A schema digest identifies the exact migration each service expects. Reading the generated manifests back checks the settings that survive each projection. A separate comparison checks what each edition of the service guide includes.
 
-The existing [legacy Ansible playbook](../examples/documentation/showcase/legacy-cell.ansible.yaml) deploys `cert-gate` with a mutable `:latest` image tag and a writable root filesystem, while [gate-policy.toml](../examples/documentation/showcase/gate-policy.toml) carries an unredacted operator email address. Checking that playbook against the [six frozen release requirements](../examples/documentation/showcase/requirements.md) (`REQ-REL-1` through `REQ-REL-6`) catches the unpinned image immediately. Hardening the stack in [compose.yaml](../examples/documentation/showcase/compose.yaml) pins every container by SHA-256 digest, enforces read-only root filesystems and non-root UIDs, redacts `/operator_contact` surgically in TOML, and projects the cell to two distinct runtime technologies: Kubernetes cluster manifests and Podman Quadlet systemd host units.
+The station collector writes readings to SQLite on a mounted volume. The local inputs are the [Podman Pod](../examples/documentation/showcase/local-pod.json), [SQLite dump](../examples/documentation/showcase/local-schema.sqlite.sql) and [CommonMark guide](../examples/documentation/showcase/service-guide.md). The [regulated specification](../examples/documentation/showcase/regulated.rst) adds the PostgreSQL integration requirements.
 
 ```regen-showcase
 {"producer":"deployment-review","layout":"auto"}
 ```
 
-1. Open [Audit legacy](#doc-showcase-1~level-refuse-unpinned). Transforming `legacy-cell.ansible.yaml` to Compose or deriving a CERT policy fails closed at `tasks[2].podman_container.image` with `sha256_pin_required` and `cert_policy_unpinned_image`, writing zero candidate bytes.
-2. Compare [Kubernetes YAML](#doc-showcase-1~level-k8s-manifest) and [Podman Quadlet](#doc-showcase-1~level-podman-quadlet). Quadlet and [rebuilt Compose](#doc-showcase-1~level-reconstruct) satisfy 6/6 requirements on readback. Kubernetes satisfies 4/6, with 2/6 conditional on deployment controls.
-   - `REQ-REL-2` requires the gate to publish `8443:8443/tcp`. The generated `ClusterIP` Service is internal. External access requires an Ingress, Gateway or LoadBalancer that exposes the required endpoint.
-   - `REQ-REL-6` requires three health-gated startup waves and `on-failure` restart. Kubernetes does not enforce the `io.critx.depends-on` annotations. A `readinessProbe` controls traffic eligibility, and Deployments restart containers with `Always`.
-3. Open [Redact PII](#doc-showcase-1~level-surgical-edit), [Service CSV](#doc-showcase-1~level-service-table), [CERT policy](#doc-showcase-1~level-cell-policy), and [CERT inventory](#doc-showcase-1~level-release-inventory). ReGen splices `/operator_contact` in `gate-policy.toml` with byte-exact undo under private openings and exchanges all three services losslessly through CSV. ReGen derives 12 deterministic Hephaestus `critx-cert-policy/1` criteria from each deployment. Compose and Podman Quadlet produce byte-identical policies. The Kubernetes policy differs only in how it records internal container listeners as `ClusterIP` service ports. ReGen seals all 14 deliverables into `critx.inventory/1`.
-4. Open [Report](#doc-showcase-1~level-render) or **Explore** to trace every requirement cell, service limit, and policy criterion from source bytes into the standalone HTML review report.
+1. Open [Migrate](#doc-showcase-1~level-migrate). ReGen converts SQLite to PostgreSQL, then converts the result back. It compares two tables, five columns, three key constraints and ten seed values. The twenty-first link connects the two dump digests. In **Explore**, choose **Differences** and select **Migrate** to compare declared types.
+2. Open [Configure](#doc-showcase-1~level-configure). The Compose projection replaces the SQLite mount and file setting with an internal PostgreSQL service. The collector requests a verified TLS connection and names the migration by SHA-256. Compare the [Kubernetes](#doc-showcase-1~level-kubernetes) and [Quadlet](#doc-showcase-1~level-quadlet) readbacks. Both keep the digest pins, nonzero user IDs and read-only root filesystems. PostgreSQL exposes no host port.
+3. Compare [standard HTML](#doc-showcase-1~level-publish) with the [reStructuredText source](#doc-showcase-1~level-prepare). [Enrich](#doc-showcase-1~level-enrich) appends six Sphinx-Needs directives. [Export](#doc-showcase-1~level-export) sends the six requirements to ReqIF. The reverse conversion recovers the requirements appendix byte for byte. The shared prose and table stay outside the exchange.
+4. Open [Derive](#doc-showcase-1~level-derive). The six `critx-cert-policy/1` criteria test the observed fields in `deployment.txt`. In order, `REQ-01` through `REQ-06` cover PostgreSQL TLS, database isolation, image digests, process isolation, migration integrity and 90-day audit retention.
+5. Open [Render](#doc-showcase-1~level-render), then [Compare](#doc-showcase-1~level-html-diff). Both HTML editions contain the same six headings, paragraphs and table blocks byte for byte. The regulated edition adds one integration heading and six requirement blocks. Select **Compare** in **Chain overview** to inspect both ranges of each shared block.
 
-Replay the legacy audit, hardened multi-target build, policy derivation, and report render from the repository root:
-
-```sh
-legacy=examples/documentation/showcase/legacy-cell.ansible.yaml
-stack=examples/documentation/showcase/compose.yaml
-regen convert --from ansible --to compose --input "$legacy" --output legacy-out || true
-regen convert --from compose --to k8s --input "$stack" --output cell-k8s
-regen roundtrip --from compose --via quadlet --input "$stack" --output cell-quadlet-rt
-regen convert --from compose --to policy --input "$stack" --output cell-policy
-regen edit --format toml --input examples/documentation/showcase/gate-policy.toml \
-  --output redacted-policy --redact /operator_contact --openings private-openings.json --hide-original-digest
-```
-
-The image digests in `compose.yaml` are illustrative pins for offline verification. Confirm registry digests, named volumes, TLS certificates, and live health probes on your target runtime before activation.
+The image digests are illustrative. These checks cover files and declared settings. They do not start a database, establish a TLS connection or observe retention over time.
 
 ## Separation of roles across the CritX suite
 

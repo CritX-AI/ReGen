@@ -99,15 +99,17 @@ The [byte check](https://regen.critx.ai/guide/verify/) passed while the measurem
 
 In the [guide’s larger example](https://regen.critx.ai/guide/start/#see-a-transformation), all 12 values come back from TOML, but only 11 reach the HTML report. Select **Render** to see why: neither template reads `owner`. Select **Refuse null** to see why TOML refuses a separate input.
 
-The [deployment showcase](docs/deployment.md#from-legacy-ansible-to-multi-target-deployment) audits an existing legacy Ansible playbook against six release requirements, catches an unpinned `cert-gate:latest` image fail-closed, hardens the stack in Compose, redacts operator PII surgically in `gate-policy.toml`, and projects the cell to Kubernetes and Podman Quadlet alongside a deterministic `critx-cert-policy/1` policy and `critx.inventory/1` bundle. The standalone HTML report connects every requirement cell to the exact projected fields and file digests offline.
+The [deployment showcase](docs/deployment.md#from-local-storage-to-postgresql) migrates a Podman service from SQLite to PostgreSQL and checks the resulting Compose, Kubernetes and Podman Quadlet manifests. Follow six Sphinx-Needs requirements into ReqIF and a CERT policy. Compare the two HTML guides to see exactly what the regulated edition adds.
 
 [![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-light.svg#gh-light-mode-only)](assets/readme/round-trip-light.svg)
 [![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-dark.svg#gh-dark-mode-only)](assets/readme/round-trip-dark.svg)
 
-Choose **Explore** in the [guide’s example](https://regen.critx.ai/guide/start/#see-a-transformation). In **Chain overview**, open a file to browse its contents or select a joint to compare a step. **Element trace** follows one value across files. **Step coverage** compares counts; **Exclusions and omissions** shows where a path stops.
+Choose **Explore** in the [deployment example](https://regen.critx.ai/guide/deployment/#from-local-storage-to-postgresql). In **Chain overview**, open a file to browse its elements or a joint to compare adjacent representations. **Element trace** follows one value across branches. **Coverage & exclusions** accounts for each step. **Differences** shows changes in spelling, type and structure.
 
-[![Chain overview links the JSON and TOML files to the report and its templates. A separate JSON input containing null ends in a refusal.](assets/readme/chain-light.svg#gh-light-mode-only)](assets/readme/chain-light.svg)
-[![Chain overview links the JSON and TOML files to the report and its templates. A separate JSON input containing null ends in a refusal.](assets/readme/chain-dark.svg#gh-dark-mode-only)](assets/readme/chain-dark.svg)
+[![The PostgreSQL migration and local Pod supply Compose, Kubernetes and Quadlet.](assets/readme/chain-light.svg#gh-light-mode-only)](assets/readme/chain-light.svg)
+[![The PostgreSQL migration and local Pod supply Compose, Kubernetes and Quadlet.](assets/readme/chain-dark.svg#gh-dark-mode-only)](assets/readme/chain-dark.svg)
+[![The service guide reaches both HTML editions, ReqIF and CERT policy.](assets/readme/guide-light.svg#gh-light-mode-only)](assets/readme/guide-light.svg)
+[![The service guide reaches both HTML editions, ReqIF and CERT policy.](assets/readme/guide-dark.svg#gh-dark-mode-only)](assets/readme/guide-dark.svg)
 
 ## Trace a result to its source
 

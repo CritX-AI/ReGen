@@ -76,11 +76,11 @@ SHOWCASE = (r'class="regen-showcase"', r'<a [^>]*data-rgs-select="artifact:[^"]+
             *(f'<div class="rgs-level" [^>]*id="doc-showcase-1~level-{stage}"'
               for stage in ("format", "convert", "reconstruct", "render", "compare", "refuse-null",
                             "prepare-pod", "nixos-options", "podman-quadlet")))
-DEPLOYMENT = (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of \d+ requirements',
+DEPLOYMENT = (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of \d+ blocks',
               *(f'id="doc-showcase-1~level-{stage}"' for stage in
-                ("k8s-manifest", "podman-quadlet", "reconstruct", "service-table", "cell-policy",
-                 "release-inventory", "surgical-edit", "refuse-unpinned", "render")),
-              'showcase/deployment-review/report.html')
+                ("migrate", "configure", "kubernetes", "quadlet", "publish", "prepare",
+                 "enrich", "export", "derive", "render", "html-diff")),
+              'showcase/deployment-review/regulated-guide.html')
 EXAMPLES = {
     **dict.fromkeys(("start", "convert", "verify"), SHOWCASE),
     "trace": (*SHOWCASE[:2], 'data-rgx-scene', 'showcase/value-trace/table.txt',
@@ -101,7 +101,7 @@ EXAMPLES = {
     "requirement-set": (*SHOWCASE[:2], r'<h4>REQ-SET-3</h4>', r'<dt>Undeclared</dt><dd>domain, targets</dd>'),
     "report-mapping": (*SHOWCASE[:2], r'<h4>clippy::needless_return</h4>',
                        r'<dt>Reported source range</dt><dd>[^<]+</dd>'),
-    "deployment": (*DEPLOYMENT, 'id="from-legacy-ansible-to-multi-target-deployment"'),
+    "deployment": (*DEPLOYMENT, 'id="from-local-storage-to-postgresql"'),
     "deployment-audit": (*DIAGRAM, 'id="derive-deterministic-critx-cert-policies"',
                          'id="compare-a-launch"', 'id="review-a-stack"'),
     "orchestration": (*DIAGRAM, 'id="read-the-dependencies"', 'id="check-the-observations"'),

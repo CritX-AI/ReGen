@@ -169,6 +169,8 @@ Both files share the same SHA-256 digest, confirming that repeated conversion pr
 
 ## See a transformation
 
+In the [deployment example](deployment.md#from-local-storage-to-postgresql), follow the SQLite schema into PostgreSQL and compare the Compose, Kubernetes and Podman Quadlet manifests. Choose **Explore** and search for `REQ-01` to trace a TLS requirement to ReqIF, CERT policy and regulated HTML. **Differences** identifies the seven additions to the standard guide.
+
 Follow the ledger service’s release plan through TOML and back to JSON. Select [Prepare Pod](#doc-showcase-1~level-prepare-pod) to see how the port and release revision reach a check job. Compare the [NixOS](#doc-showcase-1~level-nixos-options) and [Podman Quadlet](#doc-showcase-1~level-podman-quadlet) outputs or [replay the commands](deployment.md#from-release-json-to-a-routing-check). Select **Render** to find the value missing from the HTML report. **Explore** follows the document values, and **Trace raw bytes** opens the retained files.
 
 ```regen-showcase

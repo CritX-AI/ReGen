@@ -23,10 +23,10 @@ CATALOG = (f'<section class="regen-showcase">{ARTIFACT_CHIP}<script data-rgx-sce
            + '</section>')
 REVIEW = ('<section class="regen-showcase">' + ARTIFACT_CHIP +
           ''.join(f'<div id="doc-showcase-1~level-{stage}"></div>'
-                  for stage in ('k8s-manifest', 'podman-quadlet', 'reconstruct', 'service-table', 'cell-policy',
-                                'release-inventory', 'surgical-edit', 'refuse-unpinned', 'render')) +
-          '<a class="rgs-edge" aria-label="Kubernetes: 6 of 6 requirements">Kubernetes</a>'
-          '<a href="../assets/showcase/deployment-review/report.html">Report</a></section>')
+                  for stage in ("migrate", "configure", "kubernetes", "quadlet", "publish", "prepare",
+                 "enrich", "export", "derive", "render", "html-diff")) +
+          '<a class="rgs-edge" aria-label="Compare HTML: 6 of 6 blocks">Kubernetes</a>'
+          '<a href="../assets/showcase/deployment-review/regulated-guide.html">Report</a></section>')
 
 
 def table(*rows):
@@ -57,7 +57,7 @@ class GuidePageCheck(unittest.TestCase):
         self.capabilities = {"formats": [{"name": name} for name in names],
                              "operations": [{"id": "regen.convert", "class": "transform", "cli": "regen convert",
                                              "mcp": "regen_convert"}]}
-        self.put("guide/assets/showcase/deployment-review/report.html", "<p>Report</p>")
+        self.put("guide/assets/showcase/deployment-review/regulated-guide.html", "<p>Report</p>")
         self.put("guide/assets/showcase/value-trace/table.txt", "Summary table")
         routes = [route for _, route, _ in pages.HUMAN_PAGES]
         nav = "".join(f'<a href="{Path(route).parent.name}/index.html">p</a>' for route in routes)
@@ -85,7 +85,7 @@ class GuidePageCheck(unittest.TestCase):
             "edit-from-browser": '<h2 id="prepare-a-static-site">Site</h2><h2 id="prepare-a-live-guide">Guide</h2>'
                                  '<h2 id="attach-and-pair">Pair</h2><h2 id="disconnect">Disconnect</h2>',
             "report-mapping": SHOW + '<h4>clippy::needless_return</h4><dt>Reported source range</dt><dd>src/lib.rs [24, 36)</dd>',
-            "deployment": REVIEW + '<h2 id="from-legacy-ansible-to-multi-target-deployment">Multi-target</h2>',
+            "deployment": REVIEW + '<h2 id="from-local-storage-to-postgresql">Multi-target</h2>',
             "deployment-audit": BOOK + '<h2 id="derive-deterministic-critx-cert-policies">Policies</h2>'
                                 '<h2 id="compare-a-launch">Launch</h2><h2 id="review-a-stack">Stack</h2>',
             "orchestration": BOOK + '<h2 id="read-the-dependencies">Plan</h2><h2 id="check-the-observations">Evidence</h2>',

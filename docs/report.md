@@ -4,9 +4,7 @@
 
 Send a review as one HTML page that opens and prints offline. The report starter embeds its styles and uses the reader's system fonts. For several pages with shared navigation and translations, [build a site](site.md).
 
-The [verification-cell showcase](deployment.md#from-legacy-ansible-to-multi-target-deployment) audits an existing legacy Ansible playbook against six frozen release requirements, catches an unpinned `cert-gate:latest` image fail-closed, hardens the stack in Compose, and projects it to Kubernetes cluster manifests and Podman Quadlet systemd units. Follow `REQ-REL-2` from `cert-gate`'s `8443:8443/tcp` listener across Kubernetes, Podman Quadlet, the CSV service table, and the generated `critx-cert-policy/1` rules, then open [Rebuild](#doc-showcase-1~level-reconstruct) to compare the hardened Compose values with the reconstruction from Quadlet.
-
-Open [Report](#doc-showcase-1~level-render) to inspect the Tera expressions and measured HTML byte ranges. Download **Trace report** alongside **CERT policy** (`cell-policy.txt`) and **CERT inventory** (`release-inventory.txt`) to keep all six requirement rows, multi-target disposition counts, redacted TOML gate policy, source manifests, and SHA-256 bindings together.
+The [deployment example](deployment.md#from-local-storage-to-postgresql) publishes two HTML editions of a service guide. [Publish](#doc-showcase-1~level-publish) renders the CommonMark source. [Render](#doc-showcase-1~level-render) includes the PostgreSQL integration requirements. Open [Compare](#doc-showcase-1~level-html-diff) to inspect the six unchanged blocks and seven additions. **Explore** links each shared heading, paragraph and table to its byte range in both files.
 
 ```regen-showcase
 {"producer":"deployment-review","layout":"stack"}

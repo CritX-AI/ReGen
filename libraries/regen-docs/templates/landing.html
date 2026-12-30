@@ -270,24 +270,20 @@
           </li>
         </ul>
         {{ page.data.showcase | safe }}
-        <p id="verification-cell" class="support-note">
-          <strong class="support-step">Step 1 — Refuse unpinned input</strong>
-          ReGen audits <a href="guide/assets/showcase/deployment-review/legacy-cell.txt">Legacy Ansible</a>
-          against six release requirements. The unpinned <code>cert-gate:latest</code>
-          image stops the conversion with zero output bytes
-          (<a href="guide/assets/showcase/deployment-review/refusal.txt">refusal record</a>).
-          <strong class="support-step">Step 2 — Project and verify</strong>
-          With images pinned by digest in <a href="guide/assets/showcase/deployment-review/compose.txt">Hardened Compose</a>,
-          ReGen projects the stack to <a href="guide/assets/showcase/deployment-review/k8s-manifest.txt">Kubernetes</a>,
-          <a href="guide/assets/showcase/deployment-review/podman-quadlet.txt">Podman Quadlet</a>
-          (<a href="guide/assets/showcase/deployment-review/rebuilt-compose.txt">rebuilt to Compose</a>),
-          and <a href="guide/assets/showcase/deployment-review/service-table.txt">Service CSV</a>.
-          Inspect the <a href="guide/assets/showcase/deployment-review/edited-policy.txt">redacted TOML</a>,
-          <a href="guide/assets/showcase/deployment-review/cell-policy.txt">CERT policy</a>,
-          and <a href="guide/assets/showcase/deployment-review/release-inventory.txt">sealed CERT inventory</a>.
-          Open <strong>Explore</strong> or the
-          <strong><a href="guide/assets/showcase/deployment-review/report.html">traced HTML report</a></strong>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/deployment/index.html" %}
-          (<a href="{{ guide.href }}#from-legacy-ansible-to-multi-target-deployment">walkthrough</a>){% endif %}{% endfor %}{% endif %}.
+        <p id="station-readings" class="support-note">
+          <strong class="support-step">Check the migration</strong>
+          Compare the SQLite dump with the <a href="{{ page.data.showcase_assets }}/postgres-schema.pg.sql">PostgreSQL schema</a>.
+          Follow the schema digest from <a href="{{ page.data.showcase_assets }}/compose.txt">Compose</a>
+          into <a href="{{ page.data.showcase_assets }}/kubernetes.txt">Kubernetes</a> and
+          <a href="{{ page.data.showcase_assets }}/quadlet.txt">Podman Quadlet</a>.
+          <strong class="support-step">Compare the two guides</strong>
+          The <a href="{{ page.data.showcase_assets }}/regulated-guide.html">regulated guide</a>
+          keeps all six blocks of the <a href="{{ page.data.showcase_assets }}/service-guide.html">standard guide</a>
+          and adds PostgreSQL integration and six requirements.
+          Choose <strong>Explore</strong> and <strong>Differences</strong> to inspect the byte ranges,
+          or follow a requirement into <a href="{{ page.data.showcase_assets }}/reqif.txt">ReqIF</a> and the
+          <a href="{{ page.data.showcase_assets }}/policy.txt">CERT policy</a>.
+          {% if has_deployment %}<a href="guide/deployment/index.html#from-local-storage-to-postgresql">Follow the migration</a>.{% endif %}
         </p>
         <h2 id="keep-exploring">Keep exploring</h2>
         {# Each figure shows what its linked page produces. #}
@@ -597,17 +593,17 @@
                 <span class="fig-pair fig-pair--deployment">
                   <span class="fig-pane" data-name="compose.yaml">
                     <span class="fig-code">
-                      <i class="k">cert-gate</i>:
+                      <i class="k">collector</i>:
                       <span class="fig-source">
-                        <i class="k">image</i>: <i class="s">"…@sha256:9e2d…"</i><br />
+                        <i class="k">image</i>: <i class="s">"…@sha256:5ace…"</i><br />
                         <i class="k">read_only</i>: <i class="n">true</i>
                       </span>
                       <i class="k">ports</i>: [<i class="trace-number">"8443:8443/tcp"</i>]<br />
-                      <i class="q"># startup waves: 3</i>
+                      <i class="q"># PostgreSQL on the internal network</i>
                     </span>
                   </span>
                   <span class="fig-step">
-                    <span class="fig-code"><b>regen</b> convert<br />k8s &middot; quadlet &middot; nixos</span>
+                    <span class="fig-code"><b>regen</b> convert<br />k8s &middot; quadlet</span>
                   </span>
                   <span class="fig-stack">
                     <span class="fig-pane" data-name="result.k8s.yaml">
@@ -616,10 +612,10 @@
                         <i class="k">ClusterIP</i>: <i class="trace-number">8443</i>
                       </span>
                     </span>
-                    <span class="fig-pane" data-name="cert-gate.container">
+                    <span class="fig-pane" data-name="collector.container">
                       <span class="fig-code">
                         <span class="fig-rendered">PublishPort=<i class="trace-number">8443:8443/tcp</i></span>
-                        Notify=<i class="s">healthy</i>
+                        ReadOnly=<i class="s">true</i>
                       </span>
                     </span>
                   </span>
@@ -634,8 +630,8 @@
               >Transform and rebuild deployments</span
             >
             <span class="explore-note"
-              >Audit legacy Ansible playbooks, harden a Compose stack, and
-              project it to Kubernetes, Podman Quadlet, or NixOS.</span
+              >Migrate a Podman service to PostgreSQL and compare the Compose,
+              Kubernetes and Podman Quadlet configurations.</span
             >
           </a>
           {% endif %}
