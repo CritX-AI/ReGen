@@ -67,5 +67,15 @@ export async function metricsOnly(page) {
   await page.goto(url.split('#')[0]+part);
   await page.waitForSelector('.rgx-panel details[data-rgx-rule][open]');
   require(await page.evaluate('location.hash')===part,'The selected rule must survive a reload');
+  await press(page,'[data-rgx-tab=account]');
+  const account=await page.evaluate(`(() => {
+    const reasons=document.querySelector('.rgx-ledger .rgx-reasons');
+    const step=${X}.scene.steps[0];
+    return {text:reasons.innerText,details:reasons.querySelectorAll('details').length,
+      exclusions:step.links.filter(l=>l.state==='excluded').map(l=>step.rules[l.rule].label)};
+  })()`);
+  require(!account.text.includes('Source, Carried'),'A mapped rule without endpoints is not an end mark');
+  require(!account.details,'Rule counts without endpoints must not open empty disclosures');
+  require(account.exclusions.every(label=>account.text.includes(label)),'Keep the exclusion summaries');
   return {counts:seen.counts};
 }

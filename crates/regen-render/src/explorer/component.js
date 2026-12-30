@@ -492,8 +492,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
   function endMarks(account,cells,complete){
     const marks=[];
     for(const [section,title] of [['source','Source'],['extra','Outside the source'],['begun','Written']]){
-      for(const {state,rows} of account[section]){
-        const ends=rows.filter(({link:l})=>!l.from||!l.to);if(!ends.length)continue;
+      for(const {state,rows:ends} of account[section]){
+        if(!ends.length||(!END.has(state)&&section!=='begun'))continue;
         const count=ends.reduce((n,{link})=>n+link.count,0);
         const kinds=[...new Set(ends.map(({link})=>cells.get(link.from||link.to)?.kind).filter(Boolean))];
         const unit=section==='source'?account.step.scope?.universe||'units':'units';
@@ -1236,17 +1236,19 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         }
         const note=el('div',{class:'rgx-reasons'},el('p',{},a.note));
         if(s.scope?.outside)note.append(el('p',{},s.scope.reason));
+        const describe=(title,links,render)=>{
+          if(!tracing){note.append(el('p',{},title));return}
+          const details=el('details',{open:state.omitted},el('summary',{},title));
+          paged(details,links,render);
+          note.append(details);
+        };
         for(const r of rows){
           const group=r.steps.get(s);
           const title=[word(r.state),r.label,number(group.count)+' '+r.unit].join(' · ');
-          const details=el('details',{open:state.omitted},el('summary',{},title));
-          paged(details,group.rows,({link})=>el('div',{},link.reason,link.from?elementLink(cells.get(link.from)):null));
-          note.append(details);
+          describe(title,group.rows,({link})=>el('div',{},link.reason,elementLink(cells.get(link.from))));
         }
         if(!state.omitted)for(const m of endMarks(a,cells,scene.listing?.mode==='complete').filter(m=>!declared(m.state))){
-          const details=el('details',{},el('summary',{},m.label));
-          paged(details,m.ends,({link})=>link.from||link.to?elementLink(cells.get(link.from||link.to)):el('span',{},link.reason));
-          note.append(details);
+          describe(m.label,m.ends,({link})=>elementLink(cells.get(link.from||link.to)));
         }
         row.append(note);stage.append(row);
       }
