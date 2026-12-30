@@ -9,13 +9,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) mod projection;
 mod protocol;
+mod repository;
 mod review;
 mod shape;
 mod wire;
 
 const INVENTORY: &str = "critx.inventory/1";
 const PACKET: &str = "critx-wire.packet/1";
-const ADD: &str = "critx.add-bundle/1";
+const LEGACY_ADD: &str = "critx.add-bundle/1";
+const ADD: &str = "critx.add-bundle/2";
+const GRAPH: &str = "critx.repo-graph/2";
+const OVERLAY: &str = "critx.repo-graph-overlay/1";
+const BRIEF: &str = "critx.repo-brief/1";
 const PLAN: &str = "critx.plan/1";
 const RECIPE: &str = "critx.verification-recipe/1";
 const MEASUREMENT: &str = "critx.target-measurement/1";
@@ -24,7 +29,7 @@ const MIB: usize = 1 << 20;
 fn invalid() -> Error {
     Error::invalid(
         "foundation_record",
-        "check the selected Foundation 0.3.0 format, closed fields, bounds and relationships",
+        "check the selected Foundation 0.4.0 or historical record format, closed fields, bounds and relationships",
     )
 }
 fn array(v: &V) -> &[V] {
@@ -59,7 +64,7 @@ fn accepts(p: P, f: &str) -> bool {
         P::CritxInventory => f == INVENTORY,
         P::CritxPacket => f == PACKET || accepts(P::CritxBinder, f),
         P::CritxPlan => matches!(f, PLAN | RECIPE),
-        P::CritxAddBundle => f == ADD,
+        P::CritxAddBundle => matches!(f, ADD | LEGACY_ADD),
         P::CritxBinder => matches!(
             f,
             "critx-wire.attestation/1"
@@ -126,7 +131,8 @@ fn validate(p: P, mut v: V, size: usize) -> Result<V> {
         crate::cert::validate_for_record(f, &v, size)?;
         return Ok(v);
     }
-    if (matches!(f, ADD | RECIPE | MEASUREMENT | EQUIVALENCE) || f.starts_with("critx-wire."))
+    if (matches!(f, ADD | LEGACY_ADD | RECIPE | MEASUREMENT | EQUIVALENCE)
+        || f.starts_with("critx-wire."))
         && size > MIB
     {
         return Err(invalid());
@@ -143,7 +149,10 @@ fn validate(p: P, mut v: V, size: usize) -> Result<V> {
     let valid = match string(&v["format"]) {
         INVENTORY => wire::inventory(&v),
         RECIPE | MEASUREMENT | EQUIVALENCE => protocol::evidence(&v),
-        ADD => {
+        GRAPH => repository::graph(&v),
+        OVERLAY => repository::overlay(&v),
+        BRIEF => repository::brief(&v),
+        ADD | LEGACY_ADD => {
             protocol::bindings(&v)?;
             for k in ["reviews", "transformations"] {
                 if array(&v[k]).is_empty()
@@ -174,6 +183,7 @@ pub(crate) fn read(p: P, bytes: &[u8], limits: &Limits, cancel: &dyn Cancellatio
     {
         return Err(invalid());
     }
+    repository::budget(doc.root(), bytes.len())?;
     let v = crate::json_value(doc.root())?;
     validate(p, v, bytes.len())
 }
@@ -216,7 +226,7 @@ fn rows(v: &V, csv: bool) -> V {
 fn project(from: P, to: P, v: V, ctx: &crate::Context<'_>) -> Result<V> {
     let target = match (from, to) {
         (P::CritxRecord | P::CritxAddBundle, P::CritxInventory | P::CritxPacket)
-            if v["format"] == ADD =>
+            if matches!(string(&v["format"]), ADD | LEGACY_ADD) =>
         {
             let v = inventory(protocol::bindings(&v)?);
             if to == P::CritxPacket {
@@ -531,6 +541,7 @@ pub(super) fn convert(
             &data
         };
         let doc = Document::parse_with_cancel(source, limits, cancel)?;
+        repository::budget(doc.root(), source.len())?;
         crate::json_value(doc.root())?
     };
     let value = project(from, to, v, ctx)?;

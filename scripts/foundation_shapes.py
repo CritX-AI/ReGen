@@ -12,7 +12,7 @@ DEST = ROOT / "crates/regen-formats/contracts/foundation-shapes.json"
 
 # The reader implements the finite lexical languages directly. Refuse changes
 # to their population until the native recognizers have been reviewed.
-LEXICAL = "key hex format gate note deferred id policy reason text digest printable nonul utc id ref utc pointer badref badhex badid version badver path control term id hex key printable blank ref printable executable environment".split()
+LEXICAL = "repo-key hex format gate note deferred id policy key reason text digest printable nonul utc id ref utc pointer badref badhex badid version badver path control term id hex key printable blank ref printable executable environment repo-id tree".split()
 patterns = {}
 shapes = []
 ids = {}
@@ -28,6 +28,8 @@ def intern(shape):
 
 
 def index(d, defs):
+    if isinstance(d, bool):
+        return intern({} if d else {'not': intern({})})
     shape = {}
     for k, v in d.items():
         if k in ('$schema', '$id', '$defs', '$comment', 'title', 'format'):
@@ -38,7 +40,7 @@ def index(d, defs):
                 return intern({'type': 'extension'})
             # Draft 2020-12 applies sibling constraints alongside the reference.
             # The older format-specific properties are checked in protocol.rs.
-            if name == 'u64' and 'minimum' in d:
+            if name in ('u64', 'count') and 'minimum' in d:
                 return index({**defs[name], 'minimum': d['minimum']}, defs)
             if 'pattern' in d:
                 rest = {k: v for k, v in d.items() if k != '$ref'}
@@ -63,6 +65,8 @@ def index(d, defs):
 
 
 def discover(d):
+    if isinstance(d, bool):
+        return
     if 'pattern' in d:
         patterns.setdefault(d['pattern'], LEXICAL[len(patterns)] if len(patterns) < len(LEXICAL) else None)
     for k in ('$defs', 'properties'):
@@ -136,23 +140,42 @@ def review(defs):
 # shapes to keep the indices for lifecycle, wire and review records stable.
 cert = {'assurance-case', 'assurance-set', 'examination', 'policy', 'test-discovery'}
 evidence = {'instrumentation-equivalence', 'target-measurement', 'verification-recipe'}
-schemas, declarations = [], []
+schemas, declarations, repository = [], [], []
 for path in sorted(SOURCE.glob('critx-*/schemas/*.schema.json')):
     name = path.name.removesuffix('.schema.json')
-    if name not in cert:
+    if name.startswith('repo-'):
+        repository.append(json.loads(path.read_bytes()))
+    elif name not in cert:
         (declarations if name in evidence else schemas).append(json.loads(path.read_bytes()))
-for schema in schemas + declarations:
+for schema in schemas + declarations + repository:
     discover(schema)
 assert len(patterns) == len(LEXICAL)
 import hashlib
-assert hashlib.sha256(json.dumps(list(patterns)).encode()).hexdigest() == "210280297e2c619f15cd61a08929ed20976d5407aa876a2db702df1cfae5726a"
-for schema in schemas:
+assert hashlib.sha256(json.dumps(list(patterns)).encode()).hexdigest() == "febe62ed2bb60f042917c5e37d1df0839237713b70b07de26e1cbf12c86ac903"
+# Retain the historical ADD field set and its original lexical ceilings.
+# RecordRef roles for each version are checked separately in protocol.rs.
+bundle = schemas.pop(0)
+assert bundle['$id'] == 'critx.add-bundle/2'
+legacy = json.loads(json.dumps(bundle).replace('add-bundle/2', 'add-bundle/1')
+                    .replace('repo-graph/2', 'repo-graph/1')
+                    .replace('repo_graph_overlay', 'repo_graph_forge')
+                    .replace('repo-graph-overlay', 'repo-graph-forge')
+                    .replace('stale_overlay_notes', 'stale_forged_notes'))
+defs = legacy['$defs']
+defs['key'] = {'type':'string', 'pattern':next(k for k,v in patterns.items() if v == 'key')}
+defs['sha256'] = {'type':'string', 'pattern':defs['sha256']['pattern']}
+gate = defs['gate']['properties']
+for row in [gate['rule_id'], defs['record']['properties']['format'], legacy['properties']['policy_version']]:
+    del row['maxLength']
+for row in [gate['evidence'], legacy['properties']['reviews'], legacy['properties']['transformations']]:
+    del row['maxItems']
+for schema in [legacy, *schemas]:
     if '$id' in schema:
         name = schema['properties']['format']['const']
         records[name] = index(schema, schema.get('$defs', {}))
 review(next(s['$defs'] for s in schemas if s.get('$id') == 'critx.plan/1'))
-for schema in declarations:
+for schema in [*declarations, bundle, *repository]:
     records[schema['$id']] = index(schema, schema['$defs'])
-assert len(records) == 24
+assert len(records) == 28
 DEST.write_text('{"records":' + json.dumps(records, sort_keys=True) + ',\n"shapes":[\n' +
                 ',\n'.join(json.dumps(s, sort_keys=True) for s in shapes) + '\n]}\n')

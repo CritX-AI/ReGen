@@ -377,3 +377,145 @@ fn target_and_instrumentation_records_bind_artifacts() -> Test {
         ],
     )
 }
+
+// Canonical Foundation 0.4.0 Protocol handoff records.
+const BUNDLE: &[u8] = include_bytes!("fixtures/add-bundle.json");
+const GRAPH: &[u8] = include_bytes!("fixtures/repo-graph.json");
+const OVERLAY: &[u8] = include_bytes!("fixtures/repo-graph-overlay.json");
+const BRIEF: &[u8] = include_bytes!("fixtures/repo-brief.json");
+
+#[test]
+fn repository_handoff_is_closed_bounded_and_non_authorizing() -> Test {
+    for raw in [BUNDLE, GRAPH, OVERLAY, BRIEF] {
+        assert_eq!(convert(P::Json, P::CritxRecord, raw)?, raw);
+        let mut v: Value = serde_json::from_slice(raw)?;
+        rejects_changes(
+            &v,
+            &[
+                ("/authority_boundary/release_authorized", json!(true)),
+                ("/authority_boundary/domain_acceptance", json!(true)),
+            ],
+        )?;
+        v["unknown"] = json!(false);
+        refuses(&v);
+    }
+    let mut padded = BRIEF.to_vec();
+    padded.resize(8192, b' ');
+    assert_eq!(convert(P::CritxRecord, P::Json, &padded)?, BRIEF);
+    padded.push(b' ');
+    assert!(convert(P::CritxRecord, P::Json, &padded).is_err());
+    let brief = serde_json::from_slice(BRIEF)?;
+    rejects_changes(
+        &brief,
+        &[
+            ("/build/offline", json!(false)),
+            ("/build/locked", json!(false)),
+            ("/missing", json!(["gaps"])),
+            ("/assurance/resolved", json!(["issue"])),
+            ("/assurance/notes/0/status", json!("stale")),
+            ("/git_tree", json!("f".repeat(48))),
+            ("/checks/0/command", json!("é".repeat(81))),
+            ("/omitted", json!([{"section":"packages","count":0}])),
+        ],
+    )?;
+    let mut bad = brief;
+    bad["build"]
+        .as_object_mut()
+        .ok_or("build")?
+        .shift_remove("seconds");
+    refuses(&bad);
+    let negative = std::str::from_utf8(BRIEF)?.replace("\"imports\":0", "\"imports\":-0");
+    assert!(convert(P::CritxRecord, P::Json, negative.as_bytes()).is_err());
+    Ok(())
+}
+
+#[test]
+fn graph_endpoints_order_and_byte_identity() -> Test {
+    let graph: Value = serde_json::from_slice(GRAPH)?;
+    rejects_changes(
+        &graph,
+        &[
+            ("/nodes/0/id", json!("zzz")),
+            ("/nodes/1/id", json!("module")),
+            ("/nodes/0/line", json!(0)),
+            ("/nodes/0/source", Value::Null),
+            ("/nodes/1/source/key", json!("src/lib.rs")),
+            ("/nodes/0/source/key", json!("a".repeat(129))),
+            (
+                "/nodes/0/symbols",
+                json!([{"name":"b","kind":"fn","line":2},{"name":"a","kind":"fn","line":1}]),
+            ),
+            ("/nodes/0/package", json!("req")),
+            ("/edges/0/to", json!("pkg")),
+            ("/edges/1/from", json!("test")),
+            ("/edges/2/to", json!("unknown")),
+            ("/edges/0/kind", json!("reads_input")),
+            ("/edges/0/kind", json!("declared_link")),
+            ("/inputs/0/site_id", json!("req")),
+            ("/inputs/0/target_id", json!("pkg")),
+            ("/targets", json!([])),
+            ("/targets/0/entry", json!("test")),
+            ("/targets/0/features", json!(["review", "review"])),
+            (
+                "/unresolved",
+                json!([{"reason":"missing","source_id":"req"}]),
+            ),
+        ],
+    )?;
+    let mut overlay: Value = serde_json::from_slice(OVERLAY)?;
+    rejects_changes(
+        &overlay,
+        &[
+            ("/annotations/0/id", json!("group")),
+            ("/annotations/0/citations/0/byte_len", json!(16385)),
+            ("/annotations/0/citations/0/byte_offset", json!(u64::MAX)),
+            ("/subsystems/0/members", json!(["group"])),
+            ("/subsystems/0/members", json!(["test", "module"])),
+            ("/links/0/relation", json!("verifies_requirement")),
+        ],
+    )?;
+    let mut repeated = overlay["annotations"][0].clone();
+    repeated["id"] = json!("note2");
+    overlay["annotations"]
+        .as_array_mut()
+        .ok_or("annotations")?
+        .push(repeated);
+    refuses(&overlay);
+    Ok(())
+}
+
+#[test]
+fn bundle_versions_do_not_mix() -> Test {
+    let mut legacy = read("critx.add-bundle/1")?;
+    let mut current: Value = serde_json::from_slice(BUNDLE)?;
+    assert_eq!(convert(P::CritxAddBundle, P::CritxRecord, BUNDLE)?, BUNDLE);
+    rejects_changes(
+        &current,
+        &[
+            ("/repo_graph/format", json!("critx.repo-graph/1")),
+            ("/trace_summary/stale_overlay_notes", json!(1)),
+            ("/trace_summary/implemented_count", json!(0)),
+            ("/gates/0/evidence/0/byte_len", json!(9)),
+        ],
+    )?;
+    let binding = |format: &str| json!({"key":"overlay","format":format,"sha256":regen_core::sha256(OVERLAY),"byte_len":OVERLAY.len()});
+    current["repo_graph_overlay"] = binding("critx.repo-graph-overlay/1");
+    legacy["repo_graph_forge"] = binding("critx.repo-graph-forge/1");
+    for (v, field, other) in [
+        (&current, "repo_graph_forge", "stale_forged_notes"),
+        (&legacy, "repo_graph_overlay", "stale_overlay_notes"),
+    ] {
+        convert(P::CritxAddBundle, P::Json, &serde_json::to_vec(v)?)?;
+        let mut mixed = v.clone();
+        mixed[field] = binding("critx.repo-graph-overlay/1");
+        refuses(&mixed);
+        let mut mixed = v.clone();
+        mixed["trace_summary"][other] = json!(0);
+        refuses(&mixed);
+    }
+    current["repo_graph_overlay"] = binding("critx.repo-graph-forge/1");
+    refuses(&current);
+    legacy["repo_graph"]["format"] = json!("critx.repo-graph/2");
+    refuses(&legacy);
+    Ok(())
+}

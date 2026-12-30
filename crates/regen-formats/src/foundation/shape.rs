@@ -231,6 +231,13 @@ fn lex(rule: &str, s: &str) -> bool {
                 .all(|b| b.is_ascii_alphanumeric() || b"_./:@+=-".contains(&b))
     };
     match rule {
+        "repo-key" => key(s) && s.split('/').all(|segment| segment.len() <= 128),
+        "repo-id" => {
+            s.starts_with(|c: char| c.is_ascii_alphanumeric())
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b))
+        }
+        "tree" => matches!(s.len(), 40 | 64) && hex(s),
         "hex" => s.len() == 64 && hex(s),
         "badhex" => !hex(s),
         "digest" => s
@@ -260,11 +267,9 @@ fn lex(rule: &str, s: &str) -> bool {
                     .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase() || b == b'-')
         }),
         "note" => s.trim() == s && !s.chars().any(char::is_control),
-        "deferred" => {
-            s.len() <= 512
-                && s.strip_prefix("J-DEFERRED: ")
-                    .is_some_and(|x| !x.trim().is_empty())
-        }
+        "deferred" => s
+            .strip_prefix("J-DEFERRED: ")
+            .is_some_and(|x| !x.trim().is_empty()),
         "reason" => s
             .strip_prefix("J-")
             .and_then(|s| s.split_once(": "))

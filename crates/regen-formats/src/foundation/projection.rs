@@ -154,6 +154,7 @@ fn enumerate(v: &V, p: P, mut visit: impl FnMut(&str, String)) {
                 "assurance_case",
                 "repo_graph",
                 "repo_graph_forge",
+                "repo_graph_overlay",
                 "infra_inventory",
             ] {
                 if let Some(row) = v.get(k) {

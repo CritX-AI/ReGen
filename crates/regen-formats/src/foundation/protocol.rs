@@ -10,6 +10,12 @@ use super::{
 
 pub(super) fn bindings(v: &V) -> Result<Vec<V>> {
     let t = &v["trace_summary"];
+    let current = v["format"] == super::ADD;
+    let graph = if current {
+        super::GRAPH
+    } else {
+        "critx.repo-graph/1"
+    };
     if num(&v["revision"]) == 0
         || num(&t["implemented_count"]) > num(&t["requirements_total"])
         || num(&t["verified_count"]) > num(&t["requirements_total"])
@@ -38,7 +44,8 @@ pub(super) fn bindings(v: &V) -> Result<Vec<V>> {
             "assurance_case",
             &["critx.assurance-case/2", "critx.assurance-set/1"][..],
         ),
-        ("repo_graph", &["critx.repo-graph/1"]),
+        ("repo_graph", &[graph]),
+        ("repo_graph_overlay", &[super::OVERLAY]),
         ("repo_graph_forge", &["critx.repo-graph-forge/1"]),
         ("infra_inventory", &[INVENTORY]),
         ("reviews", &["critx.review/1", "critx.critic-verdict/1"]),
@@ -60,7 +67,15 @@ pub(super) fn bindings(v: &V) -> Result<Vec<V>> {
         }
     }
     for g in array(&v["gates"]) {
-        if !ordered(&g["evidence"], "key") {
+        if !ordered(&g["evidence"], "key")
+            || !current && g["status"] == "deferred" && string(&g["note"]).len() > 512
+            || current
+                && g["status"] == "pass"
+                && g["rule_id"] == "CX-ADD-GRAPH-IMPACT"
+                && (num(&t["requirements_total"]) == 0
+                    || t["implemented_count"] != t["requirements_total"]
+                    || t["verified_count"] != t["requirements_total"])
+        {
             return Err(invalid());
         }
         for b in array(&g["evidence"]) {
