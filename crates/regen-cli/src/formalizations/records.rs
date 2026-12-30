@@ -96,6 +96,7 @@ fn theorem(row: &Row<'_>) -> Result<Option<LeanResult>> {
     let name = row.required("declaration")?;
     let kind = row.get(&["kind", "declaration_kind"]);
     if !matches!(kind, "" | "theorem")
+        || (kind.is_empty() && name == "example")
         || ["def ", "abbrev ", "inductive ", "structure "]
             .iter()
             .any(|prefix| name.starts_with(prefix))

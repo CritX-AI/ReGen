@@ -140,13 +140,14 @@ fn hypothesis(name: &str, prop: &[Token<'_>]) -> bool {
 fn signature(path: &str, line: usize, tokens: &[Token<'_>]) -> Result<(String, String, usize)> {
     let fail = || {
         invalid(format!(
-            "{path}:{line}: supply a balanced theorem signature ending in := before the proof"
+            "{path}:{line}: supply a balanced theorem signature followed by :=, where or | pattern =>"
         ))
     };
     let mut stack = Vec::new();
     let mut binder = 0;
     let mut hypotheses = Vec::new();
     let mut start = None;
+    let mut arm = None;
     let mut lets = 0;
     let mut bytes = 0usize;
     for (i, token) in tokens.iter().enumerate() {
@@ -177,25 +178,40 @@ fn signature(path: &str, line: usize, tokens: &[Token<'_>]) -> Result<(String, S
                 }
             }
         } else if stack.is_empty() {
-            match t {
-                ":" if start.is_none() => start = Some(i + 1),
-                "let" => lets += 1,
-                ":=" if lets > 0 => lets -= 1,
-                ":=" => {
-                    let prop = tokens
-                        .get(start.ok_or_else(fail)?..i)
-                        .filter(|p| !p.is_empty())
-                        .ok_or_else(fail)?;
-                    let plain = prop.iter().map(|t| t.text).collect::<Vec<_>>().join(" ");
-                    hypotheses.push(math(prop));
-                    let tex = hypotheses.join(r" \implies ");
-                    regen_render::mathml::render_inline(&tex)
-                        .map_err(|e| invalid(format!("{path}:{line}: {e}")))?;
-                    return Ok((plain, tex, i + 1));
+            let end = match t {
+                ":" if start.is_none() => {
+                    start = Some(i + 1);
+                    continue;
                 }
+                "let" => {
+                    lets += 1;
+                    continue;
+                }
+                ":=" if lets > 0 => {
+                    lets -= 1;
+                    continue;
+                }
+                // A bar alone can be notation. Only a top-level arrow after
+                // a nonempty pattern establishes the first equation clause.
+                "|" if start.is_some() && lets == 0 => {
+                    arm = Some(i);
+                    continue;
+                }
+                "=>" if arm.is_some() => arm.filter(|at| i > at + 1).ok_or_else(fail)?,
+                ":=" | "where" => i,
                 "theorem" | "def" | "structure" | "inductive" | "abbrev" => return Err(fail()),
-                _ => {}
-            }
+                _ => continue,
+            };
+            let prop = tokens
+                .get(start.ok_or_else(fail)?..end)
+                .filter(|p| !p.is_empty())
+                .ok_or_else(fail)?;
+            let plain = prop.iter().map(|t| t.text).collect::<Vec<_>>().join(" ");
+            hypotheses.push(math(prop));
+            let tex = hypotheses.join(r" \implies ");
+            regen_render::mathml::render_inline(&tex)
+                .map_err(|e| invalid(format!("{path}:{line}: {e}")))?;
+            return Ok((plain, tex, i + 1));
         }
     }
     Err(fail())
@@ -267,4 +283,35 @@ pub(super) fn extract(path: &str, source: &str) -> Result<Lean> {
         }
     }
     Ok(module)
+}
+
+#[test]
+fn equations_keep_nested_bars_and_proposition_arrows() -> Result<()> {
+    let module = extract(
+        "Lists.lean",
+        r"
+theorem clear (p : Nat → Prop) :
+    ∀ xs : List Nat, xs.Pairwise fun x y => x ∈ { n | p n } → p y
+  | [], _ => List.Pairwise.nil
+  | x :: xs, h => by exact step x xs h
+theorem nested : [(match x with | 0 => 0 | n => n)] = [x] := by simp
+theorem built : Example where
+  field := value
+",
+    )?;
+    let props: Vec<_> = module
+        .declarations
+        .iter()
+        .filter_map(|d| d.proposition.as_deref())
+        .collect();
+    assert_eq!(
+        props,
+        [
+            "∀ xs : List Nat , xs.Pairwise fun x y => x ∈ { n | p n } → p y",
+            "[ ( match x with | 0 => 0 | n => n ) ] = [ x ]",
+            "Example"
+        ]
+    );
+    assert!(extract("Lists.lean", "theorem unfinished : True\n  | []").is_err());
+    Ok(())
 }

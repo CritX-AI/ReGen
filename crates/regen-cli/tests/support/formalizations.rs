@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::{Directory, Output, Value, json, success};
 
-const LEAN: &str = "source:line\tkind\tdeclaration\tresult\taxioms\nModel/Bound.lean:12\ttheorem\tBounds.narrow\tchecked\tpropext\n";
+const LEAN: &str = "source:line\tkind\tdeclaration\tresult\taxioms\nModel/Bound.lean:12\ttheorem\tBounds.narrow\tchecked\tpropext\nModel/Bound.lean:21\t\texample\tchecked\t-\n";
 const KANI: &str = "workspace\tjob\tharness\tproperty\tdomain\tunwind\tcovers_satisfied\tresult\nkani\tbudget\tkernel::proof::bounded\tNarrowing preserves bounds.\tu8\t5\t2\tproved\nwire-root\tbudget-root\tkernel::proof::bounded\tNarrowing preserves bounds.\tu8\t5\t2\tproved\n";
 const AGREEMENT: &str =
     "kind\tcases\tdisagreements\tenumerated_domain\nbudget\t256\t0\tu8 values\n";
@@ -59,6 +59,7 @@ theorem same (x : Nat) :
     let b := { val := x : Bound }
     (match b.val with | 0 => 0 | n => n) = x := by
   cases x <;> rfl
+example : 0 = 0 := rfl
 end Bounds
 "#
         .as_bytes(),
