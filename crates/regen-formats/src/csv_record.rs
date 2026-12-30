@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Located CSV and TSV records shared by the table reader and the telemetry report mapper.
-use crate::source::{self, Budget, check_cancel};
+pub(crate) mod grammar;
+use crate::source::{self, Budget};
+use grammar::{Fault, Name};
 use regen_core::{Error, Result};
 use std::{borrow::Cow, collections::BTreeSet, ops::Range};
 
@@ -32,45 +34,31 @@ fn field<'a>(
     let quoted = bytes.get(start) == Some(&b'"');
     *at += usize::from(quoted);
     let content = *at;
-    let mut escaped = false;
-    let mut size: usize = 0;
-    loop {
-        if size.is_multiple_of(4096) {
-            check_cancel(budget.cancel)?;
-        }
-        match bytes.get(*at) {
-            Some(0) => return Err(invalid("csv_nul", "remove the NUL byte", *at)),
-            Some(b'"') if !quoted => {
-                return Err(invalid(
-                    "csv_quote",
-                    "quote the whole field and double its quotes",
-                    *at,
-                ));
-            }
-            Some(b'"') if bytes.get(*at + 1) == Some(&b'"') => {
-                escaped = true;
-                *at += 1;
-            }
-            None if quoted => {
-                return Err(invalid("csv_unterminated", "close the quoted field", start));
-            }
-            None | Some(b'"') => break,
-            Some(&b) if !quoted && ends_field(Some(b), delimiter) => break,
-            _ => (),
-        }
-        size += 1;
-        if size > MAX_FIELD_BYTES {
-            return Err(source::exceeded(
-                "field_bytes",
-                "CSV field exceeds 1048576 decoded UTF-8 bytes",
-                (size) as u64,
-                MAX_FIELD_BYTES as u64,
-                regen_core::Quantity::Bytes,
-            )
-            .at(*at));
-        }
-        *at += 1;
-    }
+    let escaped = grammar::scan(bytes, at, delimiter, quoted, || {
+        budget.cancel.is_cancelled()
+    })
+    .map_err(|why| match why {
+        Fault::Nul => invalid("csv_nul", "remove the NUL byte", *at),
+        Fault::Quote => invalid(
+            "csv_quote",
+            "quote the whole field and double its quotes",
+            *at,
+        ),
+        Fault::Unterminated => invalid("csv_unterminated", "close the quoted field", start),
+        Fault::Cancelled => Error::new(
+            regen_core::contracts::Disposition::Cancelled,
+            "cancelled",
+            "format operation cancelled",
+        ),
+        Fault::TooLong => source::exceeded(
+            "field_bytes",
+            "CSV field exceeds 1048576 decoded UTF-8 bytes",
+            MAX_FIELD_BYTES as u64 + 1,
+            MAX_FIELD_BYTES as u64,
+            regen_core::Quantity::Bytes,
+        )
+        .at(*at),
+    })?;
     let raw = source
         .get(content..*at)
         .ok_or_else(|| invalid("utf8", "invalid field boundary", content))?;
@@ -96,6 +84,27 @@ fn field<'a>(
         text,
         span: start..*at,
     })
+}
+
+pub(crate) fn check_name(
+    empty: bool,
+    column: usize,
+    offset: usize,
+    insert: impl FnOnce() -> Result<bool>,
+) -> Result<()> {
+    match grammar::header_name(empty, insert)? {
+        Name::New => Ok(()),
+        Name::Empty => Err(Error::invalid(
+            "csv_empty_name",
+            format!("empty header at column {}; supply a name", column + 1),
+        )
+        .at(offset)),
+        Name::Duplicate => Err(invalid(
+            "csv_duplicate_name",
+            "use distinct column names",
+            offset,
+        )),
+    }
 }
 
 /// Read one record, including its terminator. A missing width selects the header.
@@ -145,7 +154,7 @@ pub(crate) fn read<'a>(
     }
 
     if let Some(expected) = width {
-        if row.len() != expected {
+        if !grammar::rectangular(expected, row.len()) {
             return Err(invalid(
                 "csv_width",
                 "use the header field count for every record",
@@ -155,21 +164,10 @@ pub(crate) fn read<'a>(
     } else {
         let mut names = BTreeSet::new();
         for (column, f) in row.iter().enumerate() {
-            if f.text.is_empty() {
-                return Err(Error::invalid(
-                    "csv_empty_name",
-                    format!("empty header at column {}; supply a name", column + 1),
-                )
-                .at(f.span.start));
-            }
-            budget.charge(128)?;
-            if !names.insert(f.text.as_ref()) {
-                return Err(invalid(
-                    "csv_duplicate_name",
-                    "use distinct column names",
-                    f.span.start,
-                ));
-            }
+            check_name(f.text.is_empty(), column, f.span.start, || {
+                budget.charge(128)?;
+                Ok(names.insert(f.text.as_ref()))
+            })?;
         }
     }
     if bytes.get(at) == Some(&b'\r') {

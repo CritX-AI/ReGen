@@ -52,8 +52,8 @@ pub fn append_record<'a>(
         if column >= MAX_FIELDS {
             return Err(Error::limit("CSV exceeds 4096 fields per record"));
         }
-        stream::csv_text(field, 0)?;
-        stream::write_field(out, field, column, b',', maximum)?;
+        let cell = stream::csv_text(field, 0)?;
+        stream::write_field(out, cell, column, b',', maximum)?;
     }
     Ok(())
 }
@@ -324,7 +324,13 @@ pub(crate) fn encode_table<H: AsRef<str>, C: AsRef<str>>(
     let maximum = limits.output_bytes;
     let mut out = Vec::new();
     for (col, name) in header.iter().enumerate() {
-        stream::write_field(&mut out, name.as_ref(), col, b',', maximum)?;
+        stream::write_field(
+            &mut out,
+            stream::csv_text(name.as_ref(), 0)?,
+            col,
+            b',',
+            maximum,
+        )?;
     }
     for row in rows {
         check_cancel(cancel)?;
@@ -338,8 +344,8 @@ pub(crate) fn encode_table<H: AsRef<str>, C: AsRef<str>>(
         source::append(&mut out, b"\n", maximum)?;
         for (col, cell) in row.iter().enumerate() {
             let text = cell.as_ref();
-            stream::csv_text(text, 0)?;
-            stream::write_field(&mut out, text, col, b',', maximum)?;
+            let cell = stream::csv_text(text, 0)?;
+            stream::write_field(&mut out, cell, col, b',', maximum)?;
         }
     }
     if final_lf {
@@ -629,8 +635,8 @@ pub(crate) fn from_json_as(
                 member.key_span.start,
             ));
         }
-        stream::csv_text(&member.key, member.key_span.start)?;
-        stream::write_field(&mut out, &member.key, col, delimiter, maximum)?;
+        let cell = stream::csv_text(&member.key, member.key_span.start)?;
+        stream::write_field(&mut out, cell, col, delimiter, maximum)?;
     }
     for item in items {
         check_cancel(cancel)?;
@@ -657,8 +663,8 @@ pub(crate) fn from_json_as(
                     m.value.span.start,
                 ));
             };
-            stream::csv_text(text, m.value.span.start)?;
-            stream::write_field(&mut out, text, col, delimiter, maximum)?;
+            let cell = stream::csv_text(text, m.value.span.start)?;
+            stream::write_field(&mut out, cell, col, delimiter, maximum)?;
         }
         if members.len() < header.len() {
             return Err(unsupported(

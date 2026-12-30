@@ -1179,3 +1179,123 @@ fn retaining_a_json_lines_table_must_fit_the_budget() -> Test {
     );
     Ok(())
 }
+
+#[test]
+fn table_limits_count_decoded_bytes_and_columns_on_both_paths() -> Test {
+    for (profile, sep) in [(Profile::Csv, ","), (Profile::Tsv, "\t")] {
+        let header = (0..csv::MAX_FIELDS)
+            .map(|column| column.to_string())
+            .collect::<Vec<_>>()
+            .join(sep);
+        let full = format!("{header}\n{}\n", sep.repeat(csv::MAX_FIELDS - 1));
+        let extra = format!("{header}{sep}extra");
+        // The last decoded byte is one quote, written as two.
+        let prefix = format!("a\n\"{}", "x".repeat(csv::MAX_FIELD_BYTES - 1));
+        let at_limit = format!("{prefix}\"\"\"\n");
+        let too_long = format!("{prefix}\"\"x\"\n");
+        for limits in [Limits::bounded(), plain()] {
+            let parse = |s: &str| {
+                Document::parse_as(profile, s.as_bytes(), &limits, &NeverCancel).map(|_| ())
+            };
+            parse(&full)?;
+            parse(&at_limit)?;
+            for (input, name, bound, at) in [
+                (
+                    &extra,
+                    "fields_per_record",
+                    csv::MAX_FIELDS,
+                    header.len() + 1,
+                ),
+                (
+                    &too_long,
+                    "field_bytes",
+                    csv::MAX_FIELD_BYTES,
+                    prefix.len() + 2,
+                ),
+            ] {
+                let error = parse(input).err().ok_or("admitted excess field or byte")?;
+                let refusal = error.refusal.as_deref().ok_or("missing named bound")?;
+                assert_eq!(error.offset, Some(at as u64));
+                assert_eq!(refusal.budget, name);
+                assert_eq!(
+                    (refusal.ceiling, refusal.observed),
+                    (bound as u64, bound as u64 + 1)
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn tsv_chunk_boundaries_preserve_escaped_and_multibyte_fields() -> Test {
+    let source = "\u{feff}\"a\"\"b\"\tclé\r\n\"x\ty\r\nz\"\t東京\r\n\t";
+    let limits = Limits::bounded();
+    for size in 1..=source.len() {
+        let input = BufReader::with_capacity(size, source.as_bytes());
+        let mut reader = csv::Reader::for_profile(Profile::Tsv, input, &limits, &NeverCancel)?;
+        assert!(reader.header().iter().eq(["a\"b", "clé"]));
+        for expected in [["x\ty\r\nz", "東京"], ["", ""]] {
+            let fields = reader.next_record()?.ok_or("missing TSV record")?;
+            assert!(fields.iter().eq(expected), "chunk size {size}");
+        }
+        assert!(reader.next_record()?.is_none());
+        assert_eq!(reader.offset(), source.len() as u64);
+    }
+    Ok(())
+}
+
+#[test]
+fn tsv_json_writer_quotes_framing_bytes_and_refuses_nul() -> Test {
+    let convert = |bytes: &[u8]| {
+        regen_formats::convert_plain(
+            "json-to-tsv-checked",
+            Profile::Json,
+            Profile::Tsv,
+            bytes,
+            &regen_formats::Context::default(),
+            &Limits::bounded(),
+            &NeverCancel,
+            false,
+        )
+    };
+    assert_eq!(
+        convert(br#"[{"a\tb":"\r","c":"\n","d":"\t","e":""}]"#)?,
+        b"\"a\tb\"\tc\td\te\n\"\r\"\t\"\n\"\t\"\t\"\t\"\""
+    );
+    for (bytes, at) in [(br#"[{"\u0000":"x"}]"#, 2), (br#"[{"x":"\u0000"}]"#, 6)] {
+        let error = convert(bytes).err().ok_or("emitted NUL")?;
+        assert_eq!((error.code, error.offset), ("csv_nul", Some(at)));
+    }
+    Ok(())
+}
+
+#[test]
+fn tsv_value_equivalence_does_not_upgrade_byte_restoration() -> Test {
+    use regen_formats::measure::laws::{Trip, source_restored};
+    for (back, grade, state) in [
+        ("id\n007\n", "bytes", "pass"),
+        ("id\r\n\"007\"\r\n", "values", "pass"),
+        ("id\n008\n", "none", "fail"),
+        ("id\n", "none", "fail"),
+    ] {
+        let trip = Trip {
+            profile: Profile::Tsv,
+            name: "input",
+            source: b"id\n007\n",
+            back: back.as_bytes(),
+            original: None,
+        };
+        let (metric, observed) =
+            source_restored(&trip, "inverse", &[], &[], &Limits::bounded(), &NeverCancel)?;
+        assert_eq!(observed, grade);
+        assert_eq!(metric.state.as_deref(), Some(state));
+        let relation = if grade == "bytes" {
+            "bytes"
+        } else {
+            "tsv-values"
+        };
+        assert_eq!(metric.relation.as_deref(), Some(relation));
+    }
+    Ok(())
+}
