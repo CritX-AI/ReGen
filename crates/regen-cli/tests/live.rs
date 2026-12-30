@@ -841,8 +841,9 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
             .and_then(|(_, intro)| intro.split_once("</header>"))
             .ok_or("missing showcase header")?;
         assert!(header.contains(r#"id="station-readings""#));
+        assert!(!header.contains("guide/assets/showcase/"));
         let report = "guide/assets/showcase/deployment-review/regulated-guide.html";
-        assert!(landing.contains(&format!("href=\"{report}\"")));
+        assert!(landing.contains(&format!("href=\"{report}\" download")));
         let html = fs::read_to_string(directory.0.join(stage).join(report))?;
         for term in [
             "Station readings",

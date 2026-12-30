@@ -265,7 +265,7 @@
               <a href="guide/verify/index.html">Rebuild inputs from outputs</a> and check
               whether values or exact bytes match under your choice of
               <a href="guide/verify/index.html#keep-a-verdict">comparison relations</a>
-              and normalization rules{% if has_assurance_cases %}, then bind evidence into <a href="guide/assurance-cases/index.html">GSN assurance cases</a>{% endif %}.
+              and normalization rules.
             </p>
           </li>
         </ul>
@@ -273,19 +273,18 @@
         {% set showcase = page.data.showcase | split(pat=header_end) %}
         {% if showcase | length == 2 %}{{ showcase[0] | safe }}
         <p id="station-readings" class="support-note">
-          <strong class="support-step">Check the migration</strong>
-          Compare the SQLite dump with the <a href="{{ page.data.showcase_assets }}/postgres-schema.pg.sql">PostgreSQL schema</a>.
-          Follow the schema digest from <a href="{{ page.data.showcase_assets }}/compose.txt">Compose</a>
-          into <a href="{{ page.data.showcase_assets }}/kubernetes.txt">Kubernetes</a> and
-          <a href="{{ page.data.showcase_assets }}/quadlet.txt">Podman Quadlet</a>.
-          <strong class="support-step">Compare the two guides</strong>
-          The <a href="{{ page.data.showcase_assets }}/regulated-guide.html">regulated guide</a>
-          keeps all six blocks of the <a href="{{ page.data.showcase_assets }}/service-guide.html">standard guide</a>
-          and adds PostgreSQL integration and six requirements.
-          Choose <strong>Explore</strong> and <strong>Differences</strong> to inspect the byte ranges,
-          or follow a requirement into <a href="{{ page.data.showcase_assets }}/reqif.txt">ReqIF</a> and the
-          <a href="{{ page.data.showcase_assets }}/policy.txt">CERT policy</a>.
-          {% if has_deployment %}<a href="guide/deployment/index.html#from-local-storage-to-postgresql">Follow the migration</a>.{% endif %}
+          <strong class="support-step">Prepare the deployments</strong>
+          ReGen derives Compose, Kubernetes, and Podman Quadlet manifests from
+          the prototype. Each carries the SHA-256 digest of the migrated schema.
+          <strong class="support-step">Publish the guides</strong>
+          The regulated guide adds Sphinx-Needs requirements. ReGen exports them
+          to ReqIF and checks the deployments against the derived CERT policy.
+          Every shared section matches the standard guide byte for byte.
+          <strong class="support-step">Inspect the results</strong>
+          Select any node or step and choose <strong>Trace raw bytes</strong> to
+          preview its recorded content. Open <strong>Explore</strong> for
+          <strong>Chain overview</strong> and <strong>Differences</strong>.
+          {% if has_deployment %}<a href="guide/deployment/index.html#from-local-storage-to-postgresql">Walk through the migration</a>.{% endif %}
         </p>
         {{ header_end | safe }}{{ showcase[1] | safe }}
         {% else %}
