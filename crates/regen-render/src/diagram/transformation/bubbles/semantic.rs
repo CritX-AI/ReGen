@@ -272,14 +272,26 @@ fn aggregate(graph: &Graph<'_>, item: &Unit<'_>) -> Result<Node> {
         if parent { Role::Backend } else { Role::Store },
         bytes,
     )?;
+    let names =
+        |count, singular: &str| format!("{count} {singular}{}", if count == 1 { "" } else { "s" });
     node.technical = clip_tech(&format!(
-        "{bytes} bytes · {symbols} symbols · {targets} targets · {stale} stale"
+        "{bytes} bytes · {} · {} · {stale} stale",
+        names(symbols, "symbol"),
+        names(targets, "target")
     ));
     let mut detail = if parent {
-        let scopes = scopes.into_iter().collect::<Vec<_>>().join(", ");
+        let scopes = if scopes.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " · target scopes {}",
+                scopes.into_iter().collect::<Vec<_>>().join(", ")
+            )
+        };
         format!(
-            "{} · {packages} packages · {incoming} incoming · {outgoing} outgoing · target scopes {scopes}\n",
-            item.label
+            "{} · {} · {incoming} incoming · {outgoing} outgoing{scopes}\n",
+            item.label,
+            names(packages, "package")
         )
     } else {
         String::new()
@@ -395,9 +407,9 @@ fn add_note(
     cap: LayoutLimits,
 ) -> Result<()> {
     let id = format!("-a{:.60}", sha256(field(note.row, "id").as_bytes()));
-    let mut node = component(&id, field(note.row, "id"), Role::Boundary, 0)?;
-    node.technical = format!("{} · {}", note.status, field(note.row, "author"));
-    node.description = clip_desc(&note.description());
+    let mut badge = component(&id, field(note.row, "id"), Role::Boundary, 0)?;
+    badge.technical = format!("{} · {}", note.status, field(note.row, "author"));
+    badge.description = clip_desc(&note.description());
     if let Some(to) = owner {
         let (label, style) = if note.stale() {
             ("Stale binding", Style::Stale)
@@ -409,11 +421,11 @@ fn add_note(
             id,
             to.to_owned(),
             label,
-            node.description.clone(),
+            badge.description.clone(),
             cap.relation(style),
         ));
     }
-    view.nodes.push(node);
+    view.nodes.push(badge);
     Ok(())
 }
 
@@ -531,6 +543,7 @@ fn build<'a>(
     cap: LayoutLimits,
 ) -> Result<View> {
     let mut view = artifact_view(&panel.id, panel.title, &graph.summary, cap.layout());
+    view.notes.clone_from(&graph.bindings);
     if panel.depth == 1 {
         view.description.push_str(if cap.bubbles {
             " · Area counts each original once. Zero-byte nodes use a minimum area."
@@ -635,8 +648,8 @@ pub(in super::super) fn project(
     while let Some(panel) = queue.pop_front() {
         crate::check(cancel)?;
         let view = build(&graph, panel, &mut queue, views.len(), cap)?;
-        nodes += u64::try_from(view.nodes.len()).map_err(|_| missing())?;
-        edges += u64::try_from(view.edges.len()).map_err(|_| missing())?;
+        nodes = nodes.saturating_add(u64::try_from(view.nodes.len()).unwrap_or(u64::MAX));
+        edges = edges.saturating_add(u64::try_from(view.edges.len()).unwrap_or(u64::MAX));
         if nodes > limits.dag_nodes || edges > limits.dag_edges {
             return Err(Error::limit("repository diagram size"));
         }

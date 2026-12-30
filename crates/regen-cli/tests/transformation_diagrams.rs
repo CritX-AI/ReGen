@@ -1380,3 +1380,65 @@ fn text_projections_report_spans_and_never_implicitly_flatten_sankey() {
         }
     }
 }
+
+#[test]
+fn repository_graph_v2_accepts_both_bubble_spellings_and_preserves_a_checked_book() {
+    let dir = TempDir::new("repository-v2");
+    let graph: Value = serde_json::from_slice(include_bytes!(
+        "../../regen-formats/tests/fixtures/repo-graph.json"
+    ))
+    .unwrap();
+    let overlay: Value = serde_json::from_slice(include_bytes!(
+        "../../regen-formats/tests/fixtures/repo-graph-overlay.json"
+    ))
+    .unwrap();
+    let mut joined = json!({"repo_graph":graph,"repo_graph_overlay":overlay});
+    let source = dir.path().join("joined.json");
+    fs::write(&source, serde_json::to_vec(&joined).unwrap()).unwrap();
+    let render = |layout| {
+        regen(&[
+            "diagram",
+            "--root",
+            dir.root_str(),
+            "--from",
+            "repo-graph",
+            "--layout",
+            layout,
+            "--input",
+            "joined.json",
+            "--depth",
+            "full",
+            "--output",
+            "book",
+            "--json",
+        ])
+    };
+    let book = dir.path().join("book/diagram-data.json");
+    let exchange = dir.path().join("book/diagram-exchange.json");
+    for layout in ["architecture", "bubble", "bubble_graph"] {
+        assert_ok(&render(layout), layout);
+        assert_eq!(
+            read_json(&exchange)["source"]["profile"],
+            "critx.repo-graph/2"
+        );
+        let data = read_json(&book);
+        assert_eq!(
+            data["views"][0]["layout"]["kind"],
+            if layout == "architecture" {
+                "architecture"
+            } else {
+                "bubble_graph"
+            }
+        );
+        assert!(data["views"].as_array().unwrap().iter().any(|view| {
+            view["edges"]
+                .as_array()
+                .is_some_and(|edges| edges.iter().any(|edge| edge["label"] == "ReadsInput"))
+        }));
+    }
+    let before = fs::read(&book).unwrap();
+    joined["repo_graph_overlay"]["authority_boundary"]["release_authorized"] = json!(true);
+    fs::write(&source, serde_json::to_vec(&joined).unwrap()).unwrap();
+    assert!(!render("bubble").status.success());
+    assert_eq!(fs::read(book).unwrap(), before);
+}

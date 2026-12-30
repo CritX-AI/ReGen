@@ -4,7 +4,7 @@
 use super::{bounded_document, invalid};
 use regen_core::{Cancellation, Error, Result, contracts::Limits, sha256};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, fmt::Write as _};
 
 pub(super) const OBSERVED: &str = "critx.repo-graph/2";
 pub(super) const LEGACY: &str = "critx.repo-graph/1";
@@ -203,6 +203,7 @@ pub(super) struct Graph<'a> {
     pub missing: Vec<Note<'a>>,
     pub title: &'a str,
     pub summary: String,
+    pub bindings: Vec<String>,
     relations: usize,
 }
 
@@ -236,7 +237,8 @@ impl<'a> Graph<'a> {
             missing: Vec::new(),
             relations: 0,
             title,
-            summary: format!("{} · SHA-256 {}", source.profile, digest(graph)?),
+            summary: format!("{} · {} nodes", source.profile, rows(graph, "nodes").len()),
+            bindings: vec![format!("Graph SHA-256 {}", digest(graph)?)],
         };
         if source.profile == OBSERVED {
             let scan = if graph["complete"] == true && rows(graph, "omitted_sources").is_empty() {
@@ -244,12 +246,16 @@ impl<'a> Graph<'a> {
             } else {
                 "Incomplete scan"
             };
-            view.summary.push_str(&format!(
-                " · manifest {} · {scan}, {} omitted sources, {} unresolved inputs",
-                field(graph, "manifest_sha256"),
+            view.bindings.push(format!(
+                "Manifest SHA-256 {}",
+                field(graph, "manifest_sha256")
+            ));
+            let _ = write!(
+                view.summary,
+                " · {scan}, {} omitted sources, {} unresolved inputs",
                 rows(graph, "omitted_sources").len(),
                 rows(graph, "unresolved").len()
-            ));
+            );
         }
         for edge in rows(graph, "edges") {
             let (from, to) = (field(edge, "from"), field(edge, "to"));
@@ -387,11 +393,21 @@ impl<'a> Graph<'a> {
             }
         }
         self.annotate(overlay)?;
-        self.summary.push_str(&format!(
-            " · architectural overlay SHA-256 {} · {} missing annotation targets",
-            digest(overlay)?,
-            self.missing.len()
+        self.bindings.push(format!(
+            "Architectural overlay SHA-256 {}",
+            digest(overlay)?
         ));
+        let _ = write!(
+            self.summary,
+            " · Architectural overlay with {} subsystems, {} stale notes and {} missing annotation targets",
+            groups.len(),
+            self.nodes
+                .values()
+                .flat_map(|node| &node.notes)
+                .filter(|note| note.stale())
+                .count(),
+            self.missing.len()
+        );
         Ok(())
     }
 

@@ -4306,7 +4306,7 @@ pub fn repo_graph_to_bubble_book(
 }
 
 /// Generate a bounded architecture book from an observed graph and optional
-/// architectural overlay, a historical graph or a ReGen evidence graph.
+/// architectural overlay, a historical graph or a `ReGen` evidence graph.
 ///
 /// # Errors
 /// Returns a fail-closed input diagnostic if the JSON document is empty, exceeds bounded
