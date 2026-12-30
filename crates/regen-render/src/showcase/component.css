@@ -163,7 +163,7 @@
  .rgs-reader{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;column-gap:1rem;align-items:start;min-width:0}
  .rgs-reader>.rgs-viewport{grid-column:1 / -1}
  .rgs-reader>.rgs-switch{grid-column:2}
- @container rgs (max-width:38rem){.rgs-reader>.rgs-legend,.rgs-reader>.rgs-switch{grid-column:1 / -1}.rgs-reader>.rgs-switch{justify-self:start}}
+ @container rgs (max-width:50rem){.rgs-reader>.rgs-legend,.rgs-reader>.rgs-switch{grid-column:1 / -1}.rgs-reader>.rgs-switch{justify-self:start}}
  .rgs-viewport{min-width:0;min-height:0;box-sizing:border-box;overflow:auto;overflow-anchor:none}
  .rgs-viewport:has(>dialog[open]),.rgs-viewport:has(>.rgs-flows):not(:has(>dialog[open])){overflow:hidden}
  .rgs-viewport:has(.rgs-flows,.rgs-sheet[open]),.rgs-standalone:has(.rgx-dialog[open]){block-size:min(max(18rem,calc(var(--rgs-map-height,24rem) + 7rem)),80svh)}
