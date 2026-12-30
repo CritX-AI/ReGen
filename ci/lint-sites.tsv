@@ -6224,8 +6224,7 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	a1fb7077d68e5353	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	dd3b2718ce42380b	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	def7e57aada96b45	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	edfd112c24f812f8	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	ee03059af77cef27	3
+clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	ee03059af77cef27	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	f606e306076a4c3c	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	f6c29a9fc4048986	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	f9572ed14634051d	1

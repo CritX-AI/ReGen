@@ -661,7 +661,8 @@ fn edge(
         cursor += measure(&link.fraction(), 13.0) + 6.0;
         if share.partial() {
             // A partial share shows as a filled part and an open remainder.
-            let filled = (22.0 * share.covered as f64 / share.total as f64).clamp(2.0, 20.0);
+            let Measure { covered, total, .. } = *share;
+            let filled = (22.0 * covered as f64 / total as f64).clamp(2.0, 20.0);
             write!(
                 out,
                 "<rect class=\"rgs-bar\" x=\"{cursor:.1}\" y=\"{:.1}\" width=\"22\" height=\"6\" rx=\"2\"/><rect class=\"rgs-bar-part\" x=\"{cursor:.1}\" y=\"{:.1}\" width=\"{filled:.1}\" height=\"6\" rx=\"2\"/>",
@@ -2691,15 +2692,15 @@ fn render(
                     check
                         .counts
                         .iter()
-                        .map(|row| (index, row.outcome, Some(row))),
+                        .map(|row| (index, step, row.outcome, Some(row))),
                 );
             }
-            _ => results.push((index, Some(step.outcome()), None)),
+            _ => results.push((index, step, Some(step.outcome()), None)),
         }
     }
     let listed: Vec<_> = results
         .iter()
-        .filter_map(|&(index, outcome, _)| Some((outcome?, steps[index].measure())))
+        .filter_map(|&(_, step, outcome, _)| Some((outcome?, step.measure())))
         .chain(std::iter::repeat_n((Outcome::Unchecked, None), rest.len()))
         .collect();
     let has_outcome = |outcome| {
@@ -3015,9 +3016,9 @@ fn render(
         )?;
         if !rows.is_empty() {
             // A unit shows only where the rows of this lineage count different things; one shared unit needs no word beside each count.
-            let units: BTreeSet<&str> = rows
+            let units: BTreeSet<&str> = listed
                 .iter()
-                .filter_map(|&index| steps[index].measure().map(|measure| measure.unit.trim()))
+                .filter_map(|(_, measure)| measure.map(|m| m.unit.trim()))
                 .collect();
             write!(
                 out,
@@ -3028,8 +3029,7 @@ fn render(
                     ""
                 }
             )?;
-            for &(index, outcome, row) in &results {
-                let step = &steps[index];
+            for &(index, step, outcome, row) in &results {
                 // A terse row: outcome icon, claim, covered/total and one ink mark per assessed property. The outcome
                 // word, the unit and the reversibility follow the claim in the row's name: out of sight on screen, where
                 // the detail the row opens states them, and printed on paper; the compact cells repeat them for the eye
@@ -3989,12 +3989,6 @@ mod tests {
         assert!(meter.contains(&format!(r#"<rect {partial} x="26""#)));
         assert_eq!(meter.matches("data-rgs-partial").count(), 1);
         assert!(html.contains(&format!(r#"data-rgs-record="relation:2" {partial}"#)));
-        // A shortfall must never override a refusal or a failed check.
-        for outcome in ["refused", "failed"] {
-            let mut other = case.clone();
-            other["relations"][2]["check"]["outcome"] = json!(outcome);
-            assert!(!render(&other).contains("data-rgs-partial"));
-        }
         assert!(
             figure.contains(&format!("{}</svg>", icons::ARROWS_HORIZONTAL.body))
                 && figure.contains(&format!("{}</svg>", icons::ARROW_RIGHT.body))
@@ -4044,6 +4038,24 @@ mod tests {
             bad["relations"][1]["check"][field] = value;
             assert!(attempt(&bad).is_err(), "{field}");
         }
+    }
+    #[test]
+    fn a_shortfall_keeps_the_refused_or_failed_outcome_color() -> Result<()> {
+        let mut case = lineage();
+        for outcome in ["refused", "failed"] {
+            *case
+                .pointer_mut("/relations/1/check")
+                .ok_or_else(|| Error::missing("reconstruction check"))? = json!({
+                "outcome": outcome, "title": "All values recovered", "summary": "One value is missing.",
+                "measure": {"covered": 9, "total": 10, "unit": "values"}
+            });
+            let html = render(&case);
+            assert!(!html.contains("data-rgs-partial"), "{outcome}");
+            assert!(html.contains(&format!(
+                r#"data-rgs-record="relation:1" data-rgs-outcome="{outcome}""#
+            )));
+        }
+        Ok(())
     }
     #[test]
     fn schema_declares_the_same_closed_check_contract() {

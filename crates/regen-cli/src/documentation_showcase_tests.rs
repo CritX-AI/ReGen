@@ -1739,7 +1739,11 @@ fn deployment_review_embeds_the_sql_mappings_and_exact_html_changes()
             .and_then(|f| f.get("content")?.as_str())
             .ok_or("artifact")
     };
-    let relations = captured.model["relations"].as_array().ok_or("relations")?;
+    let relations = captured
+        .model
+        .get("relations")
+        .and_then(Value::as_array)
+        .ok_or("relations")?;
     for (label, id, source, media) in [
         (
             "Cluster",
@@ -1760,7 +1764,11 @@ fn deployment_review_embeds_the_sql_mappings_and_exact_html_changes()
             .iter()
             .find(|r| r["label"] == label)
             .ok_or("route")?;
-        assert_eq!(route["check"]["reversible"], "values", "{label}");
+        assert_eq!(
+            route.pointer("/check/reversible").and_then(Value::as_str),
+            Some("values"),
+            "{label}"
+        );
         let file = files
             .iter()
             .find(|f| f["id"] == id)
