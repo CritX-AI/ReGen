@@ -18,6 +18,7 @@ mod evidence;
 #[cfg(feature = "fonts")]
 pub mod fonts;
 pub mod icons;
+pub mod mathml;
 pub mod provider;
 #[cfg(feature = "review")]
 pub mod review;
