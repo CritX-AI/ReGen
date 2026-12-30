@@ -360,7 +360,9 @@ fn clip(text: &str, maximum: usize) -> String {
     if text.chars().count() <= maximum {
         text.to_owned()
     } else {
-        text.chars().take(maximum - 1).chain(['…']).collect()
+        let prefix: String = text.chars().take(maximum - 1).collect();
+        let label = prefix.trim_end_matches(|c: char| c.is_whitespace() || c == '.' || c == '…');
+        format!("{label}…")
     }
 }
 /// The spaces that, removed from `longer`, leave exactly `shorter`; `None`

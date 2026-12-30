@@ -302,7 +302,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
   const number = value => value.toLocaleString('en-US');
   // The advance the native figures assume for 13px names; text is clipped to its row with it.
   const advance = (text, size) => { let sum = 0; for (const c of text) sum += c.codePointAt(0) >= 0x2e80 ? 1 : 'MWmw@%&'.includes(c) ? .92 : c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ? .66 : 'ilj.,:;\'|! '.includes(c) ? .3 : 'tfr'.includes(c) ? .4 : .6; return sum * size; };
-  const clip = (text, room, size) => { if (advance(text, size) <= room) return text; let kept = '',width=advance('…',size); for (const c of text) { width+=advance(c,size);if (width > room) break; kept += c; } return `${kept.trimEnd()}…`; };
+  const clip = (text, room, size) => { if (advance(text, size) <= room) return text; let kept = '',width=advance('…',size); for (const c of text) { width+=advance(c,size);if (width > room) break; kept += c; } return `${kept.replace(/[.\s…]+$/u,'')}…`; };
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   // A metric's identifier in a reader's words; the identifier itself stays beside it.
   const FAMILY = { coverage: 'Coverage', fidelity: 'Fidelity', roundtrip: 'Round trip', exercise: 'Rules exercised', loss: 'Loss', bytes: 'Bytes', accounting: 'Accounting', normalize: 'Normal form', table: 'Rule table', acceptance: 'Accepted', refusal: 'Refusal', agreement: 'Agreement', spec: 'Specification', size: 'Size' };
@@ -1084,7 +1084,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         const full=l.rule?.label||word(l.state),short=l.rule?'R'+(l.at+1):word(l.state);
         badges.push(action(full,()=>{if(l.rule)showRule(l.step,l.at);else choose(cells.get(l.from||l.to))},
           {class:'rgx-wire-label',title:full,'data-active':!!relevant(l),style:`top:${cy}px`},
-          el('span',{},short),el('small',{},clip(full,105,11))));
+          el('span',{},short),l.rule?el('small',{},clip(full,105,11)):null));
       }
       ink.setAttribute('width',box.width);ink.setAttribute('height',box.height);
       ink.replaceChildren(...drawings.reverse());

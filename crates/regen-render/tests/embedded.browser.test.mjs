@@ -971,6 +971,9 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
       await html.locator('[data-rgx-step]').click();await settle();await check('space');
       assert.equal(await stage.locator('[data-rgx-file="regulated-guide"] [data-cell]').count(),13);
       assert.equal(await stage.locator('[data-rgx-file="service-guide"] [data-cell]').count(),6);
+      assert.equal(await stage.locator('.rgx-wire-label[aria-label="Generated"]').first().textContent(),'Generated');
+      assert.equal(await stage.locator('[data-cell] strong').filter({hasText:'Start the collector'}).first().textContent(),
+        'Start the collector after the schema migration…');
       await key('Escape');await key('Escape');assert(!await stage.isVisible());
       assert(await entry.evaluate(n=>document.activeElement===n));
       assert.deepEqual(errors,[]);
