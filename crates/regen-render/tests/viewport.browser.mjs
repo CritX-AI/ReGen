@@ -435,11 +435,13 @@ export async function showcaseBandAndRows(page, url) {
   await page.evaluate(() => document.querySelector('[data-regen-showcase] .rgs-results').scrollIntoView({block:'center',behavior:'instant'}));
   const state = () => page.evaluate(() => {
     const root = document.querySelector('[data-regen-showcase]'), band = root.querySelector('.rgs-outcomes'), header = root.querySelector('[data-rgs-part="header"]'), table = band.querySelector('.rgs-results'), over = root.querySelector('dialog[data-rgs-over]');
+    const tally = root.querySelector('.rgs-coverage'), notes = document.getElementById('station-readings');
     const box = element => { const area = element.getBoundingClientRect(); return { left:area.left, right:area.right, top:area.top + scrollY, bottom:area.bottom + scrollY, width:area.width, height:area.height }; };
     const text = element => { const range = document.createRange(); range.selectNodeContents(element.firstChild); return box(range); };
     const legend = [...root.querySelectorAll('.rgs-legend svg')].map(mark => mark.innerHTML);
     return { frame:root.getBoundingClientRect().width, rem:parseFloat(getComputedStyle(document.documentElement).fontSize), band:box(band), header:box(header), heading:text(header.querySelector('h2')), paragraph:box(header.querySelector('p')), table:box(table),
-      tally:box(root.querySelector('.rgs-coverage')), last:box([...table.querySelectorAll('li')].at(-1)), align:getComputedStyle(header).textAlign, grid:getComputedStyle(band).display === 'grid',
+      tally:box(tally), tallyInBand:band.contains(tally), tallyInHeader:header.contains(tally),
+      notes:notes && box(notes), notesInHeader:header.contains(notes),
       // A paragraph set in columns is measured by one column.
       measure:(() => { const text = header.querySelector('p'), style = getComputedStyle(text), count = parseInt(style.columnCount, 10) || 1; return (text.getBoundingClientRect().width - (count - 1) * (parseFloat(style.columnGap) || 0)) / count; })(), units:table.hasAttribute('data-rgs-units'), figure:box(root.querySelector('.rgs-flow')), page:document.documentElement.scrollHeight, scroll:[scrollX, scrollY],
       overflow:document.documentElement.scrollWidth > innerWidth + 1, focused:[...table.querySelectorAll('button.rgs-result')].indexOf(document.activeElement),
@@ -453,9 +455,20 @@ export async function showcaseBandAndRows(page, url) {
   });
   const rest = await state(), wide = rest.frame >= 46 * rest.rem, near = (a, b) => Math.abs(a - b) <= 1, unseen = row => row.tip.width <= 1 && row.tip.height <= 1;
   require(!rest.overflow, 'The showcase must not widen the page.');
-  require(rest.viewport.bottom<=rest.legend.top && (wide
-    ? near(rest.header.top,rest.band.top) && rest.table.bottom<=rest.tally.top+1 && rest.band.bottom<=rest.viewport.top
-    : rest.tally.bottom<=rest.viewport.top && rest.legend.bottom<=rest.table.top), 'The tally belongs to the band or to the stacked heading; the key follows the drawing.');
+  const fits = (item, parent) => item.width > 0 && item.height > 0 && item.left >= parent.left - 1 && item.right <= parent.right + 1 &&
+    item.top >= parent.top - 1 && item.bottom <= parent.bottom + 1;
+  require(rest.header.bottom<=rest.viewport.top && rest.viewport.bottom<=rest.legend.top && (wide
+    ? near(rest.header.top,rest.band.top) && rest.header.right<=rest.band.left && rest.band.bottom<=rest.viewport.top
+    : rest.legend.bottom<=rest.table.top), 'The heading, results, drawing and key must not overlap.');
+  if (wide && !rest.notes) {
+    require(rest.tallyInBand && fits(rest.tally, rest.band) && rest.table.bottom<=rest.tally.top+1,
+      'The tally must fit below the results in the wide band.');
+  } else {
+    require(rest.tallyInHeader && fits(rest.tally, rest.header) && rest.paragraph.bottom<=rest.tally.top+1 && rest.tally.bottom<=rest.viewport.top,
+      'The header tally must follow the summary and precede the drawing.');
+    if (rest.notes) require(rest.notesInHeader && fits(rest.notes, rest.header) && rest.tally.bottom<=rest.notes.top+1,
+      'Station reading notes must stay below the tally in the header.');
+  }
   require(near(rest.figure.height,rest.viewport.height) && near(rest.figure.width,rest.viewport.width),'Only the drawing fills the viewport.');
   const measured = rest.rows.filter(row => row.count !== null), heard = row => row.said.match(/(\d+) of (\d+) ([^,]+?)(?:,|$)/);
   require(rest.rows.length > 0 && rest.rows.every(row => unseen(row) && row.name.endsWith(row.said) && /^(Held|Refused|Not held)/.test(row.said) && row.outcome === 1), 'Every row keeps its outcome word in its name, out of sight, and uses an outcome mark the legend names once.');
