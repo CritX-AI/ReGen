@@ -347,7 +347,7 @@ regen diagram --root /path/to/work \
 
 - Input: 1 MiB and the caller's native limits; stricter limits win.
 - A native diagram admits 32 views and child depth 6. A book consisting entirely of `assurance_case` views or entirely of `bubble_graph` views admits 256 views and child depth 32. The repository bubble generator emits up to 160 views. Child views can be shared but cannot form a cycle.
-- The HTML palette table and each standalone diagram product must fit `min(output_bytes, report_bytes, memory_bytes / 32)`. The limit is 16 MiB under `bounded` and 256 MiB under `large`.
+- The HTML palette table and each standalone diagram product must fit `min(output_bytes, report_bytes, memory_bytes / 32)`. The limit is 16 MiB under `bounded` and 256 MiB under `large`. The browser reader accepts up to 268,435,456 UTF-16 code units in the palette table.
 - Overview: 9 nodes, 12 edges.
 - `sequence` accepts 2–6 participants, 1–12 messages and up to two nonoverlapping fragments.
 - `steps` and `layer_stack` accept 3–7 nodes. A step sequence uses consecutive two-digit numbers from `01`.
