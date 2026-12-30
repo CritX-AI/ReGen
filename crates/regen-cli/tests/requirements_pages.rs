@@ -15,7 +15,8 @@
 //! line for line with the ends of each line trimmed. `…` stands for any text within a line, and a line that is
 //! `…` alone for any number of lines. A block whose quoted output holds a line starting `regen: ` shows a
 //! refusal and must exit with a code other than 0; every other block must exit 0, and one without a quote must
-//! print nothing.
+//! print nothing. For missing optional features, check each refusal directly.
+//! A downstream pipe or comparison can hide the command's exit code.
 #![cfg(any(unix, windows))]
 #[path = "support/command_path.rs"]
 mod command_path;
@@ -308,6 +309,81 @@ fn set_d_measurement_matches_the_guide_record() -> Result<(), Box<dyn std::error
     Ok(())
 }
 
+/// Check omitted features on the commands that need them. A reduced build
+/// cannot feed a missing ZIP member to grep or cmp.
+#[cfg(unix)]
+fn unavailable_block(
+    block: &str,
+    directory: &Path,
+    scratch: &Path,
+) -> Result<Option<usize>, Box<dyn std::error::Error>> {
+    if cfg!(all(feature = "evidence-zip", feature = "sysml-json")) {
+        return Ok(None);
+    }
+    let regen = Path::new(env!("CARGO_BIN_EXE_regen"));
+    let mut refused = false;
+    let mut other = false;
+    for line in block.replace("\\\n", " ").lines() {
+        let Some(command) = line.strip_prefix("regen ") else {
+            continue;
+        };
+        let args: Vec<_> = command
+            .split_whitespace()
+            .take_while(|word| !matches!(*word, ">" | "|"))
+            .collect();
+        if !cfg!(feature = "evidence-zip")
+            && (args.starts_with(&["evidence", "read"])
+                || args.windows(2).any(|p| p == ["--evidence", "complete"]))
+        {
+            unavailable_command(directory, &args, "evidence_zip_unavailable")?;
+        } else if !cfg!(feature = "sysml-json")
+            && args.windows(2).any(|p| p == ["--to", "sysml-json"])
+        {
+            unavailable_command(directory, &args, "format_feature")?;
+        } else {
+            other = true;
+            continue;
+        }
+        refused = true;
+    }
+    if !refused {
+        return Ok(None);
+    }
+    assert!(!other, "unchecked command in a refusal block: {block}");
+    let measuring = levels::commands(block);
+    for args in &measuring {
+        levels::replay(regen, directory, args, None, scratch, Some(0))?;
+    }
+    Ok(Some(measuring.len()))
+}
+
+#[cfg(unix)]
+fn check_page_output(place: &str, quoted: Option<&str>, output: &std::process::Output) {
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let printed: Vec<&str> = printed.lines().collect();
+    let quoted: Vec<&str> = quoted
+        .map(|quoted| quoted.lines().collect())
+        .unwrap_or_default();
+    let refusal = quoted.iter().any(|line| line.starts_with("regen: "));
+    assert_eq!(
+        output.status.code() != Some(0),
+        refusal,
+        "{place}: exit {:?}; it printed:\n{}",
+        output.status.code(),
+        printed.join("\n")
+    );
+    assert!(
+        lines_match(&quoted, &printed),
+        "{place}: the page quotes\n{}\nand the commands print\n{}",
+        quoted.join("\n"),
+        printed.join("\n")
+    );
+}
+
 #[cfg(unix)]
 #[cfg_attr(
     not(all(feature = "reqif", feature = "rst", feature = "sysml")),
@@ -317,7 +393,7 @@ fn set_d_measurement_matches_the_guide_record() -> Result<(), Box<dyn std::error
 fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dyn std::error::Error>>
 {
     let search = page_path()?;
-    let root = Path::new(ROOT).canonicalize().unwrap();
+    let root = Path::new(ROOT).canonicalize()?;
     for (name, heading, start, fewest) in PAGES {
         if heading == Some("CSV and TSV tables") && !cfg!(feature = "csv")
             || heading == Some("XML and XHTML") && !cfg!(feature = "xml")
@@ -325,7 +401,7 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
         {
             continue;
         }
-        let text = std::fs::read_to_string(root.join(name)).unwrap();
+        let text = std::fs::read_to_string(root.join(name))?;
         let part = heading.map_or(text.as_str(), |heading| section(&text, heading));
         let scratch = Scratch::new();
         let tree = scratch.0.join("tree");
@@ -344,6 +420,11 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
             if *info != "sh" {
                 continue;
             }
+            if let Some(count) = unavailable_block(content, &directory, &scratch.0)? {
+                replayed += count;
+                ran += 1;
+                continue;
+            }
             let quoted = found
                 .get(index + 1)
                 .filter(|(info, _)| *info == "text")
@@ -360,8 +441,7 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
                 .env("PATH", &search)
                 .env("REGEN_PAGE_DIRECTORY", &marker)
                 .env("LC_ALL", "C")
-                .output()
-                .unwrap();
+                .output()?;
             // Every measuring command of the block runs again at the three levels, from where the block started.
             let measuring = levels::commands(content);
             for arguments in &measuring {
@@ -378,34 +458,12 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
                 .map_err(|error| format!("{place}: {error}"))?;
             }
             replayed += measuring.len();
-            directory = PathBuf::from(std::fs::read_to_string(&marker).unwrap().trim_end());
+            directory = PathBuf::from(std::fs::read_to_string(&marker)?.trim_end());
             assert!(
                 directory.starts_with(&tree),
                 "{place}: the commands left the copy"
             );
-            let printed = format!(
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            let printed: Vec<&str> = printed.lines().collect();
-            let quoted: Vec<&str> = quoted
-                .map(|quoted| quoted.lines().collect())
-                .unwrap_or_default();
-            let refusal = quoted.iter().any(|line| line.starts_with("regen: "));
-            assert_eq!(
-                output.status.code() != Some(0),
-                refusal,
-                "{place}: exit {:?}; it printed:\n{}",
-                output.status.code(),
-                printed.join("\n")
-            );
-            assert!(
-                lines_match(&quoted, &printed),
-                "{place}: the page quotes\n{}\nand the commands print\n{}",
-                quoted.join("\n"),
-                printed.join("\n")
-            );
+            check_page_output(&place, quoted, &output);
             ran += 1;
         }
         assert!(
@@ -413,7 +471,7 @@ fn the_requirements_pages_print_what_their_commands_print() -> Result<(), Box<dy
             "{name}: {ran} blocks ran, fewer than {fewest}"
         );
         println!(
-            "{name}: {ran} blocks print what the page quotes; {replayed} measuring commands checked at all three levels"
+            "{name}: {ran} blocks checked against quoted output or unavailable features; {replayed} measuring commands checked at all three levels"
         );
     }
     Ok(())
@@ -1005,7 +1063,7 @@ fn sysml_json_command_surfaces() -> Result<(), Box<dyn std::error::Error>> {
         "--output",
         "roundtrip",
     ])?;
-    run(&[
+    let mut measure = vec![
         "measure",
         "--from",
         "sysml-json",
@@ -1018,23 +1076,14 @@ fn sysml_json_command_surfaces() -> Result<(), Box<dyn std::error::Error>> {
         "--inverse",
         "--trace",
         "--explore",
-    ])?;
-    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(
-        scratch.0.join("measure/regen-metrics.json"),
-    )?)?;
-    for id in ["roundtrip.source_restored", "roundtrip.target_restored"] {
-        let value = report
-            .get("metrics")
-            .and_then(|v| v.as_array())
-            .into_iter()
-            .flatten()
-            .find(|m| m.get("id").and_then(|v| v.as_str()) == Some(id));
-        assert_eq!(
-            value.and_then(|v| v.get("state")).and_then(|v| v.as_str()),
-            Some("pass"),
-            "{id}"
-        );
+    ];
+    if !cfg!(feature = "diagram") {
+        unavailable_command(&scratch.0, &measure, "explore_unavailable")?;
+        assert!(!scratch.0.join("measure").exists());
+        measure.pop();
     }
+    run(&measure)?;
+    check_sysml_restoration(&scratch.0)?;
     std::fs::write(scratch.0.join("steps.json"),br#"{"format":"regen.trace-steps/1","steps":[{"from":"sysml-json","to":"json","input":"model.json"},{"from":"json","to":"sysml-json"}]}"#)?;
     run(&["trace", "--steps", "steps.json"])?;
     std::fs::copy(
@@ -1052,13 +1101,17 @@ fn sysml_json_command_surfaces() -> Result<(), Box<dyn std::error::Error>> {
         "--output",
         "api",
     ])?;
-    run(&[
+    let import = [
         "requirement-set",
         "--format",
         "sysml-json",
         "--input",
         "api/result.sysml.json",
-    ])?;
+    ];
+    if !cfg!(feature = "imports") {
+        return unavailable_command(&scratch.0, &import, "imports_unavailable");
+    }
+    run(&import)?;
     let bad = Command::new(env!("CARGO_BIN_EXE_regen"))
         .current_dir(&scratch.0)
         .args([
@@ -1074,6 +1127,42 @@ fn sysml_json_command_surfaces() -> Result<(), Box<dyn std::error::Error>> {
         String::from_utf8_lossy(&bad.stderr)
             .contains("use markdown, reqif, rst-needs, sysml or sysml-json")
     );
+    Ok(())
+}
+
+#[cfg(feature = "sysml-json")]
+fn check_sysml_restoration(directory: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(
+        directory.join("measure/regen-metrics.json"),
+    )?)?;
+    for id in ["roundtrip.source_restored", "roundtrip.target_restored"] {
+        let value = report
+            .get("metrics")
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+            .find(|m| m.get("id").and_then(|v| v.as_str()) == Some(id));
+        assert_eq!(
+            value.and_then(|v| v.get("state")).and_then(|v| v.as_str()),
+            Some("pass"),
+            "{id}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(any(unix, feature = "sysml-json"))]
+fn unavailable_command(
+    directory: &Path,
+    args: &[&str],
+    reason: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let output = Command::new(env!("CARGO_BIN_EXE_regen"))
+        .current_dir(directory)
+        .args(args)
+        .output()?;
+    assert_eq!(output.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&output.stderr).starts_with(&format!("regen: {reason}:")));
     Ok(())
 }
 

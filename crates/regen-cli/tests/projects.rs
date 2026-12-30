@@ -1123,29 +1123,45 @@ fn roundtrip_preformat_retains_the_original_and_compares_with_the_formatted_inpu
 
 #[cfg(not(feature = "toml"))]
 #[test]
-fn unavailable_roundtrip_support_does_not_replace_prior_output() {
+fn roundtrip_admission_and_missing_input_preserve_prior_output()
+-> Result<(), Box<dyn std::error::Error>> {
     let dir = Directory::new();
-    fs::create_dir(dir.0.join("out")).unwrap();
-    fs::write(dir.0.join("out/keep"), b"prior").unwrap();
+    fs::create_dir(dir.0.join("out"))?;
+    fs::write(dir.0.join("out/keep"), b"prior")?;
     let before = snapshot(&dir.0.join("out"));
+    let result = dir.run(&[
+        "roundtrip",
+        "--from",
+        "json",
+        "--via",
+        "toml",
+        "--input",
+        "missing.json",
+        "--output",
+        "out",
+        "--json",
+    ]);
+    // A linked TOML reader permits input lookup even when a different
+    // workspace package selected that reader.
+    let (status, code) = if regen_formats::Profile::Toml.available() {
+        (7, "host_io")
+    } else {
+        (3, "format_feature")
+    };
+    assert_eq!(result.status.code(), Some(status));
+    let report: Value = serde_json::from_slice(&result.stdout)?;
     assert_eq!(
-        dir.run(&[
-            "roundtrip",
-            "--from",
-            "json",
-            "--via",
-            "toml",
-            "--input",
-            "missing.json",
-            "--output",
-            "out",
-            "--json"
-        ])
-        .status
-        .code(),
-        Some(3)
+        report
+            .pointer("/diagnostics/0/code")
+            .and_then(Value::as_str),
+        Some(code)
+    );
+    assert_eq!(
+        report.get("installation").and_then(Value::as_str),
+        Some("not_attempted")
     );
     assert_eq!(snapshot(&dir.0.join("out")), before);
+    Ok(())
 }
 
 #[cfg(feature = "watch-http")]

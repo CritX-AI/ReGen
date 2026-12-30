@@ -34,6 +34,20 @@ pub(crate) fn unavailable(arguments: &[String], level: &str) -> Option<&'static 
     if level == "complete" && !cfg!(feature = "evidence-zip") {
         return Some("evidence_zip_unavailable");
     }
+    // This projection needs the CLI comparison even if another package
+    // selected the TOML reader for the whole workspace.
+    let has = |flag: &str, value: &str| arguments.windows(2).any(|pair| pair == [flag, value]);
+    if !cfg!(any(
+        feature = "toml",
+        feature = "frontmatter",
+        feature = "rst"
+    )) && arguments.first().is_some_and(|verb| verb == "roundtrip")
+        && has("--from", "toml")
+        && has("--via", "json")
+        && has("--relation", "toml-values")
+    {
+        return Some("format_feature");
+    }
     for pair in arguments.windows(2) {
         if let [flag, format] = pair
             && matches!(flag.as_str(), "--from" | "--to" | "--via")

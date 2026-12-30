@@ -2686,7 +2686,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/formats.rs	normalizati
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/formats.rs	normalization_preserves_exact_json_values_and_releases_its_installation	98e0f9cc7e138fd5	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/formats.rs	normalization_preserves_exact_json_values_and_releases_its_installation	a3dfb19d3a198ad2	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/formats.rs	normalization_preserves_exact_json_values_and_releases_its_installation	b97fa066dcbf55a1	4
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/formats.rs	unavailable_format_rejects_before_opening_a_root	cfa6aa53f24f02ba	3
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/formats.rs	yaml_conversion_retains_expanded_occurrences_and_exact_numbers	46bcff61faf80f26	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/graph.rs	absent_graph_feature_never_reads_inputs_or_replaces_output	45cbc16b03374d03	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/graph.rs	absent_graph_feature_never_reads_inputs_or_replaces_output	491a96e208726acc	3
@@ -11965,7 +11964,6 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/tests/formats.rs	output_containin
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/formats.rs	output_containing_explicit_input_or_source_is_located_and_preserved	b90ccd1e82b45256	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/formats.rs	source_overlap_and_unsupported_conversion_fail_without_host_effects	14062766dc4fd46d	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/formats.rs	success	95ff1df0dc0263f9	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/formats.rs	unavailable_format_rejects_before_opening_a_root	ea0708ace6bec01d	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/formats.rs	yaml_conversion_retains_expanded_occurrences_and_exact_numbers	108df5ac4b333bad	2
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/graph.rs	Directory::new	f35699b41eaf0613	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/graph.rs	Directory::run	1e00ab499c815015	1
@@ -12691,8 +12689,6 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/tests/projects.rs	success	95ff1df
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/projects.rs	unavailable_commands_name_the_needed_feature	ea0708ace6bec01d	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/projects.rs	unavailable_preview_keeps_existing_output	5fa2e831674f4bae	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/projects.rs	unavailable_preview_keeps_existing_output	995320715c5024cd	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/projects.rs	unavailable_roundtrip_support_does_not_replace_prior_output	12ba4a55673ea042	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/projects.rs	unavailable_roundtrip_support_does_not_replace_prior_output	a0e0918f2f438bf1	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/projects.rs	unavailable_workload_reader_refuses_before_input	ea0708ace6bec01d	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_cases.rs	Root::json	6d0bed2c49b5302d	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_cases.rs	Root::new	9c9fcec7bcacff1e	1
@@ -12728,10 +12724,6 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_pages.rs	copy_
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_pages.rs	the_model_example_is_stated_with_the_counts_its_page_measures	4012256c36eea0bf	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_pages.rs	the_model_example_is_stated_with_the_counts_its_page_measures	4cae6e03f6760edf	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_pages.rs	the_model_example_is_stated_with_the_counts_its_page_measures	8081c30fc9c8d398	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_pages.rs	the_requirements_pages_print_what_their_commands_print	1a5487ad3ca54482	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_pages.rs	the_requirements_pages_print_what_their_commands_print	4cae6e03f6760edf	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_pages.rs	the_requirements_pages_print_what_their_commands_print	8081c30fc9c8d398	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/requirements_pages.rs	the_requirements_pages_print_what_their_commands_print	d239693e772047bb	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/simple.rs	Directory::new	f35699b41eaf0613	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/simple.rs	Directory::run	24e64423ca72a897	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/simple.rs	Directory::write	e24e02e9f6cce083	1

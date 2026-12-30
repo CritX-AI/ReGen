@@ -1579,7 +1579,7 @@ fn commonmark_normalization_preserves_rendered_block_and_inline_meaning() {
 
 #[cfg(not(feature = "yaml"))]
 #[test]
-fn unavailable_format_rejects_before_opening_a_root() {
+fn format_admission_precedes_opening_a_root() -> serde_json::Result<()> {
     let directory = Directory::new();
     let result = directory.run(
         "normalize",
@@ -1595,10 +1595,27 @@ fn unavailable_format_rejects_before_opening_a_root() {
             "--json",
         ],
     );
-    assert_eq!(result.status.code(), Some(3));
-    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert_eq!(report["diagnostics"][0]["code"], "format_feature");
+    // Workspace feature unification can link the YAML reader through
+    // another package. Only a linked reader may reach the missing root.
+    let (status, code) = if regen_formats::Profile::Yaml.available() {
+        (7, "host_io")
+    } else {
+        (3, "format_feature")
+    };
+    assert_eq!(result.status.code(), Some(status));
+    let report: Value = serde_json::from_slice(&result.stdout)?;
+    assert_eq!(
+        report
+            .pointer("/diagnostics/0/code")
+            .and_then(Value::as_str),
+        Some(code)
+    );
+    assert_eq!(
+        report.get("installation").and_then(Value::as_str),
+        Some("not_attempted")
+    );
     assert!(!directory.0.join("out").exists());
+    Ok(())
 }
 
 /// A dump conversion named in a build without the dump formats names the feature it needs.
