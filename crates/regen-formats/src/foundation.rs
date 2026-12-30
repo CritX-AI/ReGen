@@ -187,6 +187,49 @@ pub(crate) fn read(p: P, bytes: &[u8], limits: &Limits, cancel: &dyn Cancellatio
     let v = crate::json_value(doc.root())?;
     validate(p, v, bytes.len())
 }
+/// Split a diagram input into independently checked observed and architectural
+/// records. Only the diagram reader accepts a wrapper or embedded overlay.
+/// Standalone record normalization always requires the closed wire shape.
+///
+/// # Errors
+/// Refuses malformed records, mixed versions and different workspace IDs.
+/// The caller must resolve external references against the returned graph.
+pub fn repository_records(doc: Document<'_>) -> Result<(V, Option<V>)> {
+    use crate::json::{Kind, Node};
+    fn take<'a>(node: &mut Node<'a>, keys: &[&str]) -> Option<Node<'a>> {
+        let Kind::Object(fields) = &mut node.kind else {
+            return None;
+        };
+        let index = fields.iter().position(|m| keys.contains(&m.key.as_ref()))?;
+        Some(fields.swap_remove(index).value)
+    }
+    fn checked(node: &Node<'_>, format: &str, size: usize) -> Result<V> {
+        if node.field("format")?.string()? != format {
+            return Err(invalid());
+        }
+        repository::budget(node, size)?;
+        validate(P::CritxRecord, crate::json_value(node)?, size)
+    }
+    let size = doc.source().len();
+    let mut root = doc.into_root();
+    let overlay = take(&mut root, &["overlay", "repo_graph_overlay"])
+        .map(|n| checked(&n, OVERLAY, n.span.len()))
+        .transpose()?;
+    let graph = if let Some(node) = take(&mut root, &["graph", "repo_graph"]) {
+        root.closed(&[])?;
+        checked(&node, GRAPH, node.span.len())?
+    } else {
+        checked(&root, GRAPH, size)?
+    };
+    if overlay
+        .as_ref()
+        .is_some_and(|o| o["workspace_id"] != graph["workspace_id"])
+    {
+        return Err(invalid());
+    }
+    Ok((graph, overlay))
+}
+
 pub(super) fn normalize(
     p: P,
     bytes: &[u8],

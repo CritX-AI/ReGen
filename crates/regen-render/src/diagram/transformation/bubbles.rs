@@ -10,6 +10,9 @@ use regen_core::{Cancellation, Error, Result, contracts::Limits};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+pub(super) mod semantic;
+
+const MAX_VIEWS: usize = 160;
 const SCHEMA: &str = "diagram_repo_graph_schema";
 
 #[derive(Clone, Copy)]
@@ -449,12 +452,16 @@ fn hierarchy<'a>(
             }
             if !group.leaf && !group.files.is_empty() && level < levels {
                 let next = views.len() + queue.len() + 1;
-                if next >= super::super::CASE_VIEWS {
-                    return Err(Error::limit("bubble graph views"));
+                if next < MAX_VIEWS {
+                    let child = format!("directory-{next}");
+                    node.child = Some(child.clone());
+                    queue.push_back((child, group.title, group.files, level + 1));
+                } else {
+                    node.notes.push(format!(
+                        "View limit reached. {} files folded.",
+                        group.files.len()
+                    ));
                 }
-                let child = format!("directory-{next}");
-                node.child = Some(child.clone());
-                queue.push_back((child, group.title, group.files, level + 1));
             }
             view.nodes.push(node);
         }
@@ -467,7 +474,10 @@ fn link_kind(kind: &str) -> Option<&'static str> {
     match kind.to_ascii_lowercase().as_str() {
         "depends_on" | "dependson" => Some("DependsOn"),
         "imports" => Some("Imports"),
-        "forged_link" | "forgedlink" => Some("ForgedLink"),
+        "reads_input" => Some("ReadsInput"),
+        "implements_requirement" => Some("Implements"),
+        "verifies_requirement" => Some("Verifies"),
+        "forged_link" | "forgedlink" | "declared_link" => Some("DeclaredLink"),
         "evidences_goal" | "evidencesgoal" => Some("EvidencesGoal"),
         _ => None,
     }
@@ -519,12 +529,14 @@ fn connect(
     if u64::try_from(aggregate.len()).unwrap_or(u64::MAX) > limits.dag_edges {
         return Err(Error::limit("bubble graph edges"));
     }
+    let mut omitted = BTreeMap::<_, usize>::new();
     for ((index, from, to), counts) in aggregate {
         let view = views
             .get_mut(index)
             .ok_or_else(|| invalid(SCHEMA, "missing directory view"))?;
         if view.edges.len() >= MAX_EDGES {
-            return Err(Error::limit("bubble graph relationships per view"));
+            *omitted.entry(index).or_default() += counts.values().sum::<usize>();
+            continue;
         }
         let endpoint = |i: usize| {
             view.nodes
@@ -532,10 +544,15 @@ fn connect(
                 .map(|node| node.id.clone())
                 .ok_or_else(|| invalid(SCHEMA, "missing directory bubble"))
         };
-        let relation = if counts.contains_key("Imports") || counts.contains_key("DependsOn") {
-            Relation::Dependency
-        } else {
+        let relation = if counts.contains_key("DeclaredLink") {
             Relation::Reference
+        } else if ["Implements", "Verifies", "EvidencesGoal"]
+            .iter()
+            .any(|kind| counts.contains_key(kind))
+        {
+            Relation::Realization
+        } else {
+            Relation::Dependency
         };
         let label = if counts.len() == 1 {
             counts.keys().next().copied().unwrap_or("Links").to_owned()
@@ -555,6 +572,12 @@ fn connect(
             description,
             relation,
         ));
+    }
+    for (index, count) in omitted {
+        if let Some(view) = views.get_mut(index) {
+            use std::fmt::Write as _;
+            let _ = write!(view.description, " · {count} relations omitted");
+        }
     }
     Ok(())
 }

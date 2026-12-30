@@ -2,7 +2,7 @@
 //! Weighted disks. All placements, including the next level's silhouettes,
 //! use the same order and tangencies, independent of input array order.
 use super::{
-    Edge, Node, NodeData, Size, View,
+    Edge, Node, NodeData, Relation, Size, View,
     canvas::{Canvas, DrawMode, Drawing, GridSize, Marker, Point, Rect, box_at, invalid, panel},
     text::width,
 };
@@ -303,6 +303,7 @@ fn arc(
     to: Disk,
     disks: &BTreeMap<&str, Disk>,
     sheet: GridSize,
+    lane: usize,
 ) -> (Point, Point, Point) {
     let (dx, dy) = (to.x - from.x, to.y - from.y);
     let fraction = 0.5 + (from.r - to.r) / (2.0 * dx.hypot(dy));
@@ -312,7 +313,11 @@ fn arc(
     };
     let mut best = (from.port(midpoint), midpoint, to.port(midpoint));
     let mut fewest = usize::MAX;
-    for bend in [0.17, -0.17, 0.36, -0.36, 0.65, -0.65, 1.0, -1.0] {
+    // An observed read and a declaration can share both endpoints.
+    let mut bends = [0.17, -0.17, 0.36, -0.36, 0.65, -0.65, 1.0, -1.0];
+    let start_lane = lane % bends.len();
+    bends.rotate_left(start_lane);
+    for bend in bends {
         let control = Point {
             x: (midpoint.x - dy * bend).clamp(4.0, sheet.width - 4.0),
             y: (midpoint.y + dx * bend).clamp(4.0, sheet.height - 4.0),
@@ -344,11 +349,48 @@ fn arc(
     best
 }
 
+// Keep the textual key and the actual SVG stroke in one table.
+const LINES: [(Relation, Option<&str>, &str); 4] = [
+    (
+        Relation::Dependency,
+        None,
+        "Solid arrows show observed reads, imports and dependencies.",
+    ),
+    (
+        Relation::Reference,
+        Some("8 5"),
+        "Dashed arrows show declared links and inputs from the architectural overlay.",
+    ),
+    (
+        Relation::Realization,
+        Some("2 4"),
+        "Dotted arrows show implementation, verification and GSN evidence.",
+    ),
+    (
+        Relation::Association,
+        Some("9 3 2 3"),
+        "Dash-dot arrows show stale bindings.",
+    ),
+];
+
+pub(super) fn line_styles(view: &View) -> Vec<&'static str> {
+    LINES
+        .into_iter()
+        .filter_map(|(relation, _, label)| {
+            view.edges
+                .iter()
+                .any(|e| e.relation == relation && !e.optional)
+                .then_some(label)
+        })
+        .collect()
+}
+
 fn connector(
     canvas: &mut Canvas<'_>,
     edge: &Edge,
     disks: &BTreeMap<&str, Disk>,
     sheet: GridSize,
+    lane: usize,
 ) -> Result<()> {
     let endpoint = |id: &str| {
         disks
@@ -356,7 +398,13 @@ fn connector(
             .copied()
             .ok_or_else(|| invalid("missing bubble endpoint"))
     };
-    let (start, control, end) = arc(endpoint(&edge.from)?, endpoint(&edge.to)?, disks, sheet);
+    let (start, control, end) = arc(
+        endpoint(&edge.from)?,
+        endpoint(&edge.to)?,
+        disks,
+        sheet,
+        lane,
+    );
     let d = format!(
         "M{:.2} {:.2} Q{:.2} {:.2} {:.2} {:.2}",
         start.x, start.y, control.x, control.y, end.x, end.y
@@ -369,7 +417,16 @@ fn connector(
         &edge.description
     })?;
     canvas.raw("</title>")?;
-    canvas.shape_path(&d, "rgd-connector rgd-muted", edge.optional, Marker::Arrow)?;
+    let pattern = LINES
+        .iter()
+        .find(|line| line.0 == edge.relation)
+        .and_then(|line| line.1);
+    canvas.patterned_path(
+        &d,
+        "rgd-connector rgd-muted",
+        if edge.optional { Some("5 4") } else { pattern },
+        Marker::Arrow,
+    )?;
     canvas.edge_group_close()?;
     canvas.record_path(&edge.id, "bubble_arc", json!({"d": d}))
 }
@@ -409,8 +466,11 @@ pub(super) fn draw(
         .iter()
         .map(|(node, disk)| (node.id.as_str(), disk.project(center, scale)))
         .collect();
+    let mut lanes = BTreeMap::new();
     for edge in &view.edges {
-        connector(&mut canvas, edge, &disks, sheet)?;
+        let lane = lanes.entry((&edge.from, &edge.to)).or_insert(0);
+        connector(&mut canvas, edge, &disks, sheet, *lane)?;
+        *lane += 1;
     }
     for (node, disk) in placed {
         bubble(&mut canvas, node, disk.project(center, scale), mode.views)?;

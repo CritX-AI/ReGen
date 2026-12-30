@@ -752,7 +752,7 @@ fn umbrella_bubbles_preserve_direction_and_render_the_same_book_in_every_input_o
     assert_eq!(root.edges.len(), 2);
     assert!(root.edges.iter().any(|e| e.from == left.id
         && e.to == right.id
-        && e.description == "DependsOn: 1, ForgedLink: 1, Imports: 1"));
+        && e.description == "DeclaredLink: 1, DependsOn: 1, Imports: 1"));
     assert!(
         root.edges
             .iter()
@@ -871,4 +871,252 @@ fn bubble_projection_refuses_ambiguous_or_malformed_repository_data() {
     ] {
         assert!(bubbles(&graph).is_err());
     }
+}
+
+const OBSERVED: &[u8] = include_bytes!("../../../../regen-formats/tests/fixtures/repo-graph.json");
+const OVERLAY: &[u8] =
+    include_bytes!("../../../../regen-formats/tests/fixtures/repo-graph-overlay.json");
+
+#[test]
+fn bundle_trace_distinguishes_overlay_bindings_and_refuses_mixed_versions()
+-> Result<(), Box<dyn std::error::Error>> {
+    use transformation::TransformationDepth::Full;
+    let limits = Limits::bounded();
+    let mut bundle: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../regen-formats/tests/fixtures/add-bundle.json"
+    ))?;
+    let binding = json!({"key":"overlay.json", "format":"critx.repo-graph-overlay/1", "byte_len":OVERLAY.len(), "sha256":regen_core::sha256(OVERLAY)});
+    bundle
+        .as_object_mut()
+        .ok_or("bundle")?
+        .insert("repo_graph_overlay".into(), binding.clone());
+    *bundle
+        .pointer_mut("/trace_summary/stale_overlay_notes")
+        .ok_or("summary")? = json!(2);
+    bundle
+        .get_mut("gates")
+        .and_then(serde_json::Value::as_array_mut)
+        .ok_or("gates")?
+        .truncate(1);
+    let generate =
+        |bytes: &[u8]| transformation::from_requirements(bytes, Full, &limits, &NeverCancel);
+    let diagram = generate(&serde_json::to_vec(&bundle)?)?;
+    assert_eq!(diagram.detected_profile, "critx.add-bundle/2");
+    let [overview, tree] = diagram.book.views.as_slice() else {
+        return Err("expected trace and bindings".into());
+    };
+    assert!(overview.nodes.iter().any(|n| {
+        n.description
+            .contains("2 stale architectural overlay notes")
+    }));
+    assert!(tree.nodes.iter().any(|n| n.label == "Architectural overlay"
+        && n.description.contains(&regen_core::sha256(OVERLAY))));
+    bundle
+        .as_object_mut()
+        .ok_or("bundle")?
+        .insert("repo_graph_forge".into(), binding);
+    assert!(generate(&serde_json::to_vec(&bundle)?).is_err());
+    Ok(())
+}
+
+fn drill<'a>(book: &'a diagram::Book, view: &diagram::View, id: &str) -> Option<&'a diagram::View> {
+    let child = view.nodes.iter().find(|n| n.id == id)?.child.as_ref()?;
+    book.views.iter().find(|v| v.id == *child)
+}
+
+#[test]
+fn semantic_views_join_bindings_and_preserve_distinct_arrows()
+-> Result<(), Box<dyn std::error::Error>> {
+    use transformation::TransformationDepth::Full;
+    let limits = Limits::bounded();
+    let mut graph: serde_json::Value = serde_json::from_slice(OBSERVED)?;
+    let mut overlay: serde_json::Value = serde_json::from_slice(OVERLAY)?;
+    *overlay
+        .pointer_mut("/annotations/0/bound_sha256")
+        .ok_or("pin")? = json!("0".repeat(64));
+    graph
+        .as_object_mut()
+        .ok_or("graph")?
+        .insert("overlay".into(), overlay);
+    let bytes = serde_json::to_vec(&graph)?;
+    for bubbles in [false, true] {
+        let generate = if bubbles {
+            transformation::repo_graph_to_bubble_book
+        } else {
+            transformation::from_repo_graph
+        };
+        let generated = generate(&bytes, Full, &limits, &NeverCancel)?;
+        assert_eq!(generated.detected_profile, "critx.repo-graph/2");
+        let book = &generated.book;
+        let root = book.views.first().ok_or("root")?;
+        assert!(root.edges.iter().any(|edge| edge.label == "DeclaredLink"));
+        let group = drill(book, root, "group").ok_or("subsystem")?;
+        let pkg = drill(book, group, "pkg").ok_or("package")?;
+        assert!(pkg.nodes.iter().any(|n| n.id == "module"
+            && n.weight == Some(17.)
+            && n.description.contains("src/lib.rs")));
+        let detail = drill(book, pkg, "module").ok_or("module detail")?;
+        assert!(
+            detail
+                .nodes
+                .iter()
+                .any(|n| n.label == "read" && n.description.contains("src/lib.rs:1"))
+        );
+        assert!(
+            detail
+                .nodes
+                .iter()
+                .any(|n| n.id == "target" && n.description.contains("x86_64-unknown-linux-gnu"))
+        );
+        assert!(detail.nodes.iter().any(|n| n.label == "note"
+            && n.description.contains("stale")
+            && n.description.contains("current 1c182f")));
+        for kind in ["ReadsInput", "DeclaredInput"] {
+            assert!(
+                detail
+                    .edges
+                    .iter()
+                    .any(|e| e.from == "target" && e.to == "module" && e.label == kind)
+            );
+        }
+        assert!(
+            detail
+                .edges
+                .iter()
+                .any(|e| e.from == "test" && e.to == "req" && e.label == "Verifies")
+        );
+        let html = String::from_utf8(render_fragment(
+            &serde_json::to_vec(book)?,
+            "repo",
+            None,
+            &limits,
+            &NeverCancel,
+        )?)?;
+        if bubbles {
+            for term in [
+                "Line styles",
+                "Solid arrows show observed",
+                "Dashed arrows show declared",
+                "Dotted arrows show implementation",
+                "Dash-dot arrows show stale",
+                r#"stroke-dasharray="8 5""#,
+                r#"stroke-dasharray="2 4""#,
+                r#"stroke-dasharray="9 3 2 3""#,
+            ] {
+                assert!(html.contains(term), "{term}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn joined_repository_checks_workspace_freshness_and_authority()
+-> Result<(), Box<dyn std::error::Error>> {
+    use transformation::TransformationDepth::Full;
+    let limits = Limits::bounded();
+    let graph: serde_json::Value = serde_json::from_slice(OBSERVED)?;
+    let overlay: serde_json::Value = serde_json::from_slice(OVERLAY)?;
+    let mut joined = json!({"graph":graph, "overlay":overlay});
+    let generate = |bytes: &[u8]| {
+        transformation::repo_graph_to_bubble_book(bytes, Full, &limits, &NeverCancel)
+    };
+    let output = generate(&serde_json::to_vec(&joined)?)?;
+    assert!(
+        output
+            .book
+            .views
+            .iter()
+            .flat_map(|v| &v.nodes)
+            .any(|n| n.description.contains("fresh"))
+    );
+    let hash = transformation::repository::digest(graph.pointer("/targets/0").ok_or("target")?)?;
+    *joined
+        .pointer_mut("/overlay/annotations/0/bound_sha256")
+        .ok_or("pin")? = json!(hash);
+    *joined
+        .pointer_mut("/overlay/annotations/0/target_id")
+        .ok_or("annotation")? = json!("target");
+    let output = generate(&serde_json::to_vec(&joined)?)?;
+    assert!(
+        output
+            .book
+            .views
+            .iter()
+            .flat_map(|v| &v.nodes)
+            .any(|n| n.id == "target" && n.description.contains("fresh"))
+    );
+    *joined
+        .pointer_mut("/overlay/annotations/0/target_id")
+        .ok_or("annotation")? = json!("gone");
+    let output = generate(&serde_json::to_vec(&joined)?)?;
+    assert!(
+        output
+            .book
+            .views
+            .iter()
+            .flat_map(|v| &v.nodes)
+            .any(|n| n.description.contains("target_missing"))
+    );
+    for (field, bad) in [
+        ("/graph/authority_boundary/release_authorized", json!(true)),
+        ("/overlay/authority_boundary/domain_acceptance", json!(true)),
+        ("/overlay/workspace_id", json!("different")),
+        ("/overlay/links/0/to", json!("missing")),
+        ("/overlay/inputs/0/key", json!("missing")),
+        ("/graph/format", json!("critx.repo-graph/1")),
+    ] {
+        let mut invalid = joined.clone();
+        *invalid.pointer_mut(field).ok_or("bad field")? = bad;
+        assert!(generate(&serde_json::to_vec(&invalid)?).is_err(), "{field}");
+    }
+    Ok(())
+}
+
+#[test]
+fn repository_pages_count_overflow_and_bound_child_views() -> Result<(), Box<dyn std::error::Error>>
+{
+    use transformation::TransformationDepth::{Full, Summary};
+    let mut graph: serde_json::Value = serde_json::from_slice(OBSERVED)?;
+    let nodes = graph
+        .get_mut("nodes")
+        .and_then(serde_json::Value::as_array_mut)
+        .ok_or("nodes")?;
+    for i in 0..180 {
+        nodes.push(json!({"id":format!("x{i:03}"),"kind":"package","label":format!("Package {i}"),"source":{"key":format!("x{i}/Cargo.toml"),"byte_len":0,"sha256":regen_core::sha256(b"")},"symbols":[]}));
+    }
+    let bytes = serde_json::to_vec(&graph)?;
+    for depth in [Full, Summary] {
+        let output = transformation::repo_graph_to_bubble_book(
+            &bytes,
+            depth,
+            &Limits::bounded(),
+            &NeverCancel,
+        )?;
+        let views = &output.book.views;
+        assert!(
+            views
+                .iter()
+                .all(|v| v.nodes.len() <= 32 && v.edges.len() <= 64)
+        );
+        let root = views.first().ok_or("root")?;
+        if depth == Summary {
+            assert!(root.description.contains("150 items omitted"));
+        } else {
+            assert_eq!(views.len(), 160);
+            assert!(
+                root.nodes
+                    .iter()
+                    .any(|n| n.label == "151 more items" && n.child.is_some())
+            );
+            assert!(
+                views
+                    .iter()
+                    .flat_map(|v| &v.nodes)
+                    .flat_map(|n| &n.notes)
+                    .any(|s| s.contains("folded"))
+            );
+        }
+    }
+    Ok(())
 }

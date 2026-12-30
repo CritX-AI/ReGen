@@ -1368,6 +1368,9 @@ fn legend() -> &'static [(&'static str, &'static str)] {
 /// view draws. A fitted drawing carries no key: the plain arrow needs none, and
 /// these sentences sit once beside the diagram's other detail.
 pub(super) fn line_styles(view: &View) -> Result<Vec<&'static str>> {
+    if matches!(view.layout, Layout::BubbleGraph { .. }) {
+        return Ok(super::bubble_layout::line_styles(view));
+    }
     if !supports(&view.layout) || matches!(view.layout, Layout::HighLevel { .. }) {
         return Ok(Vec::new());
     }

@@ -7,7 +7,7 @@
 //!   chain, and 10-format deployment projections),
 //! - `critx.workload-review/2`, `critx.public-workload/1`, and `critx.stack-verdict/1`,
 //! - `critx.rollout-review/1` (manifest-driven and typed-plan startup wave reviews),
-//! - `critx.repo-graph/1` and `regen.graph/1` repository and evidence graphs,
+//! - `critx.repo-graph/2`, historical `critx.repo-graph/1` and `regen.graph/1` repository and evidence graphs,
 //! - requirement sets, ADD bundles, transformation metrics and measured sets,
 //! - target measurement and instrumentation equivalence declarations.
 
@@ -25,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 mod bubbles;
+mod repository;
 #[cfg(test)]
 mod tests;
 
@@ -146,7 +147,11 @@ pub fn input_refusal(observed: u64, ceiling: u64) -> Error {
     }).in_phase(DiagnosticPhase::Input)
 }
 
-fn parse_bounded_json(bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<Value> {
+fn bounded_document<'a>(
+    bytes: &'a [u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Document<'a>> {
     let cap = input_maximum(limits);
     if bytes.is_empty() {
         return Err(invalid(
@@ -158,7 +163,11 @@ fn parse_bounded_json(bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) 
     if observed > cap {
         return Err(input_refusal(observed, cap));
     }
-    Document::parse_with_cancel(bytes, limits, cancel)?;
+    Document::parse_with_cancel(bytes, limits, cancel)
+}
+
+fn parse_bounded_json(bytes: &[u8], limits: &Limits, cancel: &dyn Cancellation) -> Result<Value> {
+    bounded_document(bytes, limits, cancel)?;
     serde_json::from_slice(bytes)
         .map_err(|err| invalid("diagram_source_json", format!("invalid JSON input: {err}")))
 }
@@ -4037,7 +4046,7 @@ fn enrich_desc(base: String, id: &str, notes: &BTreeMap<String, Vec<String>>) ->
         && !entries.is_empty()
     {
         let joined = entries.join(" | ");
-        (format!("{base} Forged: {joined}"), true)
+        (format!("{base} Architectural overlay: {joined}"), true)
     } else {
         (base, false)
     }
@@ -4246,7 +4255,7 @@ fn binding_notes(
     for link in links {
         if matches!(
             link.label.as_str(),
-            "implements_requirement" | "verifies_requirement" | "evidences_goal" | "forged_link"
+            "implements_requirement" | "verifies_requirement" | "evidences_goal" | "declared_link"
         ) && ids.contains_key(link.from.as_str()) != ids.contains_key(link.to.as_str())
             && seen.insert(&link.label)
         {
@@ -4288,19 +4297,16 @@ pub fn repo_graph_to_bubble_book(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<GeneratedDiagram> {
-    let source = parse_bounded_json(bytes, limits, cancel)?;
-    if source.get("format").and_then(Value::as_str) != Some("critx.repo-graph/1") {
-        return Err(invalid(
-            "diagram_repo_graph_schema",
-            "bubble_graph requires critx.repo-graph/1",
-        ));
+    let source = repository::Source::read(bytes, limits, cancel)?;
+    if source.profile == repository::LEGACY {
+        bubbles::project(&source.graph, depth, limits, cancel)
+    } else {
+        bubbles::semantic::project(&source, true, depth, limits, cancel)
     }
-    bubbles::project(&source, depth, limits, cancel)
 }
 
-/// Generate a deterministic, bounded multi-depth `regen.diagram/1` book from a
-/// `critx.repo-graph/1` repository overview (including `.critx/repo-graph.forge.json`
-/// human/agent forged annotations) or an evidence-bearing `regen.graph/1` graph.
+/// Generate a bounded architecture book from an observed graph and optional
+/// architectural overlay, a historical graph or a ReGen evidence graph.
 ///
 /// # Errors
 /// Returns a fail-closed input diagnostic if the JSON document is empty, exceeds bounded
@@ -4315,32 +4321,12 @@ pub fn from_repo_graph(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<GeneratedDiagram> {
-    let val = parse_bounded_json(bytes, limits, cancel)?;
-    let fmt = val.get("format").and_then(Value::as_str).ok_or_else(|| {
-        invalid(
-            "diagram_source_format",
-            "missing format member in repo-graph JSON",
-        )
-    })?;
-    let detected_profile = match fmt {
-        "critx.repo-graph/1" => "critx.repo-graph/1",
-        "regen.graph/1" => {
-            let graph: regen_core::graph::Graph = serde_json::from_slice(bytes).map_err(|e| {
-                invalid(
-                    "diagram_repo_graph_schema",
-                    format!("invalid regen.graph/1: {e}"),
-                )
-            })?;
-            graph.validate(&regen_core::graph::Bounds::selected(limits), limits, cancel)?;
-            "regen.graph/1"
-        }
-        _ => {
-            return Err(invalid(
-                "diagram_source_format",
-                "expected critx.repo-graph/1 or regen.graph/1 JSON input for --from repo-graph",
-            ));
-        }
-    };
+    let source = repository::Source::read(bytes, limits, cancel)?;
+    if source.profile == repository::OBSERVED {
+        return bubbles::semantic::project(&source, false, depth, limits, cancel);
+    }
+    let val = source.graph;
+    let detected_profile = source.profile;
 
     let repo_title = str_any(&val, &["workspace_name", "title", "name", "repo"])
         .or_else(|| {
@@ -4855,6 +4841,11 @@ pub fn from_repo_graph(
                 ));
             };
             let kind = str_any(e, &["kind", "relation", "type", "label"]).unwrap_or("depends");
+            let kind = if matches!(kind, "forged_link" | "ForgedLink") {
+                "declared_link"
+            } else {
+                kind
+            };
             let desc = str_any(e, &["description", "detail", "reason"]).map_or_else(
                 || format!("{kind} edge from {from} to {to}."),
                 str::to_owned,
@@ -5178,7 +5169,7 @@ pub fn from_repo_graph(
             extra_views.push(View {
                 id: vid,
                 title: clip_title(&format!("{repo_title}: workflow and flow steps")),
-                description: clip_desc("Build, transformation, and verification flow across repository stages and forged notes."),
+                description: clip_desc("Build, transformation, and verification flow across repository stages and architectural overlay notes."),
                 size: Size::Fit,
                 layout: Layout::Architecture {
                     groups: vec![make_group("stages", "Workflow and dependency stages", "Deterministic execution and dependency order")],
@@ -5382,7 +5373,7 @@ pub fn from_repo_graph(
                 id: vid,
                 title: clip_title(&format!("{}: modules and contracts", pkg.label)),
                 description: clip_desc(&format!(
-                    "Module decomposition, contracts, and forged boundaries inside {}.",
+                    "Module decomposition, contracts, and declared boundaries inside {}.",
                     pkg.label
                 )),
                 size: Size::Fit,
@@ -5476,17 +5467,17 @@ pub fn from_repo_graph(
         ov_groups.push(make_group(
             "workflow",
             "Workflow and forge",
-            "Stages and forged notes",
+            "Stages and architectural overlay notes",
         ));
         ov_nodes.push(make_node(
             "repo-workflow".to_owned(),
             "Workflow and stages".to_owned(),
             format!(
-                "{} stages; {} forged notes",
+                "{} stages; {} architectural overlay notes",
                 stages.len(),
                 forged_notes.len() + global_notes.len()
             ),
-            "Open workflow stages, build/verification pipelines, and human/agent forged notes."
+            "Open workflow stages, build/verification pipelines, and human/agent architectural overlay notes."
                 .to_owned(),
             Role::Boundary,
             Some("workflow".to_owned()),
@@ -5498,7 +5489,7 @@ pub fn from_repo_graph(
     let forged_total: usize =
         forged_notes.values().map(Vec::len).sum::<usize>() + global_notes.len();
     let mut ov_notes = vec![format!(
-        "Profile: {detected_profile}; depth: {}; {} package(s), {} edge(s), {} forged note(s).",
+        "Profile: {detected_profile}; depth: {}; {} package(s), {} edge(s), {} architectural overlay note(s).",
         depth.as_str(),
         package_count,
         raw_links.len(),
@@ -5868,6 +5859,14 @@ fn bundle_trace(root: &Value, depth: TransformationDepth) -> Result<Vec<View>> {
             .ok_or_else(|| invalid("diagram_bundle", "missing trace binding"))
             .and_then(|v| supplied(v, "key"))
     };
+    let current = root
+        .get("format")
+        .is_some_and(|f| f == "critx.add-bundle/2");
+    let (overlay, stale) = if current {
+        ("repo_graph_overlay", "stale_overlay_notes")
+    } else {
+        ("repo_graph_forge", "stale_forged_notes")
+    };
     let graph = binding("repo_graph")?;
     let case = binding("assurance_case")?;
     let mut page = artifact_view(
@@ -5889,8 +5888,8 @@ fn bundle_trace(root: &Value, depth: TransformationDepth) -> Result<Vec<View>> {
         },
     );
     node.description = clip_desc(&format!(
-        "{graph} and {case} are aggregate bindings. {} stale notes and {} unresolved challenges.",
-        count_field(summary, "stale_forged_notes")?,
+        "{graph} and {case} are aggregate bindings. {} stale architectural overlay notes and {} unresolved challenges.",
+        count_field(summary, stale)?,
         count_field(summary, "unresolved_challenges")?
     ));
     let mut views = Vec::new();
@@ -5915,6 +5914,17 @@ fn bundle_trace(root: &Value, depth: TransformationDepth) -> Result<Vec<View>> {
             tree.edges
                 .push(flow_edge(tree.edges.len() + 1, "bundle", key));
         }
+        if let Some(record) = root.get(overlay) {
+            let mut item = typed_node(overlay, "Architectural overlay", NodeData::default());
+            item.description = format!(
+                "{} · SHA-256 {}",
+                binding(overlay)?,
+                supplied(record, "sha256")?
+            );
+            tree.nodes.push(item);
+            tree.edges
+                .push(flow_edge(tree.edges.len() + 1, "bundle", overlay));
+        }
         node.child = Some(tree.id.clone());
         views.push(tree);
     }
@@ -5938,11 +5948,28 @@ pub fn from_requirements(
         Some("regen.requirement-set/1") => {
             ("regen.requirement-set/1", trace_pages(root, depth, cancel)?)
         }
-        Some("critx.add-bundle/1") => ("critx.add-bundle/1", bundle_trace(&root, depth)?),
+        Some("critx.add-bundle/1" | "critx.add-bundle/2") => {
+            regen_formats::check(
+                regen_formats::Profile::CritxAddBundle,
+                bytes,
+                &regen_formats::Context::default(),
+                limits,
+                cancel,
+            )?;
+            let profile = if root
+                .get("format")
+                .is_some_and(|f| f == "critx.add-bundle/2")
+            {
+                "critx.add-bundle/2"
+            } else {
+                "critx.add-bundle/1"
+            };
+            (profile, bundle_trace(&root, depth)?)
+        }
         _ => {
             return Err(invalid(
                 "diagram_requirements_format",
-                "expected regen.requirement-set/1 or critx.add-bundle/1",
+                "expected regen.requirement-set/1 or critx.add-bundle/2 or /1",
             ));
         }
     };

@@ -24,7 +24,7 @@ scss = ["site", "dep:grass_compiler"]
 toml = ["regen-formats/toml"]
 yaml = ["regen-formats/yaml"]
 graph = ["html"]
-diagram = ["html"]
+diagram = ["html", "regen-formats/foundation"]
 diagram-png = ["diagram", "dep:resvg", "dep:png"]
 exploration = ["html", "dep:url"]
 # Syntax classes for reading views of code (`syntax`) and their shared token stylesheet.

@@ -815,13 +815,24 @@ impl<'a> Canvas<'a> {
         dashed: bool,
         end: Marker,
     ) -> Result<()> {
+        self.patterned_path(data, class, dashed.then_some("5 4"), end)
+    }
+    pub(super) fn patterned_path(
+        &mut self,
+        data: &str,
+        class: &str,
+        pattern: Option<&str>,
+        end: Marker,
+    ) -> Result<()> {
         self.raw("<path class=\"")?;
         self.escaped(class)?;
         self.raw("\" d=\"")?;
         self.escaped(data)?;
         self.raw("\"")?;
-        if dashed {
-            self.raw(" stroke-dasharray=\"5 4\"")?;
+        if let Some(dashes) = pattern {
+            self.raw(" stroke-dasharray=\"")?;
+            self.escaped(dashes)?;
+            self.raw("\"")?;
         }
         if !matches!(end, Marker::None) {
             self.raw(" marker-end=\"url(#")?;

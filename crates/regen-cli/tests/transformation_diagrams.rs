@@ -1151,7 +1151,7 @@ fn canonical_repository_classifies_every_kind_before_selecting_reachable_views()
                 for reference in [
                     "mod:lib/src/m0000.rs implements_requirement req:R1",
                     "test:lib/test.rs#totals verifies_requirement req:R1",
-                    "pkg:ui forged_link req:R1",
+                    "pkg:ui declared_link req:R1",
                 ] {
                     assert!(notes.contains(reference), "{reference}");
                 }
