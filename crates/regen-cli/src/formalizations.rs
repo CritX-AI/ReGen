@@ -42,6 +42,7 @@ fn at_path(path: &str) -> impl FnOnce(Error) -> Error + '_ {
 struct Inputs<'a> {
     root: &'a HostRoot,
     paths: BTreeSet<String>,
+    manifests: BTreeMap<String, rust::Manifest>,
     remaining: u64,
     files: usize,
 }
@@ -105,7 +106,7 @@ fn extract<'a>(inputs: &mut Inputs<'_>, spec: &'a Spec) -> Result<Data<'a>> {
                 .rust
                 .push(evidence.rust(source, &inputs.read(&source.path)?)?);
         }
-        evidence.attach(unit, &mut record)?;
+        evidence.attach(inputs, unit, &mut record)?;
         let mut counts = Counts::default();
         counts.add(&record)?;
         data.summary.add(&record)?;
@@ -203,6 +204,7 @@ pub(super) fn run(args: &Args) -> Result<(CliOutput, u8)> {
     let mut inputs = Inputs {
         root: &input_root,
         paths: BTreeSet::new(),
+        manifests: BTreeMap::new(),
         remaining: 64 << 20,
         files: 0,
     };

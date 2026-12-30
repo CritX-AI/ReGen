@@ -21,6 +21,7 @@ fn fixture() -> (Directory, Value) {
 //! Lean: Model.Bound
 //! Modelled: Unsigned values.
 //! Not modelled: Timing.
+mod proof {
 // Narrowing cannot increase the ceiling.
 /// Verifies: FND-01
 #[kani::proof]
@@ -30,6 +31,7 @@ fn bounded() {
     let _ = r#" } kani::cover!(false); "#;
     if true { kani::cover!(true); }
     kani::cover!(false);
+}
 }
 /// The empty input stays empty.
 #[kani::proof]
@@ -428,18 +430,90 @@ mod right {
 }
 
 #[test]
+fn formalizations_disambiguate_root_and_inline_proofs() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    dir.write("Cargo.toml", b"[package]\nname = 'my-crate'\n");
+    for (path, inner, outer_name, inner_name) in [
+        ("src/lib.rs", "left", "my_crate::check", "left::check"),
+        ("src/foo.rs", "foo", "foo::check", "foo::foo::check"),
+        (
+            "crates/my-crate/src/mod.rs",
+            "left",
+            "my_crate::check",
+            "left::check",
+        ),
+    ] {
+        std::fs::create_dir_all(dir.0.join(path).parent().ok_or("source directory")?)?;
+        dir.write(
+            path,
+            format!(
+                "#[kani::proof] fn check() {{}}\nmod {inner} {{ #[kani::proof] fn check() {{}} }}\n"
+            )
+            .as_bytes(),
+        );
+        dir.write(
+            "kani.tsv",
+            format!("job\tharness\nouter\t{outer_name}\ninner\tmy_crate::{inner_name}\n")
+                .as_bytes(),
+        );
+        let mut spec = json!({
+            "format":"regen.formalization-spec/1","id":"checks","title":"Checks","kani_tsv":"kani.tsv",
+            "units":[
+                {"id":"FM-01","title":"Outer","layer":"Kernel","summary":"File scope.",
+                 "rust_sources":[{"path":path,"kani_harnesses":[outer_name]}]},
+                {"id":"FM-02","title":"Inner","layer":"Kernel","summary":"Module scope.",
+                 "rust_sources":[{"path":path,"kani_harnesses":[inner_name,"inner"]}]}
+            ]
+        });
+        dir.write("spec.json", spec.to_string().as_bytes());
+        success(run(&dir));
+        let retained = dir.files("out");
+        let data: Value =
+            serde_json::from_slice(retained.get("formalizations-data.json").ok_or("no data")?)?;
+        for (i, line, job) in [(0, 1, "outer"), (1, 2, "inner")] {
+            let proofs = data
+                .pointer(&format!("/units/{i}/rust/0/harnesses"))
+                .and_then(Value::as_array)
+                .ok_or("no harnesses")?;
+            assert_eq!(proofs.len(), 1);
+            let proof = proofs.first().ok_or("missing proof")?;
+            assert_eq!(proof.get("line"), Some(&json!(line)));
+            assert_eq!(proof.pointer("/selections/0/job"), Some(&json!(job)));
+        }
+
+        for (invalid, reason) in [
+            (
+                "missing_mod::check",
+                "no Kani harness or job matches missing_mod::check",
+            ),
+            ("check", "disambiguate Kani harness check"),
+        ] {
+            *spec
+                .pointer_mut("/units/1/rust_sources/0/kani_harnesses")
+                .ok_or("selector")? = json!(["inner", invalid]);
+            dir.write("spec.json", spec.to_string().as_bytes());
+            refused(&dir, reason);
+            assert_eq!(dir.files("out"), retained);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn formalizations_match_explicit_jobs_and_unreported_local_proofs()
 -> Result<(), Box<dyn std::error::Error>> {
     let (dir, mut spec) = fixture();
     *spec
         .pointer_mut("/units/0/rust_sources/0")
         .ok_or("source")? = json!({
-        "path":"kernel.rs", "kani_harnesses":["budget","budget-root","empty"]
+        "path":"kernel.rs", "kani_harnesses":["budget","budget-root","proof::bounded","empty"]
     });
     dir.write("spec.json", spec.to_string().as_bytes());
     let report = success(run(&dir));
     assert_eq!(report.pointer("/summary/kani_harnesses"), Some(&json!(2)));
     assert_eq!(report.pointer("/summary/kani_selections"), Some(&json!(2)));
+    dir.write("kani.tsv", KANI.replace("proof::", "typo::").as_bytes());
+    refused(&dir, "no Kani declaration matches kernel::typo::bounded");
     Ok(())
 }
 

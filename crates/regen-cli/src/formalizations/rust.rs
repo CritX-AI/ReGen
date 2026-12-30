@@ -2,10 +2,11 @@
 //! Inventory only attributed Rust functions. A source cover site is distinct
 //! from a satisfied cover in a particular Kani selection.
 use super::{
-    BTreeSet, Result, invalid,
+    BTreeSet, Disposition, Error, Inputs, Result, invalid,
     model::*,
     syntax::{self, Kind, Token},
 };
+use serde::Deserialize;
 
 fn ids(value: &str) -> impl Iterator<Item = String> + '_ {
     value
@@ -125,11 +126,81 @@ fn body(path: &str, name: &Token<'_>, tokens: &[Token<'_>]) -> Result<(usize, us
     )))
 }
 
+fn source_path(path: &str) -> (&str, &str) {
+    path.rsplit_once("/src/")
+        .unwrap_or(("", path.strip_prefix("src/").unwrap_or(path)))
+}
+
+#[derive(Deserialize)]
+pub(super) struct Manifest {
+    package: Option<Target>,
+    lib: Option<Target>,
+}
+
+#[derive(Deserialize)]
+struct Target {
+    name: Option<String>,
+}
+
+impl Manifest {
+    fn read(inputs: &mut Inputs<'_>, root: &str) -> Result<Self> {
+        let path = if root.is_empty() {
+            "Cargo.toml".to_owned()
+        } else {
+            format!("{root}/Cargo.toml")
+        };
+        let exists = inputs
+            .root
+            .comparison_path(&path)?
+            .try_exists()
+            .map_err(|e| {
+                Error::new(
+                    Disposition::ProviderError,
+                    "host_io",
+                    format!("{path}: {e}"),
+                )
+            })?;
+        if exists {
+            return toml::from_str(&inputs.read(&path)?)
+                .map_err(|e| invalid(format!("{path}: {}", e.message())));
+        }
+        let package = root
+            .rsplit_once('/')
+            .filter(|(parent, _)| *parent == "crates" || parent.ends_with("/crates"))
+            .map(|(_, name)| Target {
+                name: Some(name.to_owned()),
+            });
+        Ok(Self { package, lib: None })
+    }
+}
+
+impl Inputs<'_> {
+    // Only consult the package for a possible crate-qualified match. A shared
+    // manifest consumes the input budget once, even across files and units.
+    pub(super) fn matches_crate(&mut self, path: &str, prefix: &str) -> Result<bool> {
+        let (root, source) = source_path(path);
+        if !self.manifests.contains_key(root) {
+            let manifest = Manifest::read(self, root)?;
+            self.manifests.insert(root.to_owned(), manifest);
+        }
+        let name = self.manifests.get(root).and_then(|cargo| {
+            cargo
+                .lib
+                .as_ref()
+                .filter(|_| source != "main.rs")
+                .and_then(|lib| lib.name.as_deref())
+                .or_else(|| cargo.package.as_ref()?.name.as_deref())
+        });
+        Ok(name.is_some_and(|n| {
+            !n.is_empty() && n.len() == prefix.len() && n.replace('-', "_") == prefix
+        }))
+    }
+}
+
 // A source path supplies the file module. Inline modules extend it until
 // their closing brace. The public record keeps the original function name.
 pub(super) fn file_module(path: &str) -> String {
-    let path = path.rsplit_once("/src/").map_or(path, |(_, tail)| tail);
-    let path = path.strip_prefix("src/").unwrap_or(path);
+    let (_, path) = source_path(path);
     let mut parts: Vec<_> = path
         .strip_suffix(".rs")
         .unwrap_or(path)

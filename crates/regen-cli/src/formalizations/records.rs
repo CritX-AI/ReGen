@@ -369,11 +369,62 @@ fn suffix(full: &str, short: &str, separator: char) -> bool {
             .is_some_and(|s| s.ends_with(separator))
 }
 
-fn harness_name(full: &str, selector: &str) -> bool {
-    let name = selector.strip_prefix("::").unwrap_or(selector);
-    let qualified =
-        |long: &str, short: &str| long.strip_suffix(short).is_some_and(|p| p.ends_with("::"));
-    full == name || qualified(full, name) || qualified(name, full)
+struct ProofIndex {
+    file: String,
+    by_name: BTreeMap<String, Vec<usize>>,
+}
+
+impl ProofIndex {
+    fn resolve(
+        &self,
+        inputs: &mut Inputs<'_>,
+        module: &Rust,
+        selector: &str,
+    ) -> Result<Option<usize>> {
+        let name = selector.strip_prefix("::").unwrap_or(selector);
+        let short = name.rsplit("::").next().unwrap_or(name);
+        let Some(indices) = self.by_name.get(short) else {
+            return Ok(None);
+        };
+        let ambiguous = || {
+            invalid(format!(
+                "{}: disambiguate Kani harness {selector}",
+                module.path
+            ))
+        };
+        let Some((prefix, rest)) = name.split_once("::") else {
+            return match indices.as_slice() {
+                [i] => Ok(Some(*i)),
+                _ => Err(ambiguous()),
+            };
+        };
+
+        // Prefer the full file path when an inline module repeats its name.
+        let candidates = indices
+            .iter()
+            .filter_map(|&i| module.harnesses.get(i).map(|h| (i, h.qualified.as_str())));
+        let mut exact = candidates.clone().filter(|(_, path)| *path == name);
+        if let Some((i, _)) = exact.next() {
+            if exact.next().is_some() {
+                return Err(ambiguous());
+            }
+            return Ok(Some(i));
+        }
+
+        // A suffix can omit file modules, but must keep every inline module.
+        let mut found = None;
+        for (i, path) in candidates {
+            let suffix = path
+                .strip_suffix(name)
+                .is_some_and(|p| p.len() <= self.file.len() && p.ends_with("::"));
+            if (suffix || (rest == path && inputs.matches_crate(&module.path, prefix)?))
+                && found.replace(i).is_some()
+            {
+                return Err(ambiguous());
+            }
+        }
+        Ok(found)
+    }
 }
 
 impl Evidence {
@@ -470,6 +521,7 @@ impl Evidence {
 
     fn attach_kani(
         &mut self,
+        inputs: &mut Inputs<'_>,
         source: &Source,
         module: &mut Rust,
         assigned: &mut BTreeSet<usize>,
@@ -478,15 +530,30 @@ impl Evidence {
         let declarations = module.harnesses.len();
         self.charge((self.kani.len() + declarations).saturating_mul(selectors))?;
         let mut unmatched: BTreeSet<_> = source.kani_harnesses.iter().map(String::as_str).collect();
-        let mut by_name = BTreeMap::<String, Vec<usize>>::new();
+        let mut selected = BTreeSet::new();
+        let mut proofs = ProofIndex {
+            file: super::rust::file_module(&source.path),
+            by_name: BTreeMap::new(),
+        };
         if selectors != 0 {
             for (i, h) in module.harnesses.iter().enumerate() {
-                by_name.entry(h.function.name.clone()).or_default().push(i);
+                proofs
+                    .by_name
+                    .entry(h.function.name.clone())
+                    .or_default()
+                    .push(i);
             }
-            self.attach_selections(source, module, assigned, &mut unmatched, &by_name)?;
+            self.attach_selections(inputs, source, module, assigned, &mut unmatched, &proofs)?;
+            if source.include_in_file_kani {
+                for name in &source.kani_harnesses {
+                    if let Some(index) = proofs.resolve(inputs, module, name)? {
+                        unmatched.remove(name.as_str());
+                        selected.insert(index);
+                    }
+                }
+            }
         }
         if source.include_in_file_kani {
-            let file = super::rust::file_module(&source.path);
             // A file has a stable declaration order across units. Keep one slot
             // per proof, including distinct declarations with the same name.
             let mut claims = self
@@ -501,27 +568,24 @@ impl Evidence {
                         .collect()
                 })
                 .iter_mut();
+            let mut index = 0;
             module.harnesses.retain(|h| {
                 if h.function.line.is_none() {
                     return true; // Selected TSV row without a local declaration.
                 }
-                let local = h.qualified.strip_prefix(&file).unwrap_or(&h.qualified);
-                // An external module prefix may differ from the file path.
-                // A short name alone cannot disambiguate sibling declarations.
-                let unique = by_name.get(&h.function.name).is_some_and(|v| v.len() == 1);
-                let mut keep = selectors == 0
+                let local = h
+                    .qualified
+                    .strip_prefix(&proofs.file)
+                    .unwrap_or(&h.qualified);
+                let keep = selectors == 0
                     || !h.selections.is_empty()
+                    || selected.contains(&index)
                     || source.kani_prefixes.iter().any(|prefix| {
                         h.function.name.starts_with(prefix)
                             || h.qualified.starts_with(prefix)
                             || local.starts_with(prefix)
                     });
-                for name in &source.kani_harnesses {
-                    if harness_name(&h.qualified, name) || (unique && harness_name(local, name)) {
-                        unmatched.remove(name.as_str());
-                        keep = true;
-                    }
-                }
+                index += 1;
                 if let Some(claim) = claims.next()
                     && keep
                 {
@@ -543,14 +607,20 @@ impl Evidence {
 
     fn attach_selections(
         &mut self,
+        inputs: &mut Inputs<'_>,
         source: &Source,
         module: &mut Rust,
         assigned: &mut BTreeSet<usize>,
         unmatched: &mut BTreeSet<&str>,
-        by_name: &BTreeMap<String, Vec<usize>>,
+        proofs: &ProofIndex,
     ) -> Result<()> {
         let mut recorded = BTreeMap::new();
-        let duplicates = by_name.values().map(Vec::len).max().unwrap_or_default();
+        let duplicates = proofs
+            .by_name
+            .values()
+            .map(Vec::len)
+            .max()
+            .unwrap_or_default();
         if duplicates > 1 {
             self.charge(self.kani.len().saturating_mul(duplicates))?;
         }
@@ -585,24 +655,13 @@ impl Evidence {
             )?;
             self.matched_kani.insert(i);
             let function = row.harness.rsplit("::").next().unwrap_or(&row.harness);
-            let index = match by_name.get(function).map(Vec::as_slice) {
-                Some([index]) => *index,
-                Some(indices) => {
-                    let mut matches = indices.iter().copied().filter(|&i| {
-                        module
-                            .harnesses
-                            .get(i)
-                            .is_some_and(|h| harness_name(&h.qualified, &row.harness))
-                    });
-                    matches
-                        .next()
-                        .filter(|_| matches.next().is_none())
-                        .ok_or_else(|| {
-                            invalid(format!(
-                                "{}: disambiguate Kani harness {}",
-                                source.path, row.harness
-                            ))
-                        })?
+            let index = match proofs.resolve(inputs, module, &row.harness)? {
+                Some(i) => i,
+                None if proofs.by_name.contains_key(function) => {
+                    return Err(invalid(format!(
+                        "{}: no Kani declaration matches {}; check the module path",
+                        source.path, row.harness
+                    )));
                 }
                 None => *recorded.entry(&row.harness).or_insert_with(|| {
                     module.harnesses.push(Harness {
@@ -629,14 +688,19 @@ impl Evidence {
         Ok(())
     }
 
-    pub(super) fn attach(&mut self, unit: &Unit, record: &mut Record) -> Result<()> {
+    pub(super) fn attach(
+        &mut self,
+        inputs: &mut Inputs<'_>,
+        unit: &Unit,
+        record: &mut Record,
+    ) -> Result<()> {
         for module in &mut record.lean {
             self.attach_lean(module)?;
         }
         let mut ids = unit.requirements.iter().cloned().collect::<BTreeSet<_>>();
         let mut assigned = BTreeSet::new();
         for (source, module) in unit.rust_sources.iter().zip(&mut record.rust) {
-            self.attach_kani(source, module, &mut assigned)?;
+            self.attach_kani(inputs, source, module, &mut assigned)?;
             ids.extend(module.implements.iter().cloned());
             for function in module
                 .tests
