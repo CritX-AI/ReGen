@@ -131,9 +131,9 @@ A public-data declaration is the caller's classification. A projection does not 
 ## Roots, paths and output replacement
 
 - Root: the current directory authorizes the default host root; `--root DIR` selects another existing root; expert commands require it (`usage: missing --root`).
-- Paths: every input, control, `--project`, `--source` file and `--output` is root-relative, safe UTF-8; physical names may contain spaces or Unicode. `host_path`: non-normal or ambiguous path component (`..`, absolute path).
+- Use root-relative UTF-8 paths for inputs, controls, `--project`, `--source` and `--output`. Physical names may contain spaces or Unicode. The [formalizations command](#formalizations) also accepts an absolute `--spec` beneath the root and an absolute `--output`. The host rejects ambiguous components such as `..` with `host_path`.
 - Fail closed: symlinks (`symlink`: a host path traverses one), unsafe paths, incomplete bindings, duplicate IDs or keys, portable-target collisions. Races, sandbox: [host limits](installation.md#host-authorization-and-durability-limits).
-- `--output` (always explicit), `--destination`: frozen portable ASCII paths. `destination`: output or manifest `output` is no valid portable destination, for example `.`; the output cannot be the root.
+- Use portable ASCII paths for `--output` and `--destination` relative to the installation root. The `destination` diagnostic identifies an invalid output path such as `.` in a command or manifest. The output cannot be the root.
 - `output_parent`: output parent does not exist; reported as installation observation `outcome: old`, `synchronized: false`, `cleanup_pending: true`.
 
 ### Keep sources outside the replacement tree
@@ -904,7 +904,9 @@ A missing source binding returns `dependency_incomplete` (4). A length or digest
 regen formalizations --root DIR --spec FILE --output DIR [--format json]
 ```
 
-The `diagram` feature supplies this command. Give `--spec` as a path relative to the root or an absolute path beneath it. Input file names in the specification are root-relative. Use regular files without symlinks and a separate output directory. Success replaces that directory with `formalizations.md`, `formalizations-data.json` (`regen.formalizations/1`) and `composition.diagram.json` (`regen.diagram/1`). The default status is text. `--format json` returns the specification ID, summary, output directory and file names.
+The `diagram` feature supplies this command. Give `--spec` as a path relative to the root or an absolute path beneath it. Input file names in the specification are root-relative. Use regular files without symlinks and a separate output directory. A relative `--output` resolves under `--root`. To read a source tree without writing to it, give an absolute output path outside that tree under an existing parent directory.
+
+Success replaces the output directory with `formalizations.md`, `formalizations-data.json` (`regen.formalizations/1`) and `composition.diagram.json` (`regen.diagram/1`). The default status is text. On success, `--format json` returns the specification ID, summary, output directory, file names and initial and final installation observations.
 
 Use unique keys and only the fields defined by `regen.formalization-spec/1`. A minimal specification can declare an invariant before any results are available.
 
@@ -927,14 +929,20 @@ List `units` in strictly ascending ID order. Each needs `id`, `title`, `layer` a
 
 | Unit field | Optional top-level input | Matching rule |
 | --- | --- | --- |
-| `lean_modules` | `lean_tsv` | Match `source:line` by path suffix and `declaration` by name. Retain `result` and `axioms`. |
+| `lean_modules` | `lean_tsv` | Match named theorems by path suffix in `source:line` and name in `declaration`. Retain `result` and `axioms`. Skip anonymous `example` rows. |
 | `rust_sources` | `kani_tsv` | Each source names a `path`. `kani_prefixes` matches the start of `harness`. `kani_harnesses` matches an exact harness or job. Group workspace selections and sum satisfied covers. |
 | `rust_sources[].agreement_tests` | Rust source | Select test function names or `"*"` for every `#[test]` in the file. |
 | `agreement_kinds` | `agreement_tsv` | Match `kind` and retain `cases` and `enumerated_domain`. Any nonzero `disagreements` stops generation. |
 | `requirements` | `requirements_md` | Resolve explicit IDs and Rust `Implements:` and `Verifies:` tags against headings and requirement rows. |
 | Lean and Rust paths | `assurance_case_json` | Match solution evidence, context citations and parent goals in `critx.assurance-case/1` or `/2`. |
 
-`include_in_file_kani` defaults to true on each Rust source. It assigns all its `#[kani::proof]` functions to the unit, including harnesses without a recorded verdict. A source cover invocation and a satisfied cover are separate observations. `require_complete_coverage` defaults to true. Set it to false for a partial selection of the result tables. Invalid input or an unassigned theorem, harness or agreement row under complete coverage returns exit 2. Correct the named source or selector and rerun.
+ReGen reads a Lean theorem's proposition up to the top-level `:=`, `where` or first equation clause. It keeps nested patterns and set builders in the proposition.
+
+`include_in_file_kani` defaults to true on each Rust source. Without selectors the unit receives every `#[kani::proof]` function in that file. To split a shared file across units, give each unit its own selectors. `kani_harnesses` accepts a function name, a qualified suffix or a full path. `kani_prefixes` matches the start of a function name or module path. A match on either list suffices. A selected TSV row also retains its source declaration when available. Set `include_in_file_kani` to false to keep only harnesses with selected rows. A source cover invocation and a satisfied cover are separate observations.
+
+`require_complete_coverage` defaults to true. The units together must claim every theorem, harness and agreement row and every proof in each file with in-file selection enabled. Set it to false for a partial selection. Each explicit `kani_harnesses` name must still match a TSV harness or job or an enabled source declaration.
+
+Invalid input or incomplete required coverage returns exit 2. Exceeding the file capture budget returns 5 and host I/O failures return 7. If installation returns 8, preserve the output and any recovery journal. Inspect the state with the reported `regen recover` command (`next.command` in JSON). For an external destination the recovery root is its parent directory.
 
 The reader admits 4,096 file reads, 8 MiB per file, 64 MiB total, JSON depth 64 and 262,144 tokens per source. A TSV admits 64 columns, 65,536 data rows and 65,536 bytes per row. Split large inputs at 16,777,216 row comparisons or 64 MiB of joined records. The output limits are 64 MiB of JSON data, 32 MiB of Markdown and one [diagram book](diagrams.md#budgets) of up to 1 MiB.
 
