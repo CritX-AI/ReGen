@@ -25,6 +25,7 @@ Choose a command by the result you need. Run `regen --help` for common commands 
 | [`site`](#render-site-watch) | Build a site from a site configuration | Pages, assets, `sitemap.xml` |
 | [`watch`](#render-site-watch) | Rebuild one document when its files change | `current/index.html` |
 | [`diagram`](#diagram) | Draw or exchange a diagram | Offline HTML, an image, a figure for print or diagram source |
+| [`formalizations`](documentation.md#include-formalizations) | Connect Lean and Rust properties to recorded results | A guide fragment, a composition diagram and structured records |
 | [`gsn`](assurance-cases.md#follow-a-claim-into-another-case) | Trace linked assurance cases | An offline page and its records |
 | [`docs-dev`, `inspect`](#docs-dev-and-inspect) | Preview a Markdown guide or serve an existing build | A local URL |
 | [`editor-session`](edit-from-browser.md#prepare-a-static-site) | Check a complete site build against its sources | A private catalog on standard output |

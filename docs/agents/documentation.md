@@ -498,9 +498,17 @@ Leading IDs can be plain, emphasized or a single code span. A final period after
 
 ## Markdown adapter profile
 
-`regen-docs-markdown/1` pins pulldown-cmark 0.13.6 with tables, strikethrough, task lists and GitHub alerts. A labeled alert keeps its links and inline markup. The summary skips block quotes, including alerts. The adapter preserves fenced code and headings and assigns deterministic IDs that distinguish duplicate headings.
+`regen-docs-markdown/1` pins pulldown-cmark 0.13.6 with tables, strikethrough, task lists, math and GitHub alerts. A labeled alert keeps its links and inline markup. The summary skips block quotes, including alerts. The adapter preserves fenced code and headings and assigns deterministic IDs that distinguish duplicate headings.
 
 This profile is separate from `commonmark0312`. Its records do not establish generic CommonMark conformance or supply original field spans.
+
+### Math expressions
+
+The guide renders `$...$` inline and `$$...$$` as a horizontally scrollable block. Use braced arguments for fractions, roots, accents, text, named operators and grouped scripts. The subset includes Greek letters, set and logic symbols, large operators with limits, paired `\left` and `\right` delimiters, and the `aligned` and `cases` environments. No macro definitions or external resources are evaluated.
+
+Each expression admits up to 8,192 UTF-8 bytes, 1,024 tokens and 32 nested groups, fences or environments. Identifiers, numbers and commands each count as one token. On `docs_math`, correct the indicated token or missing argument, or split an oversized expression. The diagnostic includes the file, the Markdown byte range and the offset within the expression.
+
+Search and page descriptions retain the TeX source. The guide project's plain-text template still supplies `agents/all.txt`.
 
 ### Render a skill page
 

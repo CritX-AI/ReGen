@@ -186,6 +186,8 @@ This example exports a Sphinx-Needs specification to ReqIF for a supplier, build
 
 To tie those measurements to explicit release claims, [build an assurance case](https://regen.critx.ai/guide/assurance-cases/) in Goal Structuring Notation (GSN) with `regen diagram`. Cite the evidence, record open challenges and use `regen gsn` to trace a claim into another case.
 
+Use [`regen formalizations`](https://regen.critx.ai/guide/documentation/#include-formalizations) to connect Lean theorems and Kani harnesses to requirements and recorded results. Guides render `$...$` and `$$...$$` as native MathML Core without JavaScript.
+
 ## Build a site or report
 
 Create a two-page site in a new directory:

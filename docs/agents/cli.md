@@ -25,6 +25,7 @@ Use `regen --help` for the short command list, `regen --help-expert` for feature
 - `graph`: [render a supplied graph](#graph); `graph`
 - `diagram`: [render supplied diagram presentation data](#diagram); `diagram`
 - `gsn`: [draw a set of linked assurance cases](#gsn); `diagram`
+- `formalizations` generates [proof records and a guide fragment](#formalizations) with `diagram`.
 - `inspect`, `docs-dev`, `documentation`: [serve or produce generated guides](#documentation-commands); [`documentation.md`](documentation.md)
 - `build`, `transform`, `recover`, others: [expert](#expert-commands), explicit controls, `--root DIR` required; `executable-*` need `executable`
 
@@ -79,7 +80,7 @@ These refusals return exit 3 before source capture or installation:
 | `site_unavailable` | Site operations without `site` |
 | `executable_unavailable` | Local adapter commands without `executable` |
 | `workload_unavailable` | `workload` or `regen_workload` without `workload` |
-| `diagram_unavailable` | `diagram` or `gsn` without `diagram` |
+| `diagram_unavailable` | `diagram`, `gsn` or `formalizations` without `diagram` |
 | `diagram_png_unavailable` | PNG without `diagram-png` |
 | `graph_unavailable` | `graph` without `graph`; the message includes rebuild guidance |
 | `format_feature` | `--format`, `--from`, `--via` or `--to` names a format not compiled in; refused before the host root opens |
@@ -896,6 +897,46 @@ Supply a [case set](diagrams.md#linked-case-input) and exactly one original for 
 `--json` returns `regen.gsn-publication/1` with `convenience.entry`, `files`, the transformation and installation outcomes, `evidence: "not_checked"` and `completeness: "not_assessed"`. Even with open claims, ReGen installs the diagram and [trace](diagrams.md#case-trace).
 
 A missing source binding returns `dependency_incomplete` (4). A length or digest mismatch returns `gsn_binding` (2); supply the original the set names. Correct invalid records or references at `gsn_structure` (2). Native JSON, host path, `diagram_render` and capacity refusals still apply. The previous installation survives an input refusal.
+
+## Formalizations
+
+```text
+regen formalizations --root DIR --spec FILE --output DIR [--format json]
+```
+
+The `diagram` feature supplies this command. Give `--spec` as a path relative to the root or an absolute path beneath it. Input file names in the specification are root-relative. Use regular files without symlinks and a separate output directory. Success replaces that directory with `formalizations.md`, `formalizations-data.json` (`regen.formalizations/1`) and `composition.diagram.json` (`regen.diagram/1`). The default status is text. `--format json` returns the specification ID, summary, output directory and file names.
+
+Use unique keys and only the fields defined by `regen.formalization-spec/1`. A minimal specification can declare an invariant before any results are available.
+
+```json
+{
+  "format": "regen.formalization-spec/1",
+  "id": "limits",
+  "title": "Admission limits",
+  "units": [{
+    "id": "FM-01",
+    "title": "Upper bound",
+    "layer": "Admission",
+    "summary": "The accepted count cannot exceed the configured limit.",
+    "invariants_math": ["n \\le N"]
+  }]
+}
+```
+
+List `units` in strictly ascending ID order. Each needs `id`, `title`, `layer` and `summary`. Optional lists default to empty. Write `invariants_math` without dollar delimiters. Each `composes_with` entry supplies `to` (a declared ID), `label` and `rationale`. Optional top-level `description` introduces the fragment. `source_links` maps source paths to guide links relative to the including page.
+
+| Unit field | Optional top-level input | Matching rule |
+| --- | --- | --- |
+| `lean_modules` | `lean_tsv` | Match `source:line` by path suffix and `declaration` by name. Retain `result` and `axioms`. |
+| `rust_sources` | `kani_tsv` | Each source names a `path`. `kani_prefixes` matches the start of `harness`. `kani_harnesses` matches an exact harness or job. Group workspace selections and sum satisfied covers. |
+| `rust_sources[].agreement_tests` | Rust source | Select test function names or `"*"` for every `#[test]` in the file. |
+| `agreement_kinds` | `agreement_tsv` | Match `kind` and retain `cases` and `enumerated_domain`. Any nonzero `disagreements` stops generation. |
+| `requirements` | `requirements_md` | Resolve explicit IDs and Rust `Implements:` and `Verifies:` tags against headings and requirement rows. |
+| Lean and Rust paths | `assurance_case_json` | Match solution evidence, context citations and parent goals in `critx.assurance-case/1` or `/2`. |
+
+`include_in_file_kani` defaults to true on each Rust source. It assigns all its `#[kani::proof]` functions to the unit, including harnesses without a recorded verdict. A source cover invocation and a satisfied cover are separate observations. `require_complete_coverage` defaults to true. Set it to false for a partial selection of the result tables. Invalid input or an unassigned theorem, harness or agreement row under complete coverage returns exit 2. Correct the named source or selector and rerun.
+
+The reader admits 4,096 file reads, 8 MiB per file, 64 MiB total, JSON depth 64 and 262,144 tokens per source. A TSV admits 64 columns, 65,536 data rows and 65,536 bytes per row. Split large inputs at 16,777,216 row comparisons or 64 MiB of joined records. The output limits are 64 MiB of JSON data, 32 MiB of Markdown and one [diagram book](diagrams.md#budgets) of up to 1 MiB.
 
 ## Documentation commands
 

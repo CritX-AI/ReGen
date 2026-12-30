@@ -55,6 +55,15 @@ them in `index.html`. Keep these texts when sharing the templates or output.
 
 ## Work on the guide
 
+Guide Markdown supports inline `$...$` and display `$$...$$` expressions
+through native MathML Core. To include Lean and Rust properties, generate a
+[formalization fragment](https://regen.critx.ai/guide/documentation/#include-formalizations)
+and declare `generated/formalizations.md` as a guide include.
+
+```sh
+regen formalizations --root . --spec docs/formalizations.json --output generated
+```
+
 Read an existing generated inventory without rebuilding it:
 
 ```sh
@@ -277,7 +286,7 @@ The default build enables every feature below except `executable`; combine
 | `site`, `scss` | `render` for an ordinary JSON object/template, `site` for page/locale/routing composition, and Sass compilation |
 | `graph` | Read-only graph presentation over supplied data (`regen graph`) |
 | `watch`, `watch-http` | Document/site source watch and output-only loopback preview (`preview`, `watch --http`, `inspect`) |
-| `diagram`, `diagram-png` | `regen diagram` for SVG, interactive HTML, TikZ, CeTZ and text exchange. Generate books at `summary`, `steps`, `structure` or `full` depth. Includes `regen gsn` and `measure --explore`. Add `diagram-png` for PNG export. |
+| `diagram`, `diagram-png` | `regen diagram` for SVG, interactive HTML, TikZ, CeTZ and text exchange. Generate books at `summary`, `steps`, `structure` or `full` depth. Includes `regen gsn`, `regen formalizations` and `measure --explore`. Add `diagram-png` for PNG export. |
 | `imports` | `requirement-set` and `map` for specifications, Clippy, SARIF, JUnit XML, LCOV, Cobertura, LLVM-cov, GCC JSON, Open Test Reporting, CycloneDX 1.6, Kani, CBMC, `telemetry-csv` and `instrumentation-jsonl`. XML readers also need `xml`. Run `regen map --help` for the full list. |
 | `workload` | Offline deployment projection, stack obligations, and manifest/plan rollout analysis (enabled by default) |
 | `evidence-zip` | Complete run archives (`--evidence complete` and `regen evidence`) |

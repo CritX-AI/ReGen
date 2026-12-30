@@ -2,6 +2,7 @@
 
 ## 2.2.0 (unreleased)
 
+- Added [native MathML Core](docs/documentation.md#write-mathematics) for inline and display expressions in guides. [`regen formalizations`](docs/documentation.md#include-formalizations) connects Lean theorems, Kani harnesses and agreement checks to requirements and assurance claims in a reusable guide fragment.
 - Added Foundation 0.4.0 [repository records and ADD handoffs](docs/formats.md#export-repository-records). Export original file bindings or a repository brief as a table. Historical ADD bundles remain readable.
 - Added [repository bubble views](docs/diagrams.md#generate-repository-overview-books) for subsystems, packages, modules and symbol details. Inspect a read, declaration, verification link or stale note and return to the previous framing with the keyboard or wheel.
 - Promoted all ten deployment, IaC, and configuration-management formats (Compose, Kubernetes, Pod, NixOS OCI, Podman Quadlet, Ansible, Terraform HCL, Puppet, Chef, and Salt, enabled by default under `workload`) to first-class two-way profiles in `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, `regen measure`, `regen rules`, `regen model`, and `--via` chains, including bidirectional `critx.workload-spec/2` exchange with JSON, YAML, and TOML.
