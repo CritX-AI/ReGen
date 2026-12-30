@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.0 (unreleased)
+## 2.2.0
 
 - Added [native MathML Core](docs/documentation.md#write-mathematics) for inline and display expressions in guides. [`regen formalizations`](docs/documentation.md#include-formalizations) connects Lean theorems, Kani harnesses and agreement checks to requirements and assurance claims in a reusable guide fragment.
 - Added Foundation 0.4.0 [repository records and ADD handoffs](docs/formats.md#export-repository-records). Export original file bindings or a repository brief as a table. Historical ADD bundles remain readable.
