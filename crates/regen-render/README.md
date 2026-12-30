@@ -58,19 +58,18 @@ Supply at most one producer-computed `check`: an `outcome` (`held`, `refused`,
 a one-sentence `summary`, an optional `evidence` artifact ID and up to six
 `facts`. The renderer neither computes the check nor treats it as acceptance.
 
-Three optional assessments describe what the transformation carried:
+Three optional fields describe the step and the units it carried.
 
 | Field | Meaning |
 | --- | --- |
 | `measure` | Input units carried (`covered`) out of `total`, with a `unit` |
-| `reversible` | `bytes`, `values` or `none` |
+| `reversible` | Conversion grade (`bytes`, `values`, `none`), manual contribution (`manual`) or comparison (`compare`) |
 | `parts` | Up to 64 entries, each `carried` or `omitted` with a `detail` |
 
 The heading describes the figure. One row per checked transformation shows
-its outcome icon, claim, `covered/total` and a mark for
-assessed reversibility. The outcome word, the measure and the reversibility in
-words are part of the row's name, out of sight on screen and printed in place
-of the compact cells; no tip shows them. A `failed` outcome reads "Not held".
+its outcome icon, claim, `covered/total` and step mark. The row's accessible
+name states the outcome, measure and step mode in words. These words replace
+the compact cells in print. A `failed` outcome reads "Not held".
 One quiet line names the unchecked transformations. A tally with a meter
 counts each outcome.
 
@@ -92,7 +91,7 @@ Preserve document order: it is also the reading and keyboard order.
 
 Every related artifact is a name chip. Every
 transformation is an orthogonal run that carries its verb, outcome icon,
-`covered/total` and reversibility mark at one place, just before its target.
+`covered/total` and step mark just before its target.
 The figure is placed natively in up to three arrangements, and the frame width
 picks one without script:
 
@@ -147,7 +146,7 @@ Held checks use `--rgs-held` unless the step carried fewer units than it
 measured (`covered < total`). These steps use `--rgs-partial` and retain the
 Held checkmark and the `covered/total` count. The other outcomes use
 `--rgs-refused`, `--rgs-failed` and `--rgs-unchecked`. Each outcome has its
-own icon and word. Reversibility and kind marks stay in ink.
+own icon and word. Step and artifact marks stay in ink.
 
 `regen_render::icons` supplies the Carbon Design System marks for the lineage
 and diagram controls. Use `Icon::svg` for inline markup and `Icon::placed` inside

@@ -19,15 +19,17 @@ Use the [inventories](#inventories) to distinguish the Markdown adapter's source
 
 - Root: `title`, `summary`, `notes`, `artifacts` (at most 32 retained records), `relations` (at most twelve).
 - Artifact: `id`, `label`, `media_type`, `sha256`; `role` (`input`, `output`, `configuration`, `trace`, `evidence`, `reconstruction` or `source`); `content` (exact UTF-8 bytes, inline; native rendering checks them against `sha256`); optional `href` (host-admitted relative download link).
+- The optional artifact `kind` selects a chip icon when the media type is ambiguous. Use `data`, `deployment`, `document`, `requirements` or `template`. The evidence role and refusal outcome take precedence.
 - External form (presentation manifest): `bytes` (byte count) and a local `href` replace `content`. The component neither reads external content nor verifies the host's capture.
 - Relation: `from`, `to`, verb `label`, optional `check` (one typed check the producer computed). Relations sharing a target and a label are one transformation with several inputs and at most one check; without `check` it is stated as not checked.
-- Check: `outcome` (`held`, `refused` or `failed`), `title`, `summary`; optional `evidence`, `facts`, `measure` (`covered`, `total`, `unit`), `reversible` (`bytes`, `values` or `none`), `parts` (`carried` or `omitted`, each with a `detail`).
+- A check records `outcome` (`held`, `refused`, `failed` or `unchecked`), `title` and `summary`. Optional fields include `evidence`, `facts`, `measure` (`covered`, `total`, `unit`), `reversible` and `parts` (`carried` or `omitted`, each with a `detail`).
+- For a conversion, `reversible` indicates recovery of the original bytes (`bytes`), recovery of values (`values`) or a one-way transformation (`none`). Use `manual` for an authored contribution and `compare` for a comparison. Neither declares a round-trip result.
 
-The component writes one result line per checked transformation, with the claim, outcome, measure and reversibility in words. One native figure shows all related artifacts. Other records remain inspectable. Exceeding the selected native control or output bounds stops rendering without dropping records.
+The component writes one result line per checked transformation, with the claim, outcome, measure and step mode in words. One native figure shows all related artifacts. Other records remain inspectable. Exceeding the selected native control or output bounds stops rendering without dropping records.
 
 ### Fit the figure to its host
 
-The figure has up to three arrangements: layers from left to right, layers from top to bottom and one indented column. Instead of moving a camera, the frame selects the widest arrangement whose names and verbs render at 11.5 pixels or more. Orthogonal runs have at most two bends. Each shows the verb, outcome, `covered/total` and reversibility mark just before the target, with Carbon icons from `regen_render::icons`.
+The figure has up to three arrangements. Layers run from left to right or from top to bottom, and narrow frames use one indented column. The frame selects the widest arrangement whose names and verbs render at 11.5 pixels or more. Orthogonal runs have at most two bends. Each shows the verb, outcome, `covered/total` and step mark just before the target, with Carbon icons from `regen_render::icons`.
 
 - `showcase/component.css`, `showcase/component.js` (public constants `COMPONENT_CSS`, `COMPONENT_JS`): capture once per page, after the diagram stylesheet supplying the shared `--rgd-*` colors.
 - Controller: matches its own native presentation ids and resolves their captured artifact-id bindings; event payloads are never selectors, URLs or commands.
