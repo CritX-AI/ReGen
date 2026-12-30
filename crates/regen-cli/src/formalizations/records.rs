@@ -375,6 +375,15 @@ struct ProofIndex {
 }
 
 impl ProofIndex {
+    fn matches_prefix(&self, h: &Harness, prefixes: &[String]) -> bool {
+        let local = h.qualified.strip_prefix(&self.file).unwrap_or(&h.qualified);
+        prefixes.iter().any(|prefix| {
+            h.function.name.starts_with(prefix)
+                || h.qualified.starts_with(prefix)
+                || local.starts_with(prefix)
+        })
+    }
+
     fn resolve(
         &self,
         inputs: &mut Inputs<'_>,
@@ -460,7 +469,15 @@ impl Evidence {
             trace,
             matched_lean: BTreeSet::new(),
             matched_kani: BTreeSet::new(),
-            unclaimed_proofs: BTreeMap::new(),
+            // A TSV-only unit can claim a proof before the unit that enables
+            // in-file coverage. Determine the covered paths before any joins.
+            unclaimed_proofs: spec
+                .units
+                .iter()
+                .flat_map(|u| &u.rust_sources)
+                .filter(|s| spec.require_complete_coverage && s.include_in_file_kani)
+                .map(|s| (s.path.clone(), Vec::new()))
+                .collect(),
             matched_agreement: BTreeSet::new(),
             comparisons: 0,
             remaining: 64 << 20,
@@ -516,7 +533,20 @@ impl Evidence {
     }
 
     pub(super) fn rust(&mut self, source: &Source, text: &str) -> Result<Rust> {
-        super::rust::extract(source, text, &mut self.remaining)
+        let module = super::rust::extract(source, text, &mut self.remaining)?;
+        // The same file yields the same declaration order in every unit.
+        // Track declarations before appending rows without source locations.
+        if let Some(claims) = self.unclaimed_proofs.get_mut(&source.path)
+            && claims.is_empty()
+        {
+            claims.extend(
+                module
+                    .harnesses
+                    .iter()
+                    .map(|h| Some(h.function.name.clone())),
+            );
+        }
+        Ok(module)
     }
 
     fn attach_kani(
@@ -553,49 +583,27 @@ impl Evidence {
                 }
             }
         }
-        if source.include_in_file_kani {
-            // A file has a stable declaration order across units. Keep one slot
-            // per proof, including distinct declarations with the same name.
-            let mut claims = self
-                .unclaimed_proofs
-                .entry(source.path.clone())
-                .or_insert_with(|| {
-                    module
-                        .harnesses
-                        .iter()
-                        .take(declarations)
-                        .map(|h| Some(h.function.name.clone()))
-                        .collect()
-                })
-                .iter_mut();
-            let mut index = 0;
-            module.harnesses.retain(|h| {
-                if h.function.line.is_none() {
-                    return true; // Selected TSV row without a local declaration.
-                }
-                let local = h
-                    .qualified
-                    .strip_prefix(&proofs.file)
-                    .unwrap_or(&h.qualified);
-                let keep = selectors == 0
-                    || !h.selections.is_empty()
-                    || selected.contains(&index)
-                    || source.kani_prefixes.iter().any(|prefix| {
-                        h.function.name.starts_with(prefix)
-                            || h.qualified.starts_with(prefix)
-                            || local.starts_with(prefix)
-                    });
-                index += 1;
-                if let Some(claim) = claims.next()
-                    && keep
-                {
-                    *claim = None;
-                }
-                keep
-            });
-        } else {
-            module.harnesses.retain(|h| !h.selections.is_empty());
-        }
+        let claims = self
+            .unclaimed_proofs
+            .get_mut(&source.path)
+            .map(Vec::as_mut_slice)
+            .unwrap_or_default();
+        let mut index = 0;
+        module.harnesses.retain(|h| {
+            if h.function.line.is_none() {
+                return true; // Selected TSV row without a local declaration.
+            }
+            let keep = !h.selections.is_empty()
+                || source.include_in_file_kani
+                    && (selectors == 0
+                        || selected.contains(&index)
+                        || proofs.matches_prefix(h, &source.kani_prefixes));
+            if keep && let Some(claim) = claims.get_mut(index) {
+                *claim = None;
+            }
+            index += 1;
+            keep
+        });
         if let Some(name) = unmatched.first() {
             return Err(invalid(format!(
                 "{}: no Kani harness or job matches {name}; check kani_harnesses",

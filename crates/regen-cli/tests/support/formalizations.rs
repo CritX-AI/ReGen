@@ -430,6 +430,64 @@ mod right {
 }
 
 #[test]
+fn formalizations_count_tsv_claims_in_shared_file_coverage()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    dir.write("kani.tsv", b"harness\tresult\nshared::b\tproved\n");
+    let local = json!({"path":"shared.rs","include_in_file_kani":true,"kani_harnesses":["a"]});
+    let recorded =
+        json!({"path":"shared.rs","include_in_file_kani":false,"kani_harnesses":["shared::b"]});
+    let write = |first: &Value, second: &Value| {
+        let spec = json!({
+            "format":"regen.formalization-spec/1","id":"shared","title":"Shared proofs",
+            "require_complete_coverage":true,"kani_tsv":"kani.tsv",
+            "units":[
+                {"id":"FM-01","title":"First","layer":"Kernel","summary":"First checks.",
+                 "rust_sources":[first]},
+                {"id":"FM-02","title":"Second","layer":"Kernel","summary":"Second checks.",
+                 "rust_sources":[second]}
+            ]
+        });
+        dir.write("spec.json", spec.to_string().as_bytes());
+    };
+    let proofs = "#[kani::proof] fn a() {}\n#[kani::proof] fn b() {}\n";
+    for (first, second, tsv_unit) in [(&local, &recorded, 1), (&recorded, &local, 0)] {
+        dir.write("shared.rs", proofs.as_bytes());
+        write(first, second);
+        let report = success(run(&dir));
+        assert_eq!(report.pointer("/summary/kani_harnesses"), Some(&json!(2)));
+        let retained = dir.files("out");
+        let data: Value =
+            serde_json::from_slice(retained.get("formalizations-data.json").ok_or("no data")?)?;
+        let proof = data
+            .pointer(&format!("/units/{tsv_unit}/rust/0/harnesses/0"))
+            .ok_or("missing selected proof")?;
+        assert_eq!(proof.get("line"), Some(&json!(2)));
+        assert_eq!(
+            proof.pointer("/selections/0/result"),
+            Some(&json!("proved"))
+        );
+
+        dir.write(
+            "shared.rs",
+            format!("{proofs}#[kani::proof] fn c() {{}}\n").as_bytes(),
+        );
+        refused(&dir, "unclaimed #[kani::proof] function c");
+        assert_eq!(dir.files("out"), retained);
+    }
+
+    write(
+        &recorded,
+        &json!({"path":"shared.rs","include_in_file_kani":false}),
+    );
+    assert_eq!(
+        success(run(&dir)).pointer("/summary/kani_harnesses"),
+        Some(&json!(1))
+    );
+    Ok(())
+}
+
+#[test]
 fn formalizations_disambiguate_root_and_inline_proofs() -> Result<(), Box<dyn std::error::Error>> {
     let dir = Directory::new();
     dir.write("Cargo.toml", b"[package]\nname = 'my-crate'\n");
