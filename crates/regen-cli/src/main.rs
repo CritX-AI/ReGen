@@ -47,6 +47,8 @@ mod diagram_cli;
 mod documentation;
 mod editor_session;
 mod evidence_cli;
+#[cfg(feature = "diagram")]
+mod formalizations;
 mod format_cli;
 mod graph_cli;
 #[cfg(feature = "imports")]
@@ -132,6 +134,7 @@ START A PROJECT
       or PlantUML. Check alias and omission records in diagram-exchange.json.
       The next export replaces DIR; copy figure.tex or figure.typ into your paper before editing.
 
+  regen formalizations --root DIR --spec FILE --output DIR [--format json]
   regen gsn --input SET --source KEY=FILE [--source KEY=FILE ...] --output DIR
       Renders linked assurance cases and traces the original claims without reading evidence.
   regen workload --input FILE --from SOURCE --to TARGET --public-data --ack-projection-only [--diagram NEW_DIR]
@@ -159,7 +162,7 @@ convert and normalize install the result alone; --evidence summary|complete keep
 record beside it (REGEN_EVIDENCE when the option is absent: unset, or one of the three).
 
 Expert APIs remain available: select, extract-text, project, rename, collect,
-order, index, resolve, normalize, convert, render, site, watch, graph, diagram, gsn, build,
+order, index, resolve, normalize, convert, render, site, watch, graph, diagram, gsn, formalizations, build,
 verify-inventory, recover and explicit adapter commands.
   regen measure --help   Measure your own converter; check models, rules and traces
   regen --help-expert     Full command/feature/recovery reference
@@ -264,6 +267,7 @@ USAGE:
       [--depth summary|steps|structure|full] [--to html|tikz|cetz|svg|png|regen|mermaid|plantuml]
       [--root DIR] [--config CONFIG.json] [--view ID] [--projection topology]
       [--capacity bounded|large] [--request ID] [--json]
+  regen formalizations --root DIR --spec FILE --output DIR [--format json]
   regen gsn --input SET --source KEY=FILE [--source KEY=FILE ...] --output DIR
       [--root DIR] [--capacity bounded|large] [--request ID] [--json]
   regen render --input DATA.json --template DOCUMENT.html --output DIR
@@ -1898,6 +1902,19 @@ fn dispatch(args: &Args) -> Result<(CliOutput, u8)> {
     commands(args)
 }
 fn commands(args: &Args) -> Result<(CliOutput, u8)> {
+    if args.command == "formalizations" {
+        #[cfg(feature = "diagram")]
+        return formalizations::run(args).map_err(|mut error| {
+            error.disposition = Disposition::InvalidInput;
+            error
+        });
+        #[cfg(not(feature = "diagram"))]
+        return Err(Error::new(
+            Disposition::Unsupported,
+            "diagram_unavailable",
+            "enable the diagram feature",
+        ));
+    }
     if matches!(args.command.as_str(), "requirement-set" | "map") {
         #[cfg(feature = "imports")]
         return Ok((
@@ -2393,6 +2410,11 @@ fn cli() -> ExitCode {
     {
         return evidence_cli::main(values.get(1..).unwrap_or_default());
     }
+    let json = json
+        || values.as_ref().is_ok_and(|args| {
+            args.first().is_some_and(|arg| arg == "formalizations")
+                && args.windows(2).any(|pair| pair == ["--format", "json"])
+        });
     ExitCode::from(deliver(values.and_then(Args::parse), json))
 }
 
@@ -2437,6 +2459,17 @@ fn information(values: &[String]) -> io::Result<bool> {
                 measurement_help!(),
                 "\nUse regen --help-expert for record formats and comparison limits.\n"
             ).as_bytes())?;
+        }
+        [command, flag]
+            if command == "formalizations" && matches!(flag.as_str(), "--help" | "-h") =>
+        {
+            stdout.write_all(
+                b"regen formalizations --root DIR --spec FILE --output DIR [--format json]\n\
+Read regen.formalization-spec/1, Lean and Rust sources and optional result tables.\n\
+Use paths beneath --root. The dedicated output directory is replaced with\n\
+formalizations.md, formalizations-data.json and composition.diagram.json.\n\
+Requires the diagram feature. Unclaimed results are refused by default.\n",
+            )?
         }
         [command, flag] if command == "map" && flag == "--help" => {
             stdout.write_all(map_help!().as_bytes())?

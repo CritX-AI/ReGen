@@ -112,7 +112,7 @@ const fn operation(
     }
 }
 /// Every operation of the command line. The tools of `regen mcp` are the rows that name one, in this order.
-pub(super) const OPERATIONS: [Operation; 35] = [
+pub(super) const OPERATIONS: [Operation; 36] = [
     operation(
         "regen.capabilities",
         "examine",
@@ -332,6 +332,14 @@ pub(super) const OPERATIONS: [Operation; 35] = [
             "regen.diagram-exchange/1",
             "regen.diagram/1",
         ],
+        Some("diagram"),
+    ),
+    operation(
+        "regen.formalizations",
+        "write",
+        "regen formalizations",
+        None,
+        &["regen.formalizations/1", "regen.diagram/1"],
         Some("diagram"),
     ),
     operation(
