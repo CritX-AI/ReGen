@@ -632,11 +632,11 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
   /* The header and article share the navigation track. On wide screens the
      controls also occupy the outline track, leaving both search edges aligned. */
   .site-header:not(.lead-plate) {
-    --brand-width: var(--docs-nav-width); --search-gap: var(--docs-gap); --controls-gap: 1rem;
+    --brand-width: var(--docs-nav-width); --controls-gap: 1rem;
     display: grid; column-gap: 0;
     grid-template-columns:
       var(--cx-target) .75rem calc(var(--brand-width) - var(--cx-target) - .75rem)
-      var(--search-gap) [search] minmax(0, 1fr) var(--controls-gap)
+      var(--docs-gap) [search] minmax(0, 1fr) var(--controls-gap)
       [controls] var(--docs-outline-width);
   }
   .site-header:not(.lead-plate) > :is(.brand-link, .site-title) { grid-column: 1 / 4; }
@@ -647,6 +647,12 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
   .site-header:not(.lead-plate) > :is(.reading-options, .repository-link) { grid-area: 1 / controls; justify-self: end; }
   .site-header:not(.lead-plate) > .reading-options:has(+ .repository-link) { margin-inline-end: calc(var(--header-ctl-size) + .5rem); }
 
+  /* Focus mode centers search over the article on its own row, keeping
+     the full navigation track for the marks and title above it. */
+  :root[data-reading-focus="true"]:has(.guide-search:not([hidden])) { --header-block: calc(4.375rem + .5rem + var(--cx-target)); }
+  :root[data-reading-focus="true"] :is(.guide-search, #search-results) { grid-column: 1 / -1; margin-inline: auto; }
+  :root[data-reading-focus="true"] .guide-search { grid-row: 2; }
+
   .docs-navigation { position: absolute; inset: 100% auto auto 0; inline-size: var(--docs-nav-width); max-block-size: calc(100dvh - var(--header-block)); overflow-y: auto; padding: 2.25rem .6rem 2.5rem 0; scrollbar-width: thin; }
   /* Always open: the control belongs to narrow screens. Without scripting the content is shown through the disclosure. */
   .cx-ui .docs-navigation[open] > summary { display: none; }
@@ -654,19 +660,6 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
     .docs-navigation::details-content { display: block; content-visibility: visible; block-size: auto; }
     .cx-ui .docs-navigation > summary { display: none; }
   }
-}
-/* The focused article is centered in the space left by the outline. When
-   its margin cannot fit both marks, give search its own centered row. */
-@media (min-width: 66rem) {
-  :root[data-reading-focus="true"] .site-header:not(.lead-plate):has(> .guide-search:not([hidden])) {
-    --search-gap: .75rem;
-    --brand-width: calc((100% - var(--outline-space, 0px) - var(--focus-measure)) / 2 - var(--search-gap));
-  }
-}
-@media (54rem < width < 66rem) {
-  :root[data-reading-focus="true"]:has(.guide-search:not([hidden])) { --header-block: calc(4.375rem + .5rem + var(--cx-target)); }
-  :root[data-reading-focus="true"] :is(.guide-search, #search-results) { grid-column: 1 / -1; margin-inline: auto; }
-  :root[data-reading-focus="true"] .guide-search { grid-row: 2; }
 }
 .docs-navigation ul { display: block; margin: 0; padding: 0; list-style: none; }
 .docs-navigation li { margin-bottom: 0; }
@@ -752,7 +745,7 @@ a.feature-badge:hover { text-decoration: underline; }
 .page-contents li[aria-current="location"] > a { color: var(--ink); font-weight: 600; }
 @media (min-width: 82rem) {
   :root { --docs-gap: clamp(2rem, 3vw, 3.5rem); }
-  .site-header:not(.lead-plate) { --controls-gap: var(--docs-gap); --outline-space: calc(var(--docs-outline-width) + var(--docs-gap)); }
+  .site-header:not(.lead-plate) { --controls-gap: var(--docs-gap); }
   .docs-layout { grid-template-columns: var(--docs-nav-width) minmax(0, 1fr) var(--docs-outline-width); }
   .docs-layout > main { grid-row: 1; }
   .docs-layout > footer { grid-row: 2; }
@@ -764,6 +757,7 @@ a.feature-badge:hover { text-decoration: underline; }
   .page-contents[open] > summary::-webkit-details-marker { display: none; }
   .page-contents ul { margin: 0; border-inline-start: 1px solid var(--line); }
   .page-contents a { --rail-inset: 1rem; margin-inline-start: -1px; }
+  :root[data-reading-focus="true"] :is(.guide-search, #search-results) { grid-column: 1 / 6; }
   :root[data-reading-focus="true"] .docs-layout { grid-template-columns: minmax(0, 1fr) var(--docs-outline-width); }
   :root[data-reading-focus="true"] .docs-layout > main { grid-column: 1; }
   :root[data-reading-focus="true"] .docs-layout > .page-contents { grid-column: 2; }
