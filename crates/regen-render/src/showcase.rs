@@ -920,11 +920,23 @@ fn route(
     };
     let between: f64 = if down { 16.0 } else { 20.0 };
     let mut broad = vec![0.0f64; used.len()];
-    for item in 0..count {
-        broad[lane[item]] = broad[lane[item]].max(size(item).1);
-    }
-    for (index, link) in links.iter().enumerate() {
-        broad[lane[link.to]] = broad[lane[link.to]].max(tag(index).1);
+    let mut incoming = Vec::with_capacity(count);
+    for (item, &row) in lane.iter().enumerate() {
+        let into: Vec<_> = links
+            .iter()
+            .enumerate()
+            .filter_map(|(index, link)| (link.to == item).then_some(index))
+            .collect();
+        // Use the full straight side between the chip's 8 px corners. Two
+        // ports then sit 30 px apart, 9 px clear of the other 42 px pill.
+        let spread = if !down && into.len() > 1 {
+            CHIP_HEIGHT - 2.0 * 8.0
+        } else {
+            0.0
+        };
+        let labels = into.iter().map(|&index| tag(index).1).fold(0.0, f64::max);
+        broad[row] = broad[row].max(size(item).1).max(spread + labels);
+        incoming.push((into, spread));
     }
     // When the near input continues straight into a join, bring an earlier
     // input on that same row under the intervening chips and up to the spine.
@@ -977,10 +989,10 @@ fn route(
         vec![0.0f64; links.len()],
         vec![0.0f64; count],
     );
-    for (item, width) in zone.iter_mut().enumerate() {
-        let mut into: Vec<usize> = (0..links.len())
-            .filter(|&index| links[index].to == item)
-            .collect();
+    for (item, (width, (mut into, spread))) in zone.iter_mut().zip(incoming).enumerate() {
+        if into.is_empty() {
+            continue;
+        }
         let mean = |index: usize| {
             links[index]
                 .from
@@ -990,10 +1002,14 @@ fn route(
                 / links[index].from.len().max(1) as f64
         };
         into.sort_by(|&a, &b| mean(a).total_cmp(&mean(b)).then(a.cmp(&b)));
-        let across = size(item).1;
+        let ports = into.len() as f64;
+        let pitch = if spread > 0.0 {
+            spread / (ports - 1.0)
+        } else {
+            size(item).1 / ports
+        };
         for (place, &index) in into.iter().enumerate() {
-            level[index] = middle[lane[item]] - across / 2.0
-                + across * (2 * place + 1) as f64 / (2 * into.len()) as f64;
+            level[index] = middle[lane[item]] + (place as f64 - (ports - 1.0) / 2.0) * pitch;
             if place > 0 {
                 *width += 6.0;
             }
@@ -1439,19 +1455,19 @@ fn route(
             }
         }
     }
-    let over = |part: &(usize, f64, f64, f64, f64), area: &Area| {
-        part.1 < area.0 + area.2 - 1.0
-            && area.0 + 1.0 < part.3
-            && part.2 < area.1 + area.3 - 1.0
-            && area.1 + 1.0 < part.4
+    let over = |part: &(usize, f64, f64, f64, f64), area: &Area, margin: f64| {
+        part.1 < area.0 + area.2 + margin
+            && area.0 - margin < part.3
+            && part.2 < area.1 + area.3 + margin
+            && area.1 - margin < part.4
     };
     for part in &segments {
-        cost += 2000.0 * boxes.iter().filter(|area| over(part, area)).count() as f64;
+        cost += 2000.0 * boxes.iter().filter(|area| over(part, area, 0.0)).count() as f64;
         cost += 400.0
             * spots
                 .iter()
                 .enumerate()
-                .filter(|(index, area)| *index != part.0 && over(part, area))
+                .filter(|(index, area)| *index != part.0 && over(part, area, 4.0))
                 .count() as f64;
     }
     for (index, spot) in spots.iter().enumerate() {
@@ -4232,18 +4248,18 @@ mod tests {
                         }
                         vertical.push((index, a.0, top, bottom));
                     }
-                    let inside = |area: &Area| {
-                        a.0.min(b.0) < area.0 + area.2 - 1.0
-                            && area.0 + 1.0 < a.0.max(b.0)
-                            && a.1.min(b.1) < area.1 + area.3 - 1.0
-                            && area.1 + 1.0 < a.1.max(b.1)
+                    let inside = |area: &Area, margin: f64| {
+                        a.0.min(b.0) < area.0 + area.2 + margin
+                            && area.0 - margin < a.0.max(b.0)
+                            && a.1.min(b.1) < area.1 + area.3 + margin
+                            && area.1 - margin < a.1.max(b.1)
                     };
                     assert!(
-                        !chips.iter().any(inside)
+                        !chips.iter().any(|area| inside(area, 0.0))
                             && !verbs
                                 .iter()
                                 .enumerate()
-                                .any(|(other, area)| other != index && inside(area)),
+                                .any(|(other, area)| other != index && inside(area, 4.0)),
                         "{line}"
                     );
                 }
@@ -4546,23 +4562,24 @@ mod tests {
             // Only the lineage is under test. The external explorer trace is separate.
             model.as_object_mut().ok_or("model")?.remove("explore");
             let html = String::from_utf8(attempt(model)?)?;
-            let (_, mid) = drawings(&html)
-                .into_iter()
-                .find(|(name, _)| *name == "mid")
-                .ok_or("missing mid")?;
+            let shown = drawings(&html);
+            let [("wide", wide), ("mid", mid), ..] = shown.as_slice() else {
+                return Err("missing wide or mid arrangement".into());
+            };
+            traceable(wide);
+            traceable(mid);
             assert!(between(mid, "width=\"", "\"").parse::<f64>()? <= MID_WIDTH);
             assert!(html.contains("@container rgs-flows (min-width:520px)"));
             let positions = areas(mid, "<a class=\"rgs-chip");
             if deployment {
                 assert_eq!(positions.len(), 13);
-                traceable(mid);
+                assert!(between(wide, "width=\"", "\"").parse::<f64>()? <= 1080.0);
             } else {
                 let [original, _, _, _, _, null, refusal, ..] = positions.as_slice() else {
                     return Err("refusal".into());
                 };
                 assert!((null.1 - original.1).abs() < 0.1 && null.1 < refusal.1);
                 assert!(between(mid, "height=\"", "\"").parse::<f64>()? <= 740.0);
-                traceable(mid);
             }
         }
         Ok(())
