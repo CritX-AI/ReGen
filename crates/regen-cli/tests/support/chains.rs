@@ -2390,6 +2390,10 @@ fn every_direct_matrix_cell_has_a_cli_witness() -> Test {
             let out = direct(a, b, input, &[])?;
             direct(b, a, &out, &[])?;
         }
+        if a == "record" {
+            direct(a, "jsonl", input, &[])?;
+            direct(a, "csv", input, &[])?;
+        }
         if a == "add-bundle" {
             direct(a, "inventory", input, &[])?;
             direct(a, "packet", input, &[])?;

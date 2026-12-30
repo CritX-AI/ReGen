@@ -157,7 +157,7 @@
   "test-discovery": "DDDCDCCCCCCCCC-------------------N--D-",
   "assurance-case": "DDDCDCCCCCCCCCCDCCC----------DCCD-NCD-",
   "examination": "DDDCDCCCCCCCCCCDCCC----------DC----ND-",
-  "record": "DDDCCCCCCCCCCC---------------DDDDDDDND",
+  "record": "DDDDDCCCCCCCCC---------------DDDDDDDND",
   "add-bundle": "DDDCCCCCCCCCCC---------------DD-----DN"
  },
  "hints": {
@@ -1011,17 +1011,17 @@
    "packet": "`--via inventory`"
   },
   "record": {
-   "jsonl": "`--via inventory`",
-   "csv": "`--via inventory`",
-   "tsv": "`--via inventory,csv`",
-   "commonmark": "`--via inventory,csv,html`. csv, html-convert",
-   "asciidoc": "`--via inventory,csv,html`. csv, html-convert",
-   "rst": "`--via inventory,csv,html`. csv, html-convert",
-   "html": "`--via inventory,csv`. csv",
-   "xhtml": "`--via inventory,csv,html`. csv, html-convert",
-   "xml": "`--via inventory,csv,html,xhtml`. csv, html-convert",
-   "sql-pg": "`--via inventory,csv`. csv",
-   "sql-sqlite": "`--via inventory,csv`. csv"
+   "jsonl": "File bindings or repository brief fields",
+   "csv": "File bindings or repository brief fields",
+   "tsv": "`--via csv`",
+   "commonmark": "`--via csv,html`. csv, html-convert",
+   "asciidoc": "`--via csv,html`. csv, html-convert",
+   "rst": "`--via csv,html`. csv, html-convert",
+   "html": "`--via csv`. csv",
+   "xhtml": "`--via csv,html`. csv, html-convert",
+   "xml": "`--via csv,html,xhtml`. csv, html-convert",
+   "sql-pg": "`--via csv`. csv",
+   "sql-sqlite": "`--via csv`. csv"
   },
   "add-bundle": {
    "jsonl": "`--via inventory`",

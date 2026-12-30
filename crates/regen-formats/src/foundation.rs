@@ -223,7 +223,7 @@ pub fn repository_records(doc: Document<'_>) -> Result<(V, Option<V>)> {
     };
     if overlay
         .as_ref()
-        .is_some_and(|o| o["workspace_id"] != graph["workspace_id"])
+        .is_some_and(|o| o.get("workspace_id") != graph.get("workspace_id"))
     {
         return Err(invalid());
     }
@@ -288,25 +288,26 @@ fn manifest(v: &V) -> Result<V> {
 }
 
 fn project(from: P, to: P, v: V, ctx: &crate::Context<'_>) -> Result<V> {
+    let format = v.get("format").and_then(V::as_str).unwrap_or_default();
     let target = match (from, to) {
-        (P::CritxPacket, P::CritxInventory) if v["format"] == PACKET => wire::inventory_from(&v),
-        (P::CritxRecord | P::CritxAddBundle, P::CritxInventory) if v["format"] != INVENTORY => {
+        (P::CritxPacket, P::CritxInventory) if format == PACKET => wire::inventory_from(&v),
+        (P::CritxRecord | P::CritxAddBundle, P::CritxInventory) if format != INVENTORY => {
             manifest(&v)
         }
         (P::CritxRecord | P::CritxAddBundle | P::CritxInventory, P::CritxPacket)
-            if v["format"] == INVENTORY =>
+            if format == INVENTORY =>
         {
             wire::packet_from(&v)
         }
         (P::CritxRecord | P::CritxAddBundle, P::CritxPacket)
-            if !string(&v["format"]).starts_with("critx-wire.") =>
+            if !format.starts_with("critx-wire.") =>
         {
             wire::packet_from(&manifest(&v)?)
         }
-        (P::CritxRecord, P::Csv | P::Jsonl) if v["format"] == BRIEF => {
+        (P::CritxRecord, P::Csv | P::Jsonl) if format == BRIEF => {
             return Ok(projection::brief_rows(v));
         }
-        (P::CritxRecord, P::Csv | P::Jsonl) if v["format"] != INVENTORY => {
+        (P::CritxRecord, P::Csv | P::Jsonl) if format != INVENTORY => {
             Ok(rows(&manifest(&v)?, to == P::Csv))
         }
         (P::CritxInventory | P::CritxRecord, P::Csv | P::Jsonl) => Ok(rows(&v, to == P::Csv)),

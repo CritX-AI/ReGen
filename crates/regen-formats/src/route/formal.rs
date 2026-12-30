@@ -208,10 +208,9 @@ pub(super) fn select(a: P, b: P) -> Option<Via> {
     }
     let via: &[P] = match (a, b) {
         (CritxPacket | CritxAddBundle, Jsonl)
-        | (Jsonl, CritxPacket | CritxRecord)
+        | (Jsonl | Compose, CritxPacket | CritxRecord)
         | (CertExamination | CertAssuranceCase, CritxPacket) => &[CritxInventory],
         (w, Jsonl) | (Jsonl, w) if is_workload(w) => &[Compose],
-        (Compose, CritxPacket | CritxRecord) => &[CritxInventory],
         (w, CritxInventory) if is_workload(w) => &[Compose],
         (w, CritxPacket | CritxRecord) if is_workload(w) => &[Compose, CritxInventory],
         (CritxPlan | CertPolicy | CertAssuranceCase | CertExamination, p) if is_requirements(p) => {

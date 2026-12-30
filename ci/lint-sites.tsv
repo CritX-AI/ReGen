@@ -4049,10 +4049,6 @@ clippy::indexing_slicing	regen-formats	crates/regen-formats/examples/conformance
 clippy::indexing_slicing	regen-formats	crates/regen-formats/examples/conformance.rs	run	2cfc737d685f3c33	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/cert/exchange.rs	argument	54ab1b08a5ba60d5	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/cert/exchange.rs	argument	71aa4c4cb408ae45	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/foundation.rs	project	267bcb4b2e1ae0bc	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/foundation.rs	project	44bc7ea44587591c	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/foundation.rs	project	9226a85b38f7cf5a	1
-clippy::indexing_slicing	regen-formats	crates/regen-formats/src/foundation.rs	project	eeababca1f061afa	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/html_conversion.rs	normalize::escaped	4f5b943b183639f1	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/html_conversion.rs	normalize::escaped	7ac4fe7c34300bf5	1
 clippy::indexing_slicing	regen-formats	crates/regen-formats/src/html_conversion/csv_table.rs	append_escaped_html	6b0ef16908fd777a	1
@@ -7736,8 +7732,6 @@ clippy::match_same_arms	regen-formats	crates/regen-formats/src/route.rs	Route::d
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route.rs	Route::data	a9251a59ce7e8e5b	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route/formal.rs	select	3bbc8d56a8999e04	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/route/formal.rs	select	81da4d70e35ef26d	1
-clippy::match_same_arms	regen-formats	crates/regen-formats/src/route/formal.rs	select	eaee5c805b433b23	1
-clippy::match_same_arms	regen-formats	crates/regen-formats/src/route/formal.rs	select	fe339cf5874424ac	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/rst/block.rs	Sequence::of	273380388fb58878	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/rst/block.rs	Sequence::of	7b4816440d35124c	1
 clippy::match_same_arms	regen-formats	crates/regen-formats/src/sysml/skim.rs	member	3482d2ce7a9793a3	1
