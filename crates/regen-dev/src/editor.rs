@@ -693,7 +693,7 @@ mod tests {
             Disposition::LimitExceeded
         );
         // Nothing above the largest capacity is a valid selection at all.
-        let mut beyond = large;
+        let mut beyond = SiteCapacity::LARGEST.limits();
         beyond.report_bytes += 1;
         assert!(beyond.validate().is_err());
         // One report is bound by the in-memory product share of the selection.
