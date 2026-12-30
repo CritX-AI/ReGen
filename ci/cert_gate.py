@@ -20,6 +20,8 @@ MAX_CASE_BYTES = 1_048_576
 MAX_FILES = 16_384
 MAX_FILE_BYTES = 268_435_456
 MAX_TOTAL_BYTES = 4_294_967_296
+MAX_EXAMINATION_BYTES = 64 * 1024 * 1024  # CERT's JSON limit
+MAX_DIAGNOSTIC_CHARS = 4096
 
 
 def fail(message: str) -> NoReturn:
@@ -165,6 +167,64 @@ def check_case(args: argparse.Namespace) -> None:
         )
 
 
+def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return obj
+
+
+def invalid_constant(value: str) -> NoReturn:
+    raise ValueError(f"invalid JSON number {value}")
+
+
+def junit_summary(result: subprocess.CompletedProcess[str]) -> str:
+    def invalid(message: str) -> NoReturn:
+        for name, stream in (("stderr", result.stderr), ("stdout", result.stdout)):
+            if stream:
+                suffix = " (truncated)" if len(stream) > MAX_DIAGNOSTIC_CHARS else ""
+                print(f"cert_gate: CERT {name}: {stream[:MAX_DIAGNOSTIC_CHARS]!r}{suffix}", file=sys.stderr)
+        fail(message)
+
+    if result.returncode not in (0, 1):
+        invalid(f"CERT test failed with exit status {result.returncode}")
+    size = len(result.stdout) if result.stdout.isascii() else len(result.stdout.encode("utf-8"))
+    if size > MAX_EXAMINATION_BYTES:
+        invalid(f"CERT examination exceeds {MAX_EXAMINATION_BYTES}-byte limit ({size} bytes)")
+    try:
+        exam = json.loads(result.stdout, object_pairs_hook=unique_object, parse_constant=invalid_constant)
+    except (ValueError, RecursionError) as exc:
+        invalid(f"invalid CERT examination JSON: {exc}")
+    if not isinstance(exam, dict) or exam.get("format") != "critx.examination/1":
+        invalid("expected critx.examination/1")
+    obligations = exam.get("obligations")
+    if not isinstance(obligations, list) or not obligations:
+        invalid("expected a non-empty list of CERT obligations")
+
+    # nextest lists ignored tests but omits them from a default run. No other
+    # unmet obligation may accompany the observed passes on CERT exit 1.
+    passed = ignored = 0
+    for index, ob in enumerate(obligations):
+        if not isinstance(ob, dict) or type(ob.get("required")) is not bool:
+            fail(f"invalid CERT obligation {index}: expected a boolean required field")
+        if not ob["required"]:
+            continue
+        criterion, outcome, reason = ob.get("criterion"), ob.get("outcome"), ob.get("reason")
+        if outcome == "pass":
+            if criterion == "test-member" and reason == "observed_pass":
+                passed += 1
+        elif result.returncode == 1 and (criterion, outcome, reason) == ("test-member", "unknown", "ignored"):
+            ignored += 1
+        else:
+            fail(f"unmet CERT obligation {index}: {json.dumps(ob)[:MAX_DIAGNOSTIC_CHARS]}")
+
+    if result.returncode == 0:
+        return f"{passed} passed, 0 ignored"
+    if not passed or not ignored:
+        fail(f"CERT exit 1 requires observed passes and ignored tests ({passed} observed_pass, {ignored} ignored)")
+    return f"{passed} observed_pass, {ignored} ignored"
+
+
 def check_junit(args: argparse.Namespace) -> None:
     cert = resolve_cert(args.cert)
     if args.discovery.is_symlink():
@@ -179,11 +239,15 @@ def check_junit(args: argparse.Namespace) -> None:
         stage = Path(tmp).resolve()
         shutil.copyfile(discovery, stage / "discovery.json")
         shutil.copyfile(report, stage / "junit.xml")
-        subprocess.run(
-            [cert, "test", "junit.xml", "--reader", "junit", "--discovery", "discovery.json", "--format", "text"],
-            cwd=stage,
-            check=True,
-        )
+        try:
+            result = subprocess.run(
+                [cert, "test", "junit.xml", "--reader", "junit", "--discovery", "discovery.json",
+                 "--format", "json"],
+                cwd=stage, capture_output=True, text=True, encoding="utf-8", timeout=120,
+            )
+        except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired) as exc:
+            fail(f"could not examine JUnit report with CERT: {exc}")
+    print(f"cert_gate: PASS ({junit_summary(result)})", flush=True)
 
 
 def check_add_bundle(args: argparse.Namespace) -> None:
