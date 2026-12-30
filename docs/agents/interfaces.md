@@ -57,6 +57,7 @@ The table follows the order of `regen capabilities`. Check `available: false` an
 | `regen.serve` | write | `regen preview\|watch\|inspect\|docs-dev` | None | None |
 | `regen.documentation` | write | `regen documentation` | None | None |
 | `regen.diagram` | write | `regen diagram` | None | `regen.diagram-publication/1`, `regen.diagram-exchange/1`, `regen.diagram/1` |
+| `regen.formalizations` | write | `regen formalizations` | None | `regen.formalizations/1`, `regen.diagram/1` |
 | `regen.gsn` | write | `regen gsn` | None | `regen.gsn-publication/1`, `regen.gsn-trace/1`, `regen.diagram/1` |
 | `regen.graph` | write | `regen graph` | None | None |
 | `regen.verify-inventory` | examine | `regen verify-inventory` | None | None |
