@@ -41,7 +41,7 @@ pub fn render_inline(tex: &str) -> Result<String> {
 pub fn render_display(tex: &str) -> Result<String> {
     let body = expression(tex, true)?;
     Ok(format!(
-        r#"<div class="guide-math-block"><math display="block">{body}</math></div>"#
+        r#"<span class="guide-math-block"><math display="block">{body}</math></span>"#
     ))
 }
 

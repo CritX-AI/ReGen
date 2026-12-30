@@ -1901,7 +1901,7 @@ impl Adapter<'_> {
         let mut inserted: Vec<(usize, Value)> = Vec::new();
         let mut drawings = svg::plan(&events);
         let mut disclosures = disclosures::balanced(source, &events, self.limits.depth);
-        // A stand-alone display owns its block. Avoid invalid <p><div> nesting.
+        // A stand-alone display supplies its own block spacing.
         let display_wrappers: BTreeSet<_> = events
             .windows(3)
             .enumerate()
@@ -5677,9 +5677,9 @@ mod tests {
         );
         assert!(body.contains("<mo>|</mo><mi>x</mi><mo>|</mo>"), "{body}");
         assert!(body.contains("<msup><mi>x</mi><mn>2</mn></msup>"));
-        assert!(body.contains(r#"<div class="guide-math-block"><math"#));
+        assert!(body.contains(r#"<span class="guide-math-block"><math"#));
         assert!(body.contains("<mfrac><mi>a</mi><mi>b</mi></mfrac>"));
-        assert!(!body.contains("<p><div"));
+        assert!(!body.contains(r#"<p><span class="guide-math-block">"#));
         assert_eq!(
             page_description(source, "", false, 1000)?,
             "Use x_i < y here."
@@ -5702,6 +5702,35 @@ mod tests {
             "{text}"
         );
         assert!(!text.contains("mfrac"));
+        Ok(())
+    }
+
+    #[test]
+    fn display_math_sharing_a_paragraph_survives_strict_html_compaction() -> Result<()> {
+        use regen_render::html::{ParsePolicy, Recovery, compact, page_parse, validate_page};
+        let limits = Limits::bounded();
+        let mut policy = ParsePolicy::document_recovery();
+        policy.recovery = Recovery::Strict;
+        for (markdown, count) in [("The mean is:\n$$x = 1$$", 1), ("$$a$$\n$$b$$", 2)] {
+            let body = rendered(markdown);
+            assert!(
+                body.starts_with("<p>") && body.trim_end().ends_with("</p>"),
+                "{body}"
+            );
+            assert_eq!(
+                body.matches(r#" display="block">"#).count(),
+                count,
+                "{body}"
+            );
+            let page = format!("<!doctype html><title>Math</title><body>  {body}</body>");
+            let parsed = page_parse(page.as_bytes(), "math", &limits, &NeverCancel)?;
+            let compact::Compaction::Compacted(page) =
+                compact::compact(&parsed, compact::Options::default(), &limits)
+            else {
+                return Err(Error::invalid("math", "expected a compacted page"));
+            };
+            validate_page(&page.bytes, "math", &policy, &limits, &NeverCancel)?;
+        }
         Ok(())
     }
 

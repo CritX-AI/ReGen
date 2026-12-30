@@ -14,7 +14,7 @@ fn native_math_elements_and_script_order() -> Result<()> {
     );
     assert_eq!(
         render_display(r"\sum_{i=1}^n \sqrt{x_i}")?,
-        r#"<div class="guide-math-block"><math display="block"><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msqrt><msub><mi>x</mi><mi>i</mi></msub></msqrt></math></div>"#
+        r#"<span class="guide-math-block"><math display="block"><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msqrt><msub><mi>x</mi><mi>i</mi></msub></msqrt></math></span>"#
     );
     assert!(render_inline(r"\sum_i^n")?.contains("<msubsup>"));
     assert_eq!(

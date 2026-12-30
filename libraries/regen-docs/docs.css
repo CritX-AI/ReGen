@@ -209,7 +209,7 @@ article img[src*="/assets/screenshots/"][src$="-dark.png"] { display: none; }
 .guide-lightbox > svg { inline-size: 100%; min-inline-size: 49rem; max-inline-size: none; }
 @media print { .guide-expand, .guide-lightbox > button { display: none; } }
 math:not([display="block"]) { vertical-align: baseline; }
-.guide-math-block { margin: 1rem 0; overflow-x: auto; max-width: 100%; padding: 0.25rem 0; }
+.guide-math-block { display: block; margin: 1rem 0; overflow-x: auto; max-width: 100%; padding: 0.25rem 0; }
 /* A quotation in a guide is a quiet note: plane and fine edge, no side stripe. */
 blockquote, .guide-alert { margin: 1.5rem 0; padding: 1rem 1.25rem; border: 1px solid var(--context-rule); border-radius: var(--radius-panel); background: var(--context-plane); }
 blockquote > :last-child, .guide-alert > :last-child { margin-bottom: 0; }
