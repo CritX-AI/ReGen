@@ -153,12 +153,16 @@ impl Outcome {
             Self::Unchecked => icons::CIRCLE_DASH,
         }
     }
-    fn icon(self) -> String {
-        self.mark().svg(
-            "rgs-icon",
-            &format!(" data-rgs-outcome=\"{}\"", self.key()),
-            16,
-        )
+    fn attributes(self, measure: Option<&Measure>) -> String {
+        let partial = if self == Self::Held && measure.is_some_and(Measure::partial) {
+            " data-rgs-partial"
+        } else {
+            ""
+        };
+        format!(" data-rgs-outcome=\"{}\"{partial}", self.key())
+    }
+    fn icon(self, measure: Option<&Measure>) -> String {
+        self.mark().svg("rgs-icon", &self.attributes(measure), 16)
     }
     fn meaning(self) -> &'static str {
         match self {
@@ -224,6 +228,11 @@ struct Measure {
     covered: u64,
     total: u64,
     unit: String,
+}
+impl Measure {
+    fn partial(&self) -> bool {
+        self.covered < self.total
+    }
 }
 /// Assessed reversibility for these inputs.
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -526,18 +535,15 @@ struct Link<'a> {
     target: String,
     caption: String,
     spoken: String,
-    share: Option<(u64, u64)>,
+    share: Option<&'a Measure>,
     turn: Option<Reversible>,
     into: Option<String>,
 }
 impl Link<'_> {
     fn fraction(&self) -> String {
-        self.share.map_or(String::new(), |(covered, total)| {
-            format!("{}/{}", grouped(covered), grouped(total))
+        self.share.map_or(String::new(), |share| {
+            format!("{}/{}", grouped(share.covered), grouped(share.total))
         })
-    }
-    fn partial(&self) -> bool {
-        self.share.is_some_and(|(covered, total)| covered < total)
     }
     /// Only a folded entry has a single input and its target in column zero.
     fn folded_source(&self, rank: &[usize]) -> Option<usize> {
@@ -569,8 +575,11 @@ fn pill(link: &Link<'_>) -> f64 {
         measure(&link.fraction(), 13.0) + 6.0
     } else {
         0.0
-    } + if link.partial() { 28.0 } else { 0.0 }
-        + if link.turn.is_some() { 20.0 } else { 0.0 };
+    } + if link.share.is_some_and(Measure::partial) {
+        28.0
+    } else {
+        0.0
+    } + if link.turn.is_some() { 20.0 } else { 0.0 };
     (measure(link.verb, 13.0).max(under) + 36.0).ceil()
 }
 fn rise(link: &Link<'_>) -> f64 {
@@ -614,10 +623,10 @@ fn edge(
 ) -> Result<()> {
     write!(
         out,
-        "<a class=\"rgs-edge\" href=\"#{}\" data-rgs-select=\"relation:{}\" data-rgs-outcome=\"{}\" data-rgs-from=\"{}\" data-rgs-to=\"{}\" tabindex=\"-1\" aria-label=\"{}\" aria-describedby=\"{}\"{}><path class=\"rgs-hit\" d=\"{path}\"/><path class=\"rgs-line\" d=\"{path}\"/><path class=\"rgs-head\" d=\"{head}\"/><g class=\"rgs-verb\"><rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"12\"/>{}<text x=\"{:.1}\" y=\"{:.1}\">{}</text>",
+        "<a class=\"rgs-edge\" href=\"#{}\" data-rgs-select=\"relation:{}\"{} data-rgs-from=\"{}\" data-rgs-to=\"{}\" tabindex=\"-1\" aria-label=\"{}\" aria-describedby=\"{}\"{}><path class=\"rgs-hit\" d=\"{path}\"/><path class=\"rgs-line\" d=\"{path}\"/><path class=\"rgs-head\" d=\"{head}\"/><g class=\"rgs-verb\"><rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"12\"/>{}<text x=\"{:.1}\" y=\"{:.1}\">{}</text>",
         escape(&link.target),
         link.step,
-        link.outcome.key(),
+        link.outcome.attributes(link.share),
         link.from
             .iter()
             .map(|&from| chips[from].key)
@@ -642,7 +651,7 @@ fn edge(
         escape(link.verb)
     )?;
     let mut cursor = spot.0 + 28.0;
-    if let Some((covered, total)) = link.share {
+    if let Some(share) = link.share {
         write!(
             out,
             "<text class=\"rgs-share\" x=\"{cursor:.1}\" y=\"{:.1}\">{}</text>",
@@ -650,9 +659,9 @@ fn edge(
             link.fraction()
         )?;
         cursor += measure(&link.fraction(), 13.0) + 6.0;
-        if link.partial() {
+        if share.partial() {
             // A partial share shows as a filled part and an open remainder.
-            let filled = (22.0 * covered as f64 / total as f64).clamp(2.0, 20.0);
+            let filled = (22.0 * share.covered as f64 / share.total as f64).clamp(2.0, 20.0);
             write!(
                 out,
                 "<rect class=\"rgs-bar\" x=\"{cursor:.1}\" y=\"{:.1}\" width=\"22\" height=\"6\" rx=\"2\"/><rect class=\"rgs-bar-part\" x=\"{cursor:.1}\" y=\"{:.1}\" width=\"{filled:.1}\" height=\"6\" rx=\"2\"/>",
@@ -2258,6 +2267,9 @@ fn render(
         fn outcome(&self) -> Outcome {
             self.check.map_or(Outcome::Unchecked, |check| check.outcome)
         }
+        fn measure(&self) -> Option<&Measure> {
+            self.check.and_then(|check| check.measure.as_ref())
+        }
         fn title(&self) -> &str {
             self.check.map_or(self.label, |check| check.title.as_str())
         }
@@ -2687,9 +2699,13 @@ fn render(
     }
     let listed: Vec<_> = results
         .iter()
-        .filter_map(|&(_, outcome, _)| outcome)
-        .chain(std::iter::repeat_n(Outcome::Unchecked, rest.len()))
+        .filter_map(|&(index, outcome, _)| Some((outcome?, steps[index].measure())))
+        .chain(std::iter::repeat_n((Outcome::Unchecked, None), rest.len()))
         .collect();
+    let has_outcome = |outcome| {
+        listed.iter().any(|&(result, _)| result == outcome)
+            || steps.iter().any(|step| step.outcome() == outcome)
+    };
     write!(
         out,
         "<section class=\"regen-showcase\" data-regen-showcase id=\"{scope}\" aria-label=\"{}\"><div class=\"rgs-layout\"><div class=\"rgs-intro\"><header data-rgs-part=\"header\"><h2>{}</h2><p>{}</p>",
@@ -2708,20 +2724,20 @@ fn render(
             listed.len() * 26 - 2,
             listed
                 .iter()
-                .map(|outcome| outcome.word())
+                .map(|(outcome, _)| outcome.word())
                 .collect::<Vec<_>>()
                 .join(", ")
         )?;
-        for (slot, outcome) in listed.iter().enumerate() {
+        for (slot, &(outcome, measure)) in listed.iter().enumerate() {
             write!(
                 out,
-                "<rect data-rgs-outcome=\"{}\" x=\"{}\" width=\"24\" height=\"8\" rx=\"2\"/>",
-                outcome.key(),
+                "<rect{} x=\"{}\" width=\"24\" height=\"8\" rx=\"2\"/>",
+                outcome.attributes(measure),
                 slot * 26
             )?;
         }
         let mut tally: Vec<(Outcome, usize)> = Vec::new();
-        for &outcome in &listed {
+        for &(outcome, _) in &listed {
             match tally.iter_mut().find(|entry| entry.0 == outcome) {
                 Some(entry) => entry.1 += 1,
                 None => tally.push((outcome, 1)),
@@ -2814,10 +2830,7 @@ fn render(
                 outcome: step.outcome(),
                 target: format!("{scope}~relation-{index}"),
                 caption: format!("{scope}~caption-{index}"),
-                share: step
-                    .check
-                    .and_then(|check| check.measure.as_ref())
-                    .map(|measure| (measure.covered, measure.total)),
+                share: step.measure(),
                 turn: step.check.and_then(|check| check.reversible),
                 into: opens(step.check),
                 spoken: format!(
@@ -2911,9 +2924,9 @@ fn render(
         )?;
         // What each mark means, for the marks that occur, with the reading notes.
         for outcome in Outcome::ALL {
-            if listed.contains(&outcome) || steps.iter().any(|step| step.outcome() == outcome) {
+            if has_outcome(outcome) {
                 meanings.push((
-                    format!("{}{}", outcome.icon(), outcome.word()),
+                    format!("{}{}", outcome.icon(None), outcome.word()),
                     outcome.meaning(),
                 ));
             }
@@ -2955,12 +2968,12 @@ fn render(
             "<ul class=\"rgs-legend\" data-rgs-part=\"key\" aria-label=\"Marks in this figure\">"
         )?;
         for outcome in Outcome::ALL {
-            if listed.contains(&outcome) || steps.iter().any(|step| step.outcome() == outcome) {
+            if has_outcome(outcome) {
                 write!(
                     out,
                     "<li title=\"{}\">{}{}</li>",
                     outcome.meaning(),
-                    outcome.icon(),
+                    outcome.icon(None),
                     outcome.word()
                 )?;
             }
@@ -3004,12 +3017,7 @@ fn render(
             // A unit shows only where the rows of this lineage count different things; one shared unit needs no word beside each count.
             let units: BTreeSet<&str> = rows
                 .iter()
-                .filter_map(|&index| {
-                    steps[index]
-                        .check
-                        .and_then(|check| check.measure.as_ref())
-                        .map(|measure| measure.unit.trim())
-                })
+                .filter_map(|&index| steps[index].measure().map(|measure| measure.unit.trim()))
                 .collect();
             write!(
                 out,
@@ -3029,9 +3037,12 @@ fn render(
                 // a view are references that open on request.
                 write!(
                     out,
-                    "<li><a class=\"rgs-result\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\" data-rgs-outcome=\"{}\" aria-describedby=\"{scope}~caption-{index}\">{}<span class=\"rgs-result-title\">{}</span> <span class=\"rgs-said\">{}{}</span>",
-                    outcome.map_or("count", Outcome::key),
-                    outcome.map_or_else(|| "<span></span>".into(), Outcome::icon),
+                    "<li><a class=\"rgs-result\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\"{} aria-describedby=\"{scope}~caption-{index}\">{}<span class=\"rgs-result-title\">{}</span> <span class=\"rgs-said\">{}{}</span>",
+                    outcome.map_or_else(
+                        || " data-rgs-outcome=\"count\"".into(),
+                        |o| o.attributes(step.measure())
+                    ),
+                    outcome.map_or_else(|| "<span></span>".into(), |o| o.icon(step.measure())),
                     escape(row.map_or_else(|| step.title(), |r| r.title.as_str())),
                     outcome.map_or("", Outcome::word),
                     if step.assessed().is_empty() {
@@ -3047,7 +3058,7 @@ fn render(
                         grouped(row.value)
                     )?;
                 }
-                if let Some(measure) = step.check.and_then(|check| check.measure.as_ref()) {
+                if let Some(measure) = step.measure() {
                     write!(
                         out,
                         "<span class=\"rgs-count\" aria-hidden=\"true\"><span>{}</span><span>/{}</span></span>",
@@ -3073,7 +3084,7 @@ fn render(
             write!(
                 out,
                 "<p class=\"rgs-unchecked\" data-rgs-outcome=\"unchecked\">{}<span>{}:</span> ",
-                Outcome::Unchecked.icon(),
+                Outcome::Unchecked.icon(None),
                 Outcome::Unchecked.word()
             )?;
             for (place, &index) in rest.iter().enumerate() {
@@ -3179,10 +3190,10 @@ fn render(
         // The verb names the step in the overlay's breadcrumb where the step has no view of its own.
         write!(
             out,
-            "<section class=\"rgs-record\" data-rgs-record=\"relation:{index}\" data-rgs-outcome=\"{}\" id=\"{scope}~relation-{index}\" data-rgs-verb=\"{}\"><h3 tabindex=\"-1\">{}{}</h3><p class=\"rgs-line\"><span class=\"rgs-word\">{}</span>. {}: ",
-            step.outcome().key(),
+            "<section class=\"rgs-record\" data-rgs-record=\"relation:{index}\"{} id=\"{scope}~relation-{index}\" data-rgs-verb=\"{}\"><h3 tabindex=\"-1\">{}{}</h3><p class=\"rgs-line\"><span class=\"rgs-word\">{}</span>. {}: ",
+            step.outcome().attributes(step.measure()),
             escape(step.label),
-            step.outcome().icon(),
+            step.outcome().icon(step.measure()),
             escape(step.title()),
             step.outcome().word(),
             escape(step.label)
@@ -3359,7 +3370,7 @@ fn render(
                     write!(
                         out,
                         " <a class=\"rgs-via\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\">{}{}, {}</a></dd>",
-                        step.outcome().icon(),
+                        step.outcome().icon(step.measure()),
                         escape(step.label),
                         escape(if step.check.is_some() {
                             step.title()
@@ -3932,7 +3943,7 @@ mod tests {
         let legend = between(&html, "<ul class=\"rgs-legend\"", "</ul>");
         for outcome in Outcome::ALL {
             assert_eq!(
-                legend.matches(&outcome.icon()).count(),
+                legend.matches(&outcome.icon(None)).count(),
                 usize::from(outcome != Outcome::Failed),
                 "{}",
                 outcome.key()
@@ -3940,7 +3951,7 @@ mod tests {
             assert!(
                 outcome == Outcome::Failed
                     || outcome == Outcome::Unchecked
-                    || results.contains(&outcome.icon()),
+                    || results.contains(&outcome.icon(None)),
                 "{}",
                 outcome.key()
             );
@@ -3969,6 +3980,21 @@ mod tests {
             2 * drawn
         );
         let figure = between(&html, "<figure class=\"rgs-flow\">", "</figure>");
+        let partial = r#"data-rgs-outcome="held" data-rgs-partial"#;
+        let selected = format!(r#"data-rgs-select="relation:2" {partial}"#);
+        assert_eq!(figure.matches(&selected).count(), drawn);
+        assert!(results.contains(&selected));
+        assert!(results.contains(&format!(r#"<svg class="rgs-icon" {partial}"#)));
+        let meter = between(&html, r#"<svg class="rgs-meter""#, "</svg>");
+        assert!(meter.contains(&format!(r#"<rect {partial} x="26""#)));
+        assert_eq!(meter.matches("data-rgs-partial").count(), 1);
+        assert!(html.contains(&format!(r#"data-rgs-record="relation:2" {partial}"#)));
+        // A shortfall must never override a refusal or a failed check.
+        for outcome in ["refused", "failed"] {
+            let mut other = case.clone();
+            other["relations"][2]["check"]["outcome"] = json!(outcome);
+            assert!(!render(&other).contains("data-rgs-partial"));
+        }
         assert!(
             figure.contains(&format!("{}</svg>", icons::ARROWS_HORIZONTAL.body))
                 && figure.contains(&format!("{}</svg>", icons::ARROW_RIGHT.body))

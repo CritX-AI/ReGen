@@ -141,9 +141,11 @@ and an artifact index with SHA-256 digests.
 
 ### Bind marks and records to the host page
 
-Outcome colors come from `--rgs-held`, `--rgs-refused`, `--rgs-failed` and
-`--rgs-unchecked`. Each outcome also has its own icon and word, so color is
-never the only cue. Reversibility and kind marks stay in ink.
+Held checks use `--rgs-held` unless the step carried fewer units than it
+measured (`covered < total`). These steps use `--rgs-partial` and retain the
+Held checkmark and the `covered/total` count. The other outcomes use
+`--rgs-refused`, `--rgs-failed` and `--rgs-unchecked`. Each outcome has its
+own icon and word. Reversibility and kind marks stay in ink.
 
 `regen_render::icons` holds the marks: twenty-one unchanged Carbon Design System
 icons, ten of them for the diagram reader's controls, with `Icon::svg` for inline markup and `Icon::placed` for use inside

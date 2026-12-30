@@ -49,7 +49,8 @@
     color: var(--ink);
   }
   .regen-showcase {
-    --rgs-held: var(--cobalt);
+    --rgs-held: light-dark(#2e8b62, #67cfa7);
+    --rgs-partial: var(--cobalt);
     --rgs-refused: var(--oxide);
     --rgs-failed: light-dark(#b42318, #ff6b6b);
     --rgs-caution: var(--oxide);

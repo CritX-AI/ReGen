@@ -1023,7 +1023,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         const {step:s,layer:f,x,y,w,h}=n,share=s&&stepShare(s);
         const title=f?`${f.label}, ${summary(f)}`:[s.label,brief(s),share&&`${share.value} of ${share.of} ${share.unit}`].filter(Boolean).join(', ');
         const b=action(title,()=>enter(n),{title,class:f?'rgx-file':'rgx-joint','data-layer':f?.id,'data-step':s?.id,
-          'data-rgs-outcome':s?.outcome,style:`left:${x-w/2}px;top:${y-h/2}px;width:${w}px;height:${h}px`},
+          'data-rgs-outcome':s?.outcome,'data-rgs-partial':s?.outcome==='held'&&share&&share.value<share.of,
+          style:`left:${x-w/2}px;top:${y-h/2}px;width:${w}px;height:${h}px`},
           el('strong',{},labelOf(n)),f&&f.total!=null?el('small',{},short(f.total,'element')):share?el('small',{},`${share.value}/${share.of}`):null);
         b.addEventListener('focus',()=>{if(n!==active)selectNode(n,false)});
         surface.append(b);slots.set(n,b);

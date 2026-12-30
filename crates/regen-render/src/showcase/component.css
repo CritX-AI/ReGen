@@ -25,11 +25,12 @@
 /* Outcome colors are reserved for check outcomes. Hosts may override them, and
  * --rgs-unchecked or any --rgs-*-tint, on :root or on .regen-showcase. Every
  * other color resolves through the --rgd-* set except the metric key's Oxide. */
-:root{--rgs-held:#2e8b62;--rgs-refused:#365fba;--rgs-failed:#9b1c3f;--rgs-caution:#a9513a}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-rgd-appearance="light"]){--rgs-held:#67cfa7;--rgs-refused:#739ff5;--rgs-failed:#e57389;--rgs-caution:#e78f78}}
-:root[data-theme="dark"],:root[data-rgd-appearance="dark"]{--rgs-held:#67cfa7;--rgs-refused:#739ff5;--rgs-failed:#e57389;--rgs-caution:#e78f78}
+:root{--rgs-held:#2e8b62;--rgs-partial:#365fba;--rgs-refused:#aa4400;--rgs-failed:#9b1c3f;--rgs-caution:#a9513a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-rgd-appearance="light"]){--rgs-held:#67cfa7;--rgs-partial:#739ff5;--rgs-refused:#f0944d;--rgs-failed:#e57389;--rgs-caution:#e78f78}}
+:root[data-theme="dark"],:root[data-rgd-appearance="dark"]{--rgs-held:#67cfa7;--rgs-partial:#739ff5;--rgs-refused:#f0944d;--rgs-failed:#e57389;--rgs-caution:#e78f78}
 .regen-showcase{--rgs-ink:var(--rgd-ink,currentColor);--rgs-muted:var(--rgd-muted,currentColor);--rgs-rule:var(--rgd-rule,#c1bcc9);--rgs-line:var(--rgd-rule-solid,#7f748b);--rgs-paper:var(--rgd-paper,transparent);--rgs-plane:var(--rgd-surface,var(--rgd-paper-2,transparent));--rgs-focus:var(--rgd-accent,currentColor);--rgs-tone:var(--rgs-unchecked,var(--rgd-soft,#60576f));--rgs-tone-tint:transparent;container:rgs / inline-size;margin-block:2.5rem;min-width:0;max-width:100%;color:inherit}
 .regen-showcase [data-rgs-outcome="held"]{--rgs-tone:var(--rgs-held);--rgs-tone-tint:var(--rgs-held-tint,color-mix(in srgb,var(--rgs-held) 12%,var(--rgs-plane)))}
+.regen-showcase [data-rgs-outcome="held"][data-rgs-partial]{--rgs-tone:var(--rgs-partial);--rgs-tone-tint:var(--rgs-partial-tint,color-mix(in srgb,var(--rgs-partial) 12%,var(--rgs-plane)))}
 .regen-showcase [data-rgs-outcome="refused"]{--rgs-tone:var(--rgs-refused);--rgs-tone-tint:var(--rgs-refused-tint,color-mix(in srgb,var(--rgs-refused) 12%,var(--rgs-plane)))}
 .regen-showcase [data-rgs-outcome="failed"]{--rgs-tone:var(--rgs-failed);--rgs-tone-tint:var(--rgs-failed-tint,color-mix(in srgb,var(--rgs-failed) 12%,var(--rgs-plane)))}
 .regen-showcase [data-rgs-outcome="unchecked"]{--rgs-tone:var(--rgs-unchecked,var(--rgd-soft,#60576f));--rgs-tone-tint:var(--rgs-unchecked-tint,transparent)}
@@ -354,7 +355,7 @@
 .regen-showcase .rgx-evidence,.regen-showcase button.rgx-evidence,.regen-showcase .rgx-dialog button.rgx-evidence{display:inline-grid;grid-template-columns:repeat(3,1.5rem);place-items:center;vertical-align:middle;min-height:2rem;padding:0;border:1px solid transparent;border-radius:3px}
 .rgx-evidence>span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 @media (forced-colors:active){
- .regen-showcase [data-rgs-outcome]{--rgs-tone:CanvasText;--rgs-tone-tint:Canvas}
+ .regen-showcase [data-rgs-outcome],.regen-showcase [data-rgs-outcome][data-rgs-partial]{--rgs-tone:CanvasText;--rgs-tone-tint:Canvas}
  .regen-showcase [data-rgx-sign]{stroke:CanvasText}
  .rgs-over{border:2px solid CanvasText;box-shadow:none;background:Canvas;color:CanvasText}.rgs-over-bar{background:Canvas}
  .rgs-chip rect,.rgs-model>rect,.rgs-row,.rgs-pill{fill:Canvas;stroke:CanvasText}.rgs-run{stroke:CanvasText}.rgs-tip{fill:CanvasText;stroke:CanvasText}.rgs-map text,.rgs-svg text,.rgs-icon,.rgs-glyph,.rgs-kind{fill:CanvasText}.rgs-verb>rect:first-child{fill:Canvas}
