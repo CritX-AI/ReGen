@@ -111,6 +111,17 @@ def main : IO Unit := do
     let f := Release22.compact d
     unless Release22.checked t j f t do throw (IO.userError "codec disagreement")
     IO.println s!"codec\t{j}\t{t}\t{f}"
+  -- Both conversions and the page are valid in isolation. Keep each complete
+  -- document tuple together when testing its agreement with the same page.
+  let bits := flags 1 1
+  unless Machine.page 2 Machine.case975 1 1 bits do throw (IO.userError "invalid threshold page")
+  for d in [Codec.sample, Codec.rounded] do
+    let j := Codec.json d
+    let t := Codec.toml d
+    let f := Release22.compact d
+    unless Release22.checked t j f t do throw (IO.userError "invalid threshold document")
+    let accepted := Release22.thresholdPage Machine.case975 1 1 bits t j f t
+    IO.println s!"thresholdPage\t{j}\t{accepted}"
   let pending := Stack.blocked [Stack.portable] Stack.inventory [.launch .image]
   let some names := pending.mapM needName | throw (IO.userError "unknown stack demand")
   IO.println ("stack\t" ++ String.intercalate "\t" names)

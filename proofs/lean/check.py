@@ -66,7 +66,7 @@ def models():
     vectors = lake('env', 'lean', '--run', 'Observe.lean')
     rows = [line.split('\t') for line in vectors.splitlines()]
     require(Counter(row[0] for row in rows) == {'math': 778, 'refuse': 215, 'codec': 48, 'tsv': 48,
-                                               'launch': 6, 'stack': 1, 'startup': 1},
+                                               'launch': 6, 'stack': 1, 'startup': 1, 'thresholdPage': 2},
             'incomplete model panel')
     require(len(set(map(tuple, rows))) == len(rows), 'duplicate model vector')
     return rows, {'lean': version, 'modules_replayed': len(modules), 'release_theorems': names,
@@ -82,6 +82,7 @@ def arithmetic(work, cli, rows):
     end = '</body></html>'
     operators = ('==', '!=', '<', '<=', '>', '>=')
     comparisons = 0
+    threshold_pages = []
     for mode in ('json', 'literal'):
         for pos in range(0, len(rows), 8):
             data, body, expected = {}, [], []
@@ -110,7 +111,15 @@ def arithmetic(work, cli, rows):
             cli('render', '--template', 'page.html', '--input', 'data.json', '--output', out)
             actual = (work / out / 'index.html').read_bytes()
             require(actual == (start + ''.join(expected) + end).encode(), f'{mode} arithmetic differs in batch at {pos}')
-    return comparisons
+            paragraphs = re.findall(rb'<p>(-?[0-9]+) ([01]+)</p>', actual)
+            for i, row in enumerate(rows[pos:pos + 8]):
+                if row[1:4] == ['9223372036854775809', '+', '-9223372036854775808']:
+                    shown, flags = paragraphs[i]
+                    # The middle six decisions use cut 1 in Machine.case975.
+                    require(row[6] == '1:100101' and flags[6:12] == b'100101', 'wrong threshold decisions')
+                    threshold_pages.append(int(shown))
+    require(threshold_pages == [1, 1], 'missing threshold rendering')
+    return comparisons, threshold_pages[0]
 
 
 def arithmetic_boundaries(work, cli, rows):
@@ -156,6 +165,23 @@ def codec(work, cli, row, index):
             and record['relation']['verdict'] == 'pass' and record['relation']['selected'] == 'toml-values'
             and record['forward_output']['sha256'] == sha256(compact).hexdigest()
             and record['reconstructed_output']['sha256'] == sha256(target).hexdigest(), f'wrong binding at {index}')
+    return source, (work / out / 'result.toml').read_bytes()
+
+
+def threshold_page(rows, shown, documents):
+    # Each entry survived the full CLI conversion, round trip and byte checks.
+    # Swap the whole document, leaving the correctly rendered page unchanged.
+    outcomes = []
+    for _, wire, verdict in (row for row in rows if row[0] == 'thresholdPage'):
+        source = bytes(json.loads(wire))
+        document = tomllib.loads(documents[source].decode('utf-8'))
+        threshold = document['threshold']
+        require(type(threshold) is int and document == json.loads(source), 'wrong threshold document')
+        agrees = threshold == shown
+        require(verdict == json.dumps(agrees), 'CLI composition differs from Lean thresholdPage')
+        outcomes.append((threshold, agrees))
+    require(outcomes == [(1, True), (0, False)], 'thresholdPage must reject the other valid document')
+    return {'matched': outcomes[0][1], 'mismatched': outcomes[1][1]}
 
 
 def tables(work, cli, rows):
@@ -302,10 +328,10 @@ def main():
         caps = json.loads(cli('capabilities'))
         require(caps['package_sha256'] == fingerprint and caps['version'] == '2.2.0' and
                 {'site','toml','csv','tsv','workload'} <= set(caps['features']), 'select the 2.2 CLI with site, toml, csv, tsv and workload')
-        comparisons = arithmetic(work, cli, [r for r in rows if r[0] == 'math'])
+        comparisons, shown = arithmetic(work, cli, [r for r in rows if r[0] == 'math'])
         refusals = arithmetic_boundaries(work, cli, [r for r in rows if r[0] == 'refuse'])
-        for i, row in enumerate(r for r in rows if r[0] == 'codec'):
-            codec(work, cli, row, i)
+        documents = dict(codec(work, cli, row, i) for i, row in enumerate(r for r in rows if r[0] == 'codec'))
+        composition = threshold_page(rows, shown, documents)
         tabular = tables(work, cli, rows)
         pending = launches(work, cli, rows)
         schedule = startup(work, cli, next(r for r in rows if r[0] == 'startup'))
@@ -314,7 +340,7 @@ def main():
                    system=platform.system(), machine=platform.machine(), arithmetic={'json':778, 'literal':778},
                    comparison_decisions=comparisons, arithmetic_refusals=refusals, codec_pairs=48, directed_launches=6,
                    changed_candidates_blocked=6, stack_routes_blocked=2, mandatory_unresolved=pending,
-                   tsv=tabular, startup=schedule,
+                   tsv=tabular, startup=schedule, threshold_page=composition,
                    scope='model replay and finite executable agreement; no operational or release authority')
     print(json.dumps(receipt, sort_keys=True))
 
