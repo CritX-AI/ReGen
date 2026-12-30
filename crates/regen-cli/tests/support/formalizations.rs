@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: Apache-2.0
+use super::{Directory, Output, Value, json, success};
+
+const LEAN: &str = "source:line\tkind\tdeclaration\tresult\taxioms\nModel/Bound.lean:12\ttheorem\tBounds.narrow\tchecked\tpropext\n";
+const KANI: &str = "workspace\tjob\tharness\tproperty\tdomain\tunwind\tcovers_satisfied\tresult\nkani\tbudget\tkernel::proof::bounded\tNarrowing preserves bounds.\tu8\t5\t2\tproved\nwire-root\tbudget-root\tkernel::proof::bounded\tNarrowing preserves bounds.\tu8\t5\t2\tproved\n";
+const AGREEMENT: &str =
+    "kind\tcases\tdisagreements\tenumerated_domain\nbudget\t256\t0\tu8 values\n";
+
+fn fixture() -> (Directory, Value) {
+    let dir = Directory::new();
+    dir.write("lean.tsv", LEAN.as_bytes());
+    dir.write("kani.tsv", KANI.as_bytes());
+    dir.write("agreement.tsv", AGREEMENT.as_bytes());
+    dir.write("case.json",br#"{"format":"critx.assurance-case/2","nodes":[
+        {"id":"G1"},{"id":"Sn1","evidence":{"path":"kernel.rs"}},{"id":"C1","cites":[{"path":"kernel.rs"}]}],
+        "links":[{"kind":"supported_by","from":"G1","to":"Sn1"},{"kind":"in_context_of","from":"G1","to":"C1"}]}"#);
+    dir.write("requirements.md","### FND-01 — Bounds\n\n| ID | Shall | Acceptance | Strength |\n| --- | --- | --- | --- |\n| FND-01 | Bound the value. | All values. | V4 |\n| FND-02 | Compare. | All pairs. | V3 |\n".as_bytes());
+    dir.write(
+        "kernel.rs",
+        br##"//! Implements: FND-01
+//! Lean: Model.Bound
+//! Modelled: Unsigned values.
+//! Not modelled: Timing.
+// Narrowing cannot increase the ceiling.
+/// Verifies: FND-01
+#[kani::proof]
+#[kani::unwind(5)]
+fn bounded() {
+    // kani::cover!(false);
+    let _ = r#" } kani::cover!(false); "#;
+    if true { kani::cover!(true); }
+    kani::cover!(false);
+}
+/// The empty input stays empty.
+#[kani::proof]
+fn empty() {}
+"##,
+    );
+    dir.write("tests.rs",b"/// Compare the finite tables.\n/// Verifies: FND-02\n#[test]\nfn compare() {}\n#[test]\nfn other() {}\n");
+    dir.write(
+        "Bound.lean",
+        r#"/- Upper bounds.
+
+Modelled: Unsigned values.
+Not modelled: Timing.
+-/
+import Std
+namespace Bounds
+/-- The ceiling. -/
+structure Bound where
+  val : Nat
+/-- Reducing a bound preserves admission. -/
+theorem narrow (x y : Nat)
+    (h : x ≤ y) :
+    x ≤ y ∧ x ≠ y → x < y := by
+  omega
+/-- The two branches agree. -/
+theorem same (x : Nat) :
+    let b := { val := x : Bound }
+    (match b.val with | 0 => 0 | n => n) = x := by
+  cases x <;> rfl
+end Bounds
+"#
+        .as_bytes(),
+    );
+    let spec = json!({
+        "format":"regen.formalization-spec/1","id":"bounds","title":"Bounds",
+        "lean_tsv":"lean.tsv","kani_tsv":"kani.tsv","agreement_tsv":"agreement.tsv",
+        "requirements_md":"requirements.md","assurance_case_json":"case.json",
+        "source_links":{"kernel.rs":"kernel.md"},
+        "units":[
+            {"id":"FM-01","title":"Upper bounds and narrow limits","layer":"Kernel","summary":"A bound limits admission.",
+             "lean_modules":["Bound.lean"],"rust_sources":[{"path":"kernel.rs","kani_prefixes":["kernel::"]}],
+             "invariants_math":[r"\forall x \in \mathbb{N}, x \le x"],"requirements":["FND-01"],
+             "composes_with":[{"to":"FM-02","label":"unsigned ceiling","rationale":"Bounds the enumeration."}]},
+            {"id":"FM-02","title":"Agreement","layer":"Tests","summary":"Both implementations use the same domain.",
+             "agreement_kinds":["budget"],"rust_sources":[{"path":"tests.rs","agreement_tests":["*"]}]}
+        ]
+    });
+    dir.write("spec.json", spec.to_string().as_bytes());
+    (dir, spec)
+}
+
+fn run(dir: &Directory) -> Output {
+    dir.run(
+        "formalizations",
+        &[
+            "--root",
+            ".",
+            "--spec",
+            "spec.json",
+            "--output",
+            "out",
+            "--format",
+            "json",
+        ],
+    )
+}
+
+#[test]
+fn formalizations_join_declarations_workspace_verdicts_and_trace_links()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (dir, _) = fixture();
+    let report = success(run(&dir));
+    assert_eq!(
+        report.pointer("/summary").ok_or("missing /summary")?,
+        &json!({"units":2,"lean_theorems":2,"conformance_cases":256,"kani_harnesses":2,"kani_selections":2,"agreement_suites":2})
+    );
+    let outputs = dir.files("out");
+    let file = |name: &str| outputs.get(name).ok_or("missing formalization output");
+    let data: Value = serde_json::from_slice(file("formalizations-data.json")?)?;
+    assert_eq!(
+        data.pointer("/format").ok_or("missing /format")?,
+        "regen.formalizations/1"
+    );
+    assert_eq!(
+        data.pointer("/summary").ok_or("missing /summary")?,
+        report.pointer("/summary").ok_or("missing /summary")?
+    );
+    let unit = data.pointer("/units/0").ok_or("missing /units/0")?;
+    assert_eq!(
+        unit.pointer("/gsn_nodes").ok_or("missing /gsn_nodes")?,
+        &json!(["C1", "G1", "Sn1"])
+    );
+    assert_eq!(
+        unit.pointer("/traced_requirements/FND-01/title")
+            .ok_or("missing /traced_requirements/FND-01/title")?,
+        "Bounds"
+    );
+    assert_eq!(
+        unit.pointer("/traced_requirements/FND-01/strength")
+            .ok_or("missing /traced_requirements/FND-01/strength")?,
+        "V4"
+    );
+    let lean = unit.pointer("/lean/0").ok_or("missing /lean/0")?;
+    assert_eq!(
+        lean.pointer("/summary").ok_or("missing /summary")?,
+        "Upper bounds."
+    );
+    assert_eq!(
+        lean.pointer("/imports").ok_or("missing /imports")?,
+        &json!(["Std"])
+    );
+    assert_eq!(
+        lean.pointer("/namespaces").ok_or("missing /namespaces")?,
+        &json!(["Bounds"])
+    );
+    assert_eq!(
+        lean.pointer("/declarations/0/meaning")
+            .ok_or("missing /declarations/0/meaning")?,
+        "The ceiling."
+    );
+    assert_eq!(
+        lean.pointer("/declarations/1/evidence/axioms")
+            .ok_or("missing /declarations/1/evidence/axioms")?,
+        "propext"
+    );
+    assert_eq!(
+        lean.pointer("/declarations/1/proposition_math")
+            .ok_or("missing /declarations/1/proposition_math")?,
+        r"(x \le y) \implies x \le y \land x \neq y \implies x < y"
+    );
+    let complex = lean
+        .pointer("/declarations/2/proposition_math")
+        .ok_or("missing /declarations/2/proposition_math")?
+        .as_str()
+        .ok_or("missing math")?;
+    assert!(!complex.contains('|') && complex.contains(r"\mid") && complex.contains(r"\{"));
+    regen_render::mathml::render_inline(complex)?;
+    let h = unit
+        .pointer("/rust/0/harnesses/0")
+        .ok_or("missing /rust/0/harnesses/0")?;
+    assert_eq!(
+        h.pointer("/doc").ok_or("missing /doc")?,
+        "Narrowing cannot increase the ceiling."
+    );
+    assert_eq!(
+        h.pointer("/cover_invocations")
+            .ok_or("missing /cover_invocations")?,
+        2
+    );
+    assert_eq!(
+        h.pointer("/satisfied_covers")
+            .ok_or("missing /satisfied_covers")?,
+        4
+    );
+    assert_eq!(h.pointer("/unwind").ok_or("missing /unwind")?, 5);
+    assert_eq!(
+        h.pointer("/verifies").ok_or("missing /verifies")?,
+        &json!(["FND-01"])
+    );
+    assert_eq!(
+        data.pointer("/units/1/rust/0/tests/0/line")
+            .ok_or("missing /units/1/rust/0/tests/0/line")?,
+        4
+    );
+    assert_eq!(
+        data.pointer("/units/1/traced_requirements/FND-02/shall")
+            .ok_or("missing /units/1/traced_requirements/FND-02/shall")?,
+        "Compare."
+    );
+    let book = file("composition.diagram.json")?;
+    let parsed = regen_render::diagram::decode(
+        book,
+        &regen_core::contracts::Limits::bounded(),
+        &regen_core::NeverCancel,
+    )?;
+    assert!(!parsed.is_interactive());
+    assert_eq!(parsed.id, "bounds-composition");
+    let md = std::str::from_utf8(file("formalizations.md")?)?;
+    assert!(md.contains(std::str::from_utf8(book)?));
+    assert!(md.contains("<details>\n<summary>Verified properties"));
+    assert!(md.contains("kani, wire-root | 4 | proved") && md.contains("(kernel.md)"));
+    assert!(
+        md.contains("The empty input stays empty.") && md.contains("Compare the finite tables.")
+    );
+    assert_eq!(md.matches("Unsigned values.").count(), 1);
+    assert!(md.contains(r"$$\forall x \in \mathbb{N}, x \le x$$"));
+    assert_eq!(success(run(&dir)), report);
+    assert_eq!(dir.files("out"), outputs);
+    Ok(())
+}
+
+fn refused(dir: &Directory, reason: &str) {
+    let output = run(dir);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let message = String::from_utf8_lossy(&output.stdout);
+    assert!(message.contains(reason), "{message}");
+}
+
+#[test]
+fn formalizations_refuse_unclaimed_rows_before_installing() {
+    let (dir, _) = fixture();
+    success(run(&dir));
+    let retained = dir.files("out");
+    for (name, original, extra, reason) in [
+        (
+            "lean.tsv",
+            LEAN,
+            "Other.lean:4\ttheorem\tmissing\tchecked\tNone\n",
+            "unclaimed Lean theorem missing",
+        ),
+        (
+            "kani.tsv",
+            KANI,
+            "kani\tother\tother::check\tProperty\tu8\t3\t0\tproved\n",
+            "unclaimed Kani harness other::check",
+        ),
+        (
+            "agreement.tsv",
+            AGREEMENT,
+            "new\t1\t0\tbool\n",
+            "unclaimed agreement kind new",
+        ),
+        (
+            "agreement.tsv",
+            AGREEMENT,
+            "bad\t1\t1\tbool\n",
+            "resolve 1 disagreements",
+        ),
+    ] {
+        dir.write(name, format!("{original}{extra}").as_bytes());
+        refused(&dir, reason);
+        assert_eq!(dir.files("out"), retained);
+        dir.write(name, original.as_bytes());
+    }
+}
+
+#[test]
+fn formalizations_refuse_malformed_inputs() -> Result<(), Box<dyn std::error::Error>> {
+    let (dir, spec) = fixture();
+    for (key, value, reason) in [
+        (
+            "invariants_math",
+            json!([r"\unknown{a}"]),
+            "unsupported math token",
+        ),
+        (
+            "requirements",
+            json!(["FND-99"]),
+            "declare requirement FND-99",
+        ),
+        (
+            "composes_with",
+            json!([{"to":"FM-03","label":"limit","rationale":"Shared bound."}]),
+            "declare the target FM-03",
+        ),
+        ("lean_modules", json!(["../Bound.lean"]), "root-relative"),
+        ("extra", json!(42), "unknown field"),
+        ("id", json!("FM-02"), "ascending order"),
+    ] {
+        let mut bad = spec.clone();
+        bad.pointer_mut("/units/0")
+            .and_then(Value::as_object_mut)
+            .ok_or("missing unit")?
+            .insert(key.into(), value);
+        dir.write("spec.json", bad.to_string().as_bytes());
+        refused(&dir, reason);
+    }
+    dir.write("spec.json", br#"{"source_links":{"x":"a","x":"b"}}"#);
+    refused(&dir, "duplicate");
+    assert!(!dir.0.join("out").exists());
+    Ok(())
+}
+
+#[cfg(feature = "documentation")]
+#[test]
+fn formalizations_fragment_renders_in_a_guide() -> Result<(), Box<dyn std::error::Error>> {
+    let (dir, _) = fixture();
+    let spec = dir.0.join("spec.json");
+    let result = dir.run(
+        "formalizations",
+        &[
+            "--root",
+            ".",
+            "--spec",
+            spec.to_str().ok_or("spec path")?,
+            "--output",
+            "out",
+        ],
+    );
+    assert!(result.status.success(), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stdout).starts_with("Wrote out/formalizations.md"));
+    dir.write("regen.project.json",br#"{"format":"regen.project/2","kind":"guide","config":"pages.json","resources":{},"input":null,"template":"agents.txt","output":"guide"}"#);
+    dir.write("pages.json",br#"{"format":"regen.guide-selection/1","pages":[
+        {"source":"index.md","title":"Bounds","slug":"","id":"bounds"},
+        {"source":"kernel.md","title":"Kernel","slug":"kernel","id":"kernel"}],
+        "supplementary_roots":[],"excluded_components":[],"includes":{"properties":{"source":"out/formalizations.md"}}}"#);
+    dir.write(
+        "index.md",
+        b"# Bounds\n\n~~~regen-include\nproperties\n~~~\n",
+    );
+    dir.write("kernel.md", b"# Kernel\n\nUse $x_i$.\n");
+    dir.write("agents.txt", b"Bounds on x_i\n");
+    let result = dir.run("run", &["--root", "."]);
+    assert!(result.status.success(), "{result:?}");
+    let html = std::fs::read_to_string(dir.0.join("guide/index.html"))?;
+    assert!(html.contains("rgd-static") && html.contains("guide-math-block"));
+    assert!(
+        html.contains("guide-disclosure")
+            && html.contains("<mo>⇒</mo>")
+            && html.contains("<mo>∣</mo>")
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.0.join("guide/agents/all.txt"))?.trim(),
+        "Bounds on x_i"
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn formalizations_refuse_symlink_sources() -> std::io::Result<()> {
+    let (dir, _) = fixture();
+    std::fs::rename(dir.0.join("kernel.rs"), dir.0.join("source.rs"))?;
+    std::os::unix::fs::symlink("source.rs", dir.0.join("kernel.rs"))?;
+    refused(&dir, "kernel.rs");
+    assert!(!dir.0.join("out").exists());
+    Ok(())
+}

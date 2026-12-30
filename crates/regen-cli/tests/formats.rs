@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #[path = "support/chains.rs"]
 mod chains;
+#[cfg(feature = "diagram")]
+#[path = "support/formalizations.rs"]
+mod formalizations;
 #[path = "support/portable.rs"]
 mod portable;
 use serde_json::{Value, json};
