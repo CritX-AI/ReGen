@@ -65,7 +65,8 @@ def models():
                 f'unexpected or unavailable axiom evidence for {name}')
     vectors = lake('env', 'lean', '--run', 'Observe.lean')
     rows = [line.split('\t') for line in vectors.splitlines()]
-    require(Counter(row[0] for row in rows) == {'math': 778, 'refuse': 215, 'codec': 48, 'launch': 6, 'stack': 1, 'startup': 1},
+    require(Counter(row[0] for row in rows) == {'math': 778, 'refuse': 215, 'codec': 48, 'tsv': 48,
+                                               'launch': 6, 'stack': 1, 'startup': 1},
             'incomplete model panel')
     require(len(set(map(tuple, rows))) == len(rows), 'duplicate model vector')
     return rows, {'lean': version, 'modules_replayed': len(modules), 'release_theorems': names,
@@ -155,6 +156,39 @@ def codec(work, cli, row, index):
             and record['relation']['verdict'] == 'pass' and record['relation']['selected'] == 'toml-values'
             and record['forward_output']['sha256'] == sha256(compact).hexdigest()
             and record['reconstructed_output']['sha256'] == sha256(target).hexdigest(), f'wrong binding at {index}')
+
+
+def tables(work, cli, rows):
+    # Pin the input population independently of both the model and the CLI.
+    def short(a, b):
+        return [a, b, *(x + b'\t' + y for x in (a, b) for y in (a, b))]
+    headers = short(b'a', b'b') + [b'\ta', b'b\t']
+    expected = {h + b'\n' + r + b'\n' for h in headers for r in short(b'0', b'x')}
+    outcomes = Counter()
+    for i, (_, wire, code, forward) in enumerate(r for r in rows if r[0] == 'tsv'):
+        source, target = bytes(json.loads(wire)), bytes(json.loads(forward))
+        require(source in expected, f'unexpected or repeated TSV input at {i}')
+        expected.remove(source)
+        outcomes[code] += 1
+        (work / 'input.tsv').write_bytes(source)
+        out = f'table-{i}'
+        flags = ('convert', '--from', 'tsv', '--to', 'csv', '--input', 'input.tsv',
+                 '--output', out, '--evidence', 'none', '--json')
+        if code != 'ok':
+            result = json.loads(cli(*flags, status=2))
+            require(not target and result['installation'] == 'not_attempted'
+                    and result['provider_diagnostics'][0]['diagnostics'][0]['code'] == code
+                    and not (work / out).exists(), f'wrong TSV refusal at {i}')
+            continue
+        cli(*flags)
+        require((work / out / 'result.csv').read_bytes() == target, f'wrong CSV at {i}')
+        back = f'table-back-{i}'
+        cli('convert', '--from', 'csv', '--to', 'tsv', '--input', f'{out}/result.csv',
+            '--output', back, '--evidence', 'none')
+        require((work / back / 'result.tsv').read_bytes() == source, f'wrong TSV at {i}')
+    require(not expected and outcomes == {'ok': 12, 'csv_width': 12, 'csv_empty_name': 12,
+                                          'csv_duplicate_name': 12}, 'incomplete TSV panel')
+    return outcomes
 
 
 def launch(work, cli, row, projection):
@@ -267,11 +301,12 @@ def main():
             return command.stdout
         caps = json.loads(cli('capabilities'))
         require(caps['package_sha256'] == fingerprint and caps['version'] == '2.2.0' and
-                {'site','toml','workload'} <= set(caps['features']), 'select the 2.2 CLI with site, toml and workload')
+                {'site','toml','csv','tsv','workload'} <= set(caps['features']), 'select the 2.2 CLI with site, toml, csv, tsv and workload')
         comparisons = arithmetic(work, cli, [r for r in rows if r[0] == 'math'])
         refusals = arithmetic_boundaries(work, cli, [r for r in rows if r[0] == 'refuse'])
         for i, row in enumerate(r for r in rows if r[0] == 'codec'):
             codec(work, cli, row, i)
+        tabular = tables(work, cli, rows)
         pending = launches(work, cli, rows)
         schedule = startup(work, cli, next(r for r in rows if r[0] == 'startup'))
     require(digest(binary) == fingerprint, 'the executable changed during the check')
@@ -279,7 +314,7 @@ def main():
                    system=platform.system(), machine=platform.machine(), arithmetic={'json':778, 'literal':778},
                    comparison_decisions=comparisons, arithmetic_refusals=refusals, codec_pairs=48, directed_launches=6,
                    changed_candidates_blocked=6, stack_routes_blocked=2, mandatory_unresolved=pending,
-                   startup=schedule,
+                   tsv=tabular, startup=schedule,
                    scope='model replay and finite executable agreement; no operational or release authority')
     print(json.dumps(receipt, sort_keys=True))
 

@@ -65,7 +65,30 @@ def emitPanel : IO Unit := do
 
 end Startup
 
+/-- All one- and two-field rows over two symbols, in both orders,
+    including repeated fields. Empty names are separate negative controls. -/
+def shortRows (a b : Codec.Bytes) : List (List Codec.Bytes) :=
+  [[a], [b], [a,a], [a,b], [b,a], [b,b]]
+
+def emitTables : IO Unit := do
+  let headers := shortRows (bytes "a") (bytes "b") ++ [[[], bytes "a"], [bytes "b", []]]
+  for h in headers do
+    for r in shortRows (bytes "0") (bytes "x") do
+      let t := [h, r]
+      let src := Release22.tableWire 9 t
+      if Release22.rectangular t then
+        let out := Release22.tableWire 44 t
+        unless src.foldr (Release22.tableStep 9) [] == t &&
+            out.foldr (Release22.tableStep 44) [] == t do
+          throw (IO.userError "table disagreement")
+        IO.println s!"tsv\t{src}\tok\t{out}"
+      else
+        let code := if h.any List.isEmpty then "csv_empty_name"
+          else if ¬ h.Nodup then "csv_duplicate_name" else "csv_width"
+        IO.println s!"tsv\t{src}\t{code}\t[]"
+
 def main : IO Unit := do
+  emitTables
   for a in boundary do
     for b in boundary do
       for (symbol,op) in [("+",Op.add),("-",.sub),("*",.mul),("/",.div),("%",.rem)] do

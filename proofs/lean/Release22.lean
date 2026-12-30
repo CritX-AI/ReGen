@@ -79,6 +79,96 @@ theorem cannot_repair_975 {s j f r bits} : thresholdPage Machine.case975 1 0 bit
   have bad : (0 : Int) = 1 := Machine.deterministic meaning good
   contradiction
 
+/-- Canonical unquoted cells shared by TSV and CSV. The alphabet
+    excludes both delimiters, quotes, control bytes and the UTF-8 BOM. -/
+def plainCell (x : Bytes) : Bool :=
+  decide (x ≠ [] ∧ x.length ≤ 1048576) &&
+    x.all fun b => decide (32 ≤ b ∧ b ≤ 126 ∧ b ≠ 34 ∧ b ≠ 44)
+
+def rectangular : List (List Bytes) → Bool
+  | [] => false
+  | h :: rows => decide (h ≠ [] ∧ h.length ≤ 4096 ∧ h.Nodup) &&
+      (h :: rows).all fun row => decide (row.length = h.length) && row.all plainCell
+
+def tableLine (sep : Nat) : List Bytes → Bytes
+  | [] => []
+  | x :: xs => x ++ (if xs.isEmpty then [10] else sep :: tableLine sep xs)
+
+def tableWire (sep : Nat) (t : List (List Bytes)) : Bytes := t.flatMap (tableLine sep)
+
+/-- Read from the right. LF starts a row, a delimiter starts a field,
+    and each remaining byte belongs to the field on its right. -/
+def tableStep (sep b : Nat) (t : List (List Bytes)) : List (List Bytes) :=
+  if b = 10 then [[]] :: t else
+  match t with
+  | (x :: xs) :: rows =>
+    if b = sep then ([] :: x :: xs) :: rows else ((b :: x) :: xs) :: rows
+  | _ => []
+
+theorem plain_cell_read {sep : Nat} (d : sep = 9 ∨ sep = 44) {x : Bytes}
+    (ok : ∀ b ∈ x, 32 ≤ b ∧ b ≤ 126 ∧ b ≠ 34 ∧ b ≠ 44)
+    (xs : List Bytes) (rows : List (List Bytes)) :
+    x.foldr (tableStep sep) (([] :: xs) :: rows) = (x :: xs) :: rows := by
+  induction x with
+  | nil => rfl
+  | cons b x ih =>
+    have bounds := ok b (by simp)
+    have nl : b ≠ 10 := by omega
+    have delim : b ≠ sep := by omega
+    rw [List.foldr_cons, ih (fun c m => ok c (by simp [m]))]
+    simp [tableStep, nl, delim]
+
+theorem table_line_read {sep : Nat} (d : sep = 9 ∨ sep = 44)
+    {row : List Bytes} (nonempty : row ≠ []) (ok : row.all plainCell = true)
+    (rows : List (List Bytes)) :
+    (tableLine sep row).foldr (tableStep sep) rows = row :: rows := by
+  induction row with
+  | nil => contradiction
+  | cons x xs ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at ok
+    have cell := ok.1
+    simp only [plainCell, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at cell
+    rw [tableLine, List.foldr_append]
+    cases xs with
+    | nil =>
+      change x.foldr (tableStep sep) (tableStep sep 10 rows) = _
+      exact plain_cell_read d cell.2 [] rows
+    | cons y ys =>
+      have diff : sep ≠ 10 := by omega
+      simp only [List.isEmpty_cons, Bool.false_eq_true, if_false, List.foldr_cons,
+        ih (by simp) ok.2]
+      simp only [tableStep, diff, if_false, if_true]
+      exact plain_cell_read d cell.2 (y :: ys) rows
+
+theorem table_readback {sep : Nat} (d : sep = 9 ∨ sep = 44)
+    {t : List (List Bytes)} (ok : rectangular t = true) :
+    (tableWire sep t).foldr (tableStep sep) [] = t := by
+  have valid : ∀ row ∈ t, row ≠ [] ∧ row.all plainCell = true := by
+    cases t with
+    | nil => contradiction
+    | cons h rows =>
+      unfold rectangular at ok
+      rw [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
+      intro row m
+      have ⟨len, cells⟩ := Bool.and_eq_true _ _ |>.mp (ok.2 row m)
+      have same := of_decide_eq_true len
+      exact ⟨fun empty => ok.1.1 (List.length_eq_zero_iff.mp (by simpa [empty] using same.symm)), cells⟩
+  clear ok
+  induction t with
+  | nil => rfl
+  | cons row rest ih =>
+    have ⟨ne, cells⟩ := valid row (by simp)
+    rw [tableWire, List.flatMap_cons, List.foldr_append]
+    rw [show (rest.flatMap (tableLine sep)).foldr (tableStep sep) [] = rest from
+      ih (fun r m => valid r (by simp [m]))]
+    exact table_line_read d ne cells rest
+
+theorem tsv_injective {t u : List (List Bytes)} (a : rectangular t = true)
+    (b : rectangular u = true) (same : tableWire 9 t = tableWire 9 u) : t = u := by
+  have left := table_readback (.inl rfl) a
+  rw [same, table_readback (.inl rfl) b] at left
+  exact left.symm
+
 open Deploy
 
 /-- Combine the distinct endpoint rule with mandatory inventory obligations. -/
