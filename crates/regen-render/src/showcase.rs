@@ -1161,10 +1161,11 @@ fn route(
     }
     let mut start = vec![PAD];
     let mut position = PAD;
-    // Dense horizontal joins already reserve a separate track for every turn.
+    // At three or more chips per rank, leave room for the separate turn
+    // tracks by narrowing horizontal gaps. Keep sparse chains spread out.
     let (lead, trailing) = if down {
         (18.0, 24.0)
-    } else if depth >= 4 && used.len() >= 4 {
+    } else if depth >= 4 && count >= 3 * depth {
         (14.0, 22.0)
     } else {
         (32.0, 34.0)

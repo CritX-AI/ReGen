@@ -1835,6 +1835,7 @@ impl Adapter<'_> {
                     ResourceKind::Asset,
                     match media {
                         ty if ty.ends_with("+json") => "application/json",
+                        "application/sql" | "application/reqif+xml" | "text/x-rst" => "text/plain",
                         ty if matches!(
                             request.producer.as_str(),
                             "document-engine" | "deployment-review"

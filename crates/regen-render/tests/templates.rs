@@ -2893,7 +2893,8 @@ fn guide_and_skill_shells_load_the_diagram_skin_after_native_styles()
     let context = tera::Context::from_serialize(serde_json::json!({
         "shared": {},
         "page": {"title": "ReGen", "description": "Sample", "data": {
-            "format_matrix": "Matrix", "showcase": "", "assembly_links": []
+            "format_matrix": "Matrix", "showcase": "", "assembly_links": [],
+            "showcase_assets": "guide/assets/showcase/deployment-review"
         }}
     }))?;
     check_order(&tera::Tera::one_off(landing, &context, true)?, None)
