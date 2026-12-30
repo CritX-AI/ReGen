@@ -574,6 +574,7 @@ fn options() -> Options {
     Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_MATH
         | Options::ENABLE_GFM
 }
 fn markdown_events(
@@ -626,6 +627,33 @@ fn table_markdown(
 ) -> Result<(Cow<'_, str>, Vec<usize>)> {
     let mut probe = Cow::Borrowed(source);
     let mut pipes = Vec::new();
+    // Find math before GFM can discard part of a cell. Keep a same-width
+    // probe and restore the original expression after the table pass.
+    if source.contains('$') && source.contains('|') {
+        for item in markdown_events(source, limit, parser_options - Options::ENABLE_TABLES) {
+            let (Event::InlineMath(_) | Event::DisplayMath(_), span) = item? else {
+                continue;
+            };
+            let raw = source
+                .get(span.clone())
+                .ok_or_else(|| Error::missing("math source span"))?;
+            for (at, _) in raw.match_indices('|') {
+                if raw
+                    .split_at(at)
+                    .0
+                    .bytes()
+                    .rev()
+                    .take_while(|&b| b == b'\\')
+                    .count()
+                    .is_multiple_of(2)
+                {
+                    let pipe = span.start + at;
+                    probe.to_mut().replace_range(pipe..=pipe, ":");
+                    pipes.push(pipe);
+                }
+            }
+        }
+    }
     let mut start = 0;
     for (pipe, _) in source.match_indices('|') {
         let preceding = source.split_at(pipe).0.split_at(start).1;
@@ -645,6 +673,8 @@ fn table_markdown(
     }
     // The parser reports disjoint tables in source order. Copy a span only
     // when it contains a reference, never editing an unrelated prose run.
+    pipes.sort_unstable();
+    pipes.dedup();
     let mut candidates = pipes.into_iter().peekable();
     let mut copied = 0;
     let mut text = String::new();
@@ -797,7 +827,10 @@ fn page_description(
                     return Ok(text);
                 }
             }
-            Event::Text(value) | Event::Code(value) => {
+            Event::Text(value)
+            | Event::Code(value)
+            | Event::InlineMath(value)
+            | Event::DisplayMath(value) => {
                 if let Some(text) = &mut paragraph {
                     text.push_str(&value);
                 }
@@ -818,7 +851,10 @@ fn task_name(following: &[(Event<'_>, std::ops::Range<usize>)], checked: bool) -
     let mut text = String::new();
     for (event, _) in following {
         match event {
-            Event::Text(value) | Event::Code(value) => text.push_str(value),
+            Event::Text(value)
+            | Event::Code(value)
+            | Event::InlineMath(value)
+            | Event::DisplayMath(value) => text.push_str(value),
             // Raw inline HTML is shown as escaped text; comments are omitted.
             Event::InlineHtml(value) => {
                 if !value.trim_start().starts_with("<!--") {
@@ -1741,6 +1777,9 @@ impl Adapter<'_> {
                 };
                 match &mut event {
                     Event::InlineHtml(value) => *value = CowStr::Borrowed(raw()?),
+                    Event::InlineMath(value) | Event::DisplayMath(value) => {
+                        *value = CowStr::Borrowed(raw()?.trim_matches('$'));
+                    }
                     Event::Start(Tag::Link {
                         link_type: LinkType::Autolink,
                         dest_url,
@@ -1791,7 +1830,10 @@ impl Adapter<'_> {
                 for (event, _) in &events[index + 1..] {
                     match event {
                         Event::End(TagEnd::Heading(_)) => break,
-                        Event::Text(value) | Event::Code(value) => text.push_str(value),
+                        Event::Text(value)
+                        | Event::Code(value)
+                        | Event::InlineMath(value)
+                        | Event::DisplayMath(value) => text.push_str(value),
                         Event::SoftBreak | Event::HardBreak => text.push(' '),
                         _ => (),
                     }
@@ -1853,9 +1895,27 @@ impl Adapter<'_> {
         let mut inserted: Vec<(usize, Value)> = Vec::new();
         let mut drawings = svg::plan(&events);
         let mut disclosures = disclosures::balanced(source, &events, self.limits.depth);
+        // A stand-alone display owns its block. Avoid invalid <p><div> nesting.
+        let display_wrappers: BTreeSet<_> = events
+            .windows(3)
+            .enumerate()
+            .filter_map(|(i, window)| {
+                matches!(
+                    window,
+                    [
+                        (Event::Start(Tag::Paragraph), _),
+                        (Event::DisplayMath(_), _),
+                        (Event::End(TagEnd::Paragraph), _)
+                    ]
+                )
+                .then_some([i, i + 2])
+            })
+            .flatten()
+            .collect();
+        let mut math_bytes = 0u64;
         let mut through = None;
         for (index, (event, range)) in events.into_iter().enumerate() {
-            if through.is_some_and(|end| index <= end) {
+            if display_wrappers.contains(&index) || through.is_some_and(|end| index <= end) {
                 continue;
             }
             let drawing = drawings.remove(&index);
@@ -1999,8 +2059,15 @@ impl Adapter<'_> {
                                     position,
                                 )
                                 .map_err(|mut error| {
-                                    error.message =
-                                        format!("regen-include {name}: {}", error.message);
+                                    error.message = format!(
+                                        "regen-include {name} ({}): {}",
+                                        include
+                                            .source
+                                            .as_deref()
+                                            .or(include.template.as_deref())
+                                            .unwrap_or(&name),
+                                        error.message
+                                    );
                                     error
                                 })?;
                             for rewrite in &mut self.rewrites[before..] {
@@ -2423,6 +2490,42 @@ impl Adapter<'_> {
                 {
                     raw.insert(output.len());
                     output.push(Event::Text(value));
+                }
+                Event::InlineMath(ref tex) | Event::DisplayMath(ref tex) => {
+                    let display = matches!(event, Event::DisplayMath(_));
+                    let html = if display {
+                        regen_render::mathml::render_display(tex)
+                    } else {
+                        regen_render::mathml::render_inline(tex)
+                    }
+                    .map_err(|error| {
+                        Error::invalid(
+                            "docs_math",
+                            format!(
+                                "{} bytes {}..{}: {error}",
+                                page.source, range.start, range.end
+                            ),
+                        )
+                        .at(range.start + if display { 2 } else { 1 } + error.offset)
+                    })?;
+                    // Preserve grouping and scripts in the plain-text search index.
+                    let html = html.replacen(
+                        "<math",
+                        &format!(r#"<math data-guide-tex="{}""#, attribute(tex)),
+                        1,
+                    );
+                    math_bytes = math_bytes.saturating_add(html.len() as u64);
+                    if math_bytes > self.root.inputs().ceilings(self.limits).normalized {
+                        return Err(Error::limit(
+                            "normalized documentation math; split the page",
+                        ));
+                    }
+                    mark(output.len(), range);
+                    output.push(if display {
+                        Event::Html(html.into())
+                    } else {
+                        Event::InlineHtml(html.into())
+                    });
                 }
                 Event::Html(value) | Event::InlineHtml(value) => {
                     // Source-owned comments have no visible content. Other raw HTML
@@ -4632,7 +4735,7 @@ fn run_memoised(
             }
         }
         let mut build_record = json!({"format":ADAPTER,"implementation":{"source":"crates/regen-cli/src/documentation.rs","sha256":sha256(include_bytes!("documentation.rs"))},
-            "markdown":{"parser":"pulldown-cmark 0.13.6","extensions":["tables","strikethrough","tasklists"],"raw_html":"comments omitted; balanced attribute-free details with plain summaries admitted; other raw HTML escaped",
+            "markdown":{"parser":"pulldown-cmark 0.13.6","extensions":["tables","strikethrough","tasklists","math"],"raw_html":"comments omitted; balanced attribute-free details with plain summaries admitted; other raw HTML escaped",
                 "task_lists":"disabled checkbox named by its item text, else by its state",
                 "tables":"scroll region named by the nearest preceding heading, else by ordinal; unique per page",
                 "attachments":"svg, png, jpg, jpeg, gif, webp, webm, mp4, vtt, json and pdf keep name and media type; other regular files are retained as .txt source text",
@@ -4838,6 +4941,13 @@ mod tests {
             limits: &limits,
         };
         let source = "# One\n\n# One\n\n| Key | Value |\n| --- | --- |\n| false | 0 |\n\n```rust\nlet x = false;\n```\n\n[Next](b.md#two)\n";
+        let page = pages.first().ok_or_else(|| Error::missing("test page"));
+        let error = page
+            .and_then(|page| adapter.markdown(page, "Use $x+\\bad$."))
+            .err();
+        assert!(error.is_some_and(|e| e.code == "docs_math"
+            && e.offset == Some(7)
+            && e.message.contains("docs/a.md bytes 4..12")));
         let (body, headings) = adapter.markdown(&pages[0], source).unwrap();
         let error = adapter
             .markdown(&pages[0], "# Guide\r\n\r\n[Next](b/index.html#two)\r\n")
@@ -5529,6 +5639,49 @@ mod tests {
                 "Build from source."
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn guide_math_in_prose_tables_disclosures_and_search() -> Result<()> {
+        let source = concat!(
+            "Use $x_i < y$ here.\n\n",
+            "<details>\n<summary>Properties</summary>\n\n",
+            "| Condition | Result |\n| --- | --- |\n| $|x| = 1$ | $x^2$ |\n\n",
+            "$$\\frac{a}{b}$$\n\n</details>\n",
+        );
+        let body = rendered(source);
+        assert!(
+            body.contains("<msub><mi>x</mi><mi>i</mi></msub><mo>&lt;</mo>"),
+            "{body}"
+        );
+        assert!(body.contains("<mo>|</mo><mi>x</mi><mo>|</mo>"), "{body}");
+        assert!(body.contains("<msup><mi>x</mi><mn>2</mn></msup>"));
+        assert!(body.contains(r#"<div class="guide-math-block"><math"#));
+        assert!(body.contains("<mfrac><mi>a</mi><mi>b</mi></mfrac>"));
+        assert!(!body.contains("<p><div"));
+        assert_eq!(
+            page_description(source, "", false, 1000)?,
+            "Use x_i < y here."
+        );
+        let mut index = search::Index::new(&Limits::bounded());
+        let page = Page {
+            id: "p".into(),
+            title: "Properties".into(),
+            source: "p.md".into(),
+            slug: "p".into(),
+            order: None,
+            description: None,
+            features: vec![],
+            assurance: vec![],
+        };
+        index.add(&page, None, &body, &Limits::bounded(), &NeverCancel)?;
+        let text = String::from_utf8_lossy(&index.finish()?).into_owned();
+        assert!(
+            text.contains(r"x_i \u003c y") && text.contains(r"\\frac{a}{b}"),
+            "{text}"
+        );
+        assert!(!text.contains("mfrac"));
         Ok(())
     }
 

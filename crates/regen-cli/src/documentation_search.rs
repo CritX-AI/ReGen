@@ -143,6 +143,14 @@ impl Passages {
                 }) {
                     return;
                 }
+                if local == "math"
+                    && let Some((_, _, tex)) = attributes
+                        .iter()
+                        .find(|(_, name, _)| name == "data-guide-tex")
+                {
+                    self.text.push_str(tex);
+                    return;
+                }
                 detail = attributes
                     .iter()
                     .any(|(_, name, _)| name == "data-detail-node" || name == "data-detail-edge");
