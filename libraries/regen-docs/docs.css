@@ -497,7 +497,14 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
    identity hues rest at its ends and the seam closes its lower edge. Only ink
    and half ink sit on glass. */
 .site-header { position: relative; justify-content: space-between; border-bottom: 0; }
-.site-header:not(.lead-plate) { position: sticky; inset-block-start: 0; z-index: 6; flex-wrap: nowrap; gap: .5rem .75rem; min-block-size: var(--header-block); padding-block: .375rem; isolation: isolate; }
+.site-header:not(.lead-plate) {
+  --header-ctl-size: 2.5rem;
+  position: sticky; inset-block-start: 0; z-index: 6; flex-wrap: nowrap; gap: .5rem .75rem;
+  min-block-size: var(--header-block); padding-block: .375rem; isolation: isolate;
+}
+@media (max-width: 54rem), (pointer: coarse) {
+  .site-header:not(.lead-plate) { --header-ctl-size: var(--cx-target); }
+}
 .site-header:not(.lead-plate)::before {
   content: ""; position: absolute; z-index: -1; inset-block: 0; inset-inline: calc(50% - 50vw); pointer-events: none;
   background:
@@ -534,13 +541,29 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
 :root[data-theme="light"] .corporate-mark .brand-silver { display: none; }
 :root[data-theme="light"] .corporate-mark .brand-paper { display: block; }
 
+.cx-ui .site-header:not(.lead-plate) :is(.guide-search .input, .reading-options > summary.btn, .btn.repository-link) {
+  min-block-size: var(--header-ctl-size); block-size: var(--header-ctl-size);
+}
+.cx-ui .site-header:not(.lead-plate) :is(.reading-options > summary.btn, .btn.repository-link) {
+  border: 1px solid var(--line); border-radius: var(--radius-control);
+  background-color: color-mix(in srgb, var(--surface) 68%, transparent); color: var(--half-ink);
+}
+.cx-ui .site-header:not(.lead-plate) :is(.reading-options > summary.btn, .btn.repository-link):is(:hover, :focus-visible),
+.cx-ui .site-header:not(.lead-plate) .reading-options[open] > summary.btn {
+  border-color: var(--line-strong); background-color: var(--raised); color: var(--ink);
+}
+.cx-ui .site-header:not(.lead-plate) .btn.repository-link {
+  inline-size: var(--header-ctl-size); min-inline-size: var(--header-ctl-size); padding: 0;
+  aspect-ratio: 1; display: inline-grid; place-items: center;
+}
+
 /* Keep search feedback in the header without moving the article or its outline. */
 .guide-search { flex: 0 1 17rem; min-inline-size: 7rem; margin: 0; }
 .search-field { position: relative; }
 .search-field > label { position: absolute; inset: 0 auto 0 .75rem; display: flex; align-items: center; pointer-events: none; color: var(--cx-muted-ink); --cx-art-size: 1rem; }
 .search-field > label > span, .site-header summary.btn > span:where(.site-header:not(.lead-plate) *) { overflow-wrap: normal; }
 .search-field > label > span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.cx-ui .guide-search .input { min-block-size: 2.75rem; padding: .375rem .75rem .375rem 2.25rem; background-color: color-mix(in srgb, var(--void) 55%, transparent); font-size: max(.9375rem, 16px); }
+.cx-ui .guide-search .input { padding: .375rem .75rem .375rem 2.25rem; background-color: color-mix(in srgb, var(--void) 55%, transparent); font-size: max(.9375rem, 16px); }
 .search-field:has(:placeholder-shown):not(:focus-within)::after { content: "/"; position: absolute; inset-block-start: 50%; inset-inline-end: .625rem; translate: 0 -50%; padding-inline: .375rem; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--cx-muted-ink); font: 400 var(--cx-code-tag)/1.25rem var(--cx-code); pointer-events: none; }
 #search-results {
   position: absolute; inset: calc(100% + .5rem) 0 auto auto; z-index: 5; width: min(100%, 40rem);
@@ -567,7 +590,7 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
 }
 
 /* Reading options open from the header row as one sheet of glass. */
-.cx-ui .site-header summary.btn { padding: .5rem .75rem; list-style: none; color: var(--half-ink); white-space: nowrap; }
+.cx-ui .site-header summary.btn { padding: .5rem; list-style: none; color: var(--half-ink); white-space: nowrap; }
 .site-header summary.btn::-webkit-details-marker { display: none; }
 .cx-ui .site-header details[open] > summary.btn { margin-bottom: 0; color: var(--ink); font-weight: 650; }
 .reading-options form, .docs-navigation > nav {
@@ -1113,6 +1136,7 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
     --tk-structure: #111; --tk-structure-ink: #111; --tk-value: #111; --tk-value-ink: #111; --tk-glue: #444; --tk-plain: #111; --tk-quiet: #222;
     font-size: 10.5pt;
   }
+  .cx-ui .site-header:not(.lead-plate) .btn.repository-link,
   .reading-options, .explorer-controls, .corporate-mark, .repository-link, .transform-field, .lead-plate::before, .code-tools, footer::before, footer::after,
   .docs-navigation, .guide-search, .page-contents, .page-tools:not(:has(.skill-kind)), .page-tools .resource-link, .page-tools .feature-tools, .source-note summary, .documentation-landing article > h2::after,
   .lead-stage::before, .cx-ui .motion-choice, .docs-layout > main::before, .explore-figure, .cx-ui .explore-title::after { display: none; }
