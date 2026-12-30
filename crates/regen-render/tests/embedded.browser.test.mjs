@@ -803,6 +803,10 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           return [x,y,document.elementFromPoint(x,y)?.closest('a')?.dataset.node];
         });
         const [x,y,node]=await target();assert.equal(node,'S1');
+        const destination=await view.evaluate(v=>v.closest('.rgd-view').querySelector('[data-detail-node="S1"] [data-rgd-child]').hash.slice(1));
+        const current=()=>view.evaluate(v=>v.closest('.rgd-view').id);
+        const original=await current();
+        assert.notEqual(destination,original);
         // A middle press on the canvas claims subsequent native touch without selecting the link.
         await page.mouse.move(x,y);await page.mouse.down({button:'middle'});await page.mouse.up({button:'middle'});
         const camera=()=>view.evaluate(v=>[v.scrollLeft,v.scrollTop]);const before=await camera();
@@ -817,9 +821,10 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           await until(async()=>(await camera()).every((n,k)=>Math.abs(n-before[k]-step[k]*i)<=1),`${mode}: missing move ${i}`);
         }
         if(mode==='touch')await touch('touchEnd');else await page.mouse.up({button:mode});
+        assert.equal(await current(),original);
         assert.equal(await view.evaluate(v=>!!v.querySelector('[data-node="S1"][data-selected]')),false);
         const [tx,ty]=await target();if(mode==='touch'){await touch('touchStart',tx,ty);await touch('touchEnd')}else{await page.mouse.move(tx,ty);await page.mouse.down();await page.mouse.up()}
-        await until(()=>view.evaluate(v=>!!v.querySelector('[data-node="S1"][data-selected]')),'Unmoved press must open the strategy record');
+        await until(async()=>await current()===destination,'Unmoved press must enter the linked strategy');
       }}finally{await session.detach()}
     });
   });
@@ -871,7 +876,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
   });
   for(const width of [390,1440])await t.test(`${width}px camera targets stay in place`,async()=>{
     await withClosed(await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'}),async page=>{
-      for(const file of [resolve(paths[2],'../../adapters/index.html'),paths[1]]){
+      for(const file of [resolve(paths[2],'../../diagrams/index.html'),paths[1]]){
         await page.goto(pathToFileURL(file).href);
         const workspace=page.locator('.rgv-workspace').filter({visible:true}).first();
         await workspace.scrollIntoViewIfNeeded();await workspace.evaluate(cameraControlBoxes);
@@ -1388,7 +1393,8 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         ['top','left','height','width'].every(key=>Math.abs(split.panel[key]-split.viewport[key])<=1),
         `The scrolled level must fill the drawing slot: ${JSON.stringify(split)}`);
       await panel.evaluate(e=>{e.scrollTop=96;});
-      await control.press('Escape');
+      // Escape dismisses the step first. Exit full screen with the step still open.
+      await control.press('Enter');
       await released(page,control);
       assert.equal(await panel.evaluate(e=>e.scrollTop),96);
     });
@@ -1633,7 +1639,8 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         assert.equal(await first(host).count(),0); await capture('source'); await click('[data-rgd-action="return"]');
         assert.deepEqual(await position(),beforeSource,'Returning from source lost the camera');
         assert.ok(await first(more).evaluate(e=>e===document.activeElement));
-        await key(node,'Shift+Enter'); await click('[data-rgd-action="return"]');
+        await key('a[data-node="renderer"]','Shift+Enter');
+        await click('.rgd-location > .rgd-up:not([data-rgd-idle])');
         await click('.rgd-view-picker > summary');await click('.rgd-index a:not([aria-current])');
         await page.goto(`${pathToFileURL(resolve(file)).href}?layers`);
         await page.evaluate(()=>document.fonts.ready);

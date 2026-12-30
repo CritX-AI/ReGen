@@ -28,9 +28,14 @@ export async function caseLabels(page, url) {
       for(const row of frame.querySelectorAll('[data-case-node]')) rows.set(row.dataset.caseType+' '+row.dataset.caseStates,row);
       for(const row of rows.values()) {
         control('Outline'); row.querySelector('.rgd-case-row').click(); control('Diagram');
-        const view=frame.querySelector('.rgd-view:not([hidden])');
-        const node=[...view.querySelectorAll(`[data-node="${row.dataset.caseNode}"]`)].find(n=>n.getBoundingClientRect().width);
-        node.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+        const visible=()=>frame.querySelector('.rgd-view:not([hidden])');
+        const face=()=>[...visible().querySelectorAll(`[data-node="${row.dataset.caseNode}"]`)].find(n=>n.getBoundingClientRect().width);
+        const select=()=>face().dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+        const parent=visible();
+        select();
+        // A linked goal opens its own view. Inspect its face in that view.
+        if(parent.hidden)select();
+        const view=visible(),node=face();
         view.querySelector('.rgv-show-details:not([hidden])')?.click();
         const pairs=view.querySelectorAll('.rgd-focus-heading :is(.rgd-case-kind,.rgd-case-state)');
         if (!pairs.length) mismatches.push(row.dataset.caseNode+' missing heading');
