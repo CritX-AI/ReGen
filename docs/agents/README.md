@@ -14,12 +14,12 @@ Each of the five portable skills in [`skills/`](../../skills/regen-convert/SKILL
 | Skill | Load for |
 | --- | --- |
 | [`regen-convert`](../../skills/regen-convert/SKILL.md) | Convert, normalize, measure, trace; what a conversion loses; a requirement across formats |
-| [`regen-diagrams`](../../skills/regen-diagrams/SKILL.md) | Draw native diagrams, exchange Mermaid and PlantUML, and trace GSN cases |
+| [`regen-diagrams`](../../skills/regen-diagrams/SKILL.md) | Draw the gallery’s 24 native layouts, explore `bubble_graph` repository views, generate books at four depths, exchange Mermaid and PlantUML, and trace GSN cases |
 | [`regen-documentation`](../../skills/regen-documentation/SKILL.md) | Build sites, reports and Markdown guides; pair a preview with the browser and editor extensions |
 | [`regen-transformation-verification`](../../skills/regen-transformation-verification/SKILL.md) | Verify a transformation, chain, conformance, coverage, loss, round trip or consumer without overstating the evidence |
 | [`regen-adapter-engineering`](../../skills/regen-adapter-engineering/SKILL.md) | Implement or review a compiled provider or executable adapter and its measured loop |
 
-`regen mcp [--root DIR]` serves twelve read-only tools on standard input and output: `regen_capabilities`, `regen_convert`, `regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`, `regen_requirement_set`, `regen_map`, `regen_source_index`, and `regen_workload` (all enabled in the default build; add `--features workload` only with `--no-default-features`). See [MCP server and adapter loop](mcp.md) for registration, protocol revisions, arguments, limits and refusals, and [Commands, MCP tools and skills](interfaces.md) for examples through both interfaces.
+`regen mcp [--root DIR]` serves twelve read-only tools on standard input and output: `regen_capabilities`, `regen_convert`, `regen_edit`, `regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`, `regen_requirement_set`, `regen_map`, `regen_source_index`, and `regen_workload` (all enabled in the default build; add `--features workload` only with `--no-default-features`). See [MCP server and adapter loop](mcp.md) for registration, protocol revisions, arguments, limits and refusals, and [Commands, MCP tools and skills](interfaces.md) for examples through both interfaces.
 
 ## Load the machine-readable index
 
@@ -61,6 +61,9 @@ Use the index to locate a page or schema by digest. Use the capability record to
 | --- | --- | --- |
 | Convert, measure or trace documents as an agent | Skill [`regen-convert`](../../skills/regen-convert/SKILL.md) | [Transformation metrics](metrics.md) |
 | Convert formats, judge a conversion | [Format profiles and providers](formats.md) | [Evidence and authority](evidence.md) |
+| Edit selected spans and preserve all other bytes with `regen edit` or `regen_edit` | [Integration pipeline](../integration.md#build-an-import-and-export-pipeline) | [Surgical edits and reversal](cli.md#surgical-edits) |
+| Project Foundation 0.4.0 `critx.add-bundle/2` file bindings with `regen project` | [Export repository records](../formats.md#export-repository-records) | [ADD versions and binding rules](formats.md#critx-foundation) |
+| Derive a `critx-cert-policy/1` policy from a deployment, requirements, a plan or an assurance case | [Derive deterministic CritX CERT policies](../deployment-audit.md#derive-deterministic-critx-cert-policies) | [CERT profiles](formats.md#critx-cert) |
 | Convert requirements: ReqIF, Sphinx-Needs, `needs.json`, SysML v2 | [Requirements formats](formats.md#requirements-formats) | [Convert and check requirements](../requirements.md) |
 | Measure a conversion: coverage, fidelity, rules exercised | [Transformation metrics](metrics.md) | [Evidence and authority](evidence.md) |
 | Verify a transformation, round trip or coverage | Skill [`regen-transformation-verification`](../../skills/regen-transformation-verification/SKILL.md) | [Evidence and authority](evidence.md), [Assurance experiments](assurance.md) |
@@ -118,6 +121,11 @@ Use this directory when you know which contract you need.
 - [Glossaries and term help](glossary.md): `regen.glossary/1`, recognition rules, the guide option, the glossary page, the build record, the term component and its modes, the Rust interface.
 
 ### Workspace
+
+An application can use `regen-host` to persist model state and pass an exported JSON file to `regen-cli`. The CLI links the preview libraries directly and reads the export without linking the storage host.
+
+[![Artifact identities and input bytes reach the conversion, storage and preview crates. The CLI reads exported JSON and reports the preview URL.](../../assets/readme/crate-dataflow-light.svg#gh-light-mode-only)](../../assets/readme/crate-dataflow-light.svg)
+[![Artifact identities and input bytes reach the conversion, storage and preview crates. The CLI reads exported JSON and reports the preview URL.](../../assets/readme/crate-dataflow-dark.svg#gh-dark-mode-only)](../../assets/readme/crate-dataflow-dark.svg)
 
 - [Architecture and integration](architecture.md): core terms, package ownership, feature closure, integration order, state and authority rules.
 - [Crates and interfaces](crates.md): the workspace as a diagram with one view for each crate; what the `regen` executable links; each crate's interfaces, contracts, dependencies and tests.
