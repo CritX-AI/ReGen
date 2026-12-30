@@ -63,18 +63,23 @@ A demonstrated integrity, authorization, recovery or incorrect-output defect on 
 Use the pinned `leanprover/lean4:v4.33.0` toolchain with `lake`, `lean` and `leanchecker` available. From the repository root:
 
 ```sh
-cargo build --locked --release -p regen-cli
-python3 -B proofs/lean/check.py --regen target/release/regen
+cargo build --locked --offline --release -p regen-cli
+LEAN_NUM_THREADS=1 python3 -B proofs/lean/check.py --regen target/release/regen
 ```
+
+The command uses one Lean worker to limit peak memory during kernel replay. It checks the full module list.
 
 The 45 assessment modules in `proofs/lean/assessment` retain the bytes supplied in CritX Assessment NJ-26-06 (December 23, 2026), under Apache-2.0. Their manifest is `assessment.sha256`. The original standalone suite inventory digest is `e618fcf1b7d323d7e4217b844d55bb240fdbf818d605dd8f4430536cc644f090`. Historical examples include observations of incorrect results in 2.1.1. They are not results for this build.
 
 `Release22.lean` joins the two canonical document comparisons to the source expression and threshold, proves uniqueness of the forward bytes and separates directed projection from stack eligibility. The launch theorem covers a typed model. Its Quadlet text result requires the framing predicate. The stack argument derives mandatory obligations from present features, independent of the requested subset. The model never authorizes an operational deployment.
 
+The table model reads back canonical TSV and CSV and proves that distinct admitted tables have distinct TSV encodings. It requires a header with 1 to 4,096 distinct names and the same width on every row. Each cell contains 1 to 1,048,576 printable ASCII bytes, excluding commas and double quotes. The writer terminates every row with LF. Quoted cells and Unicode lie outside this theorem.
+
 `Observe.lean` emits predictions before the driver starts the CLI. The driver checks the source inventory, rebuilds and replays the modules, checks the new theorems for extra axioms and compares the executable’s outputs with the predictions.
 
 - For each of 778 exact integral results, render JSON operands and literals. Compare all six decisions at the result and each adjacent representable integer. Lean also predicts 215 refusals for overflow and zero divisors. Fractional division lies outside the integer model. The driver separately checks a fraction that would round to an integer, a nonfinite product, grouped negation, absolute value and divisibility.
 - For 48 ordered documents, compare the TOML, compact JSON and recovered TOML bytes. Lean emits the compact bytes from tokens without parsing the numbers a second time. This covers the restricted ASCII language, not general TOML.
+- For 48 TSV inputs, compare the emitted CSV and recovered TSV on 12 accepted tables. For the other inputs, check the diagnostic and confirm that installation never starts. The panel includes 12 cases each for empty names, duplicate names and inconsistent widths.
 - For one public workload, compare all six directed launch products and receipts, then alter each product and require a blocked result. In a separate stack, request only the image. Both routes must still report the eight demands that Lean derives from the inventory. Neither may offer a candidate.
 - For the [startup plan](../orchestration.md), compare the proposed waves and obligations with `Rollout.propose` and check seven observation bags against `Rollout.review`. Both orders of the two positive rows must pass. Omissions, duplication, a stale generation, a shifted boundary and negative observations must fail.
 
@@ -356,7 +361,7 @@ Use this table to identify where a check runs. For a manual activity, retain the
 | Native suite | Native suite checks on each hosted system; `library-msrv` on Linux | Every hosted system runs `regen-default`, `regen-minimal`, `regen-optional-formats` and `regen-full`. An empty nextest selection fails. CERT reconciles each discovery manifest with its own JUnit report and examines the assurance case. CI retains the inputs and examination results for each target. Default and minimal also run doc tests, build a release CLI and exercise it with `scripts/native_ci.py smoke`. The full job tests both `regen-cli` and `regen-formats` with all features. On Linux, `library-msrv` builds eight libraries and the nine forks as roots with Rust 1.98.1, and the CLI with 1.100.0. |
 | Native portable | Native archive installation | Build, unpack and install the full CLI at the same commit on Linux x86_64, Windows 11 x64 and macOS on Apple silicon. Hosted Windows Server does not establish a Windows 11 result. |
 | Native extended | Native suite checks: First-use examples, `regen-node`, `regen-python`; `regen-embedded` on Linux | Each platform checks guide sources, release contracts and Node components before building the Rust profiles. The Python product tests run after the default CLI build. A separate Linux job checks the guide, extensions and browsers in parallel with the native profiles. Chromium covers native full-screen double clicks and timed double taps. Firefox covers the full-window layer. CI warns about skipped cases and names any missing Chromium-only scenario. For release use results from the exact release commit. |
-| Kani | Release check with the tools pinned in `proof-tools.toml` | Run `cargo kani -p regen-formats --harness selected_paths_compose` for [`crates/regen-formats/src/route/formal.rs`](../../crates/regen-formats/src/route/formal.rs) at `unwind(9)`. Require all property and unwinding checks to pass and all five `kani::cover!` witnesses to be reachable (direct precedence, separate domains, one intermediate, long chain, SQL to manifest). Bind the result to the source revision, source digest, `Cargo.lock` digest, proof-tool manifest digest and executable digests for the compiler, verifier, CBMC and solver used. |
+| Kani | Release check with the tools pinned in [`proof-tools.toml`](../../proof-tools.toml) | Run `cargo kani -p regen-formats` and `cargo kani -p regen-core` with the [bounds declared in each harness](#bounded-rust-checks). Require every property and unwinding check to pass and every `kani::cover!` witness to be reachable. Bind the result to the source revision, source digest, `Cargo.lock` digest, proof-tool manifest digest and executable digests for the compiler, verifier, CBMC and solver used. |
 | Lean build and Lean–Rust agreement | [2.2 correspondence check](#lean-agreement) | Build with Lean 4.33.0, replay the model and compare the selected executable's actual outputs with the model's finite test population. |
 | Fuzzing | By hand before a release; no workflow runs it. | On Linux x86_64, run the [parser campaign](#run-the-parser-campaign) for 3,600 seconds per target. An interrupted or short run does not meet the default budget. |
 | Editor and browser extensions | Native suite checks on Linux | Build the shared WebAssembly reader, VSIX, Chromium ZIP and unsigned Firefox ZIP. Exercise the reader and pairing with the packaged editor. Compare the Firefox ZIP with the submitted digest. Linux sealing also checks the signed XPI. |
@@ -376,13 +381,33 @@ CI uses the branch point with the default branch as `REV`. The comparison covers
 
 For code moved between crates, `ci/lint-groups.tsv` names the workspace crates, the commit of the move and the reason. A crate can belong to at most one group. Malformed rows fail the check. The comparison sums each group's sites before comparing totals. No lint total for a group or an ungrouped crate may exceed its total at `REV`. Review every added row: removing a site elsewhere can hide a new one in the total.
 
+### Bounded Rust checks
+
+The [route harness](../../crates/regen-formats/src/route/formal.rs) selects every ordered pair of profiles. It checks direct precedence, deterministic selection, symmetry of the domain classification and compatibility of successive hops. A frontmatter bridge works in both directions. An ADD bundle projects through the inventory in one direction. A separate check fills all six intermediate slots and verifies that a seventh insertion leaves the path unchanged.
+
+The [table harnesses](../../crates/regen-formats/src/csv_record/grammar/proofs.rs) check cell admission through four bytes, pairs of names through three bytes each and arbitrary machine-sized field lengths and widths. The round trip covers a header and one data row in one or two columns, with one-byte names and zero or one byte per value. It exercises the [writer and field scanner](../../crates/regen-formats/src/csv_record/grammar.rs) before UTF-8 conversion. Tabs and line breaks require quoting. NUL always fails.
+
+The [table tests](../../crates/regen-formats/tests/csv.rs) check the [whole table](../../crates/regen-formats/src/csv.rs) and streaming readers at the column and decoded byte limits. The [record reader](../../crates/regen-formats/src/csv_record.rs) keeps the original field spans. Separate tests check [SysML ownership depth](../../crates/regen-formats/tests/sysml_json.rs) and [private edit openings](../../crates/regen-formats/src/edit.rs).
+
+The [accounting harnesses](../../crates/regen-core/src/evidence/accounting.rs) check [summary counts](../../crates/regen-core/src/evidence.rs) against wider sums. The [span check](../../crates/regen-core/src/compact.rs) covers unsigned 64-bit endpoints. Link coverage counts linked units even when their values change. The [restoration check](../../crates/regen-formats/src/measure/laws.rs) reports `bytes` only for exact equality. Its harness covers every pair of byte strings up to eight bytes each.
+
+A workspace test can link a format reader through a different package. The [example checks](../../crates/regen-cli/tests/support/levels.rs) distinguish the available readers from the CLI comparison needed for TOML via JSON.
+
+The [requirements tests](../../crates/regen-cli/tests/requirements_pages.rs) check the quoted output with the selected features. Without ZIP support they check each archive refusal directly, before a pipe or file comparison can hide the exit status. They still compare the products at the supported evidence levels.
+
 ### Run the parser campaign
 
 On Linux x86_64, use nightly-2026-11-15 and Clang 23 with its libFuzzer runtime. Allow 8 GiB to build and 1,536 MiB RSS per simultaneous fuzzer plus a margin for the batch (8 GiB for four).
 
 - Run `python fuzz/run.py json --output NEW_DIR` for one parser.
+- Run `python fuzz/run.py tsv --output NEW_DIR` to check stable refusals, canonical output and round trips through CSV and JSON. JSON needs a data row and enough room for the repeated column names.
 - For all parsers, `python fuzz/run.py all --jobs 4 --output NEW_DIR` runs the same campaign four targets at a time. The default is one target at a time.
 - Append `--runner PREFIX [OPTIONS]` to wrap the build and each batch session separately. Use `--seconds 60` to exercise changed targets without claiming a full campaign.
+
+The [runner](../../fuzz/run.py) builds the [TSV target](../../fuzz/src/bin/tsv.rs) with the [shared harness](../../fuzz/src/lib.rs), [feature selection](../../fuzz/Cargo.toml) and [locked dependencies](../../fuzz/Cargo.lock). It adds a field at the decoded byte limit to the starting corpus.
+
+- The accepted seeds cover a [byte order mark](../../fuzz/corpus/tsv/bom.tsv), an [empty record](../../fuzz/corpus/tsv/empty-line.tsv), a [header without rows](../../fuzz/corpus/tsv/header-only.tsv), [quoted controls](../../fuzz/corpus/tsv/tab-escape.tsv) and [Unicode](../../fuzz/corpus/tsv/unicode.tsv).
+- The refusal seeds contain a [lone carriage return](../../fuzz/corpus/tsv/lone-cr.tsv), a [NUL byte](../../fuzz/corpus/tsv/nul-byte.tsv) and a [ragged row](../../fuzz/corpus/tsv/ragged-row.tsv).
 
 Each target directory holds `result.json` (initial and final corpus digests, job count, budget and completion), `libfuzzer-N.log`, the evolved corpus and `artifacts/`. Keep any crashing input with its regression test.
 

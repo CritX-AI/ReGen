@@ -42,6 +42,10 @@ SOURCE_DIRS = ("assets/readme", "libraries", "crates", "extensions", "providers/
 SOURCE_FILES = ("regen.project.json", "assurance-case.json", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", ".gitignore") + tuple(f"assets/brand/{name}" for name in BRAND_FILES)
 # Sn62 cites the public starter exercise, not the rest of the CI workspace.
 SOURCE_FILES += ("ci/starters.py",)
+# Retain the cited TSV campaign inputs without copying builds or run output.
+SOURCE_FILES += ("proof-tools.toml", "fuzz/Cargo.toml", "fuzz/Cargo.lock", "fuzz/run.py",
+                 "fuzz/src/lib.rs", "fuzz/src/bin/tsv.rs")
+SOURCE_DIRS += ("fuzz/corpus/tsv",)
 # Include the replay inputs, never the local Lake cache or run receipts.
 SOURCE_FILES += tuple(f"proofs/lean/{name}" for name in (
     "Release22.lean", "Observe.lean", "check.py", "replay.py", "lean-toolchain",
