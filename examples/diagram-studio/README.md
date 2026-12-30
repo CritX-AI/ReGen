@@ -7,7 +7,9 @@ Diagram Studio uses the `regen.diagram-palette-studio` model for validation and 
 
 ## Use the workbench
 
-**Browse diagrams** shows native previews for all fourteen families and a fifteenth palette-mapping example. Choose **Open** on a card to enter the workbench. Use **Browse diagrams** to return to the gallery. If you have local changes, confirm replacement before opening another diagram. Both light and dark thumbnails and source downloads remain available without JavaScript.
+**Browse diagrams** shows fourteen packaged layout examples and a palette-mapping example. The [layout guide](../../docs/diagram-layouts.md) covers 24 native layouts in ReGen 2.2.
+
+Choose **Open** on a card to enter the workbench. Use **Browse diagrams** to return to the gallery. If you have local changes, confirm replacement before opening another diagram. Both light and dark thumbnails and source downloads remain available without JavaScript.
 
 Click or tap an element to focus it and read its description beside the canvas. To enter a child view, double-click, double-tap, press Shift+Enter or choose **Open** followed by the child's title. For an element without a child view, **More detail** opens the full record.
 
@@ -86,8 +88,9 @@ The optional `--documentation-href ../diagrams/` adds an explicit **Back to diag
 The `regen.diagram-studio-package/1` manifest includes `samples` with exact source
 `path`, `bytes` and `sha256`, plus `id`, `label`, `description`, native layout
 `kind`, `view_count` and bound `previews.light` / `previews.dark` SVG files.
-One finite native source selection owns all fifteen examples. Assembly checks
-the catalog against the compiled source closure and current example bytes,
+The catalog includes the fourteen packaged layout examples and the
+palette-mapping example. Assembly checks the catalog against the compiled
+source closure and current example bytes,
 then emits escaped card markup and image assets. Thumbnails use the initial
 Studio palette; opening a card preserves the current authored palette.
 
@@ -129,7 +132,7 @@ The model admits a 256 KiB diagram and a 1 MiB state; the renderer's tighter geo
 
 ## Qualification for intended use
 
-Use the native inspection service to open all fourteen typed examples and the palette-mapping example. Change view and element text, edit the full source and topology, and check the native preview. Apply unchanged fields and compare the exact whitespace and escapes.
+Use the native inspection service to open the fourteen packaged layout examples and the palette-mapping example. Change view and element text, edit the full source and topology, and check the native preview. Apply unchanged fields and compare the exact whitespace and escapes.
 
 Submit malformed source. Check that the draft, state, reading context and last valid preview survive rejection, then restore and continue. With source, structure, rule or override drafts pending, try reading and palette changes, imports, replacement and exports. Check which actions block and which preserve drafts.
 
