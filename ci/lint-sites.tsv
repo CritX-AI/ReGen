@@ -3108,8 +3108,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/live.rs	preview_serves
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/live.rs	preview_serves_a_copied_file_above_every_parse_bound_from_its_installation	812cdc67ab0f74dd	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/live.rs	preview_serves_a_copied_file_above_every_parse_bound_from_its_installation	fa3784a6a255007a	2
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure.rs	<module>	0862f853ae9c00c0	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure.rs	<module>	acb97b52109dfae6	3
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure.rs	<module>	dfe6b0a0c4629044	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure.rs	a_conversion_named_between_documents_of_one_format_is_measured_as_a_conversion	5fe2de28b0cefe89	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure.rs	a_conversion_named_between_documents_of_one_format_is_measured_as_a_conversion	68596a1989d02ebd	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/measure.rs	a_conversion_named_between_documents_of_one_format_is_measured_as_a_conversion	aa2553cb49ff3db9	1
@@ -12401,8 +12399,6 @@ clippy::unwrap_used	regen-cli	crates/regen-cli/tests/live.rs	the_guide_landing_l
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/live.rs	the_guide_landing_links_only_what_its_build_installed	5a45373a900741ed	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/live.rs	the_guide_landing_links_only_what_its_build_installed	7fc15b19118878c3	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/mcp.rs	a_build_without_the_feature_has_no_server	8ff8d666b2902385	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/measure.rs	<module>	acb97b52109dfae6	1
-clippy::unwrap_used	regen-cli	crates/regen-cli/tests/measure.rs	<module>	aec4e0571fbb2a86	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/measure.rs	Directory::files::visit	446a439354b48fff	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/measure.rs	Directory::files::visit	47aa7f7087a7efaf	1
 clippy::unwrap_used	regen-cli	crates/regen-cli/tests/measure.rs	Directory::files::visit	cfc10111ac684a15	1

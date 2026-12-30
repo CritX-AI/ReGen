@@ -2907,8 +2907,8 @@ fn markup_trace_binds_repeated_labels_to_their_own_tags() -> Result<(), Box<dyn 
 
 #[cfg(all(feature = "reqif", feature = "sysml"))]
 #[test]
-fn set_c_verifications_keep_their_reqif_targets_in_sysml() -> Result<(), Box<dyn std::error::Error>>
-{
+fn medical_verifications_keep_their_reqif_targets_in_sysml()
+-> Result<(), Box<dyn std::error::Error>> {
     use std::collections::BTreeSet;
 
     let dir = Directory::new();
@@ -3002,8 +3002,6 @@ fn set_c_verifications_keep_their_reqif_targets_in_sysml() -> Result<(), Box<dyn
 #[test]
 fn configured_domain_mappings_preserve_fields_exclusions_and_directed_verification_links()
 -> Result<(), Box<dyn std::error::Error>> {
-    use std::collections::BTreeSet;
-
     let dir = Directory::new();
     // Synthetic requirements project with custom types,
     // custom attributes, explicit excluded runtime-telemetry items/links, and directed HIL verifications.
@@ -3142,15 +3140,251 @@ Flight Control Envelope
     assert_eq!(metrics["disposition"], json!("completed"));
     let trace = dir.json("measured-sysml/regen-trace.json");
     check::conforms(&trace_schema(), &trace)?;
-    assert!(
-        metrics["rules"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|r| r["effect"] == "excluded" && r["fired"].as_u64().unwrap_or(0) > 0)
-            && !trace["steps"][0]["ends"].as_array().unwrap().is_empty(),
-        "excluded telemetry_run items and logged_in links are accounted explicitly"
+    let mut excluded = Vec::new();
+    let elements = trace
+        .pointer("/layers/0/elements")
+        .and_then(Value::as_array)
+        .ok_or("elements")?;
+    for end in trace
+        .pointer("/steps/0/ends")
+        .and_then(Value::as_array)
+        .ok_or("ends")?
+    {
+        if end.get("state").and_then(Value::as_str) != Some("excluded") {
+            continue;
+        }
+        // Normalization also accounts for syntax, trivia and source bytes.
+        // Only element exclusions can identify an item or a link.
+        if matches!(
+            end.pointer("/units/universe").and_then(Value::as_str),
+            Some("syntax" | "lexical_trivia" | "source_bytes")
+        ) {
+            continue;
+        }
+        let index = end
+            .get("element")
+            .and_then(Value::as_u64)
+            .ok_or("element")?;
+        let element = elements
+            .get(usize::try_from(index)?)
+            .ok_or("excluded element")?;
+        if matches!(
+            element.get("kind").and_then(Value::as_str),
+            Some("item id" | "link target")
+        ) {
+            excluded.push(
+                element
+                    .get("address")
+                    .and_then(Value::as_str)
+                    .ok_or("address")?,
+            );
+        }
+    }
+    assert_eq!(
+        excluded,
+        [
+            "/items/TLM-RUN-900",
+            "/links/logged_in/HIL-VER-201/TLM-RUN-900",
+            "/links/logged_in/HIL-VER-202/TLM-RUN-900",
+        ]
     );
+
+    let expected_links = [
+        ("HIL-VER-201", "FCS-REQ-101"),
+        ("HIL-VER-202", "FCS-REQ-102"),
+    ];
+    let items = [
+        (
+            "FCS-REQ-101",
+            "flight_req",
+            "requirement",
+            "Pitch Rate Limiter",
+            "Commanded pitch rate shall remain within 15 deg/s across the flight envelope.",
+            Some("pitch-axis"),
+        ),
+        (
+            "FCS-REQ-102",
+            "flight_req",
+            "requirement",
+            "Roll Mode Saturation Guard",
+            "Actuator saturation shall trigger deterministic rate-command anti-windup within 10 ms.",
+            Some("roll-axis"),
+        ),
+        (
+            "HIL-VER-201",
+            "hil_test",
+            "verification",
+            "Pitch Envelope Sweep",
+            "Execute closed-loop pitch sweep across Mach 0.2 to Mach 0.85.",
+            None,
+        ),
+        (
+            "HIL-VER-202",
+            "hil_test",
+            "verification",
+            "Roll Anti-Windup Injection",
+            "Inject step disturbance at 100% aileron deflection and verify recovery within 10 ms.",
+            None,
+        ),
+        (
+            "TLM-RUN-900",
+            "telemetry_run",
+            "",
+            "Rig Run 900",
+            "Recorded bench telemetry capture excluded from the formal SysML v2 architecture model.",
+            None,
+        ),
+    ];
+
+    // Read each SOURCE and TARGET independently of the generated relation ID.
+    let check_reqif = |xml: &str, with_telemetry: bool| -> Result<(), &'static str> {
+        let objects: Vec<_> = xml.split("<SPEC-OBJECT ").skip(1).collect();
+        assert_eq!(objects.len(), if with_telemetry { 5 } else { 4 });
+        for (object, &(id, kind, _, title, body, axis)) in objects.iter().zip(&items) {
+            let object = object.split_once("</SPEC-OBJECT>").ok_or("object")?.0;
+            assert!(object.starts_with(&format!("IDENTIFIER=\"{id}\"")));
+            assert!(object.contains(&format!(
+                "<SPEC-OBJECT-TYPE-REF>ot.{kind}</SPEC-OBJECT-TYPE-REF>"
+            )));
+            let xhtml: Vec<_> = object
+                .split("<ATTRIBUTE-VALUE-XHTML>")
+                .skip(1)
+                .map(|v| {
+                    v.split_once("</ATTRIBUTE-VALUE-XHTML>")
+                        .map(|(value, _)| value)
+                        .ok_or("xhtml")
+                })
+                .collect::<Result<_, _>>()?;
+            assert_eq!(xhtml.len(), 2);
+            for (field, text) in [("Name", title), ("Text", body)] {
+                let value = xhtml
+                    .iter()
+                    .find(|v| v.contains(&format!(">ad.{kind}.ReqIF.{field}<")))
+                    .ok_or("declared field")?;
+                assert!(value.contains(&format!("<xhtml:div>{text}</xhtml:div>")));
+            }
+            let mut fields = vec![("ReqIF.ForeignID", id)];
+            if let Some(subsystem) = axis {
+                fields.extend([("dal_level", "DAL-A"), ("subsystem", subsystem)]);
+            }
+            let actual: Vec<_> = object.split("<ATTRIBUTE-VALUE-STRING ").skip(1).collect();
+            assert_eq!(actual.len(), fields.len());
+            for (value, (field, expected)) in actual.iter().zip(fields) {
+                let value = value
+                    .split_once("</ATTRIBUTE-VALUE-STRING>")
+                    .ok_or("string field")?
+                    .0;
+                assert!(value.starts_with(&format!("THE-VALUE=\"{expected}\"")));
+                assert!(value.contains(&format!(">ad.{kind}.{field}<")));
+            }
+        }
+        let mut proves = Vec::new();
+        let mut logged = Vec::new();
+        for relation in xml.split("<SPEC-RELATION ").skip(1) {
+            let body = relation.split_once("</SPEC-RELATION>").ok_or("relation")?.0;
+            assert_eq!(body.matches("<SPEC-OBJECT-REF>").count(), 2);
+            let endpoint = |role: &str| -> Result<&str, &'static str> {
+                let (_, part) = body.split_once(&format!("<{role}>")).ok_or("endpoint")?;
+                let (part, _) = part.split_once(&format!("</{role}>")).ok_or("endpoint")?;
+                part.trim()
+                    .strip_prefix("<SPEC-OBJECT-REF>")
+                    .and_then(|v| v.strip_suffix("</SPEC-OBJECT-REF>"))
+                    .ok_or("object ref")
+            };
+            let pair = (endpoint("SOURCE")?, endpoint("TARGET")?);
+            let kind = body
+                .split_once("<SPEC-RELATION-TYPE-REF>")
+                .ok_or("relation type")?
+                .1
+                .split_once("</SPEC-RELATION-TYPE-REF>")
+                .ok_or("relation type end")?
+                .0;
+            match kind {
+                "rt.proves" => proves.push(pair),
+                "rt.logged_in" => logged.push(pair),
+                _ => return Err("unexpected relation"),
+            }
+        }
+        assert_eq!(proves, expected_links);
+        let telemetry = [
+            ("HIL-VER-201", "TLM-RUN-900"),
+            ("HIL-VER-202", "TLM-RUN-900"),
+        ];
+        assert_eq!(
+            logged,
+            if with_telemetry {
+                telemetry.as_slice()
+            } else {
+                &[]
+            }
+        );
+        Ok(())
+    };
+    check_reqif(
+        &String::from_utf8(dir.read("reqif-out/result.reqif"))?,
+        true,
+    )?;
+
+    // In this fixture each objective contains only verify statements. Preserve
+    // every occurrence in order, even a second target in the same objective.
+    fn endpoints(model: &str) -> Result<Vec<(&str, &str)>, &'static str> {
+        let mut pairs = Vec::new();
+        for declaration in model.split("verification <'").skip(1) {
+            let (owner, block) = declaration.split_once("'>").ok_or("verification id")?;
+            for objective in block.split("objective {").skip(1) {
+                let body = objective.split_once('}').ok_or("objective")?.0;
+                for statement in body.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+                    let target = statement
+                        .strip_prefix("verify '")
+                        .and_then(|v| v.strip_suffix('\''))
+                        .ok_or("objective target")?;
+                    pairs.push((owner, target));
+                }
+            }
+        }
+        // The text of the roll test itself also uses the word "verify".
+        let count = model
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("doc /*"))
+            .map(|line| line.matches("verify ").count())
+            .sum::<usize>();
+        assert_eq!(pairs.len(), count);
+        Ok(pairs)
+    }
+    let check_model = |model: &str| -> Result<(), &'static str> {
+        assert_eq!(endpoints(model)?, expected_links);
+        assert!(!model.contains("TLM-RUN-900") && !model.contains("logged_in"));
+        let declarations: Vec<_> = model
+            .split("\n    ")
+            .filter(|s| s.contains("<'") && !s.starts_with("package "))
+            .collect();
+        assert_eq!(declarations.len(), 4);
+        for (declaration, &(id, _, kind, title, body, axis)) in declarations.iter().zip(&items) {
+            let head = format!("{kind} <'{id}'> '{title}' {{");
+            assert!(declaration.starts_with(&head));
+            let block = model
+                .split_once(&head)
+                .ok_or("declaration")?
+                .1
+                .split_once("\n    }")
+                .ok_or("declaration end")?
+                .0;
+            assert!(block.contains(&format!("doc /* {body} */")));
+            let fields: Vec<_> = block
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.starts_with("attribute "))
+                .collect();
+            let expected = axis.map_or_else(Vec::new, |subsystem| {
+                vec![
+                    "attribute 'dal_level' = \"DAL-A\";".to_owned(),
+                    format!("attribute 'subsystem' = \"{subsystem}\";"),
+                ]
+            });
+            assert_eq!(fields, expected);
+        }
+        Ok(())
+    };
 
     success(dir.run(
         "convert",
@@ -3170,36 +3404,22 @@ Flight Control Envelope
             "--json",
         ],
     ));
-    let sysml_text = String::from_utf8(dir.read("sysml-out/result.sysml"))?;
-    assert!(sysml_text.contains("DAL-A") && sysml_text.contains("pitch-axis"));
-    assert!(sysml_text.contains("roll-axis") && !sysml_text.contains("TLM-RUN-900"));
-
-    // Verify exact directed verification-link endpoints and endpoint-swap detection.
-    let verify_re = regex::Regex::new(
-        r"verification <'([^']+)'>[\s\S]*?objective\s*\{\s*verify [^;]*?'(FCS-REQ-[0-9]+)';",
-    )?;
-    let extract_links = |text: &str| -> BTreeSet<(String, String)> {
-        verify_re
-            .captures_iter(text)
-            .map(|c| {
-                let (_, [ver, req]) = c.extract();
-                (ver.to_owned(), req.to_owned())
-            })
-            .collect()
-    };
-    let expected_links: BTreeSet<(String, String)> = [
-        ("HIL-VER-201".to_owned(), "FCS-REQ-101".to_owned()),
-        ("HIL-VER-202".to_owned(), "FCS-REQ-102".to_owned()),
-    ]
-    .into_iter()
-    .collect();
-    assert_eq!(extract_links(&sysml_text), expected_links);
-
-    let swapped = sysml_text
-        .replace("'FCS-REQ-101'", "'FCS-TEMP'")
-        .replace("'FCS-REQ-102'", "'FCS-REQ-101'")
-        .replace("'FCS-TEMP'", "'FCS-REQ-102'");
-    assert_ne!(extract_links(&swapped), expected_links);
+    let model = String::from_utf8(dir.read("sysml-out/result.sysml"))?;
+    check_model(&model)?;
+    let first = "verify 'FCS-REQ-101';";
+    let second = "verify 'FCS-REQ-102';";
+    let extra = model.replacen(first, &format!("{first} {second}"), 1);
+    let duplicate = model.replacen(first, &format!("{first} {first}"), 1);
+    let swapped = model
+        .replace(first, "verify 'temporary';")
+        .replace(second, first)
+        .replace("verify 'temporary';", second);
+    for changed in [&extra, &duplicate, &swapped] {
+        assert_ne!(endpoints(changed)?, expected_links);
+    }
+    assert_eq!(endpoints(&extra)?.len(), 3);
+    assert_eq!(endpoints(&duplicate)?.len(), 3);
+    assert_eq!(endpoints(&swapped)?.len(), expected_links.len());
 
     // 2. Convert sysml -> reqif back and confirm declared fields & directed links survive round-trip.
     success(dir.run(
@@ -3236,9 +3456,11 @@ Flight Control Envelope
             "--json",
         ],
     ));
-    let sysml_roundtrip = String::from_utf8(dir.read("sysml-back/result.sysml"))?;
-    assert_eq!(extract_links(&sysml_roundtrip), expected_links);
-    assert!(sysml_roundtrip.contains("DAL-A") && sysml_roundtrip.contains("pitch-axis"));
+    check_reqif(
+        &String::from_utf8(dir.read("reqif-back/result.reqif"))?,
+        false,
+    )?;
+    check_model(&String::from_utf8(dir.read("sysml-back/result.sysml"))?)?;
     Ok(())
 }
 
