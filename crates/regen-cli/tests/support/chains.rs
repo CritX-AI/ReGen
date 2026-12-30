@@ -1087,8 +1087,27 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
         let inventory = fixture("critx.inventory/1")?;
         let packet = fixture("critx-wire.packet/1")?;
         let add = fixture("critx.add-bundle/1")?;
+        dir.write("inventory.json", inventory.as_bytes());
         for format in ["csv", "jsonl"] {
-            let rows = convert("record", format, inventory, &[], "src/a")?;
+            // Export is direct. The return still goes through an inventory.
+            success(dir.run(
+                "convert",
+                &[
+                    "--from",
+                    "record",
+                    "--to",
+                    format,
+                    "--input",
+                    "inventory.json",
+                    "--output",
+                    "records",
+                    "--destination",
+                    "rows",
+                    "--json",
+                ],
+            ));
+            let rows = std::fs::read_to_string(dir.0.join("records/rows"))?;
+            assert!(rows.contains("src/a"));
             let back = convert(format, "record", &rows, &[], "critx.inventory/1")?;
             assert_eq!(back.trim_end(), inventory);
             let projected = convert("packet", format, packet, &[], "doc/readme")?;

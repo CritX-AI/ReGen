@@ -720,7 +720,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/support/chains.rs",
-        "sha256": "sha256:631f6f634d61ae1f42e36229f54de23077a2b730f525e544670d6e4c6662dd11",
+        "sha256": "sha256:abe7fe2b859480cd8caf53e308ea40d83a5b0f2cde5faaf93167907ad66dd128",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
