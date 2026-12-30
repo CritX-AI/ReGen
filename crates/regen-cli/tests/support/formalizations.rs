@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::{Directory, Output, Value, json, success};
+use std::path::Path;
 
 const LEAN: &str = "source:line\tkind\tdeclaration\tresult\taxioms\nModel/Bound.lean:12\ttheorem\tBounds.narrow\tchecked\tpropext\nModel/Bound.lean:21\t\texample\tchecked\t-\n";
 const KANI: &str = "workspace\tjob\tharness\tproperty\tdomain\tunwind\tcovers_satisfied\tresult\nkani\tbudget\tkernel::proof::bounded\tNarrowing preserves bounds.\tu8\t5\t2\tproved\nwire-root\tbudget-root\tkernel::proof::bounded\tNarrowing preserves bounds.\tu8\t5\t2\tproved\n";
@@ -85,17 +86,14 @@ end Bounds
 }
 
 fn run(dir: &Directory) -> Output {
+    run_paths(dir, "spec.json", "out")
+}
+
+fn run_paths(dir: &Directory, spec: &str, output: &str) -> Output {
     dir.run(
         "formalizations",
         &[
-            "--root",
-            ".",
-            "--spec",
-            "spec.json",
-            "--output",
-            "out",
-            "--format",
-            "json",
+            "--root", ".", "--spec", spec, "--output", output, "--format", "json",
         ],
     )
 }
@@ -297,25 +295,82 @@ fn formalizations_preserve_input_and_installation_exit_codes()
 }
 
 #[test]
+fn formalizations_resolve_nested_absolute_paths_beneath_the_root()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (dir, _) = fixture();
+    std::fs::create_dir(dir.0.join("sub"))?;
+    std::fs::rename(dir.0.join("spec.json"), dir.0.join("sub/spec.json"))?;
+    // Exercise a different spelling of the root even when the temp directory is canonical.
+    #[cfg(unix)]
+    let (_aliases, root) = {
+        let aliases = Directory::new();
+        let alias = aliases.0.join("alias");
+        std::os::unix::fs::symlink(&dir.0, &alias)?;
+        (aliases, alias)
+    };
+    #[cfg(not(unix))]
+    let root = &dir.0;
+    let sub = root.join("sub");
+    let source = sub.join("spec.json");
+    let source = source.to_str().ok_or("spec path")?;
+    let output = sub.join("generated");
+    let output = output.to_str().ok_or("output path")?;
+    let report = success(run_paths(&dir, source, output));
+    assert_eq!(report.pointer("/installation/outcome"), Some(&json!("new")));
+    assert!(dir.files("sub/generated").contains_key("formalizations.md"));
+    let overlap = run_paths(&dir, source, sub.to_str().ok_or("source directory")?);
+    assert_eq!(overlap.status.code(), Some(2), "{overlap:?}");
+    let error: Value = serde_json::from_slice(&overlap.stdout)?;
+    assert_eq!(
+        error.pointer("/diagnostics/0/code"),
+        Some(&json!("input_output_overlap"))
+    );
+    Ok(())
+}
+
+#[test]
+fn formalizations_refuse_absolute_parent_steps_and_links() -> Result<(), Box<dyn std::error::Error>>
+{
+    let (dir, _) = fixture();
+    let check =
+        |source: &Path, output: &Path, code: &str| -> Result<(), Box<dyn std::error::Error>> {
+            let refused = run_paths(
+                &dir,
+                source.to_str().ok_or("spec path")?,
+                output.to_str().ok_or("output path")?,
+            );
+            assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+            let error: Value = serde_json::from_slice(&refused.stdout)?;
+            assert_eq!(error.pointer("/diagnostics/0/code"), Some(&json!(code)));
+            Ok(())
+        };
+    let spec = dir.0.join("spec.json");
+    let out = dir.0.join("out");
+    let sub = dir.0.join("sub");
+    std::fs::create_dir(&sub)?;
+    check(&sub.join("../spec.json"), &out, "formalizations")?;
+    check(&spec, &sub.join("../out"), "formalizations")?;
+    #[cfg(unix)]
+    {
+        let alias = dir.0.join("alias.json");
+        std::os::unix::fs::symlink("spec.json", &alias)?;
+        check(&alias, &out, "symlink")?;
+        let external = Directory::new();
+        let link = dir.0.join("link");
+        std::os::unix::fs::symlink(&external.0, &link)?;
+        check(&spec, &link.join("out"), "symlink")?;
+        assert!(!external.0.join("out").exists());
+    }
+    assert!(!out.exists());
+    Ok(())
+}
+
+#[test]
 fn formalizations_install_outside_a_read_only_source_tree() -> Result<(), Box<dyn std::error::Error>>
 {
     let (dir, _) = fixture();
     let output = Directory::new();
-    let run_to = |path: &str| {
-        dir.run(
-            "formalizations",
-            &[
-                "--root",
-                ".",
-                "--spec",
-                "spec.json",
-                "--output",
-                path,
-                "--format",
-                "json",
-            ],
-        )
-    };
+    let run_to = |path: &str| run_paths(&dir, "spec.json", path);
     let before = dir.files(".");
     let path = output.0.join("generated");
     success(run_to(path.to_str().ok_or("output path")?));

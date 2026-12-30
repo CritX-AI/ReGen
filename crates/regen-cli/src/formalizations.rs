@@ -18,8 +18,8 @@ use serde::de::DeserializeOwned;
 use serde_json::json;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs,
-    path::Path,
+    fs, io,
+    path::{Component, Path, PathBuf},
 };
 
 fn invalid(message: impl Into<String>) -> Error {
@@ -126,15 +126,91 @@ fn extract<'a>(inputs: &mut Inputs<'_>, spec: &'a Spec) -> Result<Data<'a>> {
     Ok(data)
 }
 
-fn relative<'a>(root: &Path, path: &'a str) -> Result<&'a str> {
+fn host_io(path: &Path, error: io::Error) -> Error {
+    Error::new(
+        Disposition::ProviderError,
+        "host_io",
+        format!("{}: {error}", path.display()),
+    )
+}
+
+fn canonical(path: &str) -> Result<PathBuf> {
+    fs::canonicalize(path).map_err(|e| host_io(Path::new(path), e))
+}
+
+// A host alias can name --root itself. Keep the original suffix below it so
+// HostRoot still sees links in the source tree, even if they lead outside it.
+fn resolve(root: &Path, path: &str) -> Result<PathBuf> {
     let value = Path::new(path);
-    let rel = if value.is_absolute() {
-        value.strip_prefix(root).ok().and_then(Path::to_str)
+    if value.components().any(|c| c == Component::ParentDir) {
+        return Err(invalid(format!(
+            "{path:?}: choose a path without parent steps"
+        )));
+    }
+    if !value.is_absolute() {
+        return Ok(value.to_owned());
+    }
+    match fs::symlink_metadata(value) {
+        Ok(meta) if meta.is_symlink() => {
+            return Err(Error::invalid(
+                "symlink",
+                format!("{path:?}: choose a path without a symlink"),
+            ));
+        }
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(host_io(value, e)),
+        _ => {}
+    }
+    // For an external destination retain the first (deepest) existing
+    // ancestor's canonical spelling and append any not-yet-created names.
+    let mut target = None;
+    for ancestor in value.ancestors() {
+        let mut base = match fs::canonicalize(ancestor) {
+            Ok(base) => base,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(host_io(ancestor, e)),
+        };
+        let at_root = base == root;
+        if !at_root && target.is_some() {
+            continue;
+        }
+        let suffix = value
+            .strip_prefix(ancestor)
+            .map_err(|_prefix| invalid("invalid path ancestor"))?;
+        base.extend(suffix);
+        if at_root || base == value {
+            return Ok(base);
+        }
+        target = Some(base);
+    }
+    target.ok_or_else(|| invalid(format!("{path:?}: choose an existing root")))
+}
+
+fn portable(root: &Path, value: &Path) -> Result<String> {
+    let refused = || invalid(format!("{value:?}: choose a path beneath --root"));
+    let mut rel = String::new();
+    if value.is_absolute() {
+        let suffix = value.strip_prefix(root).map_err(|_prefix| refused())?;
+        for component in suffix.components() {
+            let Component::Normal(name) = component else {
+                return Err(refused());
+            };
+            if !rel.is_empty() {
+                rel.push('/');
+            }
+            rel.push_str(name.to_str().ok_or_else(refused)?);
+        }
     } else {
-        Some(path.strip_prefix("./").unwrap_or(path))
-    };
-    rel.filter(|s| regen_core::portable_path(s))
-        .ok_or_else(|| invalid(format!("{path:?}: choose a path beneath --root")))
+        let path = value.to_str().ok_or_else(refused)?;
+        rel.push_str(path.strip_prefix("./").unwrap_or(path));
+    }
+    if !regen_core::portable_path(&rel) {
+        return Err(refused());
+    }
+    Ok(rel)
+}
+
+fn relative(root: &Path, path: &str) -> Result<String> {
+    portable(root, &resolve(root, path)?)
 }
 
 // Only an explicit absolute --output can select a second host root. Use its
@@ -144,13 +220,14 @@ fn destination<'a>(
     dir: &Path,
     requested: &'a str,
     sources: impl Iterator<Item = impl AsRef<str>>,
-) -> Result<(&'a str, &'a str)> {
-    let path = Path::new(requested);
-    if !path.is_absolute() || path.starts_with(dir) {
-        let output = relative(dir, requested)?;
-        simple::protect_sources(Some(dir), output, sources)?;
+) -> Result<(&'a str, String)> {
+    let target = resolve(dir, requested)?;
+    if !target.is_absolute() || target.starts_with(dir) {
+        let output = portable(dir, &target)?;
+        simple::protect_sources(Some(dir), &output, sources)?;
         return Ok((folder, output));
     }
+    let path = Path::new(requested);
     let invalid_path = || invalid("choose an absolute output directory separate from --root");
     let parent = path
         .parent()
@@ -160,33 +237,11 @@ fn destination<'a>(
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(invalid_path)?;
-    if path
-        .components()
-        .any(|c| c == std::path::Component::ParentDir)
-    {
-        return Err(invalid_path());
-    }
-    let target = project_cli::output_path(&canonical(parent)?, name, false)?;
-    #[cfg(windows)]
-    let target = if target.is_dir() {
-        canonical(requested)?
-    } else {
-        target
-    };
+    project_cli::output_path(&canonical(parent)?, name, false)?;
     if simple::paths_overlap(dir, &target)? {
         return Err(invalid_path());
     }
-    Ok((parent, name))
-}
-
-fn canonical(path: &str) -> Result<std::path::PathBuf> {
-    fs::canonicalize(path).map_err(|e| {
-        Error::new(
-            Disposition::ProviderError,
-            "host_io",
-            format!("{path}: {e}"),
-        )
-    })
+    Ok((parent, name.to_owned()))
 }
 
 pub(super) fn run(args: &Args) -> Result<(CliOutput, u8)> {
@@ -208,7 +263,7 @@ pub(super) fn run(args: &Args) -> Result<(CliOutput, u8)> {
         remaining: 64 << 20,
         files: 0,
     };
-    let spec: Spec = inputs.json(source)?;
+    let spec: Spec = inputs.json(&source)?;
     spec.validate()?;
     let data = extract(&mut inputs, &spec)?;
     let (install_dir, output) = destination(
@@ -244,10 +299,10 @@ pub(super) fn run(args: &Args) -> Result<(CliOutput, u8)> {
         "format": data.format, "id": data.id, "summary": data.summary,
         "output": requested, "files": files.iter().map(|f| &f.path).collect::<Vec<_>>()
     });
-    let initial = installation(root.install(&generation, &destinations, output, &limits));
-    let code = report_installation(&mut report, &root, output, initial, &limits, true);
+    let initial = installation(root.install(&generation, &destinations, &output, &limits));
+    let code = report_installation(&mut report, &root, &output, initial, &limits, true);
     let result = if code != 0 {
-        let failure = format_cli::failed_installation(&report, install_dir, output);
+        let failure = format_cli::failed_installation(&report, install_dir, &output);
         if json {
             CliOutput::Json(failure)
         } else {
