@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2 format conversions, checked chains, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 49,
-      "predecessor_sha256": "sha256:b3013c39fb659751e1de14aa4497794e192c1cd98a0cf5cfba4562a38165ed59"
+      "number": 50,
+      "predecessor_sha256": "sha256:4e22ea33856746bebb5884408eedd3746e86256a4d36cf698c3d1197f26dbacd"
     },
     "modules": []
   },
@@ -660,7 +660,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/formats.rs",
-        "sha256": "sha256:52beb3ea4bfdd09940a74c9941584fadc1b507ff9bfd88251955fa86bd3c4e1b",
+        "sha256": "sha256:3144ccc2a5e057cf5f430dbeb1e0236686d1c6856fb9145ac6ec6c4f939ef52a",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
