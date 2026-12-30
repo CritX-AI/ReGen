@@ -28,6 +28,10 @@ ReGen **2.2** runs offline. [Transform and rebuild deployments](docs/deployment.
 
 ReGen gives Workflow a common requirements view (`regen.requirement-set/1`), deterministic multi-target deployment files, GSN `/2` projections, and offline manuals. Teams can follow an identifier across ReqIF, SysML v2, and Sphinx-Needs and check where a field or verification link changed.
 
+With Foundation 0.4.0, [`regen project` exports repository file bindings](docs/formats.md#export-repository-records) from `critx.add-bundle/2` to an inventory or packet. ReGen also reads `critx.add-bundle/1`. Export a repository brief as a table or generate a [requirements view](docs/diagrams.md#inspect-requirements-and-verification-links) to review the bundle’s implementation and verification counts.
+
+Use [`regen edit`](docs/convert.md#edit-and-restore-a-file) or the MCP tool `regen_edit` for surgical edits. By default, ReGen preserves every byte outside the edited spans and records the changes in a reversible trace.
+
 For CERT review, ReGen validates and exchanges `policy`, `test-discovery`, `assurance-case`, and `examination` profiles alongside `regen.transformation-metrics/2`, `regen.element-trace/2`, and `regen.roundtrip/2`. Derive `critx-cert-policy/1` criteria directly from pinned deployments, structured requirements, Foundation plans, or assurance cases without natural-language heuristics, assess them offline with `critx-cert assess`, and import `critx.examination/1` results back into CSV, Sphinx-Needs, or `critx.inventory/1`.
 
 ## Quickstart
@@ -138,16 +142,33 @@ The intermediate representation (IR) determines what ReGen can check. A plain CS
 The default CLI includes the following [format features](https://regen.critx.ai/guide/features/).
 
 - The `csv` feature reads and writes [comma- and tab-separated tables](https://regen.critx.ai/guide/formats/#csv-and-tsv-tables) (`csv` and `tsv`). Both exchange ordered rows with JSON Lines, JSON arrays and TOML. An identifier such as `007` stays text.
+- The YAML stream reader accepts up to 256 documents, each with its own anchors. ReGen uses it for multi-document Kubernetes manifests.
+- Bounded AsciiDoc (`asciidoc`) and [plain reStructuredText](docs/formats.md#convert-plain-restructuredtext) (`rst`) convert to and from CommonMark, HTML and each other. Select `rst-needs` for Sphinx-Needs directives.
 - `xml` converts an XML document to and from its JSON tree. `xhtml` includes [XML and XHTML](https://regen.critx.ai/guide/agent-formats/#xml-and-xhtml). `html-convert` converts CommonMark to HTML and representable fragments back. Review raw HTML and links; ReGen does not sanitize them.
-- The `sql` preview converts [PostgreSQL and SQLite dumps](https://regen.critx.ai/guide/formats/#sql-dumps) offline. Use `--strict` to refuse omissions.
+- The `sql` feature exchanges ordered tables between [PostgreSQL or SQLite dumps](https://regen.critx.ai/guide/formats/#sql-dumps) and CSV, TSV, JSON, TOML or YAML in both directions. Use `--via auto` for checked chains such as TSV through CSV, and `--strict` to refuse dump omissions.
 
 For other formats, [add an adapter](https://regen.critx.ai/guide/adapters/).
 
 ## Draw and exchange diagrams
 
-Use `regen diagram` to [render a diagram](https://regen.critx.ai/guide/diagrams/) as interactive HTML, SVG, PNG or an editable TikZ or CeTZ figure. ReGen reads and writes [Mermaid and PlantUML subsets](https://regen.critx.ai/guide/diagrams/#support-matrix) for directed graphs, decision flows, flat state machines and class diagrams.
+Use `regen diagram` to [render a diagram](https://regen.critx.ai/guide/diagrams/) as interactive HTML, SVG, PNG or an editable TikZ or CeTZ figure. The ReGen 2.2 [gallery](docs/diagram-layouts.md) covers 24 native layouts.
 
-For the guide’s `pipeline.mmd`, run `regen diagram --from mermaid --input pipeline.mmd --to plantuml --output uml`. Omit `--to plantuml` and use a separate output directory for the offline HTML view.
+| What to show | Native layouts |
+| --- | --- |
+| Components, changes and dependencies | `architecture`, `architecture_delta`, `high_level`, `deployment`, `dependency_graph` |
+| Decisions, transitions and messages | `flowchart`, `state_machine`, `steps`, `loop`, `sequence` |
+| Work, quantities and schedules | `kanban`, `data_flow`, `sankey`, `schedule_network`, `timing_diagram` |
+| Parts, layers and records | `tree`, `exploded_axonometric`, `layer_stack`, `packet_structure`, `uml_class`, `database_schema` |
+| Requirements, failures and evidence | `requirement_traceability`, `fault_tree`, `assurance_case` |
+
+Generate a [diagram book](docs/diagrams.md#generate-diagrams-from-traces-and-deployments) with `regen diagram --from trace|workload|rollout|repo-graph --depth summary|steps|structure|full`. Choose `summary` for an overview, `steps` for operations or `structure` for artifact details. The default `full` includes both and any available field mappings.
+
+For a [repository overview](docs/diagrams.md#generate-repository-overview-books), use `--from repo-graph --layout bubble_graph`. Open a package to inspect its modules and follow a dependency to its source. Generated books size bubbles by byte count. The native example below uses module count.
+
+[![A collector repository with modules nested inside the Collector, Storage, API and Tests packages.](assets/readme/layout-bubbles-light.svg#gh-light-mode-only)](assets/readme/layout-bubbles-light.svg)
+[![A collector repository with modules nested inside the Collector, Storage, API and Tests packages.](assets/readme/layout-bubbles-dark.svg#gh-dark-mode-only)](assets/readme/layout-bubbles-dark.svg)
+
+ReGen reads and writes [Mermaid and PlantUML subsets](https://regen.critx.ai/guide/diagrams/#support-matrix). For the guide’s `pipeline.mmd`, run `regen diagram --from mermaid --input pipeline.mmd --to plantuml --output uml`. Omit `--to plantuml` and use a separate output directory for the offline HTML view.
 
 ## Turn a specification into a model
 
@@ -184,7 +205,11 @@ Open the printed address beside your editor. Compare the two pages side by side:
 
 Change `data.heading` in `home.json`, save and reload. Only the home page changes. Press Enter to stop the preview. [Set the site address](https://regen.critx.ai/guide/site/#share-it), run `regen run --root my-site` again and share only `my-site/public/`.
 
-For a [one-file report](https://regen.critx.ai/guide/report/), use `--kind report` in a new directory. To [import test results](https://regen.critx.ai/guide/report-mapping/), use the default build for Clippy, SARIF and JUnit XML.
+For a [one-file report](https://regen.critx.ai/guide/report/), use `--kind report` in a new directory. To [import tool reports](https://regen.critx.ai/guide/report-mapping/) offline, select a mapping or a built-in reader with `regen map`.
+
+- Use `--mapping` for Clippy, JUnit XML or SARIF 2.1.0. The SARIF reader records a failed analyzer invocation as an error even when it produced no findings.
+- Use `--format` for LCOV, Cobertura or LLVM-cov. Add `--output-format critx.coverage-report/1` to produce a coverage summary bound to the report digest.
+- Built-in readers also accept GCC JSON, Open Test Reporting, CycloneDX 1.6 and [Kani and CBMC verification reports](docs/report-mapping.md#import-c-c-and-rust-verification-results).
 
 ### Open a source from the browser
 
@@ -244,6 +269,8 @@ The workspace contains ten product packages (nine publishable crates plus the st
 ## Status and license
 
 Use the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) and check `regen --version`. The [installation guide](https://regen.critx.ai/guide/start/#install) lists the targets for ReGen 2.2. See [supported workflows](https://regen.critx.ai/guide/agent-qualification/#supported-user-paths) and the [assurance case](https://regen.critx.ai/guide/qualification/#read-the-assurance-case) for the checks that apply to your build.
+
+The [Lean 4.33.0 correspondence check](docs/agents/qualification.md#lean-agreement) replays the [release model](proofs/lean/Release22.lean) and 45 assessment modules, then compares CLI results with model predictions for selected inputs. [`assurance-case.json`](assurance-case.json) binds the sources of nine [bounded Kani proof harnesses](docs/agents/qualification.md#bounded-rust-checks) and the [Kani 0.68.0 toolchain pin](proof-tools.toml).
 
 The default CLI reads CritX Foundation records without linking Foundation. The [generated constraints](crates/regen-formats/NOTICE) are Apache-2.0; the separate Foundation implementation is not part of ReGen. For a smaller conversion-only build, use `cargo build --locked -p regen-cli --no-default-features --features yaml,toml,jsonl`.
 
