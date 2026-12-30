@@ -809,14 +809,14 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
 }
 .landing-formats .rgm-scroll { max-block-size: none; }
 .landing-support [data-icon-end] { display: inline-flex; gap: .5rem; align-items: center; }
-.support-note { margin: 0; margin-block: .625rem .875rem; font-size: .9375rem; line-height: 1.45; color: var(--half-ink); }
+.documentation-landing [data-rgs-part="header"] > .support-note { margin-block-start: 1rem; font-size: .9375rem; line-height: 1.45; color: var(--half-ink); }
 .support-step { display: block; margin-block-start: .875rem; color: var(--ink); }
 @media (max-width: 42rem) {
   .landing-formats .rgm-scroll { max-block-size: 70vh; }
 }
 .documentation-landing [data-rgs-part="header"] h2 { font-size: var(--cx-section-size); }
 @media screen { @container rgs (min-width: 46rem) {
-  .cx-type .documentation-landing [data-rgs-part="header"] > p:not(.rgs-coverage) { max-width: 54ch; margin-block-start: .75rem; color: var(--half-ink); font-size: var(--cx-lead-size); font-weight: 300; line-height: 1.45; letter-spacing: -.004em; }
+  .cx-type .documentation-landing [data-rgs-part="header"] > p:not(.rgs-coverage, .support-note) { max-width: 54ch; margin-block-start: .75rem; color: var(--half-ink); font-size: var(--cx-lead-size); font-weight: 300; line-height: 1.45; letter-spacing: -.004em; }
 } }
 /* The title is the page's one overdriven moment. It runs the full content width
    as real text over two still pools of light. With scripting it converts between

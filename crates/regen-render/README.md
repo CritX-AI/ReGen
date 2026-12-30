@@ -82,8 +82,9 @@ with no content may be absent. The drawing holds the lineage or its selected
 detail; the key and tools stay with it in full screen.
 
 The default `auto` layout puts the header beside the results when the showcase
-is at least 46rem wide. The tally follows the results, and the drawing spans
-both columns. At smaller widths the tally stays with the header, and the
+is at least 46rem wide. The drawing spans both columns. The tally follows
+the results unless the host places reading notes after it in the header.
+At smaller widths the tally stays with the header, and the
 drawing, key and tools precede the results. Set `data-rgs-layout="stack"` on
 the host to keep this order at every width. Without script the reader gets
 the stack with static levels. Layout is not part of the retained manifest.

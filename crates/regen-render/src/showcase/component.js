@@ -302,7 +302,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const header = part('header'), results = part('results'), viewport = part('drawing');
     const reader = viewport.closest('.rgs-reader'), layout = header.closest('.rgs-layout');
     if (results) {
-      const summary = header.querySelector('.rgs-coverage'), slot = results.parentElement;
+      // Keep the tally in place when the host adds reading notes after it.
+      const summary = header.querySelector('.rgs-coverage:last-child'), slot = results.parentElement;
       const arrange = () => {
         // Native full screen can resize the background page. Keep its return slot intact.
         if (reader.hasAttribute('data-rg-full')) return;
@@ -311,8 +312,9 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         // Move the interactive results between slots in reading order. Both
         // the drawing and its levels keep their authored DOM addresses.
         const focus = results.contains(document.activeElement) ? document.activeElement : null;
-        if (band) { header.after(results); results.append(summary); }
-        else { slot.append(results); header.append(summary); }
+        if (band) header.after(results);
+        else slot.append(results);
+        if (summary) (band ? results : header).append(summary);
         layout.toggleAttribute('data-rgs-band',band);
         focus?.focus({preventScroll:true});
       };

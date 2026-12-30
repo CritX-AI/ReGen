@@ -836,6 +836,11 @@ fn the_guide_landing_links_only_what_its_build_installed() -> Result<(), Box<dyn
         );
         let built = files(&directory.0.join(stage));
         let landing = fs::read_to_string(directory.0.join(stage).join("index.html")).unwrap();
+        let (header, _) = landing
+            .split_once(r#"<header data-rgs-part="header">"#)
+            .and_then(|(_, intro)| intro.split_once("</header>"))
+            .ok_or("missing showcase header")?;
+        assert!(header.contains(r#"id="station-readings""#));
         let report = "guide/assets/showcase/deployment-review/regulated-guide.html";
         assert!(landing.contains(&format!("href=\"{report}\"")));
         let html = fs::read_to_string(directory.0.join(stage).join(report))?;
