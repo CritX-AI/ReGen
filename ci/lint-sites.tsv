@@ -6201,17 +6201,13 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	ranks	
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	ranks	faa024f9db317dc4	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	0727fdfbaf8f9feb	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	0fb514f43043b543	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	1516b1aa2b0524ad	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	1fb4c5f32827fb2d	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	230f2c39192c3842	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	267b8a70f2256032	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	2b709bc1d1b97b9a	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	31943bf6ecb73b70	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	361aa8d549113731	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	4528b544063b8332	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	4d523dfd439cfc36	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	4fc0534a72009fc3	1
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	530447fa16d1fc35	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	56967647fd9f56f0	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	5f3b2dbfdee40388	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	64c09777a61cb7af	1
@@ -6225,7 +6221,6 @@ clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	dd3b2718ce42380b	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	def7e57aada96b45	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	ee03059af77cef27	2
-clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	f606e306076a4c3c	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	f6c29a9fc4048986	2
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	f9572ed14634051d	1
 clippy::indexing_slicing	regen-render	crates/regen-render/src/showcase.rs	render	fb1db2cc5b5fd97f	1
