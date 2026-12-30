@@ -88,8 +88,8 @@ def campaign(args, build, selected):
             dest = args.output / target
             corpus = dest / "corpus"
             shutil.copytree(FUZZ / "corpus" / target, corpus)
-            if target == "csv":
-                (corpus / "field-bound.csv").write_bytes(b"a\n" + b"x" * (1 << 20))
+            if target in ("csv", "tsv"):
+                (corpus / f"field-bound.{target}").write_bytes(b"a\n" + b"x" * (1 << 20))
             if target == "html":
                 add_html5lib_seeds(corpus)
             (dest / "artifacts").mkdir()
@@ -123,7 +123,7 @@ def campaign(args, build, selected):
             jobs = []
             for target in active:
                 dest = args.output / target
-                maximum = {"html": 4096, "csv": 2**20 + 3}.get(target, 65536)
+                maximum = {"html": 4096, "csv": 2**20 + 3, "tsv": 2**20 + 3}.get(target, 65536)
                 binary = build / TARGET / "release" / target
                 command = [
                     "env",
