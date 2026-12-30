@@ -589,7 +589,10 @@ fn markdown_events(
     if parser_options.contains(Options::ENABLE_YAML_STYLE_METADATA_BLOCKS)
         && !matches!(parser.peek(), Some((Event::Start(Tag::MetadataBlock(_)), span)) if span.start == 0)
     {
-        parser = parse(source, options());
+        parser = parse(
+            source,
+            parser_options - Options::ENABLE_YAML_STYLE_METADATA_BLOCKS,
+        );
     }
     let mut offset = 0;
     std::iter::from_fn(move || {
@@ -601,7 +604,10 @@ fn markdown_events(
             let body = source.split_at(original.end).1;
             if body.contains("---") {
                 offset = original.end;
-                parser = parse(body, options());
+                parser = parse(
+                    body,
+                    parser_options - Options::ENABLE_YAML_STYLE_METADATA_BLOCKS,
+                );
             }
         }
         Some((event, original))
@@ -5625,6 +5631,20 @@ mod tests {
         }
         for name in ["docs/skill.md", "NOTSKILL.md"] {
             assert!(rendered_at(name, &markdown).contains("name: build"));
+        }
+    }
+
+    #[test]
+    fn skill_table_math_preserves_pipes_with_and_without_frontmatter() {
+        let table = "| Condition | Result |\n| --- | --- |\n| $|x| = 1$ | Keep |\n";
+        for header in ["---\nname: build\ndescription: Hello\n---\n\n", ""] {
+            let body = rendered_at("docs/SKILL.md", &format!("{header}{table}"));
+            assert!(
+                body.contains("<mo>|</mo><mi>x</mi><mo>|</mo><mo>=</mo><mn>1</mn>"),
+                "{body}"
+            );
+            assert!(body.contains("<td>Keep</td>"), "{body}");
+            assert!(!body.contains("name: build"));
         }
     }
 
