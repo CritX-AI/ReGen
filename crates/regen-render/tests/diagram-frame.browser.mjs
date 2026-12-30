@@ -37,7 +37,7 @@ async function audit({glyphs, width, theme, only}) {
       return path.hasAttribute('stroke-dasharray') || ['in_context_of', 'challenges', 'read', 'reference', 'trigger'].includes(edge?.relation)
         || (path.closest('svg').dataset.diagram === 'data_flow' && path.classList.contains('rgd-link'));
     });
-    const expectKey = assurance || styled;
+    const expectKey = assurance || styled || !!book.querySelector('svg[data-diagram="bubble_graph"] path.rgd-connector');
     if ((many || assurance) !== !!top) fail(book, top ? 'a top bar on a figure with one view' : 'no top bar on a figure with several views');
     if (!top && expectKey !== !!space().querySelector('.rgd-about')) fail(book, `Key ${expectKey ? 'missing' : 'unexpected'} in the bottom bar`);
     if (assurance && outer.dataset.caseMode === 'outline') { outer.querySelector('[data-case-control="Diagram"]').click(); await frames(); }
@@ -175,12 +175,18 @@ async function audit({glyphs, width, theme, only}) {
       }
       once(await listen(async () => up.click()), /\. Back at level 1\.$/, 'up to the first view'); await steady('up');
       const back = anchorOf(view(), detail.dataset.detailNode);
-      if (document.activeElement !== back || !back.closest('[data-selected]')) fail(book, 'Up to the parent view did not return to the selected box entered through');
+      if (document.activeElement !== back || (!bubble && !back.closest('[data-selected]'))) fail(book, 'Up did not return to the box entered through');
       if (visible(up)) fail(book, 'the arrow to a parent view shows at the first view');
-      // Shift+Enter on a box with a detail view goes into it with one message, not a selection on the way.
       const entry = anchorOf(view(), detail.dataset.detailNode); entry.focus();
-      once(await listen(async () => entry.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', shiftKey: true, bubbles: true, cancelable: true}))), /\. Level 2 of the path, \d+ box(es)?\.$/, 'Shift+Enter into the detail view');
-      once(await listen(async () => up.click()), /\. Back at level 1\.$/, 'up after Shift+Enter'); await steady('up after Shift+Enter');
+      const inspect = () => entry.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', shiftKey: true, bubbles: true, cancelable: true}));
+      if (bubble) {
+        once(await listen(inspect), /selected\./, 'Shift+Enter inspects a parent bubble');
+        if (view() !== parent || !visible(parent.querySelector('.rgd-focus-cue'))) fail(book, 'Shift+Enter left the parent or hid its details');
+        parent.querySelector('[data-rgd-action="clear"]').click();
+      } else {
+        once(await listen(inspect), /\. Level 2 of the path, \d+ box(es)?\.$/, 'Shift+Enter into the detail view');
+        once(await listen(async () => up.click()), /\. Back at level 1\.$/, 'up after Shift+Enter'); await steady('up after Shift+Enter');
+      }
     }
     if (many) {
       // A jump from the views menu names the view it shows, once; and once again on the way back.
@@ -301,7 +307,7 @@ async function tooltipSweep(page, {all = false} = {}) {
       const into = [...book.querySelectorAll('.rgd-view:not([hidden]) [data-detail-node]')].find(d => d.querySelector('[data-rgd-child]'));
       if (into && book.querySelector('.rgd-up')) {
         const way = [...book.querySelectorAll(`.rgd-view:not([hidden]) svg.rgd-svg a.rgd-node[data-node="${CSS.escape(into.dataset.detailNode)}"]`)].find(a => a.checkVisibility());
-        way?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', shiftKey: true, bubbles: true, cancelable: true})); await next();
+        way?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', shiftKey: false, bubbles: true, cancelable: true})); await next();
       }
       const view = book.querySelector('.rgd-view:not([hidden])'), space = view.querySelector('.rgv-workspace');
       // A selection shows Close details; two zoom steps show the minimap.
@@ -1997,4 +2003,72 @@ async function sceneCardAfterScaleOnlyReveal(page) {
   }
   if (!checked) problems.push(`no saved camera at the top left revealed a crop by its scale alone with a card that moves: ${JSON.stringify(measured)}`);
   return {checked, problems, measured};
+}
+
+// A book generated from the Foundation graph and architectural overlay fixtures.
+export async function repositoryBubbles(page, url) {
+  await page.goto(url);
+  const book = page.locator('.rgd-book[data-rgd-mounted]');
+  const view = book.locator('.rgd-view:not([hidden])');
+  const node = id => view.locator(`svg.rgd-svg a[data-node="${id}"]`);
+  const inspector = view.locator('.rgd-focus-cue');
+  const path = book.locator('.rgd-breadcrumbs');
+  const camera = () => view.locator('.rgv-viewport').evaluate(host => host.regenViewport.snapshot());
+  const focused = () => page.evaluate(() => document.activeElement.dataset.node);
+  await node('group').waitFor();
+  const home = await camera();
+  await node('group').press('Enter');
+  assert.equal(await path.isVisible(), true);
+  assert.equal(await path.locator('li').count(), 2);
+  assert.equal(await path.locator('a').evaluate(a => a.tabIndex), 0);
+  assert.equal(await path.locator('[aria-current]').textContent(), 'Reading');
+  await node('pkg').press('Shift+Enter');
+  assert.equal(await inspector.isVisible(), true);
+  assert.match(await inspector.innerText(), /17 bytes.*1 symbol/);
+  assert.equal(await path.locator('li').count(), 2);
+  await page.keyboard.press('Escape');
+  assert.equal(await inspector.isVisible(), false);
+  await page.keyboard.press('Escape');
+  assert.equal(await focused(), 'group');
+  assert.deepEqual(await camera(), home);
+  await node('group').click();
+  await node('pkg').press('Enter');
+  await node('module').press('Shift+Enter');
+  assert.match(await inspector.innerText(), /src\/lib\.rs.*SHA-256/s);
+  assert.match(await inspector.innerText(), /fresh.*current 1c182f/s);
+  await page.keyboard.press('Enter');
+  assert.equal(await path.locator('li').count(), 4);
+  const leaf = view.locator('a[data-node^="-s"]');
+  await leaf.press('Enter');
+  assert.match(await inspector.innerText(), /src\/lib\.rs:1/);
+  await page.keyboard.press('Escape');
+  await node('target').click();
+  assert.match(await inspector.innerText(), /x86_64-unknown-linux-gnu/);
+  await inspector.locator('.rgd-focus-relation').filter({hasText:'ReadsInput'}).click();
+  assert.equal(await inspector.getAttribute('data-rgd-selected'), 'edge');
+  assert.match(await inspector.innerText(), /target → module/);
+  await page.keyboard.press('Alt+ArrowUp');
+  assert.equal(await focused(), 'module');
+  await page.keyboard.press('Backspace');
+  assert.equal(await focused(), 'pkg');
+  await node('pkg').press('Enter');
+  await page.keyboard.press('Home');
+  assert.equal(await path.isVisible(), false);
+  assert.equal(await focused(), 'group');
+  assert.deepEqual(await camera(), home);
+  const wheel = (element, deltaY) => element.evaluate((el, deltaY) => {
+    const rect = el.getBoundingClientRect();
+    el.dispatchEvent(new WheelEvent('wheel', {bubbles:true,cancelable:true,deltaY,
+      clientX:rect.left+rect.width/2,clientY:rect.top+rect.height/2}));
+  }, deltaY);
+  await wheel(node('group'), -140);
+  const before = await camera();
+  assert.ok(before.zoom > 1 && before.zoom < 2);
+  await wheel(node('group'), -500);
+  assert.equal(await path.locator('li').count(), 2);
+  await wheel(view.locator('.rgv-viewport'), 200);
+  assert.equal(await focused(), 'group');
+  const after = await camera();
+  assert.equal(after.zoom, before.zoom);
+  assert.ok(after.center.every((v,i) => Math.abs(v - before.center[i]) < 2));
 }

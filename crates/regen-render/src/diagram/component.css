@@ -190,12 +190,12 @@
 .rgd-book :is(.rgd-focus-evidence,.rgd-evidence) dd {margin:0;min-width:0;overflow-wrap:anywhere}
 .rgd-book .rgd-focus-cue :is(h3,h4,h5,h6),.rgd-book .rgd-more :is(h3,h4,h5,h6) {margin:12px 0 0;font:600 .8125rem/1.4 var(--rgd-prose-font);letter-spacing:0;color:var(--rgd-muted)}
 /* Directed neighbours belong to the text alternative. */
-.rgd-more .rgd-focus-relations section {margin:0;padding:0;border:0}
-.rgd-more .rgd-focus-relations ul {list-style:none;padding:0;margin:0}
-.rgd-more .rgd-focus-relations li {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0}
-.rgd-more .rgd-focus-relations li>a {display:flex;align-items:baseline;gap:.5em;max-width:100%;min-height:32px;overflow-wrap:anywhere}
+:is(.rgd-more,.rgd-focus-copy) .rgd-focus-relations section {margin:0;padding:0;border:0}
+:is(.rgd-more,.rgd-focus-copy) .rgd-focus-relations ul {list-style:none;padding:0;margin:0}
+:is(.rgd-more,.rgd-focus-copy) .rgd-focus-relations li {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0}
+:is(.rgd-more,.rgd-focus-copy) .rgd-focus-relations li>a {display:flex;align-items:baseline;gap:.5em;max-width:100%;min-height:32px;overflow-wrap:anywhere}
 .rgd-more .rgd-focus-relation {font:400 .8125rem/1.4 var(--rgd-prose-font);color:var(--rgd-muted)}
-@media (pointer:coarse) {.rgd-more .rgd-focus-relations li>a {min-height:44px}}
+@media (pointer:coarse) {:is(.rgd-more,.rgd-focus-copy) .rgd-focus-relations li>a {min-height:44px}}
 .rgd-book .rgd-focus-evidence code,.rgd-book .rgd-digest summary {font:400 .8125rem/1.4 var(--rgd-mono-font)}
 .rgd-book .rgd-focus-evidence .rgd-digest {margin:0;padding:0;border:0}
 .rgd-book .rgd-digest summary {margin:0;min-height:24px;padding:0;cursor:pointer}
@@ -451,10 +451,16 @@
 .rgd-book .rgd-frame .rgd-view-menu {position:absolute;z-index:2;inset:45px 0 auto;max-height:calc(100% - 98px);overflow:auto;box-sizing:border-box;padding:4px 8px 8px;background:var(--rgd-paper-2);border-bottom:1px solid var(--rgd-rule-solid);font:400 .9375rem/1.4 var(--rgd-prose-font)}
 .rgd-book .rgd-menu-label {margin:6px 0 4px;font:600 .75rem/1.4 var(--rgd-prose-font);color:var(--rgd-muted)}
 .rgd-book .rgd-menu-section {margin:0;padding:0;border:0}
-.rgd-book .rgd-view-menu .rgd-breadcrumbs ol {display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:0 0 6px;padding:0 8px;list-style:none}
-.rgd-book .rgd-view-menu .rgd-breadcrumbs li {display:inline-flex;align-items:center;gap:6px;max-width:none;margin:0}
-.rgd-book .rgd-view-menu .rgd-breadcrumbs li>svg {color:var(--rgd-muted)}
-.rgd-book .rgd-view-menu .rgd-breadcrumbs a {display:inline-block;min-height:32px;align-content:center;color:var(--rgd-ink);text-decoration-color:var(--rgd-rule-solid)}
+.rgd-book>.rgd-frame:has(>.rgd-bubble-path:not([hidden])) {grid-template-rows:auto auto minmax(0,1fr)}
+.rgd-book .rgd-bubble-path {background:var(--rgd-paper);border-bottom:1px solid var(--rgd-rule);min-width:0;max-height:6rem;overflow:auto;overscroll-behavior:contain}
+.rgd-book .rgd-bubble-path[hidden] {display:none}
+.rgd-book .rgd-bubble-path .rgd-breadcrumbs ol {margin:0;padding:2px 12px;font-size:.875rem;overflow-wrap:anywhere}
+.rgd-book .rgd-bubble-path a:focus-visible {outline:2px solid currentColor;outline-offset:-2px}
+.rgd-book .rgd-focus-copy .rgd-focus-description {white-space:pre-line}
+.rgd-book :is(.rgd-view-menu,.rgd-bubble-path) .rgd-breadcrumbs ol {display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:0 0 6px;padding:0 8px;list-style:none}
+.rgd-book :is(.rgd-view-menu,.rgd-bubble-path) .rgd-breadcrumbs li {display:inline-flex;align-items:center;gap:6px;max-width:none;margin:0}
+.rgd-book :is(.rgd-view-menu,.rgd-bubble-path) .rgd-breadcrumbs li>svg {color:var(--rgd-muted)}
+.rgd-book :is(.rgd-view-menu,.rgd-bubble-path) .rgd-breadcrumbs a {display:inline-block;min-height:32px;align-content:center;color:var(--rgd-ink);text-decoration-color:var(--rgd-rule-solid)}
 .rgd-book .rgd-view-menu .rgd-index {margin:0;padding:0;border:0}
 .rgd-book .rgd-view-menu .rgd-index ul {display:flex;flex-direction:column;gap:0;margin:0;padding:0}
 .rgd-book .rgd-view-menu .rgd-index li {max-width:none;margin:0}

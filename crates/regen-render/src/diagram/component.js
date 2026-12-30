@@ -494,11 +494,24 @@
       return `#${graphAnchor(view, bindings.get(view).objects.get(key(selection)))?.id || view.id}`;
     }
     let lastTraversal = -Infinity, wheelDirection = 0;
-    function enterView(destination, direction = 'jump', index = null) {
+    const isBubble = view => shown(view)?.dataset.diagram === 'bubble_graph';
+    // Remember the way in separately from a selection. Going up restores the
+    // old frame and keyboard stop without opening the inspector again.
+    const entrances = new Map();
+    function enterView(destination, direction = 'jump', index = null, through = null) {
       saveNavigation(location.href, true);
+      if (direction === 'forward' && through && isBubble(active)) {
+        entrances.set(active, {selection:through, camera:cameras.get(active).snapshot()});
+      }
+      if (isBubble(active) && selections.has(active)) clear(active, {reframe:false});
+      if (direction === 'jump') entrances.clear();
       trail = direction === 'back' ? trail.slice(0, index + 1) : direction === 'forward' ? [...trail, destination] : [destination];
       show(destination, true, direction);
-      if (shown(destination)?.dataset.diagram === 'bubble_graph') cameras.get(destination).reset();
+      if (isBubble(destination)) {
+        const previous = direction === 'back' && entrances.get(destination);
+        const camera = cameras.get(destination);
+        if (!previous || !camera.restore(previous.camera)) camera.reset();
+      }
       if (picker) picker.open = false;
       saveNavigation(`#${destination.id}`);
     }
@@ -544,8 +557,7 @@
       if (!picker) return;
       idleUp(trail.length < 2 || caseMode === 'outline');
       if (trail.length > 1) up.setAttribute('aria-label', `Up to ${title(trail.at(-2))}`); else up.removeAttribute('aria-label');
-      // The path repeats the views list until it has more than two steps.
-      pathSection.hidden = trail.length < 3;
+      pathSection.hidden = trail.length < (isBubble(active) ? 2 : 3);
       path.replaceChildren();
       trail.forEach((view, index) => {
         const current = index === trail.length - 1, item = document.createElement('li');
@@ -587,7 +599,8 @@
       syncKey(view);
       if (!focus) return;
       // Going up returns to the box the reader entered through; any other step to the title.
-      const through = direction === 'back' && selections.get(view)?.kind === 'node' && graphAnchor(view, bindings.get(view).objects.get(key(selections.get(view))));
+      const entered = entrances.get(view)?.selection || selections.get(view);
+      const through = direction === 'back' && entered?.kind === 'node' && graphAnchor(view, bindings.get(view).objects.get(key(entered)));
       if (through && caseMode === 'diagram') { rove(view, through); through.focus({ preventScroll: true }); }
       else (locationName || viewHeading(view))?.focus({ preventScroll: true });
       transition(view, direction);
@@ -687,34 +700,31 @@
       // Let the rest of a wheel gesture settle at the newly opened level.
       const direction = Math.sign(event.deltaY);
       if (direction === wheelDirection && performance.now() - lastTraversal < 300) return true;
-      if (scale < .75 && trail.length > 1) {
+      if (direction > 0 && scale < .78 && trail.length > 1) {
         lastTraversal = performance.now(); wheelDirection = direction;
         enterView(trail.at(-2), 'back', trail.length - 2);
         return true;
       }
-      if (scale <= 2.25 || event.deltaY >= 0) return false;
-      const pane = view.querySelector('.rgd-scroll').getBoundingClientRect();
-      const circles = shown(view).querySelectorAll('a[data-node] > circle[data-role="bounds"]');
-      for (const [x, y] of [[event.clientX, event.clientY], [pane.left + pane.width/2, pane.top + pane.height/2]]) {
-        for (const circle of circles) {
-          const box = circle.getBoundingClientRect();
-          if (Math.hypot(x - box.left - box.width/2, y - box.top - box.height/2) > box.width/2) continue;
-          const selection = {kind:'node', id:circle.parentElement.dataset.node};
-          if (childOf(view, selection)) {
-            lastTraversal = performance.now(); wheelDirection = direction;
-            return deepDetail({view, selection});
-          }
-        }
+      if (scale <= 2 || direction >= 0) return false;
+      // The wheel's focal point stays on the same bubble as the camera zooms.
+      // A leaf or empty space must never open a different bubble in the centre.
+      for (const circle of shown(view).querySelectorAll('a[data-node] > circle[data-role="bounds"]')) {
+        const box = circle.getBoundingClientRect();
+        if (Math.hypot(event.clientX - box.left - box.width/2, event.clientY - box.top - box.height/2) > box.width/2) continue;
+        const selection = {kind:'node', id:circle.parentElement.dataset.node};
+        if (!childOf(view, selection)) return false;
+        lastTraversal = performance.now(); wheelDirection = direction;
+        return deepDetail({view, selection});
       }
       return false;
     }
     function makeTools(view) {
       let beforeMore = null;
       const binding = bindings.get(view), sub = `h${Math.min(6, Number(viewHeading(view)?.tagName.slice(1) || 3) + 1)}`;
-      // Case statements and part descriptions have a permanent place below the drawing.
+      // Bubble records, case statements and part descriptions have a permanent place below the drawing.
       const world = shown(view), layout = world.dataset.diagram, bubbles = layout === 'bubble_graph';
-      const docked = layout === 'assurance_case' || layout === 'exploded_axonometric' || !!world.querySelector('[data-part]');
-      const inspectable = () => docked && selections.has(view) && !childOf(view, selections.get(view));
+      const docked = bubbles || layout === 'assurance_case' || layout === 'exploded_axonometric' || !!world.querySelector('[data-part]');
+      const inspectable = () => docked && selections.has(view) && (bubbles || !childOf(view, selections.get(view)));
       const cue = document.createElement('section'); cue.className = 'rgd-focus-cue'; cue.setAttribute('aria-label', `${title(view)} inspector`);
       const heading = document.createElement('div'); heading.className = 'rgd-focus-heading';
       const name = text('strong', ''); name.tabIndex = -1; const actions = document.createElement('div'); actions.className = 'rgd-focus-actions';
@@ -777,7 +787,7 @@
         const shortcuts = childOf(view, {kind:'node', id:anchor.dataset.node})
           ? 'ArrowRight ArrowLeft ArrowDown ArrowUp Enter Shift+Enter'
           : 'ArrowRight ArrowLeft ArrowDown ArrowUp Enter';
-        anchor.setAttribute('aria-keyshortcuts', shortcuts);
+        anchor.setAttribute('aria-keyshortcuts', bubbles ? shortcuts + ' Escape Backspace Alt+ArrowUp Home' : shortcuts);
       }
       rove(view, entry(view));
       const box = drawing => drawing.getAttribute('viewBox').split(/\s+/).map(Number);
@@ -833,8 +843,14 @@
       const styles = new Map();
       // Families with a key on the canvas need no second one. Fitted views
       // use the actual connector stroke and the native relationship record.
-      if (world.hasAttribute('data-rgd-fitted')) for (const path of world.querySelectorAll('path.rgd-connector')) {
-        const edge = binding.edges.get(path.dataset.edge), dashed = path.hasAttribute('stroke-dasharray');
+      if (bubbles || world.hasAttribute('data-rgd-fitted')) for (const path of world.querySelectorAll('path.rgd-connector')) {
+        const edge = binding.edges.get(path.closest('[data-edge]')?.dataset.edge), dashed = path.hasAttribute('stroke-dasharray');
+        if (bubbles) {
+          const label = edge?.optional ? 'Optional' : {dependency:'Observed read, import or dependency', reference:'Declared overlay link or input',
+            realization:'Implementation, verification or GSN evidence', association:'Stale binding'}[edge?.relation];
+          if (label && !styles.has(label)) styles.set(label, path);
+          continue;
+        }
         const label = {in_context_of:'Hollow arrow: context', challenges:'Open dashed arrow: challenge',
           read:'Light dashed line: read', reference:'Light dashed line: reference', trigger:'Dashed line: trigger'}[edge?.relation]
           || (dashed ? path.classList.contains('rgd-accent') ? 'Dashed return: cycle' : 'Dashed line: optional'
@@ -869,7 +885,8 @@
       for (const source of view.querySelectorAll(':scope > .rgd-details,:scope > .rgd-relations')) records.append(source);
       const colorKey = view.querySelector(':scope > .rgd-color-key'), rows = new Map();
       if (!colorKey) throw new Error('Native color key is absent.');
-      more.append(relations, colorKey, view.querySelector('.rgv-options'), records);
+      if (bubbles) copy.append(relations); else more.append(relations);
+      more.append(colorKey, view.querySelector('.rgv-options'), records);
       const boundary = book.querySelector(':scope > .rgd-boundary-note'); if (boundary) { more.append(text('p', boundary.textContent, 'rgd-boundary-note')); boundary.hidden = true; }
       const body = document.createElement('div'); body.className = 'rgd-more-body'; body.setAttribute('role', 'region'); body.setAttribute('aria-label', 'Text and settings');
       // Opening the panel puts focus on its first heading.
@@ -1008,7 +1025,7 @@
         }
       }
       related.delete(identity);
-      const opening = inspect === undefined && uprightCase(view) && !cameras.get(view).options().inspector;
+      const opening = inspect === undefined && (isBubble(view) || uprightCase(view)) && !cameras.get(view).options().inspector;
       if (opening || inspect !== undefined) cameras.get(view).showInspector(opening || inspect);
       cue.cue.hidden = !cue.inspectable() || !cameras.get(view).options().inspector; cue.cue.dataset.rgdSelected = selection.kind; cue.name.textContent = binding.labels.get(identity);
       const technical = detail.querySelector(':scope > [data-rgd-technical]')?.textContent || '';
@@ -1054,7 +1071,7 @@
       cameras.get(view).selection(boxes(view, binding.objects.get(identity)), {reframe: reframe || !cue.cue.hidden, around: near});
       emitSelection(view);
       if (revision !== since) return;
-      if (opening && !cue.cue.hidden) cue.name.focus({preventScroll:true});
+      if (opening && !cue.cue.hidden && !isBubble(view)) cue.name.focus({preventScroll:true});
       if (details) {
         const request = new CustomEvent('regen:diagram-detail', {bubbles:true, cancelable:true,
           detail:{view:view.dataset.rgdView,node:selection.kind==='node'?selection.id:null,edge:selection.kind==='edge'?selection.id:null}});
@@ -1299,7 +1316,12 @@
         path = document.createElement('ol'); nav.append(path);
         pathSection = text('section', '', 'rgd-menu-section'); pathSection.append(text('div', 'Path', 'rgd-menu-label'), nav);
         const all = text('section', '', 'rgd-menu-section'); all.append(text('div', 'All views', 'rgd-menu-label'), index);
-        menu.append(pathSection, all); picker.append(locationName, menu);
+        if (views.every(isBubble)) {
+          pathSection.classList.add('rgd-bubble-path');
+          pathSection.replaceChildren(nav);
+          bar.after(pathSection);
+        } else menu.append(pathSection);
+        menu.append(all); picker.append(locationName, menu);
         bar.append(up, picker, hint);
         // Opening the menu puts focus on the current view; arrow keys move in the list.
         const ownedMenu = {opener:locationName, parts:() => [picker], close:() => { picker.open = false; }};
@@ -1569,6 +1591,10 @@
       if (!selected) return false;
       const child = childOf(selected.view, selected.selection);
       if (!child) return false;
+      if (isBubble(selected.view)) {
+        enterView(child, 'forward', null, selected.selection);
+        return true;
+      }
       if (key(selections.get(selected.view)) !== key(selected.selection)) {
         const since = revision;
         select(selected.view, selected.selection, {animate:false, reframe:false, silent:true});
@@ -1583,9 +1609,15 @@
     }, {signal});
     book.addEventListener('keydown', event => {
       const selected = graphSelection(event.target);
-      if (event.key === 'Enter' && selected && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (isBubble(active) && trail.length > 1 && !openPanel && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+          !event.target.closest('input,textarea,select,[contenteditable],[role="separator"]') &&
+          (event.altKey ? event.key === 'ArrowUp' : ['Home','Backspace'].includes(event.key))) {
         event.preventDefault();
-        if (childOf(selected.view, selected.selection)) deepDetail(selected);
+        const index = event.key === 'Home' ? 0 : trail.length - 2;
+        enterView(trail[index], 'back', index);
+      } else if (event.key === 'Enter' && selected && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        if (childOf(selected.view, selected.selection) && !(event.shiftKey && isBubble(selected.view))) deepDetail(selected);
         else { select(selected.view, selected.selection); saveNavigation(selectionHref(selected.view, selected.selection)); }
       } else if (selected && event.key.startsWith('Arrow') && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
         const next = step(selected.view, selected.selection, event.key); event.preventDefault();
@@ -1596,7 +1628,7 @@
       } else if (event.key === 'Escape') {
         const records = event.target.closest('.rgd-source-records[open]'), view = event.target.closest('.rgd-view');
         if (records) { event.preventDefault(); records.querySelector('[data-rgd-action="return"]').click(); }
-        else if (caseMode === 'diagram' && selections.has(view || active) && (event.target.closest('.rgv-workspace') || event.target.closest('[data-rg-full]'))) {
+        else if (caseMode === 'diagram' && selections.has(view || active) && (isBubble(active) || event.target.closest('.rgv-workspace') || event.target.closest('[data-rg-full]'))) {
           event.preventDefault(); (view || active).querySelector('[data-rgd-action="clear"]')?.click();
         }
         else if (trail.length > 1 && caseMode === 'diagram') { event.preventDefault(); enterView(trail.at(-2), 'back', trail.length - 2); }
