@@ -928,7 +928,7 @@ fn route(
         let spread = if down {
             0.0
         } else {
-            PORT_PITCH * into.len().saturating_sub(1) as f64
+            into.iter().skip(1).map(|_| PORT_PITCH).sum()
         };
         let size = if down {
             (CHIP_HEIGHT, chip.width)
