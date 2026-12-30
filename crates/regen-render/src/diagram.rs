@@ -802,6 +802,14 @@ pub fn render(
     )
 }
 
+/// Inclusive byte ceiling for a diagram product or its reader palette table.
+fn product_maximum(limits: &Limits) -> u64 {
+    limits
+        .output_bytes
+        .min(limits.report_bytes)
+        .min(limits.memory_bytes / 32)
+}
+
 fn render_document(
     configuration: &ArtifactStorage,
     config_bytes: &[u8],
@@ -821,10 +829,7 @@ fn render_document(
     )?;
     let book = decode(source_bytes, limits, cancel)?;
     let selected = config.view.as_deref().unwrap_or(&book.root);
-    let maximum = limits
-        .output_bytes
-        .min(limits.report_bytes)
-        .min(limits.memory_bytes / 32);
+    let maximum = product_maximum(limits);
     let palette_source = if config.palette.is_some() {
         "configuration"
     } else if book.palette.is_some() {

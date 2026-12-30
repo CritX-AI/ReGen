@@ -271,7 +271,13 @@ pub(super) fn fragment(
     if preview.is_none() {
         out.raw("<p class=\"rgd-status\" role=\"status\" aria-live=\"polite\"></p>")?;
     }
-    palette_markup(&mut out, scope, colors, preview.is_none())?;
+    palette_markup(
+        &mut out,
+        scope,
+        colors,
+        preview.is_none(),
+        product_maximum(limits),
+    )?;
     if preview.is_none() {
         out.raw("<template data-rgv-context>")?;
         out.content(&serde_json::to_string(presentation).map_err(|e| invalid(e.to_string()))?)?;
@@ -629,7 +635,7 @@ fn static_fragment(
         out.raw("</p>")?;
     }
     out.raw("</figcaption>")?;
-    palette_markup(&mut out, scope, colors, false)?;
+    palette_markup(&mut out, scope, colors, false, product_maximum(limits))?;
     for view in &book.views {
         crate::check(cancel)?;
         let prefix = format!("{scope}-view-{}", view.id);
@@ -1029,7 +1035,7 @@ pub(super) fn preview_image(
         "true"
     })?;
     out.raw("\">")?;
-    palette_markup(&mut out, &book.id, colors, false)?;
+    palette_markup(&mut out, &book.id, colors, false, product_maximum(limits))?;
     out.raw(std::str::from_utf8(&drawing.svg).map_err(|_| invalid("preview SVG UTF-8"))?)?;
     out.raw("</g></svg>")?;
     Ok(out.finish())
@@ -1157,7 +1163,7 @@ fn color_key(
 }
 
 // Stream the presentation table without copying the machine record.
-fn reader_colors(colors: &palette::CompiledPalette) -> Result<Vec<u8>> {
+fn reader_colors(colors: &palette::CompiledPalette, maximum: u64) -> Result<Vec<u8>> {
     #[derive(serde::Serialize)]
     struct ReaderFrame<'a> {
         selection: &'a Option<palette::Selection>,
@@ -1204,7 +1210,7 @@ fn reader_colors(colors: &palette::CompiledPalette) -> Result<Vec<u8>> {
             styles: &colors.styles,
             views: &colors.views,
         },
-        4_194_304,
+        maximum,
     )
 }
 
@@ -1213,10 +1219,11 @@ fn palette_markup(
     scope: &str,
     colors: &palette::CompiledPalette,
     table: bool,
+    maximum: u64,
 ) -> Result<()> {
     if table {
         out.raw("<template data-rgd-colors>")?;
-        let bytes = reader_colors(colors)?;
+        let bytes = reader_colors(colors, maximum)?;
         out.content(std::str::from_utf8(&bytes).map_err(|_| invalid("palette table UTF-8"))?)?;
         out.raw("</template>")?;
     }
@@ -1508,4 +1515,41 @@ fn node_summary(view: &View, node: &Node) -> Result<String> {
         _ => return Err(invalid("missing layout detail")),
     };
     Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use regen_core::{NeverCancel, capacity::SiteCapacity, contracts::Disposition};
+
+    #[test]
+    fn reader_colors_obeys_the_selected_product_limit() -> Result<(), Box<dyn std::error::Error>> {
+        let limits = SiteCapacity::LargeV2.limits();
+        let nodes: Vec<_> = (0..28)
+            .map(|n| json!({"id":format!("n{n}"),"label":"File"}))
+            .collect();
+        let views: Vec<_> = (0..160)
+            .map(|i| {
+                json!({
+                    "id":format!("v{i}"),"title":"Files","description":"Files by size.",
+                    "layout":{"kind":"bubble_graph"},"nodes":nodes
+                })
+            })
+            .collect();
+        let book: Book = serde_json::from_value(json!({
+            "format":"regen.diagram/1","id":"repo","root":"v0",
+            "title":"Repository","description":"File sizes.","views":views
+        }))?;
+        let colors = compile(&book, default_palette(), &limits, &NeverCancel)?;
+        let size = u64::try_from(reader_colors(&colors, product_maximum(&limits))?.len())?;
+        assert!(size > 4 << 20);
+        assert!(reader_colors(&colors, size).is_ok());
+        assert_eq!(
+            reader_colors(&colors, size - 1)
+                .err()
+                .map(|e| e.disposition),
+            Some(Disposition::LimitExceeded)
+        );
+        Ok(())
+    }
 }
