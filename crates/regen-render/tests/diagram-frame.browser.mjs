@@ -762,11 +762,13 @@ export async function panelTransitions(page, url, {full = false} = {}) {
 
 // The case and part inspector keeps its bottom track when resized.
 export async function inspectorAtSmallestDock(page, url) {
-  await page.goto(url);
-  await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
   const problems = [];
   let checked = 0;
   for (const width of [390,960]) {
+    // ArrowDown at the minimum closes the inspector for this page.
+    // Start the next width with its original display settings.
+    await page.goto(url);
+    await page.waitForFunction(() => document.querySelector('.rgd-book[data-rgd-mounted]'));
     const setup = await page.evaluate(async width => {
       const next = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       for (const book of document.querySelectorAll('.rgd-book[data-rgd-mounted]')) {
@@ -1395,9 +1397,11 @@ export async function closeBoxGestures(page, url) {
       },{once:true});
       const first = click(which === 'empty' ? {...f.a,x:f.a.x+8} : f.a,1);
       const second = click(which === 'moved' ? f.a : which === 'far' ? {...f.b,x:f.b.x+32} : f.b,2);
-      return {first,second,shown:document.getElementById(f.book).querySelector('.rgd-view:not([hidden])').id,more:v.querySelector('.rgd-more').open};
+      const selected=v.querySelector('[data-selected][data-detail-node]')?.dataset.detailNode;
+      return {first,second,selected,shown:document.getElementById(f.book).querySelector('.rgd-view:not([hidden])').id,more:v.querySelector('.rgd-more').open};
     },{f,which});
-    assert.deepEqual(result,{first:which==='empty'?null:f.first,second:f.second,shown:f.view,more:['adjacent','moved'].includes(which)},which);
+    const chosen=['adjacent','moved'].includes(which)?f.first:f.second;
+    assert.deepEqual(result,{first:which==='empty'?null:f.first,second:f.second,selected:chosen,shown:f.view,more:false},which);
   }
 }
 
@@ -1467,9 +1471,9 @@ export async function arrowPair(page,url,touch) {
     };
     const first = press(1,10), selected = record.hasAttribute('data-selected'), initiallyOpen = view.querySelector('.rgd-more').open;
     const second = press(2,100);
-    return {first,selected,initiallyOpen,second,opened:record.closest('.rgd-source-records').open && view.querySelector('.rgd-more').open && location.hash === `#${record.id}`};
+    return {first,selected,initiallyOpen,second,retained:record.hasAttribute('data-selected') && !view.hidden && !view.querySelector('.rgd-more').open && location.hash === `#${arrow.id}`};
   },touch);
-  assert.deepEqual(result,{first:true,selected:true,initiallyOpen:false,second:true,opened:true});
+  assert.deepEqual(result,{first:true,selected:true,initiallyOpen:false,second:true,retained:true});
 }
 
 export async function nestedSelection(page,url) {

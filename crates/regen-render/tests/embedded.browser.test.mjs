@@ -347,9 +347,9 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
   // inline and 390 and 320 px in full screen.
   for (const [width,full] of [[1440,false],[320,false],[1440,true],...(matrixPages.length ? [[390,false],[390,true],[320,true]] : [])]) await t.test(`${width}px ${full?'full screen':'inline'}: one panel is open at a time and closing leaves focus where the person went`, {timeout:matrixPages.length ? 1200000 : 300000}, async () => {
     const kinds = new Set();
-    // Diagrams supplies the top bar and plain one-view frames, Qualification the assurance case,
-    // and the data-flow example the one-view line key. The full matrix walks every frame page.
-    for (const url of matrixPages.length ? framePages : [framePages[0], framePages[2], framePages[5]]) await withClosed(await browser.newPage({viewport:{width,height:width===1440?900:844},reducedMotion:'reduce'}), async page => {
+    // Diagrams supplies the top bar, Qualification the assurance case and
+    // the two standalone examples a single view without and with a line key.
+    for (const url of matrixPages.length ? framePages : [framePages[0], framePages[2], framePages[4], framePages[5]]) await withClosed(await browser.newPage({viewport:{width,height:width===1440?900:844},reducedMotion:'reduce'}), async page => {
       const result = await panelTransitions(page,url,{full}); result.kinds.forEach(kind=>kinds.add(kind)); assert.deepEqual(result.problems,[],url);
     });
     for (const kind of ['top bar','assurance','one view with key','one view']) assert.ok(kinds.has(kind),`no ${kind} figure checked`);
@@ -372,7 +372,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
     });
   });
   for (const [name,check] of [
-    ['two boxes 17 px apart: touch selects the second, a counted mouse pair opens only the first',closeBoxGestures],
+    ['two boxes 17 px apart: touch selects the second, a counted mouse pair keeps the first',closeBoxGestures],
     ['touch pairing uses the release-to-press deadline and consecutive input',tapBoundaries],
     ['closing details inside the selection event leaves only the newer status',nestedSelection],
   ]) await t.test(name,async () => withClosed(await browser.newPage({viewport:{width:1440,height:900},hasTouch:true,reducedMotion:'reduce'}),p=>check(p,framePages[3])));
@@ -415,12 +415,13 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         await tap();
         assert.equal(await selected(),'book-renderer');
         await tap();
-        await page.waitForFunction(()=>location.hash.endsWith('-edge-book-renderer') && document.querySelector('.rgd-source-records[open]'));
+        assert.equal(await selected(),'book-renderer');
+        assert(await page.evaluate(()=>location.hash.endsWith('-edge-book-renderer') && !document.querySelector('.rgd-more[open]')));
         await page.keyboard.press('Escape');
-        await page.waitForFunction(()=>!document.querySelector('.rgd-source-records[open]'));
+        assert.equal(await selected(),null);
       }
     }));
-  for (const touch of [false,true]) await t.test(`a double ${touch?'tap':'click'} on an arrow opens its record`, async () =>
+  for (const touch of [false,true]) await t.test(`a double ${touch?'tap':'click'} on an arrow keeps it selected on the canvas`, async () =>
     withClosed(await browser.newPage({viewport:{width:1440,height:900},hasTouch:touch,reducedMotion:'reduce'}),p=>arrowPair(p,framePages[3],touch)));
   // A double click slower than half a second says one thing per action, inline and in both full-screen forms.
   // Firefox's transport uses the window-filling layer in place of native full screen.

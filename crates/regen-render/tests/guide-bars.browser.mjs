@@ -8,7 +8,8 @@ export async function guideBars(page, guide, record = () => {}) {
   const selectors = '.rgv-tools,.rgd-location,.rgd-role-key,.rge-scene-bar,.rgx-bar,.rgx-tools,.rgx-bar [role=tablist],.rgs-over-bar,.rgs-crumbs ol,.rgs-sheet-bar,.rgs-level-bar,.rgs-legend,.rgs-result,.rgs-switch,.page-tools,.feature-tools,.code-tools';
   const failures = [];
   for (const route of ['index.html', ...pages.map(p => p.route)]) {
-    await page.goto(new URL(route, guide).href);
+    // The layout catalog mounts 24 independent diagrams before load.
+    await page.goto(new URL(route, guide).href, {timeout:120000});
     await page.evaluate(() => document.fonts.ready);
     for (const [width,height] of [[1280,720],[1440,900],[1920,1080],[390,844]]) {
       await page.setViewportSize({width,height});
