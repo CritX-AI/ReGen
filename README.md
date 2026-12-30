@@ -142,7 +142,7 @@ The intermediate representation (IR) determines what ReGen can check. A plain CS
 The default CLI includes the following [format features](https://regen.critx.ai/guide/features/).
 
 - The `csv` feature reads and writes [comma- and tab-separated tables](https://regen.critx.ai/guide/formats/#csv-and-tsv-tables) (`csv` and `tsv`). Both exchange ordered rows with JSON Lines, JSON arrays and TOML. An identifier such as `007` stays text.
-- The YAML stream reader accepts up to 256 documents, each with its own anchors. ReGen uses it for multi-document Kubernetes manifests.
+- The `yaml` profile reads one document. For Kubernetes manifests, `k8s` accepts multi-document YAML streams of up to 256 documents, each with its own anchors.
 - Bounded AsciiDoc (`asciidoc`) and [plain reStructuredText](docs/formats.md#convert-plain-restructuredtext) (`rst`) convert to and from CommonMark, HTML and each other. Select `rst-needs` for Sphinx-Needs directives.
 - `xml` converts an XML document to and from its JSON tree. `xhtml` includes [XML and XHTML](https://regen.critx.ai/guide/agent-formats/#xml-and-xhtml). `html-convert` converts CommonMark to HTML and representable fragments back. Review raw HTML and links; ReGen does not sanitize them.
 - The `sql` feature exchanges ordered tables between [PostgreSQL or SQLite dumps](https://regen.critx.ai/guide/formats/#sql-dumps) and CSV, TSV, JSON, TOML or YAML in both directions. Use `--via auto` for checked chains such as TSV through CSV, and `--strict` to refuse dump omissions.

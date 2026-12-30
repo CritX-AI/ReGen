@@ -12,7 +12,7 @@ regen --version
 `--locked` selects the dependency versions in the package lockfile.
 Without a compiler, [install the full executable with cargo-binstall or run the container](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable).
 
-The default ReGen 2.2 installation converts JSON, YAML streams, TOML, JSON
+The default ReGen 2.2 installation converts JSON, YAML, TOML, JSON
 Lines, CSV, TSV, SQL dumps, CommonMark, AsciiDoc, plain reStructuredText,
 HTML fragments, front matter, XML and XHTML. It exchanges requirements across
 ReqIF, Sphinx-Needs and SysML v2 text and API arrays.
@@ -24,7 +24,8 @@ the bytes outside the selected spans.
 
 The `workload` feature reads and writes Compose, Kubernetes, Pod, NixOS OCI,
 Podman Quadlet, Ansible, Terraform/OpenTofu HCL, Puppet, Chef and Salt.
-It supports byte-range traces, stack obligations and rollout analysis from
+The Kubernetes reader accepts YAML streams of up to 256 documents.
+Deployment review supports byte-range traces, stack obligations and rollout analysis from
 manifests or plans. [`regen map`](../../docs/report-mapping.md) reads compiler,
 test, coverage, verification and software inventory reports offline.
 
@@ -277,7 +278,7 @@ The default build enables every feature below except `executable`; combine
 | `graph` | Read-only graph presentation over supplied data (`regen graph`) |
 | `watch`, `watch-http` | Document/site source watch and output-only loopback preview (`preview`, `watch --http`, `inspect`) |
 | `diagram`, `diagram-png` | `regen diagram` for SVG, interactive HTML, TikZ, CeTZ and text exchange. Generate books at `summary`, `steps`, `structure` or `full` depth. Includes `regen gsn` and `measure --explore`. Add `diagram-png` for PNG export. |
-| `imports` | `requirement-set` and `map` for specifications, Clippy, SARIF, JUnit XML, LCOV, Cobertura, LLVM-cov, GCC JSON, Open Test Reporting, CycloneDX 1.6, Kani, CBMC, `telemetry-csv` and `instrumentation-jsonl`. Run `regen map --help` for the full list. |
+| `imports` | `requirement-set` and `map` for specifications, Clippy, SARIF, JUnit XML, LCOV, Cobertura, LLVM-cov, GCC JSON, Open Test Reporting, CycloneDX 1.6, Kani, CBMC, `telemetry-csv` and `instrumentation-jsonl`. XML readers also need `xml`. Run `regen map --help` for the full list. |
 | `workload` | Offline deployment projection, stack obligations, and manifest/plan rollout analysis (enabled by default) |
 | `evidence-zip` | Complete run archives (`--evidence complete` and `regen evidence`) |
 | `mcp` | `regen mcp`: the operations of `regen capabilities` as twelve MCP tools; adds no dependency |

@@ -17,7 +17,7 @@ ends of a conversion and any intermediate formats.
 | `foundation` | [Foundation 0.4.0 projections](../../docs/formats.md#critx-foundation) for `record`, `inventory`, `packet`, `plan`, `policy`, `test-discovery`, `assurance-case` (GSN `/2`) and `examination`. The `add-bundle` reader accepts `critx.add-bundle/2` and `critx.add-bundle/1` using [Apache-2.0 constraints](NOTICE) without linking Foundation. |
 | `jsonl` | Ordered physical-line JSON records; selects JSON |
 | `csv`, `tsv` | Ordered string fields in CSV and TSV. Exchange rows with JSON Lines, JSON arrays, TOML `[[records]]` or SQL dumps. The `tsv` feature selects `csv`, which supplies both readers. |
-| `yaml` | YAML core values with string keys and streams of up to 256 documents. Each document has its own anchors. |
+| `yaml` | YAML core values with string keys. Use `yaml::DocumentStream` for up to 256 documents, each with its own anchors. |
 | `toml` | Selected TOML 1.1 operations; selects JSON and pinned TOML dependencies |
 | `markdown`, `html-convert` | CommonMark with rectangular pipe tables and bounded AsciiDoc (`asciidoc`). Add `html-convert` for HTML fragment exchange. |
 | `frontmatter` | Explicitly selected YAML/TOML metadata framing with a CommonMark body |
@@ -27,7 +27,7 @@ ends of a conversion and any intermediate formats.
 | `sysml`, `sysml-json` | SysML v2 text and API element arrays |
 | `requirement-set` | Extract requirements from Markdown tables into `regen.requirement-set/1`. |
 | `workload` | Ten bidirectional deployment profiles share `critx.workload-spec/2`. The four-tier `critx.workload-review/2` records field dispositions. Rollout analysis checks `OrchestratorRollout` availability bounds. Combine with `foundation` to [derive `critx-cert-policy/1`](../../docs/deployment-audit.md#derive-deterministic-critx-cert-policies) from pinned deployments. |
-| `report-map` | [Offline report readers](../../docs/report-mapping.md) for LCOV, Cobertura, LLVM-cov, GCC JSON, Open Test Reporting, CycloneDX 1.6, Kani and CBMC, plus mappings for Clippy, SARIF 2.1.0 and JUnit XML |
+| `report-map` | [Offline report readers](../../docs/report-mapping.md) for LCOV, Cobertura, LLVM-cov, GCC JSON, Open Test Reporting, CycloneDX 1.6, Kani and CBMC, plus mappings for Clippy, SARIF 2.1.0 and JUnit XML. XML readers also need `xml`. |
 
 All crate features and what they enable: [Feature sets and builds](https://regen.critx.ai/guide/agent-features/).
 
