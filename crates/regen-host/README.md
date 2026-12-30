@@ -249,7 +249,7 @@ across hosts.
 
 ## SQLite feature
 
-The optional dependency is pinned to `rusqlite = =0.40.2`, default features off,
+The optional dependency is pinned to `rusqlite = =0.41.0`, default features off,
 with `bundled`, `hooks`, and `limits`. No loadable-extension feature is enabled.
 Record the SQLite and C build dependencies and their licenses when packaging this feature.
 

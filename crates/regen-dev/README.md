@@ -100,9 +100,13 @@ supervisor (the OMP adapter uses a 2 GiB ceiling). The transport shares Host,
 Origin, body, parser, deadline and cancellation checks. The crate provides no
 process supervision, expiry or automatic restart.
 
-Enable `editor` for a private catalog with independent roots. Successful
-publication atomically replaces `editor-session.json` outside the HTTP inventory
-or removes it if the generation has no catalog. The attached editor must
+Enable `editor` for a private catalog with independent roots. Static sites use
+`regen.editor-session/2`. For live Markdown guides, `regen-cli` extends the
+catalog to `regen.editor-session/3` so the editor can apply inline edits to
+verified source ranges.
+
+Successful publication atomically replaces `editor-session.json` outside the
+HTTP inventory or removes it if the generation has no catalog. The attached editor must
 authorize the frozen roots separately. It opens precise template spans and
 uses a Markdown range only when the catalog binds it to the selected element.
 A document binding alone opens the original without a selection.
