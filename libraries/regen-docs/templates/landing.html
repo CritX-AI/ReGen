@@ -271,7 +271,7 @@
         </ul>
         {% set header_end = '</header></div><div class="rgs-reader">' %}
         {% set showcase = page.data.showcase | split(pat=header_end) %}
-        {{ showcase[0] | safe }}
+        {% if showcase | length == 2 %}{{ showcase[0] | safe }}
         <p id="station-readings" class="support-note">
           <strong class="support-step">Check the migration</strong>
           Compare the SQLite dump with the <a href="{{ page.data.showcase_assets }}/postgres-schema.pg.sql">PostgreSQL schema</a>.
@@ -288,6 +288,9 @@
           {% if has_deployment %}<a href="guide/deployment/index.html#from-local-storage-to-postgresql">Follow the migration</a>.{% endif %}
         </p>
         {{ header_end | safe }}{{ showcase[1] | safe }}
+        {% else %}
+        {{ page.data.showcase | safe }}
+        {% endif %}
         <h2 id="keep-exploring">Keep exploring</h2>
         {# Each figure shows what its linked page produces. #}
         <nav class="explore" aria-labelledby="keep-exploring">
