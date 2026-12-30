@@ -2,8 +2,11 @@
 
 # ReGen: Document transformation engine
 
-![ReGen](assets/brand/regen-v3-rendezvous.svg#gh-dark-mode-only)
-![ReGen](assets/brand/regen-v3-rendezvous-light.svg#gh-light-mode-only)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/regen-v3-rendezvous.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/brand/regen-v3-rendezvous-light.svg">
+  <img alt="ReGen" src="assets/brand/regen-v3-rendezvous-light.svg">
+</picture>
 
 [![GitHub release](https://img.shields.io/github/v/release/CritX-AI/ReGen?label=GitHub&style=flat-square)](https://github.com/CritX-AI/ReGen/releases/latest)
 [![crates.io release](https://img.shields.io/crates/v/regen-cli?label=crates.io&style=flat-square)](https://crates.io/crates/regen-cli)
@@ -23,16 +26,6 @@ regen convert --from json --to toml --input input.json --output out
 The [supported conversions table](docs/convert.md#supported-conversions) shows direct conversions, checked chains and single-format normalizations. Both SQLite and PostgreSQL dumps exchange ordered tables with every group. The [CritX Foundation profiles](docs/formats.md#critx-foundation) include plans, policies, assurance cases and examination results.
 
 ReGen **2.2** runs offline. [Transform and rebuild deployments](docs/deployment.md) across ten formats (`compose`, `k8s`, `pod`, `nixos`, `quadlet`, `ansible`, `terraform`, `puppet`, `chef`, and `salt`), [compare projections and derive policies](docs/deployment-audit.md) with four-tier disposition ledgers and deterministic `critx-cert-policy/1` generation, or [plan startup waves](docs/orchestration.md) directly from any manifest and verify supplied readiness observations. ReGen never activates services or contacts clusters.
-
-## Role in the CritX suite
-
-ReGen gives Workflow a common requirements view (`regen.requirement-set/1`), deterministic multi-target deployment files, GSN `/2` projections, and offline manuals. Teams can follow an identifier across ReqIF, SysML v2, and Sphinx-Needs and check where a field or verification link changed.
-
-With Foundation 0.4.0, [`regen project` exports repository file bindings](docs/formats.md#export-repository-records) from `critx.add-bundle/2` to an inventory or packet. ReGen also reads `critx.add-bundle/1`. Export a repository brief as a table or generate a [requirements view](docs/diagrams.md#inspect-requirements-and-verification-links) to review the bundle’s implementation and verification counts.
-
-Use [`regen edit`](docs/convert.md#edit-and-restore-a-file) or the MCP tool `regen_edit` for surgical edits. By default, ReGen preserves every byte outside the edited spans and records the changes in a reversible trace.
-
-For CERT review, ReGen validates and exchanges `policy`, `test-discovery`, `assurance-case`, and `examination` profiles alongside `regen.transformation-metrics/2`, `regen.element-trace/2`, and `regen.roundtrip/2`. Derive `critx-cert-policy/1` criteria directly from pinned deployments, structured requirements, Foundation plans, or assurance cases without natural-language heuristics, assess them offline with `critx-cert assess`, and import `critx.examination/1` results back into CSV, Sphinx-Needs, or `critx.inventory/1`.
 
 ## Quickstart
 
@@ -105,15 +98,25 @@ In the [guide’s larger example](https://regen.critx.ai/guide/start/#see-a-tran
 
 The [deployment showcase](docs/deployment.md#from-local-storage-to-postgresql) migrates a Podman service from SQLite to PostgreSQL and checks the resulting Compose, Kubernetes and Podman Quadlet manifests. Follow six Sphinx-Needs requirements into ReqIF and a CERT policy. Compare the two HTML guides to see exactly what the regulated edition adds.
 
-[![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-light.svg#gh-light-mode-only)](assets/readme/round-trip-light.svg)
-[![The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused.](assets/readme/round-trip-dark.svg#gh-dark-mode-only)](assets/readme/round-trip-dark.svg)
+<a href="assets/readme/round-trip-light.svg"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/round-trip-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/readme/round-trip-light.svg">
+  <img alt="The guide’s example: 12 of 12 values return through TOML, 11 reach the HTML report, and a separate JSON input with null is refused." src="assets/readme/round-trip-light.svg">
+</picture></a>
 
 Choose **Explore** in the [deployment example](https://regen.critx.ai/guide/deployment/#from-local-storage-to-postgresql). In **Chain overview**, open a file to browse its elements or a joint to compare adjacent representations. **Element trace** follows one value across branches. **Coverage & exclusions** accounts for each step. **Differences** shows changes in spelling, type and structure.
 
-[![The PostgreSQL migration and local Pod supply Compose, Kubernetes and Quadlet.](assets/readme/chain-light.svg#gh-light-mode-only)](assets/readme/chain-light.svg)
-[![The PostgreSQL migration and local Pod supply Compose, Kubernetes and Quadlet.](assets/readme/chain-dark.svg#gh-dark-mode-only)](assets/readme/chain-dark.svg)
-[![The service guide reaches both HTML editions, ReqIF and CERT policy.](assets/readme/guide-light.svg#gh-light-mode-only)](assets/readme/guide-light.svg)
-[![The service guide reaches both HTML editions, ReqIF and CERT policy.](assets/readme/guide-dark.svg#gh-dark-mode-only)](assets/readme/guide-dark.svg)
+<a href="assets/readme/chain-light.svg"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/chain-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/readme/chain-light.svg">
+  <img alt="The PostgreSQL migration and local Pod supply Compose, Kubernetes and Quadlet." src="assets/readme/chain-light.svg">
+</picture></a>
+
+<a href="assets/readme/guide-light.svg"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/guide-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/readme/guide-light.svg">
+  <img alt="The service guide reaches both HTML editions, ReqIF and CERT policy." src="assets/readme/guide-light.svg">
+</picture></a>
 
 ## Trace a result to its source
 
@@ -129,11 +132,17 @@ Convert: 3 of 3 values, 3 of 3 names, 1 of 1 containers carried; 6 of 6 same val
 
 Open `explored/explore.html` offline. In the top bar, enter `9007199254740993` in **Find…** and select `number` under **Input**. **Element trace** shows the rule on each link. Follow **number → integer** into TOML and **integer → number** back to JSON. **Reconstruct** checks that the values returned. Converting the rebuilt JSON again reproduces the TOML byte for byte. [Follow the path to its source bytes](https://regen.critx.ai/guide/trace/).
 
-![Interactive chain overview and element trace in explore.html](assets/screenshots/chain-explorer-light.png#gh-light-mode-only)
-![Interactive chain overview and element trace in explore.html](assets/screenshots/chain-explorer-dark.png#gh-dark-mode-only)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/chain-explorer-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/screenshots/chain-explorer-light.png">
+  <img alt="Interactive chain overview and element trace in explore.html" src="assets/screenshots/chain-explorer-light.png">
+</picture>
 
-[![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-light.svg#gh-light-mode-only)](assets/readme/number-trace-light.svg)
-[![Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit.](assets/readme/number-trace-dark.svg#gh-dark-mode-only)](assets/readme/number-trace-dark.svg)
+<a href="assets/readme/number-trace-light.svg"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/number-trace-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/readme/number-trace-light.svg">
+  <img alt="Convert and Reconstruct both held. The number 9007199254740993 passed through TOML and returned to JSON without losing a digit." src="assets/readme/number-trace-light.svg">
+</picture></a>
 
 ## Choose a format and a build
 
@@ -165,8 +174,11 @@ Generate a [diagram book](docs/diagrams.md#generate-diagrams-from-traces-and-dep
 
 For a [repository overview](docs/diagrams.md#generate-repository-overview-books), use `--from repo-graph --layout bubble_graph`. Open a package to inspect its modules and follow a dependency to its source. Generated books size bubbles by byte count. The native example below uses module count.
 
-[![A collector repository with modules nested inside the Collector, Storage, API and Tests packages.](assets/readme/layout-bubbles-light.svg#gh-light-mode-only)](assets/readme/layout-bubbles-light.svg)
-[![A collector repository with modules nested inside the Collector, Storage, API and Tests packages.](assets/readme/layout-bubbles-dark.svg#gh-dark-mode-only)](assets/readme/layout-bubbles-dark.svg)
+<a href="assets/readme/layout-bubbles-light.svg"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/layout-bubbles-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/readme/layout-bubbles-light.svg">
+  <img alt="A collector repository with modules nested inside the Collector, Storage, API and Tests packages." src="assets/readme/layout-bubbles-light.svg">
+</picture></a>
 
 ReGen reads and writes [Mermaid and PlantUML subsets](https://regen.critx.ai/guide/diagrams/#support-matrix). For the guide’s `pipeline.mmd`, run `regen diagram --from mermaid --input pipeline.mmd --to plantuml --output uml`. Omit `--to plantuml` and use a separate output directory for the offline HTML view.
 
@@ -257,6 +269,16 @@ If the ReGen checkout includes `serve.sh`, [run `./serve.sh --open`](https://reg
 |                 | [Changelog](CHANGELOG.md)                                                                                      | Changes to commands and records between releases                                                                                          |
 |                 | [Glossary](https://regen.critx.ai/guide/glossary/)                                                             | Definitions of the terms used in the guide                                                                                                |
 |                 | [Licenses and notices](https://regen.critx.ai/guide/license/)                                                  | Terms for using and sharing the files                                                                                                     |
+
+## Role in the CritX suite
+
+ReGen gives Workflow a common requirements view (`regen.requirement-set/1`), deterministic multi-target deployment files, GSN `/2` projections, and offline manuals. Teams can follow an identifier across ReqIF, SysML v2, and Sphinx-Needs and check where a field or verification link changed.
+
+With Foundation 0.4.0, [`regen project` exports repository file bindings](docs/formats.md#export-repository-records) from `critx.add-bundle/2` to an inventory or packet. ReGen also reads `critx.add-bundle/1`. Export a repository brief as a table or generate a [requirements view](docs/diagrams.md#inspect-requirements-and-verification-links) to review the bundle’s implementation and verification counts.
+
+Use [`regen edit`](docs/convert.md#edit-and-restore-a-file) or the MCP tool `regen_edit` for surgical edits. By default, ReGen preserves every byte outside the edited spans and records the changes in a reversible trace.
+
+For CERT review, ReGen validates and exchanges `policy`, `test-discovery`, `assurance-case`, and `examination` profiles alongside `regen.transformation-metrics/2`, `regen.element-trace/2`, and `regen.roundtrip/2`. Derive `critx-cert-policy/1` criteria directly from pinned deployments, structured requirements, Foundation plans, or assurance cases without natural-language heuristics, assess them offline with `critx-cert assess`, and import `critx.examination/1` results back into CSV, Sphinx-Needs, or `critx.inventory/1`.
 
 ## For coding agents and integrators
 

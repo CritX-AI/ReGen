@@ -124,8 +124,11 @@ Use this directory when you know which contract you need.
 
 An application can use `regen-host` to persist model state and pass an exported JSON file to `regen-cli`. The CLI links the preview libraries directly and reads the export without linking the storage host.
 
-[![Artifact identities and input bytes reach the conversion, storage and preview crates. The CLI reads exported JSON and reports the preview URL.](../../assets/readme/crate-dataflow-light.svg#gh-light-mode-only)](../../assets/readme/crate-dataflow-light.svg)
-[![Artifact identities and input bytes reach the conversion, storage and preview crates. The CLI reads exported JSON and reports the preview URL.](../../assets/readme/crate-dataflow-dark.svg#gh-dark-mode-only)](../../assets/readme/crate-dataflow-dark.svg)
+<a href="../../assets/readme/crate-dataflow-light.svg"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/readme/crate-dataflow-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="../../assets/readme/crate-dataflow-light.svg">
+  <img alt="Artifact identities and input bytes reach the conversion, storage and preview crates. The CLI reads exported JSON and reports the preview URL." src="../../assets/readme/crate-dataflow-light.svg">
+</picture></a>
 
 - [Architecture and integration](architecture.md): core terms, package ownership, feature closure, integration order, state and authority rules.
 - [Crates and interfaces](crates.md): the workspace as a diagram with one view for each crate; what the `regen` executable links; each crate's interfaces, contracts, dependencies and tests.

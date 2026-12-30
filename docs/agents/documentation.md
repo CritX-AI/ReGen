@@ -184,7 +184,9 @@ A page can include up to 32 fragments. The page and its fragments share one limi
 
 ReGen generates the renderer's SVG and semantic HTML before native site planning. The enclosing original Markdown bytes remain the source. Authored raw HTML is not trusted markup.
 
-For a standalone local SVG image, the guide emits static vector elements and selectable text. It scopes identifiers and internal references to the figure, omits embedded scripts and styles, and retains the original attachment separately. Linking the image to itself leaves the reader on the page. A view box wider than 780 units offers **Expand**. The `#gh-light-mode-only` and `#gh-dark-mode-only` suffixes select the matching reading theme.
+For a standalone local SVG image, the guide emits static vector elements and selectable text. It scopes identifiers and internal references to the figure, omits embedded scripts and styles, and retains the original attachment separately. Linking the image to itself leaves the reader on the page. A view box wider than 780 units offers **Expand**.
+
+The guide selects theme variants from `#gh-light-mode-only` and `#gh-dark-mode-only` suffixes or a standalone `<picture>` block. Give each `<source>` a `media` value of `(prefers-color-scheme: dark)` or `(prefers-color-scheme: light)` and one relative local path in `srcset`. End with an `<img>` whose `src` matches either variant and whose `alt` is at most 2,048 UTF-8 bytes. You can omit the light source if the image supplies the light path. Quote attribute values and use ASCII digits for optional `width` and `height`. The only wrappers are `<p align="center">` and an `<a>` whose `href` matches either path.
 
 The shell captures one viewport resource pair and each component's stylesheet and controller once, alongside the CritX.AI 2026 tokens, local IBM Plex Sans, shared token palette `regen-syntax.css` and `regen-fonts.css`. The last loads the Terminess subset (`regen_render::fonts`) from `assets/fonts/<sha256>/` or, with `--font-base-url`, a caller-selected content-addressed HTTPS directory. The library's `SHARED_BASE` is an `example.org` value, not a deployed default.
 
@@ -531,7 +533,7 @@ For `docs_skill`, correct the named scalar or remove a duplicate field. The fixe
 
 - Task-list checkbox: named by its item text, or `Completed task` / `Open task` when the item has no text; stays disabled.
 - Table scroll region: named by the nearest preceding heading (`Reference table: Credentials`), else by its ordinal on the page; a repeated name gains a counter, so region names are unique per page. No table caption syntax.
-- To make a disclosure, start a block with `<details>` followed by `<summary>Plain text</summary>`. Leave a blank line before and after the Markdown body and close with `</details>` in the same page or included fragment. Both tags must be free of attributes. The adapter escapes summary text, omits comments and displays other raw HTML as text.
+- To make a disclosure, start a block with `<details>` followed by `<summary>Plain text</summary>`. Leave a blank line before and after the Markdown body and close with `</details>` in the same page or included fragment. Both tags must be free of attributes. The adapter escapes summary text, omits comments, converts [theme pairs](#component-sources-resources-and-links) and displays other raw HTML as text.
 - For inline SVG images the site renderer accepts percent-encoded `data:image/svg+xml,` URLs; the presentation controller accepts only base64 SVG data URLs. Use a local SVG file when both must read it.
 - With a glossary: term marks and term references ([Glossary and term help](#glossary-and-term-help)). Without one, `[[…]]` stays text and a `term:` link refuses.
 - The README uses light- and dark-background motion marks. The guide suppresses duplicate body marks in favor of its header.
