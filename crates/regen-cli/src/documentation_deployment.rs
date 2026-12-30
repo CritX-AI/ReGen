@@ -16,8 +16,8 @@ pub(super) const INPUTS: [&str; 4] = [
     "examples/documentation/showcase/service-guide.md",
     "examples/documentation/showcase/regulated.rst",
 ];
-const TITLE: &str = "Station readings from SQLite to PostgreSQL";
-const SUMMARY: &str = "Migrate a local Podman service, compare three deployment formats and follow six requirements into ReqIF, CERT policy and regulated HTML.";
+const TITLE: &str = "From a local prototype to production deployments and regulated guides";
+const SUMMARY: &str = "ReGen migrates a Podman service from SQLite to PostgreSQL and publishes standard and regulated HTML guides.";
 
 fn bad(message: impl Into<String>) -> Error {
     Error::invalid("docs_showcase", message)
@@ -290,6 +290,12 @@ impl Study {
             exclude,
             roundtrip,
         } = route;
+        let mode = match (id, roundtrip) {
+            ("configure" | "enrich", None) => "manual",
+            ("html-diff", None) => "compare",
+            (_, Some(grade)) => grade,
+            _ => return Err(bad(format!("missing step mode for {id}"))),
+        };
         let mut rules = Vec::<trace::Rule>::new();
         let mut links = Vec::new();
         let mut ends = Vec::new();
@@ -516,7 +522,8 @@ impl Study {
                     .step(id),
             );
         }
-        if let Some(grade) = roundtrip {
+        // A one-way route has no reconstruction to compare with the source.
+        if let Some(grade @ ("bytes" | "values")) = roundtrip {
             metrics.push(
                 Metric::grade("roundtrip.grade", grade)
                     .by("comparator")
@@ -524,14 +531,11 @@ impl Study {
                     .step(id),
             );
             metrics.push(
-                Metric::verdict(
-                    "roundtrip.source_restored",
-                    measure::record::verdict(grade != "none"),
-                )
-                .by("comparator")
-                .relation(grade)
-                .from(&["comparison"])
-                .step(id),
+                Metric::verdict("roundtrip.source_restored", "pass")
+                    .by("comparator")
+                    .relation(grade)
+                    .from(&["comparison"])
+                    .step(id),
             );
         }
         let rows = rule_rows_from_step(&step, &step.scope.universe);
@@ -576,12 +580,9 @@ impl Study {
             held: false,
             value_sha256: None,
         });
-        let mut check = json!({"view":id,"title":format!("{} to {}",source.layer.label,target.layer.label),"outcome":"held","summary":summary,
+        let mut check = json!({"view":id,"title":format!("{} to {}",source.layer.label,target.layer.label),"outcome":"held","summary":summary,"reversible":mode,
             "measure":{"covered":carried,"total":measured,"unit":unit},
             "facts":[fact("Adapter",adapter),fact("Added",step.totals.started.to_string()),fact("Excluded",step.totals.ended.to_string()),fact("Output SHA-256",&target.layer.artifact.sha256)]});
-        if let Some(grade) = roundtrip {
-            object(&mut check)?.insert("reversible".into(), json!(grade));
-        }
         if id == "html-diff" {
             object(&mut check)?.insert("evidence".into(), json!("html-comparison"));
         }

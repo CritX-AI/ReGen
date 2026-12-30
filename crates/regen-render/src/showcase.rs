@@ -236,22 +236,32 @@ impl Measure {
         self.covered < self.total
     }
 }
-/// Assessed reversibility for these inputs.
+/// A conversion's reversibility or the kind of non-conversion step.
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Reversible {
     Bytes,
     Values,
     None,
+    Manual,
+    Compare,
 }
 impl Reversible {
-    const ALL: [Self; 3] = [Self::Bytes, Self::Values, Self::None];
+    const ALL: [Self; 5] = [
+        Self::Bytes,
+        Self::Values,
+        Self::None,
+        Self::Manual,
+        Self::Compare,
+    ];
     #[cfg(test)]
     fn key(self) -> &'static str {
         match self {
             Self::Bytes => "bytes",
             Self::Values => "values",
             Self::None => "none",
+            Self::Manual => "manual",
+            Self::Compare => "compare",
         }
     }
     fn word(self) -> &'static str {
@@ -259,6 +269,8 @@ impl Reversible {
             Self::Bytes => "Reversible to the byte",
             Self::Values => "Values recoverable",
             Self::None => "One-way",
+            Self::Manual => "Manual step",
+            Self::Compare => "Comparison",
         }
     }
     fn meaning(self) -> &'static str {
@@ -266,14 +278,17 @@ impl Reversible {
             Self::Bytes => "The input is reproduced byte for byte.",
             Self::Values => "Every value is recoverable; the original spelling is not.",
             Self::None => "The input cannot be recovered from the output.",
+            Self::Manual => "The author supplies additional configuration or content.",
+            Self::Compare => "The step checks two artifacts for differences.",
         }
     }
-    /// Opposed arrows, a return arrow and a single arrow.
     fn mark(self) -> icons::Icon {
         match self {
             Self::Bytes => icons::ARROWS_HORIZONTAL,
             Self::Values => icons::UNDO,
             Self::None => icons::ARROW_RIGHT,
+            Self::Manual => icons::SETTINGS_ADJUST,
+            Self::Compare => icons::FLOW_DATA,
         }
     }
     fn icon(self) -> String {
@@ -2636,10 +2651,12 @@ fn render(
                         },
                         title: check.title.clone(),
                         summary: check.summary.clone(),
-                        reversible: check.reversible.map(|turn| match turn {
-                            Reversible::Bytes => super::explorer::Reversible::Bytes,
-                            Reversible::Values => super::explorer::Reversible::Values,
-                            Reversible::None => super::explorer::Reversible::None,
+                        // The coverage scene records only conversion grades.
+                        reversible: check.reversible.and_then(|turn| match turn {
+                            Reversible::Bytes => Some(super::explorer::Reversible::Bytes),
+                            Reversible::Values => Some(super::explorer::Reversible::Values),
+                            Reversible::None => Some(super::explorer::Reversible::None),
+                            Reversible::Manual | Reversible::Compare => None,
                         }),
                     })
                 })
@@ -3007,7 +3024,7 @@ fn render(
                 let label = match turn {
                     Reversible::Bytes => "Bytes back",
                     Reversible::Values => "Values back",
-                    Reversible::None => "One-way",
+                    Reversible::None | Reversible::Manual | Reversible::Compare => turn.word(),
                 };
                 write!(
                     out,
@@ -3050,11 +3067,8 @@ fn render(
                 }
             )?;
             for &(index, step, outcome, row) in &results {
-                // A terse row: outcome icon, claim, covered/total and one ink mark per assessed property. The outcome
-                // word, the unit and the reversibility follow the claim in the row's name: out of sight on screen, where
-                // the detail the row opens states them, and printed on paper; the compact cells repeat them for the eye
-                // only. Reversibility is the one typed property a check carries beside its measure; evidence, parts and
-                // a view are references that open on request.
+                // The row's accessible name and print text state the outcome, measure and
+                // step mode in words. The compact cells repeat them for sighted readers.
                 write!(
                     out,
                     "<li><a class=\"rgs-result\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\"{} aria-describedby=\"{scope}~caption-{index}\">{}<span class=\"rgs-result-title\">{}</span> <span class=\"rgs-said\">{}{}</span>",
@@ -4655,6 +4669,65 @@ mod tests {
                 let kind = between(chip, "<svg class=\"rgs-kind\"", "</svg>");
                 assert!(kind.ends_with(icon.body), "{layout}: {name}");
             }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn deployment_review_marks_every_verb_and_its_result()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let html = guide_lineage(DEPLOYMENT)?;
+        let results = between(&html, "<ol class=\"rgs-results\"", "</ol>");
+        let legend = between(&html, "<ul class=\"rgs-legend\"", "</ul>");
+        let steps = [
+            ("Migrate", Reversible::Values),
+            ("Configure", Reversible::Manual),
+            ("Cluster", Reversible::Values),
+            ("Host", Reversible::Values),
+            ("Publish", Reversible::Values),
+            ("Prepare", Reversible::Values),
+            ("Enrich", Reversible::Manual),
+            ("Export", Reversible::Bytes),
+            ("Derive", Reversible::None),
+            ("Render", Reversible::None),
+            ("Compare", Reversible::Compare),
+        ];
+        assert_eq!(results.matches("class=\"rgs-result\"").count(), steps.len());
+        assert_eq!(results.matches("class=\"rgs-marks\"").count(), steps.len());
+        for (layout, drawing) in drawings(&html) {
+            assert_eq!(
+                drawing.matches("class=\"rgs-glyph rgs-turn\"").count(),
+                steps.len()
+            );
+            for (verb, mode) in steps {
+                let edge = drawing
+                    .split("</a>")
+                    .find(|edge| edge.contains(&format!(">{verb}</text>")))
+                    .ok_or(verb)?;
+                let turn = between(edge, "<svg class=\"rgs-glyph rgs-turn\"", "</svg>");
+                assert!(turn.ends_with(mode.mark().body), "{layout}: {verb}");
+                let key = between(edge, "data-rgs-select=\"", "\"");
+                let row = between(results, &format!("data-rgs-select=\"{key}\""), "</a>");
+                assert!(
+                    between(row, "class=\"rgs-marks\">", "</span>").contains(&mode.icon()),
+                    "{verb}"
+                );
+                assert!(
+                    between(row, "class=\"rgs-said\">", "</span>")
+                        .ends_with(&mode.word().to_lowercase()),
+                    "{verb}"
+                );
+            }
+        }
+        for (icon, label) in [
+            (icons::ARROWS_HORIZONTAL, "Bytes back"),
+            (icons::UNDO, "Values back"),
+            (icons::ARROW_RIGHT, "One-way"),
+            (icons::SETTINGS_ADJUST, "Manual step"),
+            (icons::FLOW_DATA, "Comparison"),
+        ] {
+            assert_eq!(legend.matches(icon.body).count(), 1, "{label}");
+            assert!(legend.contains(&format!("{}</svg>{label}</li>", icon.body)));
         }
         Ok(())
     }

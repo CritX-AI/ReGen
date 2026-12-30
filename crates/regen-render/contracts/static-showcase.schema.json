@@ -71,7 +71,7 @@
           "description": "The share of this transformation's input units that it carried; covered must not exceed total. Shown in words on the result line and as covered/total on the run, with a two-part bar when covered is less than total.",
           "properties": {"covered": {"type": "integer", "minimum": 0}, "total": {"type": "integer", "minimum": 1}, "unit": {"type": "string", "minLength": 1, "maxLength": 24}}
         },
-        "reversible": {"enum": ["bytes", "values", "none"], "description": "Assessed reversibility for these inputs: bytes reproduces the input byte for byte; values recovers every value but not its spelling; none is one-way. Shown in words on the result line and as a mark on the run."},
+        "reversible": {"enum": ["bytes", "values", "none", "manual", "compare"], "description": "Step mark on the run and result line. A conversion can recover the original bytes (bytes), recover the values (values) or run one way (none). Manual contributions (manual) and comparisons (compare) make no inverse claim."},
         "parts": {
           "type": "array", "maxItems": 64, "description": "Where each part of the input went, or why it was omitted. The caption names the first three omitted parts and counts the rest; the record lists every part with its detail.",
           "items": {"type": "object", "additionalProperties": false, "required": ["part", "state"],

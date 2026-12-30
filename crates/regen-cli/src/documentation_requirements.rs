@@ -377,7 +377,7 @@ pub(super) fn record(
             summary: "Compare each policy criterion with deployment.txt, the readback of \
                 Compose, Kubernetes and Podman Quadlet. All six field comparisons hold.",
             exclude: only,
-            roundtrip: None,
+            roundtrip: Some("none"),
         },
         &needs,
         None,
@@ -391,7 +391,7 @@ pub(super) fn record(
             summary: "Render the shared RST and one numbered paragraph per requirement. The \
                 CERT attributes stay in the machine-readable appendix.",
             exclude: None,
-            roundtrip: None,
+            roundtrip: Some("none"),
         },
         &needs,
         None,
