@@ -113,8 +113,10 @@ merge into one run just before the target. A run that reaches back over other
 ranks takes a lane of its own instead of a rail around the figure. Runs leave
 and enter a chip at distinct ports, ordered so they do not cross. A name wider
 than about fourteen characters takes two lines in a chip of the common height.
-Where the chips of one figure differ in kind, each carries a kind icon: data,
-document, template, evidence or refusal record.
+Each chip shows the icon for its artifact type. When a media type has several
+uses, set `kind` to `data`, `deployment`, `document`, `requirements` or `template`.
+For example, a Compose manifest and a data table can both use YAML.
+Evidence and refusal records keep their own marks.
 
 ### Inspect a step or its original bytes
 
@@ -147,8 +149,8 @@ Held checkmark and the `covered/total` count. The other outcomes use
 `--rgs-refused`, `--rgs-failed` and `--rgs-unchecked`. Each outcome has its
 own icon and word. Reversibility and kind marks stay in ink.
 
-`regen_render::icons` holds the marks: twenty-one unchanged Carbon Design System
-icons, ten of them for the diagram reader's controls, with `Icon::svg` for inline markup and `Icon::placed` for use inside
+`regen_render::icons` supplies the Carbon Design System marks for the lineage
+and diagram controls. Use `Icon::svg` for inline markup and `Icon::placed` inside
 another SVG. `icons::PROVENANCE` records the upstream path, commit and SHA-256
 of each icon.
 

@@ -47,6 +47,8 @@ struct Artifact {
     role: Role,
     media_type: String,
     #[serde(default, deserialize_with = "present")]
+    kind: Option<Kind>,
+    #[serde(default, deserialize_with = "present")]
     content: Option<String>,
     #[serde(default, deserialize_with = "present")]
     bytes: Option<u64>,
@@ -54,7 +56,7 @@ struct Artifact {
     #[serde(default)]
     href: Option<String>,
 }
-// Missing fields choose the other body form; explicit null is never content.
+// Optional typed fields can be omitted. An explicit null is not a typed value.
 fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> std::result::Result<Option<T>, D::Error> {
@@ -358,11 +360,15 @@ fn format_word(media: &str) -> String {
         .to_ascii_lowercase();
     match essence.as_str() {
         "application/json" => "JSON",
+        "application/jsonl" | "application/x-ndjson" => "JSON Lines",
+        "application/sql" | "text/x-sql" => "SQL",
+        "application/reqif+xml" | "application/x-reqif" => "ReqIF",
         "application/toml" => "TOML",
         "application/yaml" | "text/yaml" => "YAML",
         "text/html" => "HTML",
         "text/plain" => "Plain text",
         "text/markdown" => "Markdown",
+        "text/x-rst" => "reStructuredText",
         "text/csv" => "CSV",
         "application/xml" | "text/xml" => "XML",
         "image/svg+xml" => "SVG",
@@ -434,39 +440,62 @@ fn wrapped(label: &str) -> (Vec<&str>, f64) {
     }
     best
 }
-/// What an artifact is, where its role or type says so.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// The producer can distinguish content that shares a media type. Evidence
+/// and refusal records are determined by the role and outcome alone.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
 enum Kind {
     Data,
+    Deployment,
     Document,
+    Requirements,
     Template,
+    #[serde(skip)]
     Evidence,
+    #[serde(skip)]
     Refusal,
 }
 impl Kind {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Data,
+        Self::Deployment,
         Self::Document,
+        Self::Requirements,
         Self::Template,
         Self::Evidence,
         Self::Refusal,
     ];
-    fn of(role: Role, media: &str, refused: bool) -> Option<Self> {
+    fn of(artifact: &Artifact, refused: bool) -> Option<Self> {
+        if refused {
+            return Some(Self::Refusal);
+        }
+        if matches!(artifact.role, Role::Evidence) {
+            return Some(Self::Evidence);
+        }
+        if artifact.kind.is_some() {
+            return artifact.kind;
+        }
+        let media = artifact.media_type.as_str();
         let essence = media
             .split(';')
             .next()
             .unwrap_or(media)
             .trim()
             .to_ascii_lowercase();
-        if refused {
-            Some(Self::Refusal)
-        } else if matches!(role, Role::Evidence) {
-            Some(Self::Evidence)
+        if matches!(
+            essence.as_str(),
+            "application/reqif+xml" | "application/x-reqif"
+        ) {
+            Some(Self::Requirements)
         } else if essence == "text/x-tera" || essence.contains("template") {
             Some(Self::Template)
         } else if matches!(
             essence.as_str(),
             "application/json"
+                | "application/jsonl"
+                | "application/x-ndjson"
+                | "application/sql"
+                | "text/x-sql"
                 | "application/toml"
                 | "application/yaml"
                 | "text/yaml"
@@ -479,7 +508,7 @@ impl Kind {
             Some(Self::Data)
         } else if matches!(
             essence.as_str(),
-            "text/html" | "text/markdown" | "text/plain" | "application/pdf"
+            "text/html" | "text/markdown" | "text/x-rst" | "text/plain" | "application/pdf"
         ) {
             Some(Self::Document)
         } else {
@@ -489,16 +518,19 @@ impl Kind {
     fn mark(self) -> icons::Icon {
         match self {
             Self::Data => icons::DATA_BASE,
+            Self::Deployment => icons::CUBE,
             Self::Document => icons::DOCUMENT,
             Self::Template => icons::TEMPLATE,
-            Self::Evidence => icons::LIST_CHECKED,
+            Self::Requirements | Self::Evidence => icons::LIST_CHECKED,
             Self::Refusal => icons::ERROR_OUTLINE,
         }
     }
     fn word(self) -> &'static str {
         match self {
             Self::Data => "Data",
+            Self::Deployment => "Deployment",
             Self::Document => "Document",
+            Self::Requirements => "Requirements",
             Self::Template => "Template",
             Self::Evidence => "Evidence",
             Self::Refusal => "Refusal record",
@@ -506,8 +538,12 @@ impl Kind {
     }
     fn meaning(self) -> &'static str {
         match self {
-            Self::Data => "Structured data such as JSON, TOML, YAML, CSV or XML.",
+            Self::Data => {
+                "A database schema or structured data such as JSON, TOML, YAML, CSV or XML."
+            }
+            Self::Deployment => "A manifest that describes how to deploy a workload.",
             Self::Document => "A document or report written to be read.",
+            Self::Requirements => "Requirements or the policy used to check them.",
             Self::Template => "A template that shapes an output.",
             Self::Evidence => "A record the producer kept of what it checked.",
             Self::Refusal => "The record of a declared refusal. No output was produced.",
@@ -568,18 +604,14 @@ impl Link<'_> {
         Some((anchor, !self.from.iter().all(produced)))
     }
 }
-/// The verb with its outcome icon; under it, where assessed, the share carried
-/// (with a two-part bar when partial) and the reversibility mark.
+/// The outcome and step marks share a column beside the verb and fraction.
 fn pill(link: &Link<'_>) -> f64 {
-    let under = if link.share.is_some() {
-        measure(&link.fraction(), 13.0) + 6.0
-    } else {
-        0.0
-    } + if link.share.is_some_and(Measure::partial) {
-        28.0
-    } else {
-        0.0
-    } + if link.turn.is_some() { 20.0 } else { 0.0 };
+    let under = measure(&link.fraction(), 13.0)
+        + if link.share.is_some_and(Measure::partial) {
+            28.0
+        } else {
+            0.0
+        };
     (measure(link.verb, 13.0).max(under) + 36.0).ceil()
 }
 fn rise(link: &Link<'_>) -> f64 {
@@ -650,17 +682,17 @@ fn edge(
         spot.1 + 16.5,
         escape(link.verb)
     )?;
-    let mut cursor = spot.0 + 28.0;
     if let Some(share) = link.share {
+        let cursor = spot.0 + 28.0;
         write!(
             out,
             "<text class=\"rgs-share\" x=\"{cursor:.1}\" y=\"{:.1}\">{}</text>",
             spot.1 + 34.5,
             link.fraction()
         )?;
-        cursor += measure(&link.fraction(), 13.0) + 6.0;
         if share.partial() {
             // A partial share shows as a filled part and an open remainder.
+            let cursor = cursor + measure(&link.fraction(), 13.0) + 6.0;
             let Measure { covered, total, .. } = *share;
             let filled = (22.0 * covered as f64 / total as f64).clamp(2.0, 20.0);
             write!(
@@ -669,7 +701,6 @@ fn edge(
                 spot.1 + 27.0,
                 spot.1 + 27.0
             )?;
-            cursor += 28.0;
         }
     }
     if let Some(turn) = link.turn {
@@ -677,7 +708,7 @@ fn edge(
             out,
             "{}",
             turn.mark()
-                .placed("rgs-glyph rgs-turn", cursor, spot.1 + 22.0, 16.0)
+                .placed("rgs-glyph rgs-turn", spot.0 + 7.0, spot.1 + 22.0, 16.0)
         )?;
     }
     write!(out, "</g></a>")
@@ -2770,39 +2801,28 @@ fn render(
             }
         }
         members.sort_unstable();
-        if members
-            .iter()
-            .any(|&position| case.artifacts[position].label.chars().count() > 80)
-        {
-            return Err(Error::invalid(
-                "showcase_artifact",
-                "a related artifact label exceeds 80 characters",
-            ));
-        }
-        // A kind icon is drawn only where kinds differ, so it always tells two chips apart.
-        let kinds: Vec<Option<Kind>> = members
+        let chips: Vec<Chip<'_>> = members
             .iter()
             .map(|&position| {
-                Kind::of(
-                    case.artifacts[position].role,
-                    &case.artifacts[position].media_type,
+                let artifact = case
+                    .artifacts
+                    .get(position)
+                    .ok_or_else(|| Error::missing("flow artifact"))?;
+                let label = artifact.label.as_str();
+                if label.chars().count() > 80 {
+                    return Err(Error::invalid(
+                        "showcase_artifact",
+                        "a related artifact label exceeds 80 characters",
+                    ));
+                }
+                let kind = Kind::of(
+                    artifact,
                     steps
                         .iter()
                         .any(|step| step.to == position && step.outcome() == Outcome::Refused),
-                )
-            })
-            .collect();
-        let mixed = kinds.iter().any(|kind| *kind != kinds[0]);
-        let chips: Vec<Chip<'_>> = members
-            .iter()
-            .zip(&kinds)
-            .map(|(&position, &kind)| {
-                let (label, kind) = (
-                    case.artifacts[position].label.as_str(),
-                    kind.filter(|_| mixed),
                 );
                 let (lines, wide) = wrapped(label);
-                Chip {
+                Ok(Chip {
                     key: key(position),
                     target: anchor(position),
                     quiet: !primary(position),
@@ -2812,9 +2832,9 @@ fn render(
                     width: (wide + 24.0 + if kind.is_some() { 20.0 } else { 0.0 })
                         .ceil()
                         .max(64.0),
-                }
+                })
             })
-            .collect();
+            .collect::<Result<_>>()?;
         let place = |position: &usize| {
             members
                 .iter()
@@ -3797,6 +3817,8 @@ mod tests {
         external["artifacts"][0]["bytes"] = json!(0);
         external["artifacts"][0]["href"] = json!("empty.txt");
         for (field, value) in [
+            ("kind", json!("refusal")),
+            ("kind", serde_json::Value::Null),
             ("content", json!("invented preview")),
             ("content", serde_json::Value::Null),
             ("bytes", serde_json::Value::Null),
@@ -4390,7 +4412,7 @@ mod tests {
                 && figure.contains(">Refusal</text>")
                 && figure.contains(">Template</text>")
         );
-        // Kinds differ here, so each chip carries its kind icon; the name stays the accessible name.
+        // Each chip carries its kind icon and keeps the label as its accessible name.
         assert_eq!(figure.matches("<svg class=\"rgs-kind\"").count(), 24);
         assert!(
             figure.contains(" aria-label=\"Null input\"><rect ")
@@ -4409,12 +4431,15 @@ mod tests {
                 && between(&html, "<details class=\"rgs-browse\"", "</details>")
                     .contains(">Spare</a><span>JSON, 5 bytes</span>")
         );
-        // Chips of one kind carry no icon: it would tell nothing apart.
+        // An all-data chain keeps the same mark on every chip.
         let plain = render(&fans(["Prepare"; 4]));
-        assert!(
-            !plain.contains("rgs-kind")
-                && !between(&plain, "<dl class=\"rgs-glossary\">", "</dl>").contains("Data</dt>")
-        );
+        for (_, drawing) in drawings(&plain) {
+            assert_eq!(
+                drawing.matches(icons::DATA_BASE.body).count(),
+                drawing.matches("<a class=\"rgs-chip").count()
+            );
+        }
+        assert!(between(&plain, "<dl class=\"rgs-glossary\">", "</dl>").contains("Data</dt>"));
         let mut long = lineage();
         long["artifacts"][0]["label"] = json!("x".repeat(81));
         assert!(attempt(&long).is_err());
@@ -4590,6 +4615,50 @@ mod tests {
         Ok(())
     }
 
+    const DEPLOYMENT: &str =
+        include_str!("../../../examples/documentation/showcase/deployment-review.json");
+
+    fn guide_lineage(record: &str) -> std::result::Result<String, Box<dyn std::error::Error>> {
+        let mut case: serde_json::Value = serde_json::from_str(record)?;
+        let model = case.get_mut("model").ok_or("missing showcase")?;
+        // Only the lineage is under test. The external explorer trace is separate.
+        model.as_object_mut().ok_or("model")?.remove("explore");
+        Ok(String::from_utf8(attempt(model)?)?)
+    }
+
+    #[test]
+    fn deployment_review_marks_every_chip_by_artifact_type()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let html = guide_lineage(DEPLOYMENT)?;
+        let expected = [
+            ("SQLite", icons::DATA_BASE),
+            ("PostgreSQL", icons::DATA_BASE),
+            ("Podman Pod", icons::CUBE),
+            ("Compose", icons::CUBE),
+            ("Kubernetes", icons::CUBE),
+            ("Podman Quadlet", icons::CUBE),
+            ("CommonMark", icons::DOCUMENT),
+            ("RST", icons::DOCUMENT),
+            ("Standard HTML", icons::DOCUMENT),
+            ("Regulated HTML", icons::DOCUMENT),
+            ("Sphinx-Needs", icons::LIST_CHECKED),
+            ("ReqIF", icons::LIST_CHECKED),
+            ("CERT policy", icons::LIST_CHECKED),
+        ];
+        for (layout, drawing) in drawings(&html) {
+            assert_eq!(
+                drawing.matches("<a class=\"rgs-chip").count(),
+                expected.len()
+            );
+            for (name, icon) in expected {
+                let chip = between(drawing, &format!("aria-label=\"{name}\""), "</a>");
+                let kind = between(chip, "<svg class=\"rgs-kind\"", "</svg>");
+                assert!(kind.ends_with(icon.body), "{layout}: {name}");
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn guide_columns_pack_the_refusal_and_wrap_the_deployment_fork()
     -> std::result::Result<(), Box<dyn std::error::Error>> {
@@ -4598,16 +4667,9 @@ mod tests {
                 include_str!("../../../examples/documentation/showcase/document-engine.json"),
                 false,
             ),
-            (
-                include_str!("../../../examples/documentation/showcase/deployment-review.json"),
-                true,
-            ),
+            (DEPLOYMENT, true),
         ] {
-            let mut case: serde_json::Value = serde_json::from_str(record)?;
-            let model = case.get_mut("model").ok_or("missing showcase")?;
-            // Only the lineage is under test. The external explorer trace is separate.
-            model.as_object_mut().ok_or("model")?.remove("explore");
-            let html = String::from_utf8(attempt(model)?)?;
+            let html = guide_lineage(record)?;
             let shown = drawings(&html);
             let [("wide", wide), ("mid", mid), ..] = shown.as_slice() else {
                 return Err("missing wide or mid arrangement".into());
@@ -4619,7 +4681,8 @@ mod tests {
             let positions = areas(mid, "<a class=\"rgs-chip");
             if deployment {
                 assert_eq!(positions.len(), 13);
-                assert!(between(wide, "width=\"", "\"").parse::<f64>()? <= 1080.0);
+                let width = between(wide, "width=\"", "\"").parse::<f64>()?;
+                assert!(width <= 1080.0, "deployment width {width}");
             } else {
                 let [original, _, _, _, _, null, refusal, ..] = positions.as_slice() else {
                     return Err("refusal".into());
@@ -4787,7 +4850,13 @@ mod tests {
             );
         }
         let meanings = between(&html, "<dl class=\"rgs-glossary\">", "</dl>");
-        for kind in Kind::ALL {
+        for kind in [
+            Kind::Data,
+            Kind::Document,
+            Kind::Template,
+            Kind::Evidence,
+            Kind::Refusal,
+        ] {
             assert!(
                 meanings.contains(&format!("{}</dt><dd>{}</dd>", kind.word(), kind.meaning())),
                 "{}",

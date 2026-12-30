@@ -85,6 +85,7 @@ fn convert(from: Profile, to: Profile, bytes: &[u8], limits: &Limits) -> Result<
 // A coordinate is local to the artifact. Never infer equality from a clipped display label.
 struct File {
     layer: trace::Layer,
+    kind: Option<&'static str>,
     bytes: Vec<u8>,
     values: Vec<String>,
 }
@@ -100,6 +101,11 @@ impl File {
     ) -> Self {
         let (rank, lane) = position;
         Self {
+            kind: match profile {
+                _ if regen_formats::is_workload(profile) => Some("deployment"),
+                Profile::RstNeeds | Profile::CertPolicy => Some("requirements"),
+                _ => None,
+            },
             layer: trace::Layer {
                 id: id.into(),
                 label: label.into(),
@@ -252,13 +258,17 @@ struct Route<'a> {
 impl Study {
     fn file(&mut self, file: File) -> Result<()> {
         let l = file.layer;
-        self.artifacts.push(artifact(
+        let mut item = artifact(
             &l.id,
             &l.label,
             if l.rank == 0 { "input" } else { "output" },
             &l.artifact.media_type,
             &file.bytes,
-        )?);
+        )?;
+        if let Some(kind) = file.kind {
+            object(&mut item)?.insert("kind".into(), json!(kind));
+        }
+        self.artifacts.push(item);
         self.layers.push(l);
         Ok(())
     }

@@ -97,7 +97,7 @@ See crates/regen-render/NOTICE and crates/regen-render/src/fonts/diagram-fonts.j
 for provenance and changes.
 The diagram identity does not import or relicense other artwork.
 
-The lineage component and the diagram reader of regen-render draw twenty-one
+The lineage component and the diagram reader of regen-render draw twenty-three
 icons from the Carbon Design System (https://github.com/carbon-design-system/carbon),
 fourteen of them for the diagram reader's controls, Copyright IBM Corp.
 2016, 2023, licensed under Apache-2.0: release v11.119.0, commit
