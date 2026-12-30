@@ -9473,7 +9473,6 @@ clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert.rs	discovery_
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert.rs	policy_to_csv	e8d085218f508c47	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert.rs	to_rst_needs	16acb5b5a1219207	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert/policy_gen.rs	plan_to_policy	0e75533ed3bae801	1
-clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert/policy_gen.rs	workload_to_policy	0941107d5afe9c3f	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/cert/validate.rs	valid_obligation	93a99f9f9af58cc0	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/csv.rs	from_json_as	dc8409df65aae059	1
 clippy::too_many_lines	regen-formats	crates/regen-formats/src/foundation.rs	plan_to_rst_needs	ac4030f9d08fc577	1

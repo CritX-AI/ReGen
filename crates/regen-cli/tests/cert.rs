@@ -47,9 +47,85 @@ fn regen_in(root: &Path, args: &[&str]) -> Output {
 }
 
 fn cert_binary() -> Option<PathBuf> {
-    let candidate =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../critx-cert/target/release/critx-cert");
-    candidate.is_file().then_some(candidate)
+    std::env::var_os("HOME")
+        .map(|home| PathBuf::from(home).join(".local/share/critx/white-rabbit/bin/critx-cert"))
+        .filter(|path| path.is_file())
+        .or_else(|| {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../critx-cert/target/release/critx-cert");
+            path.is_file().then_some(path)
+        })
+}
+
+#[cfg(feature = "workload")]
+fn assess_deployment(root: &Path, policy: &[u8], workload: &[u8]) -> Test {
+    let policy_doc: Value = serde_json::from_slice(policy)?;
+    let criteria = policy_doc["criteria"].as_array().ok_or("criteria")?;
+    let mut changed: Value = serde_json::from_slice(workload)?;
+    let read_only = changed
+        .pointer_mut("/services/gate/read_only_rootfs")
+        .ok_or("read-only setting")?;
+    assert_eq!(read_only, true);
+    *read_only = json!(false);
+    let changed = serde_json::to_vec(&changed)?;
+    let cert = cert_binary();
+    for (bytes, flipped) in [(workload, false), (changed.as_slice(), true)] {
+        let doc: Value = serde_json::from_slice(bytes)?;
+        let mut expected = Vec::new();
+        assert_eq!(criteria.len(), 3);
+        for (criterion, field) in criteria.iter().zip(["image", "read_only_rootfs", "ports"]) {
+            let pointer = format!("/services/gate/{field}");
+            let id = format!("svc.gate.{field}");
+            assert_eq!(criterion["id"], id);
+            assert_eq!(criterion["check"], "binding_field_equals");
+            assert_eq!(criterion["path"], "workload.json");
+            assert_eq!(criterion["pointer"], pointer);
+            let pass = !flipped || field != "read_only_rootfs";
+            assert_eq!(
+                doc.pointer(&pointer).ok_or("unresolved criterion")? == &criterion["expected"],
+                pass
+            );
+            expected.push((id, if pass { "pass" } else { "fail" }));
+        }
+        let Some(exe) = &cert else { continue };
+        // Refresh both byte bindings so only the policy can reject the mutation.
+        let entries = [("deployment-policy.json", policy), ("workload.json", bytes)]
+            .map(|(key, data)| json!({"key":key, "byte_len":data.len(), "sha256":regen_core::sha256(data)}));
+        let inventory = json!({"format":"critx.inventory/1", "entries":entries});
+        std::fs::write(root.join("workload.json"), bytes)?;
+        std::fs::write(
+            root.join("deployment-inventory.json"),
+            regen_formats::edit::encoded(inventory)?,
+        )?;
+        let result = Command::new(exe)
+            .current_dir(root)
+            .args([
+                "assess",
+                "--input",
+                "deployment-inventory.json",
+                "--policy",
+                "deployment-policy.json",
+            ])
+            .output()?;
+        assert_eq!(result.status.code(), Some(i32::from(flipped)), "{result:?}");
+        let exam: Value = serde_json::from_slice(&result.stdout)?;
+        assert_eq!(exam["format"], "critx.examination/1");
+        let mut actual = Vec::new();
+        for row in exam["obligations"].as_array().ok_or("obligations")? {
+            if row["criterion"] == "bytes" {
+                assert_eq!(row["outcome"], "pass");
+            } else {
+                actual.push((
+                    row["criterion"].as_str().ok_or("criterion")?.to_owned(),
+                    row["outcome"].as_str().ok_or("outcome")?,
+                ));
+            }
+        }
+        expected.sort_unstable();
+        actual.sort_unstable();
+        assert_eq!(actual, expected);
+    }
+    Ok(())
 }
 
 #[test]
@@ -575,6 +651,7 @@ Release Policy Requirements
                 assert!(root.join(out_dir).join(out_file).is_file());
             }
         }
+        assess_deployment(root, &pol_bytes, &wl_bytes)?;
     }
 
     Ok(())

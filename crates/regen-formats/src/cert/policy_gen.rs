@@ -262,8 +262,9 @@ pub(super) fn workload_to_policy(
             0,
         ));
     }
-    let mut out = Vec::with_capacity(spec.services.len() * 4);
-    for (i, svc) in spec.services.iter().enumerate() {
+    let workload = crate::workload_spec::profile::spec_to_json_value(&spec);
+    let mut out = Vec::new();
+    for svc in &spec.services {
         crate::source::check_cancel(cancel)?;
         if !has_sha256_pin(&svc.image) {
             return Err(unsupported(
@@ -275,87 +276,42 @@ pub(super) fn workload_to_policy(
                 0,
             ));
         }
-        let esc = ptr_seg(&svc.id);
-        let svc_ptr = format!("/services/{esc}");
-
-        let id_crit = format!("svc.{}.id", svc.id);
-        let img_crit = format!("svc.{}.image", svc.id);
-        let ro_crit = format!("svc.{}.read_only", svc.id);
-        let ports_crit = format!("svc.{}.ports", svc.id);
-        for tok in [&id_crit, &img_crit, &ro_crit, &ports_crit] {
-            if !is_token(tok, 128) {
+        // A service is identified by its map key. Resolving its mandatory image
+        // checks that key without also pinning every optional field in the service.
+        let service = format!("/services/{}", ptr_seg(&svc.id));
+        for (field, rule, present) in [
+            ("image", 2, true),
+            ("read_only_rootfs", 3, svc.read_only_rootfs),
+            ("ports", 4, !svc.ports.is_empty()),
+        ] {
+            if !present {
+                continue;
+            }
+            let id = format!("svc.{}.{field}", svc.id);
+            if !is_token(&id, 128) {
                 return Err(unsupported(
                     "cert_policy_id",
                     "derived service criterion id is outside critx-cert-policy/1 token bounds",
                     0,
                 ));
             }
-        }
-
-        let id_idx = out.len();
-        out.push(json!({
-            "id": id_crit,
-            "check": "binding_field_equals",
-            "path": "workload.json",
-            "pointer": format!("/services/{i}/id"),
-            "expected": svc.id,
-        }));
-        if ctx.excluded.is_some() {
-            ctx.moved(&svc_ptr, &format!("/criteria/{id_idx}/expected"), 1);
-        }
-
-        let img_idx = out.len();
-        out.push(json!({
-            "id": img_crit,
-            "check": "binding_field_equals",
-            "path": "workload.json",
-            "pointer": format!("/services/{i}/image"),
-            "expected": svc.image,
-        }));
-        if ctx.excluded.is_some() {
-            ctx.moved(
-                &format!("{svc_ptr}/image"),
-                &format!("/criteria/{img_idx}/expected"),
-                2,
-            );
-        }
-
-        if svc.read_only_rootfs {
-            let ro_idx = out.len();
-            out.push(json!({
-                "id": ro_crit,
-                "check": "binding_field_equals",
-                "path": "workload.json",
-                "pointer": format!("/services/{i}/read_only"),
-                "expected": true,
-            }));
-            if ctx.excluded.is_some() {
-                ctx.moved(
-                    &format!("{svc_ptr}/read_only_rootfs"),
-                    &format!("/criteria/{ro_idx}/expected"),
-                    3,
-                );
-            }
-        }
-
-        if !svc.ports.is_empty() {
-            let ports_val = serde_json::to_value(&svc.ports).map_err(|_err| {
-                unsupported("cert_policy_ports", "failed to serialize service ports", 0)
+            let pointer = format!("{service}/{field}");
+            let expected = workload.pointer(&pointer).ok_or_else(|| {
+                unsupported("cert_policy_pointer", "missing canonical workload field", 0)
             })?;
-            let ports_idx = out.len();
+            let index = out.len();
             out.push(json!({
-                "id": ports_crit,
+                "id": id,
                 "check": "binding_field_equals",
                 "path": "workload.json",
-                "pointer": format!("/services/{i}/ports"),
-                "expected": ports_val,
+                "pointer": pointer,
+                "expected": expected,
             }));
             if ctx.excluded.is_some() {
-                ctx.moved(
-                    &format!("{svc_ptr}/ports"),
-                    &format!("/criteria/{ports_idx}/expected"),
-                    4,
-                );
+                if field == "image" {
+                    ctx.moved(&service, &format!("/criteria/{index}/pointer"), 1);
+                }
+                ctx.moved(&pointer, &format!("/criteria/{index}/expected"), rule);
             }
         }
     }

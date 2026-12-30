@@ -1199,7 +1199,7 @@ fn every_offered_pair_has_a_concrete_witness() -> Test {
             }
             if chain_offered("examination", peer) {
                 let table = convert("examination", peer, &exam, &[], "workload.json")?;
-                convert(peer, "examination", &table, &[], "svc.gate.read_only")?;
+                convert(peer, "examination", &table, &[], "svc.gate.read_only_rootfs")?;
             }
         }
         for target in ["reqif", "needs-json", "sysml", "sysml-json"] {
@@ -2079,7 +2079,7 @@ fn review_inputs() -> serde_json::Result<[String; 4]> {
             "expected": true,
             "id": "GATE_R1",
             "path": "workload.json",
-            "pointer": "/services/0/read_only"
+            "pointer": "/services/gate/read_only_rootfs"
         }],
         "format": "critx-cert-policy/1",
         "release": "Hephaestus"
@@ -2113,7 +2113,7 @@ fn review_inputs() -> serde_json::Result<[String; 4]> {
         },
         "obligations": [{
             "check": 1,
-            "criterion": "svc.gate.read_only",
+            "criterion": "svc.gate.read_only_rootfs",
             "evidence": [{
                 "byte_len": 512,
                 "key": "workload.json",
@@ -2122,7 +2122,7 @@ fn review_inputs() -> serde_json::Result<[String; 4]> {
             "outcome": "pass",
             "reason": "matched",
             "required": true,
-            "target": "workload.json#/services/0/read_only"
+            "target": "workload.json#/services/gate/read_only_rootfs"
         }],
         "options": {},
         "policy": {

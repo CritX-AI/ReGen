@@ -115,9 +115,9 @@ fn flat_policy_witness() -> Value {
             {
                 "check": "binding_field_equals",
                 "expected": true,
-                "id": "svc.gate.read_only",
+                "id": "svc.gate.read_only_rootfs",
                 "path": "workload.json",
-                "pointer": "/services/0/read_only"
+                "pointer": "/services/gate/read_only_rootfs"
             },
             {
                 "artifact_id": "junit",
@@ -285,7 +285,7 @@ fn examination_witness() -> Value {
         "obligations": [
             {
                 "check": 1,
-                "criterion": "svc.gate.read_only",
+                "criterion": "svc.gate.read_only_rootfs",
                 "evidence": [
                     {
                         "byte_len": 512,
@@ -294,9 +294,9 @@ fn examination_witness() -> Value {
                     }
                 ],
                 "outcome": "pass",
-                "reason": "binding field /services/0/read_only matched expected value",
+                "reason": "binding field /services/gate/read_only_rootfs matched expected value",
                 "required": true,
-                "target": "workload.json#/services/0/read_only"
+                "target": "workload.json#/services/gate/read_only_rootfs"
             }
         ],
         "options": {},
@@ -482,10 +482,9 @@ fn tabular_bridges_and_examination_projections() -> Test {
     let exam_csv = convert(P::CertExamination, P::Csv, exam_bytes.as_bytes())?;
     let exam_csv_text = std::str::from_utf8(&exam_csv)?;
     assert!(exam_csv_text.starts_with("purpose,criterion,target,required,outcome,reason\n"));
-    assert!(
-        exam_csv_text
-            .contains("assess,svc.gate.read_only,workload.json#/services/0/read_only,true,pass,")
-    );
+    assert!(exam_csv_text.contains(
+        "assess,svc.gate.read_only_rootfs,workload.json#/services/gate/read_only_rootfs,true,pass,"
+    ));
 
     let inv_bytes = convert(P::CertExamination, P::CritxInventory, exam_bytes.as_bytes())?;
     let inv: Value = serde_json::from_slice(&inv_bytes)?;
@@ -509,7 +508,7 @@ fn tabular_bridges_and_examination_projections() -> Test {
     {
         let rst_bytes = convert(P::CertExamination, P::RstNeeds, exam_bytes.as_bytes())?;
         let rst_text = std::str::from_utf8(&rst_bytes)?;
-        assert!(rst_text.contains(".. req:: svc.gate.read_only (pass)"));
+        assert!(rst_text.contains(".. req:: svc.gate.read_only_rootfs (pass)"));
         assert!(rst_text.contains(":id: OBL-1"));
     }
 
@@ -626,12 +625,14 @@ fn deterministic_policy_generation_and_fail_closed_refusals() -> Test {
         )?;
         let wl_pol: Value = serde_json::from_slice(&wl_pol_bytes)?;
         let crits = wl_pol["criteria"].as_array().ok_or("criteria")?;
-        assert_eq!(crits.len(), 4);
-        assert_eq!(crits[0]["pointer"], "/services/0/id");
-        assert_eq!(crits[1]["pointer"], "/services/0/image");
-        assert_eq!(crits[2]["pointer"], "/services/0/read_only");
-        assert_eq!(crits[2]["expected"], json!(true));
-        assert_eq!(crits[3]["pointer"], "/services/0/ports");
+        let workload: Value =
+            serde_json::from_slice(&convert(P::Compose, P::Json, compose.as_bytes())?)?;
+        assert_eq!(crits.len(), 3);
+        for (criterion, field) in crits.iter().zip(["image", "read_only_rootfs", "ports"]) {
+            let pointer = format!("/services/gate/{field}");
+            assert_eq!(criterion["pointer"], pointer);
+            assert_eq!(workload.pointer(&pointer), Some(&criterion["expected"]));
+        }
         assert!(wl_links >= 4);
 
         // Project Compose -> K8s -> CertPolicy and verify identical criteria!
@@ -657,7 +658,7 @@ Release Requirements
    :id: REQ-RO-1
    :cert_check: binding_field_equals
    :cert_path: workload.json
-   :cert_pointer: /services/0/read_only
+   :cert_pointer: /services/gate/read_only_rootfs
    :cert_expected: true
 
    Every container shall mount its root filesystem read-only.

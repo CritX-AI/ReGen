@@ -291,7 +291,7 @@ pub(crate) const ASSURANCE_CASE_TO_POLICY: &[Rule] = &[
 #[cfg(feature = "workload")]
 pub(crate) const WORKLOAD_TO_POLICY: &[Rule] = &[
     value(&[], &[]),
-    value(&["workload", "service-id"], JSON_STR),
+    rewrite(&["workload", "service-id"], JSON_STR),
     value(&["workload", "image"], JSON_STR),
     value(&["workload", "boolean"], JSON_BOOL),
     value(&["workload", "list"], JSON_ARR),
