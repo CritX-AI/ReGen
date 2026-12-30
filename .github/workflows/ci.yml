@@ -93,7 +93,7 @@ jobs:
             fi
             printf '%s=%s\n' "$key" "$sha" >> "$GITHUB_OUTPUT"
           }
-          resolve foundation v0.3.0
+          resolve foundation v0.4.0
           resolve cert v0.3.0
           resolve workflow v0.2.0
           guidelines=$(jq -er '.commit | select(type == "string" and test("^[0-9a-f]{40}\\z"))' ReGen/critx-guidelines.lock)
