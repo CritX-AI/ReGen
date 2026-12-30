@@ -12,14 +12,25 @@ regen --version
 `--locked` selects the dependency versions in the package lockfile.
 Without a compiler, [install the full executable with cargo-binstall or run the container](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable).
 
-The default installation includes the document formats (JSON, YAML, TOML,
-JSON Lines, CSV, TSV, CommonMark, HTML fragments, front matter, XML, XHTML, SQL dumps,
-ReqIF, Sphinx-Needs, and SysML v2 text and API arrays), offline deployment and
-orchestration review (`workload`: ten bidirectional formats — Compose,
-Kubernetes, Pod, NixOS OCI, Podman Quadlet, Ansible, Terraform/OpenTofu HCL,
-Puppet, Chef, and Salt — with `--trace` byte-span
-traceability, stack obligations, and manifest or plan rollout analysis),
-sites, reports, guides, graphs, diagrams with SVG and PNG export, and `regen mcp`.
+The default ReGen 2.2 installation converts JSON, YAML streams, TOML, JSON
+Lines, CSV, TSV, SQL dumps, CommonMark, AsciiDoc, plain reStructuredText,
+HTML fragments, front matter, XML and XHTML. It exchanges requirements across
+ReqIF, Sphinx-Needs and SysML v2 text and API arrays.
+
+Use `regen project` to [export repository file bindings](../../docs/formats.md#export-repository-records)
+from Foundation 0.4.0 `critx.add-bundle/2` records. The reader also accepts
+`critx.add-bundle/1`. Use `regen edit` for surgical changes that preserve
+the bytes outside the selected spans.
+
+The `workload` feature reads and writes Compose, Kubernetes, Pod, NixOS OCI,
+Podman Quadlet, Ansible, Terraform/OpenTofu HCL, Puppet, Chef and Salt.
+It supports byte-range traces, stack obligations and rollout analysis from
+manifests or plans. [`regen map`](../../docs/report-mapping.md) reads compiler,
+test, coverage, verification and software inventory reports offline.
+
+The default build also includes sites, reports, guides, graphs and `regen mcp`.
+Use `regen diagram` for the [24 native layouts](../../docs/diagram-layouts.md),
+`bubble_graph` repository views and generated books at four depths.
 Local executable adapters require `--features executable`. XML readers never fetch
 or apply a DTD; see the
 [ReGen guide](https://regen.critx.ai/guide/start/) for worked conversions and reports.
@@ -223,7 +234,7 @@ the full record by digest.
 
 `regen mcp [--root DIR]` (feature `mcp`, enabled by default) serves twelve Model
 Context Protocol tools on stdin and stdout: `regen_capabilities`, `regen_convert`,
-`regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`,
+`regen_edit`, `regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`,
 `regen_map`, `regen_requirement_set`, `regen_source_index`, and `regen_workload`
 (enabled by default; `--no-default-features --features mcp` returns `workload_unavailable`).
 
@@ -260,12 +271,13 @@ The default build enables every feature below except `executable`; combine
 
 | Feature | Adds |
 | --- | --- |
-| `jsonl`, `yaml`, `toml`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json` | Format normalization and conversion routes. The `csv` feature includes TSV. |
+| `foundation` | CritX Foundation 0.4.0 and CERT record validation and projection, including ADD bundles (enabled by default) |
+| `jsonl`, `yaml`, `toml`, `csv`, `tsv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json` | Format normalization and conversion routes. The `tsv` feature selects `csv`, which includes TSV. |
 | `site`, `scss` | `render` for an ordinary JSON object/template, `site` for page/locale/routing composition, and Sass compilation |
 | `graph` | Read-only graph presentation over supplied data (`regen graph`) |
 | `watch`, `watch-http` | Document/site source watch and output-only loopback preview (`preview`, `watch --http`, `inspect`) |
-| `diagram`, `diagram-png` | `regen diagram`, `regen gsn`, `measure --explore`, and PNG export |
-| `imports` | `requirement-set` and `map` for specifications, tool reports, `telemetry-csv` measurements and `instrumentation-jsonl` traces. Run `regen map --help` for the full list of readers. |
+| `diagram`, `diagram-png` | `regen diagram` for SVG, interactive HTML, TikZ, CeTZ and text exchange. Generate books at `summary`, `steps`, `structure` or `full` depth. Includes `regen gsn` and `measure --explore`. Add `diagram-png` for PNG export. |
+| `imports` | `requirement-set` and `map` for specifications, Clippy, SARIF, JUnit XML, LCOV, Cobertura, LLVM-cov, GCC JSON, Open Test Reporting, CycloneDX 1.6, Kani, CBMC, `telemetry-csv` and `instrumentation-jsonl`. Run `regen map --help` for the full list. |
 | `workload` | Offline deployment projection, stack obligations, and manifest/plan rollout analysis (enabled by default) |
 | `evidence-zip` | Complete run archives (`--evidence complete` and `regen evidence`) |
 | `mcp` | `regen mcp`: the operations of `regen capabilities` as twelve MCP tools; adds no dependency |

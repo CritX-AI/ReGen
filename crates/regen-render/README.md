@@ -448,9 +448,23 @@ qualification or acceptance.
 Use [Full screen](#full-screen) to inspect a view without leaving the diagram.
 
 Enable `regen-render/diagram` for the separate authored `regen.diagram/1` model.
-Fifteen layout kinds cover architecture, decisions, states, trees, high-level
-platforms, data flow, Kanban, deployment, dependencies, UML, database schemas,
-architecture deltas, loops, exploded physical assemblies and assurance cases.
+The [layout gallery](../../docs/diagram-layouts.md) covers 24 native layouts,
+including architecture and its deltas, flowcharts, states, trees, high-level
+platforms, data flow, Kanban, deployment, dependency graphs, UML classes,
+database schemas, loops, exploded assemblies and assurance cases.
+
+Use `sequence` and `steps` for interactions and order, `layer_stack` and
+`packet_structure` for interfaces, and `requirement_traceability` for design
+and test links. Choose `schedule_network` for task dependencies, `sankey`
+for quantities, `timing_diagram` for intervals and `fault_tree` for failure logic.
+
+`diagram::transformation` builds books from element traces, workload reviews,
+rollouts, requirement sets, ADD bundles (`critx.add-bundle/2` or `/1`),
+measurements and repository graphs. Choose `summary` for an overview,
+`steps` for operations, `structure` for artifact details or `full` for both
+and any available field mappings. For [repository books](../../docs/diagrams.md#generate-repository-overview-books),
+`bubble_graph` nests modules within their parent components and sizes
+the bubbles by the bytes each component owns.
 
 `diagram::render_fragment` produces a bounded SVG/semantic-HTML component from
 captured bytes. Use `diagram::render_fragment_at` with the enclosing heading level to
