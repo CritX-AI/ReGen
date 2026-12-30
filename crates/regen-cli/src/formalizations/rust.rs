@@ -125,7 +125,27 @@ fn body(path: &str, name: &Token<'_>, tokens: &[Token<'_>]) -> Result<(usize, us
     )))
 }
 
-pub(super) fn extract(source: &Source, text: &str) -> Result<Rust> {
+// A source path supplies the file module. Inline modules extend it until
+// their closing brace. The public record keeps the original function name.
+pub(super) fn file_module(path: &str) -> String {
+    let path = path.rsplit_once("/src/").map_or(path, |(_, tail)| tail);
+    let path = path.strip_prefix("src/").unwrap_or(path);
+    let mut parts: Vec<_> = path
+        .strip_suffix(".rs")
+        .unwrap_or(path)
+        .split('/')
+        .collect();
+    if matches!(parts.last(), Some(&("lib" | "main" | "mod"))) {
+        parts.pop();
+    }
+    let mut module = parts.join("::");
+    if !module.is_empty() {
+        module.push_str("::");
+    }
+    module
+}
+
+pub(super) fn extract(source: &Source, text: &str, remaining: &mut usize) -> Result<Rust> {
     let path = &source.path;
     let tokens = syntax::tokens(path, text, false)?;
     let mut result = Rust {
@@ -134,6 +154,8 @@ pub(super) fn extract(source: &Source, text: &str) -> Result<Rust> {
     };
     let mut docs = Vec::new();
     let mut pending = Pending::default();
+    let mut module = file_module(path);
+    let mut braces = Vec::new();
     let mut requested: BTreeSet<_> = source.agreement_tests.iter().map(String::as_str).collect();
     let all_tests = requested.remove("*");
     let mut rest = tokens.as_slice();
@@ -176,8 +198,11 @@ pub(super) fn extract(source: &Source, text: &str) -> Result<Rust> {
                         || !source.kani_harnesses.is_empty()
                         || !source.kani_prefixes.is_empty())
                 {
+                    // A long module path can be repeated by many declarations.
+                    super::records::reserve(remaining, &[&module, name.text])?;
                     result.harnesses.push(Harness {
                         function: pending.function(name),
+                        qualified: format!("{module}{}", name.text),
                         unwind: pending.unwind,
                         cover_invocations: covers,
                         ..Harness::default()
@@ -200,7 +225,32 @@ pub(super) fn extract(source: &Source, text: &str) -> Result<Rust> {
                     token.line
                 )));
             }
-            _ => pending = Pending::default(),
+            _ => {
+                if token.kind == Kind::Code {
+                    match token.text {
+                        "mod" => {
+                            if let [name, open, tail @ ..] = rest
+                                && name.kind == Kind::Code
+                                && open.kind == Kind::Code
+                                && open.text == "{"
+                            {
+                                braces.push(module.len());
+                                module.push_str(name.text);
+                                module.push_str("::");
+                                rest = tail;
+                            }
+                        }
+                        "{" => braces.push(module.len()),
+                        "}" => {
+                            if let Some(len) = braces.pop() {
+                                module.truncate(len);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                pending = Pending::default();
+            }
         }
     }
     if pending.proof {

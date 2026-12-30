@@ -339,6 +339,111 @@ fn formalizations_install_outside_a_read_only_source_tree() -> Result<(), Box<dy
 }
 
 #[test]
+fn formalizations_partition_shared_proofs_and_check_the_union()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    dir.write(
+        "shared.rs",
+        br"
+mod left {
+    #[kani::proof] fn check() {}
+}
+mod right {
+    #[kani::proof] fn check() {}
+}
+#[kani::proof] fn bounded() {}
+#[kani::proof] fn empty() {}
+#[kani::proof] fn scale_integer() {}
+#[kani::proof] fn check() {}
+",
+    );
+    dir.write(
+        "kani.tsv",
+        b"harness\tresult\nshared::left::check\tproved\n",
+    );
+    let mut spec = json!({
+        "format":"regen.formalization-spec/1","id":"shared","title":"Shared proofs",
+        "require_complete_coverage":true,"kani_tsv":"kani.tsv",
+        "units":[
+            {"id":"FM-01","title":"Left","layer":"Kernel","summary":"Left checks.",
+             "rust_sources":[{"path":"shared.rs","kani_harnesses":["shared::left::check","bounded"]}]},
+            {"id":"FM-02","title":"Right","layer":"Kernel","summary":"Right checks.",
+             "rust_sources":[{"path":"shared.rs","kani_prefixes":["right::","scale_"],"kani_harnesses":["::empty","shared::check"]}]}
+        ]
+    });
+    let write = |spec: &Value| dir.write("spec.json", spec.to_string().as_bytes());
+    write(&spec);
+    let report = success(run(&dir));
+    assert_eq!(report.pointer("/summary/kani_harnesses"), Some(&json!(6)));
+    let retained = dir.files("out");
+    let data: Value =
+        serde_json::from_slice(retained.get("formalizations-data.json").ok_or("no data")?)?;
+    assert_eq!(
+        data.pointer("/units/0/rust/0/harnesses/0/selections/0/result"),
+        Some(&json!("proved"))
+    );
+    for (i, expected) in [
+        (0, vec![("check", 3), ("bounded", 8)]),
+        (
+            1,
+            vec![
+                ("check", 6),
+                ("empty", 9),
+                ("scale_integer", 10),
+                ("check", 11),
+            ],
+        ),
+    ] {
+        let proofs = data
+            .pointer(&format!("/units/{i}/rust/0/harnesses"))
+            .and_then(Value::as_array)
+            .ok_or("no harnesses")?;
+        let found: Vec<_> = proofs
+            .iter()
+            .filter_map(|h| Some((h.get("name")?.as_str()?, h.get("line")?.as_u64()?)))
+            .collect();
+        assert_eq!(found, expected);
+    }
+
+    *spec
+        .pointer_mut("/units/1/rust_sources/0/kani_harnesses")
+        .ok_or("selector")? = json!(["shared::check"]);
+    write(&spec);
+    refused(&dir, "unclaimed #[kani::proof] function empty");
+    assert_eq!(dir.files("out"), retained);
+    *spec
+        .get_mut("require_complete_coverage")
+        .ok_or("coverage")? = json!(false);
+    write(&spec);
+    assert_eq!(
+        success(run(&dir)).pointer("/summary/kani_harnesses"),
+        Some(&json!(5))
+    );
+    *spec
+        .pointer_mut("/units/1/rust_sources/0/kani_harnesses")
+        .ok_or("selector")? = json!(["emty"]);
+    write(&spec);
+    refused(&dir, "no Kani harness or job matches emty");
+    Ok(())
+}
+
+#[test]
+fn formalizations_match_explicit_jobs_and_unreported_local_proofs()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (dir, mut spec) = fixture();
+    *spec
+        .pointer_mut("/units/0/rust_sources/0")
+        .ok_or("source")? = json!({
+        "path":"kernel.rs", "kani_harnesses":["budget","budget-root","empty"]
+    });
+    dir.write("spec.json", spec.to_string().as_bytes());
+    let report = success(run(&dir));
+    assert_eq!(report.pointer("/summary/kani_harnesses"), Some(&json!(2)));
+    assert_eq!(report.pointer("/summary/kani_selections"), Some(&json!(2)));
+    Ok(())
+}
+
+#[test]
 fn formalizations_refuse_unclaimed_rows_before_installing() {
     let (dir, _) = fixture();
     success(run(&dir));

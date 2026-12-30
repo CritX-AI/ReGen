@@ -291,6 +291,8 @@ pub(super) struct Function {
 pub(super) struct Harness {
     #[serde(flatten)]
     pub function: Function,
+    #[serde(skip)]
+    pub qualified: String,
     pub unwind: Option<u64>,
     pub cover_invocations: usize,
     pub selections: Vec<Selection>,

@@ -103,7 +103,7 @@ fn extract<'a>(inputs: &mut Inputs<'_>, spec: &'a Spec) -> Result<Data<'a>> {
         for source in &unit.rust_sources {
             record
                 .rust
-                .push(rust::extract(source, &inputs.read(&source.path)?)?);
+                .push(evidence.rust(source, &inputs.read(&source.path)?)?);
         }
         evidence.attach(unit, &mut record)?;
         let mut counts = Counts::default();
