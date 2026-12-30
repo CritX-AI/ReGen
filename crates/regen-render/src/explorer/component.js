@@ -1389,6 +1389,7 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       if(state.view==='space')active=context;
       draw();
     }
+    const atOverview=()=>!choice&&!context&&state.view==='space';
     function keys(e){
       if(!before||(!shell.contains(e.target)&&!(dialog.hasAttribute('aria-modal')&&e.target===document.body)))return;
       if(e.key==='Tab'&&dialog.hasAttribute('aria-modal')){
@@ -1397,6 +1398,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         if(first&&(e.target===document.body||(e.shiftKey?e.target===first:e.target===last))){e.preventDefault();focus(e.shiftKey?last:first)}
       }
       if(evidence?.escape(e)||e.ctrlKey||e.metaKey||e.altKey)return;
+      // When the explorer opened first, leave this Escape for the frame control.
+      if(e.key==='Escape'&&atOverview()&&shell.closest('[data-rg-full]'))return;
       const stop=()=>{e.preventDefault();e.stopImmediatePropagation()};
       if(e.key==='Escape'||e.key==='Backspace'&&e.target!==search){stop();input.release();back();return}
       if(e.target.matches('input,select,.rgx-evidence'))return;
@@ -1485,6 +1488,10 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       (root.querySelector('.rgs-viewport')||root).append(dialog);
       watchRemoval(shell);evidence?.wire(shell);
       full=reader?.rgFullScreen||window.RegenFullScreen(shell,bar,life.signal);
+      // When the reader expanded first, keep the original key for back() until the overview.
+      (reader?.rgFullScreen?reader:shell).addEventListener('rg-full-escape',e=>{
+        if(before&&!atOverview())e.preventDefault();
+      },{signal:life.signal});
       observed(new ResizeObserver(()=>{
         if(!before)return;
         frameMode();

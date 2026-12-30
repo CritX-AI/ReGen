@@ -1304,6 +1304,31 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
       }
     });
   });
+  await t.test('Escape steps back in the explorer, then leaves full screen with the explorer open', async()=>{
+    await withClosed(await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'}),async page=>{
+      for(const expandFirst of [false,true]){
+        await page.goto(pathToFileURL(resolve(paths[2])).href);
+        // Use the window-filling layer so the browser delivers Escape to the page.
+        await page.evaluate(()=>Object.defineProperty(document,'fullscreenEnabled',{value:false}) && true);
+        const reader=page.locator('.rgs-reader').first(),control=reader.locator('.rg-full-control');
+        const open=()=>reader.locator('[data-rgx-entry]').press('Enter');
+        await rememberInert(page);
+        if(!expandFirst)await open();
+        await control.press('Enter');
+        await page.waitForFunction(()=>document.querySelector('[data-rg-full="layer"]'));
+        if(expandFirst)await open();
+        await reader.locator('[data-rgx-tab=account]').press('Enter');
+        await page.keyboard.press('Escape');
+        assert.equal(await reader.getAttribute('data-rg-full'),'layer');
+        assert.equal(await reader.locator('.rgx-stage').getAttribute('data-pose'),'overview');
+        await page.keyboard.press('Escape');
+        await released(page,control);
+        assert.ok(await reader.locator('.rgx-dialog[open]').isVisible());
+        await page.keyboard.press('Escape');
+        assert.equal(await reader.locator('.rgx-dialog[open]').count(),0);
+      }
+    });
+  });
   await t.test('closing the explorer or its reader releases the screen', async()=>{
     await withClosed(await browser.newPage({viewport:{width:1440,height:900}}),async page=>{
 

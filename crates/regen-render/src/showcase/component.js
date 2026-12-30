@@ -670,7 +670,9 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     over?.addEventListener('cancel', event => { event.preventDefault(); leave(); });
     over?.addEventListener('close', () => { if (step && !over.open && !is(over, ':popover-open')) clear(); });
     addEventListener('beforeprint', () => clear({refocus:false}));
-    reader.addEventListener('rg-full-escape', event => { if (sheet.open || step || focused) event.preventDefault(); });
+    reader.addEventListener('rg-full-escape', event => {
+      if ((sheet.open || step || focused) && !reader.querySelector('.rgx-dialog[open]')) event.preventDefault();
+    });
     // A modal sheet reports Escape as cancel; otherwise the page listens.
     sheet.addEventListener('cancel', event => { event.preventDefault(); clear(); });
     document.addEventListener('keydown', event => {
