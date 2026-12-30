@@ -432,6 +432,64 @@ mod tests {
     use super::{Profile, Request, Result, apply, encoded, parse, redact_trace, verify};
     use serde_json::json;
     #[test]
+    fn private_openings_bind_each_utf8_preimage_and_its_byte_count()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let seed = "aa".repeat(32);
+        let source = r#"{"name":"Zoë","n":7}"#;
+        let product = apply(
+            &Request {
+                profile: Profile::Json,
+                format: "json",
+                seed: Some(&seed),
+                context: crate::Context::default(),
+                allow_withheld: false,
+                canonical: false,
+                hide_original_digest: true,
+                predecessor: None,
+            },
+            source,
+            &json!({"format":"regen.edit-patch/1","ops":[{"op":"redact","pointer":"/name"}]}),
+        )?;
+        let edited = product.edited.as_deref().ok_or("missing output")?;
+        assert!(!edited.contains("Zoë"));
+        assert!(!encoded(product.trace.clone())?.contains("Zoë"));
+        let check = |vault: Option<&serde_json::Value>| {
+            verify(
+                &product.trace,
+                None,
+                Some(edited),
+                vault,
+                product.disclosure.as_ref(),
+            )
+        };
+        let withheld = check(None)?;
+        assert_eq!(withheld.withheld_hunks, 1);
+        assert!(withheld.restored.is_none() && !withheld.original_bound);
+        let vault = product
+            .openings
+            .as_ref()
+            .ok_or("missing private openings")?;
+        assert_eq!(check(Some(vault))?.restored.as_deref(), Some(source));
+        assert_eq!(vault.pointer("/hunks/0/before/bytes"), Some(&json!(6)));
+        for (pointer, replacement) in [
+            ("/hunks/0/before/bytes", json!(7)),
+            ("/hunks/0/before_utf8", json!(r#""Zoé""#)),
+            ("/hunks/0/after/salt", json!("00".repeat(32))),
+            ("/hunks", json!([])),
+        ] {
+            let mut changed = vault.clone();
+            *changed
+                .pointer_mut(pointer)
+                .ok_or("missing private field")? = replacement;
+            let error = check(Some(&changed))
+                .err()
+                .ok_or("accepted changed vault")?;
+            assert_eq!(error.code, "edit_mismatch", "{pointer}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn opened_trace_matches_after_selective_sealing() -> Result<()> {
         let seed = "aa".repeat(32);
         let run = |profile, format, input: &str, ops| {

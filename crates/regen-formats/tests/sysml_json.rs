@@ -162,18 +162,35 @@ fn stale_projection_is_not_silently_replaced() -> Test {
 
 #[test]
 fn ownership_depth_is_bounded_even_with_flat_json() -> Test {
-    let chain:Vec<_>=(0..12).map(|i|if i==0 {serde_json::json!({"@id":"0","@type":"Other"})}else{serde_json::json!({"@id":i.to_string(),"@type":"Other","owningRelationship":{"@id":(i-1).to_string()}})}).collect();
-    let mut limits = Limits::bounded();
-    limits.depth = 6;
-    let Err(err) = SysmlJson::to_view(
-        &serde_json::to_vec(&chain)?,
-        &Context::default(),
-        &limits,
-        &NeverCancel,
-    ) else {
-        return Err("ownership depth was not bounded".into());
+    let mut chain = vec![serde_json::json!({"@id":"0","@type":"Other"})];
+    let limits = Limits {
+        depth: 6,
+        ..Limits::bounded()
     };
-    assert_eq!(err.code, "limit_exceeded");
+    for i in 1..=limits.depth {
+        chain.push(serde_json::json!({
+            "@id":i.to_string(), "@type":"Other",
+            "owningRelationship":{"@id":(i-1).to_string()}
+        }));
+        let result = SysmlJson::to_view(
+            &serde_json::to_vec(&chain)?,
+            &Context::default(),
+            &limits,
+            &NeverCancel,
+        );
+        if i < limits.depth {
+            result?;
+        } else {
+            let err = result.err().ok_or("unbounded ownership depth")?;
+            let refusal = err.refusal.as_deref().ok_or("missing depth limit")?;
+            assert_eq!(err.code, "limit_exceeded");
+            assert_eq!(
+                (refusal.budget, refusal.what),
+                ("depth", "SysML JSON ownership depth")
+            );
+            assert_eq!((refusal.ceiling, refusal.observed), (6, 7));
+        }
+    }
     Ok(())
 }
 
