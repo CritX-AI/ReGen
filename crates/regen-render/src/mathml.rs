@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Bounded TeX expressions for native MathML Core. The grammar accepts at most
+//! Bounded TeX expressions for native `MathML` Core. The grammar accepts at most
 //! 8192 UTF-8 bytes, 1024 non-whitespace tokens and 32 nested groups, fences
 //! or environments. Commands have fixed arity and cannot expand other input.
 
@@ -251,7 +251,7 @@ impl<'a> Parser<'a> {
                     ));
                 }
                 r"\_" | r"\%" | r"\&" | r"\#" | r"\{" | r"\}" | r"\ " => {
-                    out.push_str(token.value.split_at(1).1)
+                    out.push_str(token.value.split_at(1).1);
                 }
                 t if t.starts_with('\\') => {
                     return Err(error(
