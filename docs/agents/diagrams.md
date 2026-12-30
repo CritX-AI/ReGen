@@ -136,7 +136,9 @@ Each original is a closed `critx.assurance-case/2` document with `case`, `nodes`
 
 ### Map and view limits
 
-Allow 1 MiB per JSON input and 16 MiB of originals. Each case takes 1..1024 nodes, up to 1024 links and 1024 modules. The set admits 4096 nodes and 4096 links. Each context's resolved citation text must fit 4096 bytes. The [native diagram limits](#budgets) also apply.
+Allow 1 MiB per JSON input and 16 MiB of originals. Each case takes 1..1024 nodes, up to 1024 links and 1024 modules. The set admits 4096 nodes and 4096 links. The [native diagram limits](#budgets) also apply.
+
+ReGen resolves every citation path, even when the displayed context description reaches 4,096 characters. If ReGen shortens the description, `trace.json` records the affected view and node in `losses` and retains the full citation list in `mapping.nodes[].cites`.
 
 A view groups up to four outgoing support or context links within the six-element limit per level. Follow the repeated focal node to the next group. A branch with its own view shows its objections there. A challenge to a relation stays with that relation. If an indivisible group exceeds a view budget, generation fails rather than dropping relations.
 
@@ -202,7 +204,7 @@ Each PNG uses one pixel per CSS pixel, at most 8,192 per axis and 16,777,216 per
 
 ## Generated transformation and deployment diagrams
 
-Choose the generator with `--from`. Each reads one JSON record and produces a native book. Generated inputs accept up to 4 MiB by default or 16 MiB with `--capacity large`.
+Choose the generator with `--from`. Each reads one JSON record and produces a native book. The input file can occupy up to 4 MiB by default or 64 MiB with `--capacity large`. Individual [record limits](formats.md#critx-foundation) still apply.
 
 | Source | Accepted records | View |
 | --- | --- | --- |
@@ -344,7 +346,8 @@ regen diagram --root /path/to/work \
 ## Budgets
 
 - Input: 1 MiB and the caller's native limits; stricter limits win.
-- Diagram: 32 views and child depth 6, or 256 views and child depth 32 if every view uses `assurance_case`. No child cycles; shared child views allowed.
+- A native diagram admits 32 views and child depth 6. A book consisting entirely of `assurance_case` views or entirely of `bubble_graph` views admits 256 views and child depth 32. The repository bubble generator emits up to 160 views. Child views can be shared but cannot form a cycle.
+- The HTML palette table and each standalone diagram product must fit `min(output_bytes, report_bytes, memory_bytes / 32)`. The limit is 16 MiB under `bounded` and 256 MiB under `large`.
 - Overview: 9 nodes, 12 edges.
 - `sequence` accepts 2–6 participants, 1–12 messages and up to two nonoverlapping fragments.
 - `steps` and `layer_stack` accept 3–7 nodes. A step sequence uses consecutive two-digit numbers from `01`.

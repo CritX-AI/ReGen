@@ -846,9 +846,9 @@ cargo +1.100.1 build --locked --offline -p regen-cli --no-default-features \
 
 ### Check whether the graph will fit
 
-Every product holds at most `graph::product_maximum` = `min(output_bytes, report_bytes, memory_bytes / 64)`: 4 MiB under `bounded`, 16 MiB under `large`. The input graph has the same bound because `graph-data.json` is its exact copy. ReGen measures every product before producing any of them.
+For each product, `graph::product_maximum` takes the smallest of `output_bytes`, `report_bytes` and one eighth of the [product budget](#choose-rendering-capacity-and-retained-records). This allows 4 MiB under `bounded` and 64 MiB under `large`. The input graph has the same bound because `graph-data.json` is its exact copy. ReGen measures every product before producing any of them.
 
-A drawing fails if any page, overview, data copy or report exceeds the product bound, or if all products together exceed `memory_bytes / 8`. Pages must also fit the [HTML admission](#render-and-site) validity parse and `units`. The node estimate counts one element per start tag because the page spells out every element, plus a text run before each tag and after the last.
+A drawing fails if any page, overview, data copy or report exceeds the product bound, or if all products together exceed the product budget. Pages must also fit the [HTML admission](#render-and-site) validity parse and `units`. The node estimate counts one element per start tag because the page spells out every element, plus a text run before each tag and after the last.
 
 A refusal (`limit_exceeded`, *graph drawing admission*) gives each product's size, the selected bounds and the capacity that would admit it. No installation is attempted. The graph tests draw the 576-occurrence packet lineage under `bounded` and check that its page exceeds 2,000,000 bytes.
 
@@ -972,10 +972,10 @@ regen documentation --record-showcase SOURCE_ROOT
 
 `preview` keeps no records and takes no `--evidence`. Its `--mode` refusal is `removed_option` (exit 2): `remove --mode from preview; preview does not produce a record`.
 
-| Capacity | Id | Reports | Memory | Products | Default for |
-| --- | --- | --- | --- | --- | --- |
-| `bounded` | `regen.site-capacity.bounded/2` | 16 MiB | 1 GiB | 32 MiB | `site`, `run` or `preview` of a site, `graph`, `diagram`, `gsn`, `render` |
-| `large` (hard maximum) | `regen.site-capacity.large/2` | 64 MiB | 16 GiB | 128 MiB | `run` of a guide, `documentation`, `docs-dev`, `editor-session` |
+| Capacity | Id | Reports | Memory | Products | Provenance | Default for |
+| --- | --- | --- | --- | --- | --- | --- |
+| `bounded` | `regen.site-capacity.bounded/2` | 16 MiB | 1 GiB | 32 MiB | 64 MiB | `site`, `run` or `preview` of a site, `graph`, `diagram`, `gsn`, `render` |
+| `large` (hard maximum) | `regen.site-capacity.large/2` | 256 MiB | 16 GiB | 512 MiB | 1 GiB | `run` of a guide, `documentation`, `docs-dev`, `editor-session` |
 
 | `--evidence` | `documentation` installs | `docs-dev` serves and keeps |
 | --- | --- | --- |

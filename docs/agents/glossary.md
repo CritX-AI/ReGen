@@ -61,18 +61,18 @@ The decoder checks context overlap by walking the product of the two context aut
 
 ### Limits
 
-Each ceiling is a fixed share of the selected capacity's product bytes (`memory_bytes / 8`); the file's is the Markdown source ceiling. A refusal names the ceiling and the capacity that admits the input: `glossary entries: 2049 is above this capacity's ceiling of 2048; the large capacity admits it (--capacity large)`.
+The glossary file can use 1/32 of the [product budget](cli.md#choose-rendering-capacity-and-retained-records), the same share as a Markdown source. Each other limit scales with the file limit. A refusal names the ceiling and any capacity that admits the input, as in `glossary entries: 2049 is above this capacity's ceiling of 2048; the large capacity admits it (--capacity large)`.
 
 | Ceiling | `bounded` | `large` (documentation default) |
 | --- | --- | --- |
-| File | 1 MiB | 4 MiB |
-| Entries | 2,048 | 8,192 |
-| Forms per entry, term included | 32 | 128 |
-| One form, title, label, qualifier or source label | 256 bytes | 1,024 bytes |
-| Definition, domain description | 1 KiB | 4 KiB |
-| Body | 16 KiB | 64 KiB |
-| Domains / protected phrases | 64 / 512 | 256 / 2,048 |
-| Contexts / related entries per entry | 16 / 64 | 64 / 256 |
+| File | 1 MiB | 16 MiB |
+| Entries | 2,048 | 32,768 |
+| Forms per entry, term included | 32 | 512 |
+| One form, title, label, qualifier or source label | 256 bytes | 4,096 bytes |
+| Definition, domain description | 1 KiB | 16 KiB |
+| Body | 16 KiB | 256 KiB |
+| Domains / protected phrases | 64 / 512 | 1,024 / 8,192 |
+| Contexts / related entries per entry | 16 / 64 | 256 / 1,024 |
 
 ## Recognition
 

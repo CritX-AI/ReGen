@@ -25,8 +25,9 @@ Check the selected [reader and writer constraints](formats.md). Split only at co
 | --- | ---: | ---: |
 | Accounted memory for format commands | 256 MiB | 1 GiB |
 | Units per artifact for format records | 1,000,000 | 4,000,000 |
+| Report bytes for format commands | 16 MiB | 64 MiB |
 | Accounted memory for site and guide builds | 1 GiB | 16 GiB |
-| Report bytes at either kind of build | 16 MiB | 64 MiB |
+| Aggregate encoded reports for a site or guide | 16 MiB | 256 MiB |
 
 These are accounting limits, not reserved RAM or process RSS ceilings. If the refused demand fits `large` and the machine has room, repeat the command with `--capacity large`. Keep the same input, comparison, loss policy and required evidence. For example, from a directory containing `input.json`:
 
@@ -38,15 +39,15 @@ Check `converted/result.toml` on success. Use a dedicated output directory; a su
 
 ## Adjust a project limit
 
-On `regen run` or `regen preview`, repeat `--limit KEY=VALUE` with different keys. Each value is a positive integer in bytes or counts, without a suffix. The command overrides the project's `limits` for this invocation. For example, to admit a 6 MiB Markdown chapter and up to 12 MiB after normalization, run this from a guide project:
+On `regen run` or `regen preview`, repeat `--limit KEY=VALUE` with different keys. Each value is a positive integer in bytes or counts, without a suffix. The command overrides the project's `limits` for this invocation. For example, to admit a 6 MiB Markdown chapter and up to 12 MiB after normalization under `bounded`, run this from a guide project:
 
 ```sh
-regen run --root . --limit markdown_bytes=6291456 --limit normalized_bytes=12582912
+regen run --root . --capacity bounded --limit markdown_bytes=6291456 --limit normalized_bytes=12582912
 ```
 
 To keep those settings, add `"limits":{"markdown_bytes":6291456,"normalized_bytes":12582912}` to `regen.project.json` alongside `"format":"regen.project/2"`. This leaves `attachment_bytes` unchanged. The three adapter budgets can exceed their defaults within the input and memory budgets. Direct `docs-dev` and `documentation` take `--capacity`, not `--limit`.
 
-Project limits have ceilings: `report_bytes` cannot exceed 67,108,864, and `depth` can lower the rendering depth limit but cannot exceed 64. It does not change the fixed [nesting limits of format readers](#nesting-can-bind-before-file-size). See [all rendering keys and bounds](component-libraries.md#set-rendering-limits).
+The maximum `report_bytes` is 268,435,456. Set `depth` to lower the rendering depth limit from its maximum of 64. It does not change the fixed [nesting limits of format readers](#nesting-can-bind-before-file-size). See [all rendering keys and bounds](component-libraries.md#set-rendering-limits).
 
 ## Fit a trace or tool response
 
@@ -68,14 +69,14 @@ The compact TOML 1.1 reader builds an ordered tree from grammar events and index
 
 ## Size a site build
 
-Use `regen run --root my-site --evidence summary` for fingerprints. It checks the pages, fragments and delivered files without retaining a source map for each page. If you need source navigation, keep `complete` and reduce the site instead. A preview without a catalog cannot open a source. See [Edit from the browser](../edit-from-browser.md).
+Use `regen run --root my-site --evidence summary` for fingerprints. It checks the pages, fragments and delivered files without retaining a source map for each page. If you need source navigation, keep `complete` and select `--capacity large` when the reported demand fits its [evidence budgets](cli.md#choose-rendering-capacity-and-retained-records). If the site still exceeds a budget, reduce the build size. See [Edit from the browser](../edit-from-browser.md).
 
 The first three numeric columns are limits. The last two show measured builds. With `complete`, page reports can exhaust the report budget well before the site reaches its file limit.
 
 | Site capacity | Generated files | Captured sources | Copied files | Largest `none` or `summary` build measured | Largest `complete` build on the measured fixture |
 | --- | ---: | ---: | ---: | --- | --- |
 | `bounded` (default) | 16,384 | 65,536 | 65,536 | 16,384 pages at both levels | 135 pages; 136 exceeded the 16 MiB report budget |
-| `large` | 262,144 | 1,048,576 | 1,048,576 | 32,768 pages at `summary` | 375 pages; 376 exceeded the 64 MiB report budget |
+| `large` | 262,144 | 1,048,576 | 1,048,576 | 32,768 pages at `summary` | 375 pages under the earlier 64 MiB report budget |
 
 The page and copy budgets are separate. A clean default build installed 16,384 pages, 65,536 small copies and the fixed `sitemap.xml`: 81,921 files. A fragment link into a copied SVG was checked without charging it as a generated page. Count each distinct captured input, including a shared data file or template; a page is not a unit of source accounting.
 
@@ -85,7 +86,7 @@ The page and copy budgets are separate. A clean default build installed 16,384 p
 
 The [Linux release workload](../../scripts/measure-site-capacity.py) generates about 25 KB of HTML per page. For bilingual sites of 1,000, 5,000 and 16,384 pages, the largest measured increase in peak RSS between adjacent sizes was 25.2 KiB per additional page at `none` and 25.1 KiB at `summary`. The `large` row gives the build measured, not a run at the contract ceiling.
 
-The complete-record probe uses one language so the workload can grow one page at a time. At 136 pages the build needed at least 16,891,649 report bytes (16,777,216 allowed); at 376 pages it needed 67,180,052 (67,108,864 allowed). Both first-refused sites completed with `--evidence summary` at the same capacity. A different template or source map changes these boundaries.
+The complete-record probe uses one language so the workload can grow one page at a time. At 136 pages the `bounded` build needed at least 16,891,649 report bytes (16,777,216 allowed). At 376 pages the `large` build needed at least 67,180,052 bytes under the earlier 67,108,864-byte limit. Both sites completed with `--evidence summary` at the same capacity. The 376-page result does not establish a page limit for the current 256 MiB budget. A different template or source map changes these boundaries.
 
 ## File-backed conversion measurements
 

@@ -457,8 +457,8 @@ opening view for HTML. The default HTML output installs index.html,
 diagram-data.json and regen-diagram.json. Without --config, the appearance
 follows the system and the palette defaults to a triadic harmony unless the
 diagram supplies its own. --config and --view cannot mix. Native limits are
-1 MiB, 32 views (256 for GSN) and each layout's node and edge budget. Split
-oversized views into child views.
+1 MiB, 32 views (256 for all-GSN or all-bubble books) and each layout's node
+and edge budget. Split oversized views into child views.
 Its read-only presentation declares no execution, evidence or authorization.
 gsn requires diagram. Supply one original per critx.assurance-set/1 key. The
 offline page includes the argument outline and diagram; trace.json maps each

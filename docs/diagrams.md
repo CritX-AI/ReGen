@@ -178,7 +178,7 @@ Choose the record that contains the relationship you want to inspect. ReGen read
 
 Use `--depth summary` for the overview, `steps` for operations and checks, or `structure` for source and target details. The default `full` combines both and includes field mappings where supplied. Requirement rows and measurement channels can span pages at any depth.
 
-Generated sources can occupy up to 4 MiB by default or 16 MiB with `--capacity large`. Both limits include the entire JSON file. The view and layout limits stay the same.
+ReGen reads up to 4 MiB of generated source by default or 64 MiB with `--capacity large`. Both limits include the entire JSON file. The source format, view and layout limits still apply.
 
 Use a separate output directory for each product.
 

@@ -76,7 +76,7 @@ Run `regen run --root my-docs` to replace the dedicated `public/` directory with
 
 To use a [component library](agents/component-libraries.md) for the HTML pages, add `"libraries":{"ui":null}` and `"shell":"ui"` to a `regen.project/2` manifest. From the project root, run `regen run --library ui=../my-theme`. The project template still renders the text edition.
 
-For a chapter that exceeds the Markdown source limit, raise `limits.markdown_bytes` or run `regen run --limit markdown_bytes=8388608`. Normalized pages and attachments have [separate limits](agents/component-libraries.md#set-rendering-limits).
+For a chapter that exceeds the Markdown source limit, raise `limits.markdown_bytes` or run `regen run --limit markdown_bytes=33554432` to admit up to 32 MiB. Normalized pages and attachments have [separate limits](agents/component-libraries.md#set-rendering-limits).
 
 ## Write pages
 

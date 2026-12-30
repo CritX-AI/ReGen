@@ -465,10 +465,10 @@ The repository documentation assembly selects at most 96 pages. This guide also 
 
 | Editor catalog bound (observed) | Value |
 | --- | --- |
-| Admitted by `docs-dev` | `regen-site.json` plus every `regen-site-pages/*.json`, within the selected capacity's report limit: 64 MiB under the default `large`, 16 MiB under `--capacity bounded` |
+| Admitted by `docs-dev` | The index `regen-site.json` and all `regen-site-pages/*.json` files share 256 MiB under the default `large` or 16 MiB under `--capacity bounded`. |
 | Warning | The diagnostic names the budget that prevents source inspection for this generation. Pages remain available without a catalog. Check [Tuning size limits](workload-size.md) before rebuilding. |
 | Cost with the maintained shell | About 171 KB per page plus 3.75 KB per page for every page in the guide, before body text |
-| Earlier measurements | 39 pages: 15,614,973 bytes. 51 pages: 21,926,820 bytes. Only the smaller case fits the 16 MiB budget. Both fit the 64 MiB budget. |
+| Earlier measurements | The reports occupied 15,614,973 bytes for 39 pages and 21,926,820 bytes for 51 pages. Both fit `large`. Only the smaller set fits `bounded`. |
 
 ## Includes
 
@@ -596,13 +596,13 @@ Declared admission and capacity ceilings: not an eager allocation, an OS memory 
 
 | Scope | Limits |
 | --- | --- |
-| `SiteCapacity::DOCUMENTATION` (`LargeV2`, `regen.site-capacity.large/2`) | Default for `documentation`, `docs-dev` and `editor-session`. Accounted working memory 16 GiB; generated outputs 262,144; sources and copies 1,048,576 each; control 1 MiB; aggregate encoded reports 64 MiB. See [CLI contract](cli.md#documentation-commands) |
+| `SiteCapacity::DOCUMENTATION` (`LargeV2`, `regen.site-capacity.large/2`) | Default for `documentation`, `docs-dev` and `editor-session`. A build admits 16 GiB of accounted working memory, 262,144 generated outputs, 1,048,576 sources and 1,048,576 copies. Control records allow 1 MiB each. Encoded reports share 256 MiB. See [CLI contract](cli.md#documentation-commands) |
 | `bounded` (`regen.site-capacity.bounded/2`) | Accounted working memory 1 GiB; generated outputs 16,384; sources and copies 65,536 each; aggregate encoded reports 16 MiB |
-| Evidence and products | The evidence-memory base is 256 MiB for `bounded` and 1 GiB for `large`. In-memory products share one eighth of that base (32 MiB or 128 MiB), independent of the larger working-memory allowance. Streamed copies do not count as in-memory products. |
+| Evidence and products | The evidence budget uses a base of 256 MiB for `bounded` and 4 GiB for `large`. In-memory products share one eighth of that base (32 MiB or 512 MiB), excluding streamed copies. ReGen allows one quarter (64 MiB or 1 GiB) for page provenance before report encoding. |
 | WASM model | Capacity unchanged |
-| Markdown adapter | Each Markdown source and each attachment may use 1/32 of the product budget; each normalized body and its JSON record may use 1/16. The limits are 1 MiB and 2 MiB under `bounded`, 4 MiB and 8 MiB under `large`. A refusal names the ceiling, the input's size where known and the capacity that admits it. The repository assembly selects up to 96 pages. For a guide project, set `limits.max_pages`. Each page may contain 32 includes and up to 32 rendered components across the page and its includes |
+| Markdown adapter | Each Markdown source and each attachment may use 1/32 of the product budget. Each normalized body and its JSON record may use 1/16. The limits are 1 MiB and 2 MiB under `bounded`, 16 MiB and 32 MiB under `large`. A refusal names the ceiling, the input's size where known and the capacity that admits it. The repository assembly selects up to 96 pages. For a guide project, set `limits.max_pages`. Each page may contain 32 includes and up to 32 rendered components across the page and its includes |
 | Static artifact component | Artifacts 32; relations 12 |
-| Glossary | The file at the Markdown source ceiling; entries 2,048 under `bounded`, 8,192 under `large`; the other ceilings in [Glossaries and term help](glossary.md#limits) |
+| Glossary | The Markdown source ceiling applies to the file. ReGen admits 2,048 entries under `bounded` or 32,768 under `large`. See [Glossaries and term help](glossary.md#limits). |
 | Complete assembly | Files 65,536; per file 64 MiB, including the compressed source and observation archives; uncompressed source bytes 256 MiB; total 1 GiB |
 | Link observations | Per record 64 KiB; uncompressed log 2 GiB; streamed, no whole observation graph in memory |
 | Cargo subprocess | Deadline 1800 seconds |

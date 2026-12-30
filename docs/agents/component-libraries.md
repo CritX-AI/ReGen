@@ -149,12 +149,12 @@ The project manifest has a 1 MiB bootstrap bound. For native byte limits, `units
 | `spool_bytes` | 2147483648 | 2147483648 |
 | `output_bytes`, `stream_bytes`, `input_resource_bytes` | 1073741824 | 1073741824 |
 | `control_bytes` | 1048576 | 1048576 |
-| `report_bytes` | 16777216 | 67108864 |
-| `markdown_bytes`, `attachment_bytes` | 1048576 | 4194304 |
-| `normalized_bytes` | 2097152 | 8388608 |
+| `report_bytes` | 16777216 | 268435456 |
+| `markdown_bytes`, `attachment_bytes` | 1048576 | 16777216 |
+| `normalized_bytes` | 2097152 | 33554432 |
 | `max_pages` | 16384 | 262144 |
 | `max_resources` | 4096 | 4096 |
 | `units` | 1000000 | 8388608 |
 | `depth` | 64 | 64 |
 
-For example, `regen run --limit markdown_bytes=8388608 --limit normalized_bytes=16777216` raises the source and normalized page bounds independently. It leaves the attachment limit unchanged. A source that fits its own limit must also fit the build's input and memory budgets.
+For example, `regen run --capacity bounded --limit markdown_bytes=8388608 --limit normalized_bytes=16777216` raises the source and normalized page bounds independently. It leaves the attachment limit unchanged. A source that fits its own limit must also fit the build's input and memory budgets.
