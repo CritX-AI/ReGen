@@ -601,26 +601,30 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
         groups.push([...group]);
       }
     }else groups.push(nodes);
+    const gap=portrait?20:24;
     let extent=10,breadth=0;
     for(const group of groups){
       const cols=[...new Set(group.map(n=>n.col))].sort((a,b)=>a-b);
       const rows=[...new Set(group.map(n=>n.row))].sort((a,b)=>a-b);
-      const pitch=portrait?118:74;
+      // Give short branches room for their counts. Four parallel joints
+      // still fit across a phone, and a longer row can pan.
+      const pitch=portrait?clamp(376/rows.length,94,126):74;
       breadth=Math.max(breadth,rows.length*pitch+10);
       for(const col of cols){
-        const step=col%2!==0,w=portrait?106:step?92:136,h=step?46:60;
+        const step=col%2!==0,w=portrait?pitch-10:step?92:136,h=step?46:60;
         for(const n of group.filter(n=>n.col===col)){
           const axis=5+(rows.indexOf(n.row)+.5)*pitch;
-          Object.assign(n,{w,h,x:portrait?axis:extent+w/2,y:portrait?extent+h/2:axis});
+          Object.assign(n,{w,h,pitch,gap,x:portrait?axis:extent+w/2,y:portrait?extent+h/2:axis});
         }
-        extent+=(portrait?h:w)+24;
+        extent+=(portrait?h:w)+gap;
       }
     }
     if(portrait)for(const group of groups){
-      const offset=(breadth-Math.max(...group.map(n=>n.x))-64)/2;
+      const offset=(breadth-Math.max(...group.map(n=>n.x))-group[0].pitch/2-5)/2;
       for(const n of group)n.x+=offset;
     }
-    return {nodes,edges,portrait,width:portrait?breadth:extent-14,height:portrait?extent-14:breadth};
+    extent+=10-gap;
+    return {nodes,edges,portrait,width:portrait?breadth:extent,height:portrait?extent:breadth};
   }
 
   // Route long joins through the gutters. A diagonal drawn directly across
@@ -633,8 +637,8 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
       const mid=(x+X)/2;
       return start+' C'+point(mid,y)+' '+point(mid,Y)+' '+end;
     }
-    const rail=y+(vertical?59:37)*(Y>=y?1:-1);
-    return start+' L'+[point(x+12,y),point(x+12,rail),point(X-12,rail),point(X-12,Y),end].join(' ');
+    const rail=y+a.pitch/2*(Y>=y?1:-1),bend=a.gap/2;
+    return start+' L'+[point(x+bend,y),point(x+bend,rail),point(X-bend,rail),point(X-bend,Y),end].join(' ');
   }
 
   function toward(graph,n,key) {
