@@ -157,17 +157,16 @@ pub fn source_restored_in(
     cancel: &dyn Cancellation,
 ) -> Result<(Metric, &'static str)> {
     let relation = value_relation(trip.profile);
-    let (bytes, values) = (
-        trip.source == trip.back,
-        values_equal_in(
-            trip.profile,
-            trip.source,
-            trip.back,
-            context,
-            limits,
-            cancel,
-        )?,
-    );
+    let values = values_equal_in(
+        trip.profile,
+        trip.source,
+        trip.back,
+        context,
+        limits,
+        cancel,
+    )?;
+    let grade = regen_core::evidence::restoration_grade(trip.source, trip.back, values);
+    let bytes = grade == "bytes";
     let mut parts = vec![
         Part::state(format!("{}: bytes", trip.name), verdict(bytes)),
         Part::state(format!("{}: {relation}", trip.name), verdict(values)),
@@ -188,13 +187,6 @@ pub fn source_restored_in(
             Part::state(format!("{name}: bytes"), verdict(original == trip.back)),
         ]);
     }
-    let grade = if bytes {
-        "bytes"
-    } else if values {
-        "values"
-    } else {
-        "none"
-    };
     Ok((
         law(
             Metric::verdict("roundtrip.source_restored", verdict(bytes || values))

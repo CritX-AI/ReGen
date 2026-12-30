@@ -2028,6 +2028,14 @@ fn finish(
         state: if produced { "normalized" } else { "generated" }.to_owned(), rule: None, count: *count,
         reason: Some(if produced { "Written by the target format's writer; the provenance record attributes it to the whole source, not to one element." } else { "Units of the target outside its typed values, counted by the host; pair mode has no provenance record." }.to_owned()), ..Terminal::default() }).collect();
     let listed = a.supplied.as_ref().map(|who| clip(&format!("The source elements are a list supplied by {who}; no parser of this build read the artifact."), 200));
+    let (measured, outside) =
+        regen_core::evidence::measured_scope(a.layer.totals.elements, stats.carried, stats.ended)
+            .ok_or_else(|| {
+            Error::invalid(
+                "measure_scope",
+                "measured units exceed the source population",
+            )
+        })?;
     let step = trace::Step {
         id: step_id.to_owned(),
         label: clip(frame.label, 14),
@@ -2037,8 +2045,8 @@ fn finish(
         adapter: frame.adapter().to_owned(),
         scope: trace::Scope {
             universe: "typed_values".to_owned(),
-            measured: stats.carried + stats.ended,
-            outside: a.layer.totals.elements - stats.carried - stats.ended,
+            measured,
+            outside,
             reason: listed,
         },
         totals: trace::StepTotals {
