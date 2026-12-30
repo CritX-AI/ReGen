@@ -488,6 +488,73 @@ fn formalizations_count_tsv_claims_in_shared_file_coverage()
 }
 
 #[test]
+fn formalizations_keep_external_rows_separate_from_local_proofs()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    dir.write(
+        "shared.rs",
+        b"#[kani::proof] fn unreported() {}\n#[kani::proof] fn covered() {}\n",
+    );
+    dir.write("kani.tsv", b"harness\tresult\nexternal::check\tproved\n");
+    let write = |recorded: &[&str], local: &[&str]| {
+        let spec = json!({
+            "format":"regen.formalization-spec/1","id":"shared","title":"Shared proofs",
+            "require_complete_coverage":true,"kani_tsv":"kani.tsv",
+            "units":[
+                {"id":"FM-01","title":"External","layer":"Kernel","summary":"Recorded checks.",
+                 "rust_sources":[{"path":"shared.rs","include_in_file_kani":false,"kani_harnesses":recorded}]},
+                {"id":"FM-02","title":"Local","layer":"Kernel","summary":"Local checks.",
+                 "rust_sources":[{"path":"shared.rs","include_in_file_kani":true,"kani_harnesses":local}]}
+            ]
+        });
+        dir.write("spec.json", spec.to_string().as_bytes());
+    };
+    write(&["external::check"], &["covered", "unreported"]);
+    success(run(&dir));
+    let retained = dir.files("out");
+    let data: Value =
+        serde_json::from_slice(retained.get("formalizations-data.json").ok_or("no data")?)?;
+    let row = data
+        .pointer("/units/0/rust/0/harnesses/0")
+        .ok_or("missing external harness")?;
+    assert_eq!(row.get("name"), Some(&json!("external::check")));
+    assert_eq!(row.get("line"), Some(&Value::Null));
+
+    write(&["external::check"], &["covered"]);
+    refused(&dir, "unclaimed #[kani::proof] function unreported");
+    write(
+        &["external::check", "unreported"],
+        &["covered", "unreported"],
+    );
+    refused(&dir, "no Kani harness or job matches unreported");
+    assert_eq!(dir.files("out"), retained);
+    Ok(())
+}
+
+#[test]
+fn formalizations_refuse_ambiguous_crate_and_inline_module_paths() -> std::io::Result<()> {
+    let dir = Directory::new();
+    dir.write("Cargo.toml", b"[package]\nname = \"my-crate\"\n");
+    std::fs::create_dir(dir.0.join("src"))?;
+    dir.write(
+        "src/lib.rs",
+        b"#[kani::proof] fn check() {}\nmod my_crate { #[kani::proof] fn check() {} }\n",
+    );
+    dir.write("kani.tsv", b"harness\tresult\nmy_crate::check\tproved\n");
+    let spec = json!({
+        "format":"regen.formalization-spec/1","id":"checks","title":"Checks",
+        "require_complete_coverage":false,"kani_tsv":"kani.tsv",
+        "units":[
+            {"id":"FM-01","title":"Checks","layer":"Kernel","summary":"Recorded checks.",
+             "rust_sources":[{"path":"src/lib.rs","kani_harnesses":["my_crate::check"]}]}
+        ]
+    });
+    dir.write("spec.json", spec.to_string().as_bytes());
+    refused(&dir, "disambiguate Kani harness my_crate::check");
+    Ok(())
+}
+
+#[test]
 fn formalizations_disambiguate_root_and_inline_proofs() -> Result<(), Box<dyn std::error::Error>> {
     let dir = Directory::new();
     dir.write("Cargo.toml", b"[package]\nname = 'my-crate'\n");

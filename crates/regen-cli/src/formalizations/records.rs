@@ -408,13 +408,17 @@ impl ProofIndex {
             };
         };
 
-        // Prefer the full file path when an inline module repeats its name.
-        let candidates = indices
+        // Prefer an exact path over suffixes. An inline module can share the
+        // crate's name, making the same path identify two different proofs.
+        let mut candidates = indices
             .iter()
             .filter_map(|&i| module.harnesses.get(i).map(|h| (i, h.qualified.as_str())));
         let mut exact = candidates.clone().filter(|(_, path)| *path == name);
         if let Some((i, _)) = exact.next() {
-            if exact.next().is_some() {
+            if exact.next().is_some()
+                || (candidates.any(|(j, path)| j != i && rest == path)
+                    && inputs.matches_crate(&module.path, prefix)?)
+            {
                 return Err(ambiguous());
             }
             return Ok(Some(i));
