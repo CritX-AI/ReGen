@@ -42,6 +42,8 @@ mod documentation_memo;
 mod documentation_showcase;
 #[path = "documentation_matrix.rs"]
 mod matrix;
+#[path = "documentation_pictures.rs"]
+mod pictures;
 #[path = "documentation_search.rs"]
 mod search;
 #[path = "documentation_skill.rs"]
@@ -591,7 +593,7 @@ fn markdown_events(
         );
     }
     let mut offset = 0;
-    std::iter::from_fn(move || {
+    let parsed = std::iter::from_fn(move || {
         let (event, span) = parser.next()?;
         // Ranges are relative to the suffix the parser received, so both
         // endpoints plus its origin are bounded by source.len().
@@ -606,16 +608,20 @@ fn markdown_events(
                 );
             }
         }
-        Some((event, original))
-    })
-    .enumerate()
-    .map(move |(n, item)| {
+        Some(Ok((event, original)))
+    });
+    // Both the parser and the expanded stream obey the event ceiling. Index
+    // definitions and render them with the same event ordinals.
+    let bounded = move |(n, item): (usize, _)| {
         if n as u64 >= limit {
             Err(Error::limit("documentation Markdown event count"))
         } else {
-            Ok(item)
+            item
         }
-    })
+    };
+    pictures::normalize(source, parsed.enumerate().map(bounded))
+        .enumerate()
+        .map(bounded)
 }
 
 /// GFM splits cells before inline parsing and discards excess cells. Give its
@@ -5914,6 +5920,170 @@ mod tests {
         ];
         (directory, args)
     }
+    #[test]
+    fn picture_svg_pairs_keep_source_order_and_selectable_text_with_or_without_links()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let markdown = r#"# Guide
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="night.svg">
+  <img src="day.svg" alt="Day & night" width="100" height="50">
+</picture>
+
+<a href="day.svg"><picture><source srcset="day.svg" media="(prefers-color-scheme: light)"/><source media="(prefers-color-scheme: dark)" srcset="night.svg"/><img alt="Linked" src="night.svg"/></picture></a>
+"#;
+        let (dir, args) = generic_consumer(
+            markdown,
+            &[
+                ("day.svg", b"<svg><text>Day</text></svg>"),
+                ("night.svg", b"<svg><text>Night</text></svg>"),
+            ],
+        );
+        run(&args)?;
+        let page = fs::read_to_string(dir.0.join("stage/guide/index.html"))?;
+        let figures: Vec<_> = page
+            .split(r#"<figure class="guide-svg-embed" "#)
+            .skip(1)
+            .filter_map(|s| s.split_once("</figure>").map(|(figure, _)| figure))
+            .collect();
+        assert_eq!(figures.len(), 4);
+        for (figure, (theme, label, text)) in figures.iter().zip([
+            ("dark", "Day &amp; night", "Night"),
+            ("light", "Day &amp; night", "Day"),
+            ("light", "Linked", "Day"),
+            ("dark", "Linked", "Night"),
+        ]) {
+            assert!(
+                figure.starts_with(&format!(r#"data-theme-variant="{theme}">"#)),
+                "{figure}"
+            );
+            assert!(
+                figure.contains(&format!(r#"aria-label="{label}""#)),
+                "{figure}"
+            );
+            assert!(figure.contains(&format!("<text>{text}</text>")), "{figure}");
+        }
+        assert!(!page.contains("day.svg\"") && !page.contains("night.svg\""));
+        Ok(())
+    }
+
+    #[test]
+    fn picture_brand_and_screenshot_emit_plain_image_pairs()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let markdown = r#"# Guide
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/regen-v3-rendezvous.svg"><source media="(prefers-color-scheme: light)" srcset="assets/brand/regen-v3-rendezvous-light.svg"><img alt="ReGen" src="assets/brand/regen-v3-rendezvous-light.svg"></picture>
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/view-dark.png"><img alt="View" src="assets/screenshots/view-light.png"></picture></p>
+"#;
+        let (dir, args) = generic_consumer(
+            markdown,
+            &[
+                ("assets/brand/regen-v3-rendezvous.svg", b"<svg/>"),
+                ("assets/brand/regen-v3-rendezvous-light.svg", b"<svg/>"),
+                ("assets/screenshots/view-dark.png", b"dark"),
+                ("assets/screenshots/view-light.png", b"light"),
+            ],
+        );
+        run(&args)?;
+        let page = fs::read_to_string(dir.0.join("stage/guide/index.html"))?;
+        assert!(page.contains(
+            r#"<p><img src="assets/source/assets/brand/regen-v3-rendezvous.svg" alt="ReGen" />
+<img src="assets/source/assets/brand/regen-v3-rendezvous-light.svg" alt="ReGen" /></p>"#
+        ));
+        assert!(page.contains(
+            r#"<p><img src="assets/source/assets/screenshots/view-dark.png" alt="View" />
+<img src="assets/source/assets/screenshots/view-light.png" alt="View" /></p>"#
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn picture_rejects_malformed_or_active_blocks_as_a_whole() {
+        let pair = r#"<picture><source media="(prefers-color-scheme: dark)" srcset="d.svg"><img alt="View" src="l.svg"></picture>"#;
+        let light = r#"<source media="(prefers-color-scheme: light)" srcset="light.svg">"#;
+        for malformed in [
+            pair.replace("dark", "light"),
+            pair.replace("dark", "no-preference"),
+            pair.replace("<source ", "<source onload=\"bad()\" "),
+            pair.replace("<img ", "<img onerror=\"bad()\" "),
+            pair.replace("<img ", "<img width=\"10px\" "),
+            pair.replace("<img ", "<img height=\"１２\" "),
+            pair.replace("<img ", "<img src=\"l.svg\" "),
+            pair.replace("alt=\"View\" ", ""),
+            pair.replace("View", &"a".repeat(2049)),
+            pair.replace("d.svg", "l.svg"),
+            pair.replace(
+                "<img",
+                r#"<source media="(prefers-color-scheme: dark)" srcset="other.svg"><img"#,
+            ),
+            pair.replace("<img", &format!("{light}<img")),
+            pair.replace("<img", "<script>bad()</script><img"),
+            pair.replace("</picture>", "<br></picture>"),
+            format!("<a href=\"other.svg\">{pair}</a>"),
+            format!("<a href=\"d.svg\" onclick=\"bad()\">{pair}</a>"),
+            format!("<p align=\"right\">{pair}</p>"),
+            format!("Before {pair}"),
+            format!("{pair} after"),
+        ]
+        .into_iter()
+        .chain(
+            [
+                "https://example.org/a",
+                "//example.org/a",
+                "/a",
+                "data:image/svg+xml,x",
+                "javascript:bad()",
+                "d.svg#x",
+                "d.svg 2x",
+                "a,b",
+                "a\\b",
+                "a%20b",
+                "",
+            ]
+            .into_iter()
+            .flat_map(|url| [pair.replace("d.svg", url), pair.replace("l.svg", url)]),
+        ) {
+            let body = rendered(&malformed);
+            assert!(body.contains("&lt;picture&gt;"), "{body}");
+            assert!(
+                !body.contains("<img") && !body.contains("<script") && !body.contains("<figure"),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn picture_expansion_obeys_the_markdown_event_budget() -> Result<()> {
+        let pair = format!(
+            r#"<picture><source media="(prefers-color-scheme: dark)" srcset="../../night.svg"><img alt="{}" src="../../day.svg"></picture>"#,
+            "é".repeat(1024)
+        );
+        let events = markdown_events(&pair, 9, options()).collect::<Result<Vec<_>>>()?;
+        assert_eq!(events.len(), 9);
+        assert!(
+            events
+                .iter()
+                .any(|(event, _)| matches!(event, Event::Text(alt) if alt.len() == 2048))
+        );
+        assert!(
+            matches!(markdown_events(&pair, 8, options()).collect::<Result<Vec<_>>>(), Err(e) if e.code == "limit_exceeded")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn picture_links_each_image_to_its_own_original() -> Result<()> {
+        let pair = r#"<a href="d.png"><picture><source media="(prefers-color-scheme: dark)" srcset="d.png"><img alt="View" src="l.png"></picture></a>"#;
+        let images =
+            "[![View](d.png#gh-dark-mode-only)](d.png)\n[![View](l.png#gh-light-mode-only)](l.png)";
+        let events = markdown_events(pair, 13, options())
+            .map(|item| item.map(|(event, _)| event))
+            .collect::<Result<Vec<_>>>()?;
+        assert!(events.into_iter().eq(Parser::new(images)));
+        Ok(())
+    }
+
     #[test]
     fn local_svg_figures_keep_text_and_scope_references_without_active_content()
     -> Result<(), Box<dyn std::error::Error>> {
