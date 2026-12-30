@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Coverage explorer: a transformation chain as stacked layers, one per artifact,
+//! Coverage explorer: a transformation graph, one per artifact,
 //! with every element traced across the space between them.
 //!
 //! The browser component draws and highlights one closed model, the
@@ -113,6 +113,13 @@ pub struct Holds {
     pub total: u64,
     pub listed: u64,
 }
+/// Half-open UTF-8 byte range, where the trace records one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Span {
+    pub start: u64,
+    pub end: u64,
+}
 /// One listed element of an artifact, or `count` elements or units the trace
 /// names only together. `within` names the cell that contains it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -127,6 +134,8 @@ pub struct Cell {
     pub address: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<Span>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -493,6 +502,11 @@ impl Scene {
                     ));
                 }
                 // A container is declared before what it contains, in the same layer.
+                if cell.span.is_some_and(|span| {
+                    span.start > span.end || layer.bytes.is_some_and(|size| span.end > size)
+                }) {
+                    return Err(refuse("an element span must lie within its artifact"));
+                }
                 if cell.within.as_deref().is_some_and(|outer| {
                     !layer.cells[..place].iter().any(|other| other.id == outer)
                 }) {
@@ -715,7 +729,7 @@ impl Scene {
                         continue;
                     };
                     let place = format!(
-                        "<td>{}</td><td>{}{}</td>",
+                        "<td>{}</td><td>{}{}{}</td>",
                         esc(&layer.label),
                         esc(cell
                             .address
@@ -726,7 +740,11 @@ impl Scene {
                             String::new()
                         } else {
                             format!(" ({})", esc(&cell.kind))
-                        }
+                        },
+                        cell.span.map_or_else(String::new, |s| format!(
+                            " (bytes {}..{})",
+                            s.start, s.end
+                        ))
                     );
                     let mut left = false;
                     for step in &self.steps {
@@ -953,6 +971,8 @@ struct TraceGroup {
 }
 #[derive(Deserialize)]
 struct TraceElement {
+    #[serde(default)]
+    span: Option<Span>,
     address: String,
     kind: String,
     label: String,
@@ -1562,6 +1582,7 @@ pub fn from_records(
                     count: found.elements,
                     address: None,
                     text: None,
+                    span: None,
                     within: match found.parent {
                         Some(parent) => Some(whole_of(layer, parent)?),
                         None => None,
@@ -1585,6 +1606,7 @@ pub fn from_records(
                 count: 1,
                 address: Some(element.address.clone()).filter(|address| !address.is_empty()),
                 text: element.text.clone(),
+                span: element.span,
                 within: match element.group {
                     Some(group) => Some(whole_of(layer, group)?),
                     None => None,
@@ -1739,6 +1761,7 @@ pub fn from_records(
                             .max(1),
                         address: None,
                         text: None,
+                        span: None,
                         within: None,
                         holds: None,
                     });
@@ -1755,6 +1778,7 @@ pub fn from_records(
                         count: terminals[index].count.max(1),
                         address: None,
                         text: None,
+                        span: None,
                         within: outer.clone(),
                         holds: None,
                     });
