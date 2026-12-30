@@ -217,7 +217,15 @@ fn formalizations_join_declarations_workspace_verdicts_and_trace_links()
     );
     assert_eq!(md.matches("Unsigned values.").count(), 1);
     assert!(md.contains(r"$$\forall x \in \mathbb{N}, x \le x$$"));
-    assert_eq!(success(run(&dir)), report);
+    let rerun = success(run(&dir));
+    assert_eq!(report.pointer("/installation/outcome"), Some(&json!("new")));
+    assert_eq!(
+        rerun.pointer("/installation/outcome"),
+        Some(&json!("unchanged"))
+    );
+    for field in ["format", "id", "summary", "output", "files"] {
+        assert_eq!(rerun.get(field), report.get(field));
+    }
     assert_eq!(dir.files("out"), outputs);
     Ok(())
 }
@@ -227,6 +235,107 @@ fn refused(dir: &Directory, reason: &str) {
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     let message = String::from_utf8_lossy(&output.stdout);
     assert!(message.contains(reason), "{message}");
+}
+
+#[test]
+fn formalizations_preserve_input_and_installation_exit_codes()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (dir, spec) = fixture();
+    let check = |code, disposition: &str| -> Result<(), Box<dyn std::error::Error>> {
+        let output = run(&dir);
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout)?;
+        assert_eq!(report.get("disposition"), Some(&json!(disposition)));
+        assert_eq!(report.get("installation"), Some(&json!("not_attempted")));
+        Ok(())
+    };
+    dir.write("spec.json", b"{}");
+    check(2, "invalid_input")?;
+    std::fs::File::create(dir.0.join("spec.json"))?.set_len((8 << 20) + 1)?;
+    check(5, "limit_exceeded")?;
+    std::fs::remove_file(dir.0.join("spec.json"))?;
+    check(7, "provider_error")?;
+    assert!(!dir.0.join("out").exists());
+
+    dir.write("spec.json", spec.to_string().as_bytes());
+    let installed = success(run(&dir));
+    assert_eq!(
+        installed.pointer("/installation/cleanup_pending"),
+        Some(&json!(false))
+    );
+    let retained = dir.files("out");
+    let journal = ".regen-recovery-out.json";
+    dir.write(journal, b"existing recovery state");
+    let output = run(&dir);
+    assert_eq!(output.status.code(), Some(8), "{output:?}");
+    let report: Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(report.pointer("/installation/outcome"), Some(&json!("old")));
+    assert_eq!(
+        report.get("installation_initial"),
+        report.get("installation")
+    );
+    assert_eq!(
+        report.pointer("/next/command"),
+        Some(&json!(
+            r#"regen recover --root "." --output "out" --action observe --json"#
+        ))
+    );
+    let output = dir.run(
+        "formalizations",
+        &["--root", ".", "--spec", "spec.json", "--output", "out"],
+    );
+    assert_eq!(output.status.code(), Some(8));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("regen recover"));
+    assert_eq!(dir.files("out"), retained);
+    assert_eq!(
+        std::fs::read(dir.0.join(journal))?,
+        b"existing recovery state"
+    );
+    Ok(())
+}
+
+#[test]
+fn formalizations_install_outside_a_read_only_source_tree() -> Result<(), Box<dyn std::error::Error>>
+{
+    let (dir, _) = fixture();
+    let output = Directory::new();
+    let run_to = |path: &str| {
+        dir.run(
+            "formalizations",
+            &[
+                "--root",
+                ".",
+                "--spec",
+                "spec.json",
+                "--output",
+                path,
+                "--format",
+                "json",
+            ],
+        )
+    };
+    let before = dir.files(".");
+    let path = output.0.join("generated");
+    success(run_to(path.to_str().ok_or("output path")?));
+    assert_eq!(output.files("generated").len(), 3);
+    let overlap = dir.0.join("kernel.rs");
+    assert_eq!(
+        run_to(overlap.to_str().ok_or("source path")?).status.code(),
+        Some(2)
+    );
+    output.write(".regen-recovery-generated.json", b"existing recovery state");
+    let failed = run_to(path.to_str().ok_or("output path")?);
+    assert_eq!(failed.status.code(), Some(8));
+    let report: Value = serde_json::from_slice(&failed.stdout)?;
+    assert_eq!(
+        report.pointer("/next/command"),
+        Some(&json!(format!(
+            r#"regen recover --root {:?} --output "generated" --action observe --json"#,
+            output.0
+        )))
+    );
+    assert_eq!(dir.files("."), before);
+    Ok(())
 }
 
 #[test]

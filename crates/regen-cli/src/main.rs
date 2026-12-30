@@ -1904,10 +1904,7 @@ fn dispatch(args: &Args) -> Result<(CliOutput, u8)> {
 fn commands(args: &Args) -> Result<(CliOutput, u8)> {
     if args.command == "formalizations" {
         #[cfg(feature = "diagram")]
-        return formalizations::run(args).map_err(|mut error| {
-            error.disposition = Disposition::InvalidInput;
-            error
-        });
+        return formalizations::run(args);
         #[cfg(not(feature = "diagram"))]
         return Err(Error::new(
             Disposition::Unsupported,
@@ -2466,7 +2463,8 @@ fn information(values: &[String]) -> io::Result<bool> {
             stdout.write_all(
                 b"regen formalizations --root DIR --spec FILE --output DIR [--format json]\n\
 Read regen.formalization-spec/1, Lean and Rust sources and optional result tables.\n\
-Use paths beneath --root. The dedicated output directory is replaced with\n\
+Keep inputs beneath --root. Use a root-relative or absolute output path.\n\
+The dedicated output directory is replaced with\n\
 formalizations.md, formalizations-data.json and composition.diagram.json.\n\
 Requires the diagram feature. Unclaimed results are refused by default.\n",
             )?

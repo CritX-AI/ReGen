@@ -9,8 +9,8 @@ mod rust;
 mod syntax;
 
 use super::{
-    Args, CliOutput, Document, Error, HostRoot, Limits, Result, project_cli, report_installation,
-    simple,
+    Args, CliOutput, Disposition, Document, Error, HostRoot, Limits, Result, format_cli,
+    installation, project_cli, report_installation, simple,
 };
 use model::{Counts, Record, Spec};
 use output::{Data, Entry, encode};
@@ -24,6 +24,19 @@ use std::{
 
 fn invalid(message: impl Into<String>) -> Error {
     Error::invalid("formalizations", message)
+}
+
+fn at_path(path: &str) -> impl FnOnce(Error) -> Error + '_ {
+    move |mut error| {
+        if !error
+            .message
+            .strip_prefix(path)
+            .is_some_and(|s| s.starts_with(':'))
+        {
+            error.message = format!("{path}: {}", error.message);
+        }
+        error
+    }
 }
 
 struct Inputs<'a> {
@@ -42,18 +55,14 @@ impl Inputs<'_> {
         }
         self.files += 1;
         if self.files > 4096 {
-            return Err(invalid(
+            return Err(Error::limit(
                 "more than 4096 file reads; split the specification",
             ));
         }
         let bytes = self
             .root
             .capture(path, self.remaining.min(8 << 20))
-            .map_err(|e| {
-                invalid(format!(
-                    "{path}: {e}; supply a regular file within 8 MiB per file and 64 MiB total"
-                ))
-            })?;
+            .map_err(at_path(path))?;
         self.remaining -= bytes.len() as u64;
         self.paths.insert(path.into());
         let text =
@@ -66,8 +75,7 @@ impl Inputs<'_> {
 
     fn json<T: DeserializeOwned>(&mut self, path: &str) -> Result<T> {
         let text = self.read(path)?;
-        Document::parse(text.as_bytes(), &Limits::bounded())
-            .map_err(|e| invalid(format!("{path}: {e}")))?;
+        Document::parse(text.as_bytes(), &Limits::bounded()).map_err(at_path(path))?;
         serde_json::from_str(&text).map_err(|e| invalid(format!("{path}: {e}")))
     }
 }
@@ -128,6 +136,58 @@ fn relative<'a>(root: &Path, path: &'a str) -> Result<&'a str> {
         .ok_or_else(|| invalid(format!("{path:?}: choose a path beneath --root")))
 }
 
+// Only an explicit absolute --output can select a second host root. Use its
+// parent for both installation and recovery, keeping the input tree disjoint.
+fn destination<'a>(
+    folder: &'a str,
+    dir: &Path,
+    requested: &'a str,
+    sources: impl Iterator<Item = impl AsRef<str>>,
+) -> Result<(&'a str, &'a str)> {
+    let path = Path::new(requested);
+    if !path.is_absolute() || path.starts_with(dir) {
+        let output = relative(dir, requested)?;
+        simple::protect_sources(Some(dir), output, sources)?;
+        return Ok((folder, output));
+    }
+    let invalid_path = || invalid("choose an absolute output directory separate from --root");
+    let parent = path
+        .parent()
+        .and_then(Path::to_str)
+        .ok_or_else(invalid_path)?;
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(invalid_path)?;
+    if path
+        .components()
+        .any(|c| c == std::path::Component::ParentDir)
+    {
+        return Err(invalid_path());
+    }
+    let target = project_cli::output_path(&canonical(parent)?, name, false)?;
+    #[cfg(windows)]
+    let target = if target.is_dir() {
+        canonical(requested)?
+    } else {
+        target
+    };
+    if simple::paths_overlap(dir, &target)? {
+        return Err(invalid_path());
+    }
+    Ok((parent, name))
+}
+
+fn canonical(path: &str) -> Result<std::path::PathBuf> {
+    fs::canonicalize(path).map_err(|e| {
+        Error::new(
+            Disposition::ProviderError,
+            "host_io",
+            format!("{path}: {e}"),
+        )
+    })
+}
+
 pub(super) fn run(args: &Args) -> Result<(CliOutput, u8)> {
     args.allowed(&["--root", "--spec", "--output", "--format"], false)?;
     let json = match args.values.get("--format").map(String::as_str) {
@@ -135,14 +195,13 @@ pub(super) fn run(args: &Args) -> Result<(CliOutput, u8)> {
         None => args.json,
         _ => return Err(invalid("use --format json or omit --format for text")),
     };
-    let folder = Path::new(args.get("--root")?);
-    let dir = fs::canonicalize(folder)
-        .map_err(|e| invalid(format!("--root {}: {e}", folder.display())))?;
-    let root = HostRoot::authorize(&dir)?;
+    let folder = args.get("--root")?;
+    let dir = canonical(folder)?;
+    let input_root = HostRoot::authorize(&dir)?;
     let source = relative(&dir, args.get("--spec")?)?;
-    let output = relative(&dir, args.get("--output")?)?;
+    let requested = args.get("--output")?;
     let mut inputs = Inputs {
-        root: &root,
+        root: &input_root,
         paths: BTreeSet::new(),
         remaining: 64 << 20,
         files: 0,
@@ -150,9 +209,10 @@ pub(super) fn run(args: &Args) -> Result<(CliOutput, u8)> {
     let spec: Spec = inputs.json(source)?;
     spec.validate()?;
     let data = extract(&mut inputs, &spec)?;
-    simple::protect_sources(
-        Some(&dir),
-        output,
+    let (install_dir, output) = destination(
+        folder,
+        &dir,
+        requested,
         inputs.paths.iter().chain(spec.source_links.keys()),
     )?;
     let diagram = data.composition()?;
@@ -177,20 +237,37 @@ pub(super) fn run(args: &Args) -> Result<(CliOutput, u8)> {
     ];
     let limits = Limits::bounded();
     let (generation, destinations) = project_cli::stage(&files, "formalizations", &limits)?;
-    let initial = root.install(&generation, &destinations, output, &limits)?;
-    let mut installation = json!({});
-    if report_installation(&mut installation, &root, output, initial, &limits, true) != 0 {
-        return Err(invalid(format!(
-            "inspect {output} before retrying: {installation}"
-        )));
-    }
-    let report = if json {
-        CliOutput::Json(
-            json!({"format":data.format,"id":data.id,"summary":data.summary,
-            "output":output, "files":files.iter().map(|f| &f.path).collect::<Vec<_>>()}),
-        )
+    let root = HostRoot::authorize(Path::new(install_dir))?;
+    let mut report = json!({
+        "format": data.format, "id": data.id, "summary": data.summary,
+        "output": requested, "files": files.iter().map(|f| &f.path).collect::<Vec<_>>()
+    });
+    let initial = installation(root.install(&generation, &destinations, output, &limits));
+    let code = report_installation(&mut report, &root, output, initial, &limits, true);
+    let result = if code != 0 {
+        let failure = format_cli::failed_installation(&report, install_dir, output);
+        if json {
+            CliOutput::Json(failure)
+        } else {
+            let reason = failure
+                .pointer("/installation/error")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("synchronization or cleanup is incomplete");
+            let command = failure
+                .pointer("/next/command")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("regen recover --help");
+            CliOutput::Raw(format!(
+                "Installation needs attention: {reason}. Inspect retained state before retrying.\n{command}\n"
+            ).into_bytes())
+        }
+    } else if json {
+        CliOutput::Json(report)
     } else {
-        CliOutput::Raw(format!("Wrote {output}/formalizations.md and two JSON files for {} units, {} Lean theorems and {} Kani harnesses.\n",data.summary.units,data.summary.lean_theorems,data.summary.kani_harnesses).into_bytes())
+        CliOutput::Raw(format!(
+            "Wrote {requested}/formalizations.md and two JSON files for {} units, {} Lean theorems and {} Kani harnesses.\n",
+            data.summary.units, data.summary.lean_theorems, data.summary.kani_harnesses
+        ).into_bytes())
     };
-    Ok((report, 0))
+    Ok((result, code))
 }
