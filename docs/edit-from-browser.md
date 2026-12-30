@@ -151,7 +151,9 @@ A live guide refreshes after a successful rebuild in the same session with uncha
 
 ## Edit the landing showcase
 
-The landing template owns its title, links and example cards. Use Alt+click or select **Open in VSCodium** after Ctrl+click to open the corresponding tag in `libraries/regen-docs/templates/landing.html`. For the generated **Station readings from SQLite to PostgreSQL** figure, Ctrl+click a box or label in the drawing, then choose **Open in VSCodium** to select `page.data.showcase` and choose a source. Alt+click selects the same expression without opening the picker. In VSCodium, click **ReGen: Trace showcase sources** above the expression or run **ReGen: Trace Showcase Sources** there. Use the drawing rather than a result button or an open panel: the reader creates or moves those controls after loading the page.
+The landing template supplies the page title, walkthrough link and example cards. Alt+click or select **Open in VSCodium** after Ctrl+click to open the corresponding tag in `libraries/regen-docs/templates/landing.html`.
+
+To find the source of the deployment and guide showcase, Ctrl+click a box or label in the drawing. The reader creates or moves result buttons and panels after the page loads, so use the drawing for this step. Choose **Open in VSCodium** to select `page.data.showcase` and choose a source. Alt+click selects the same expression without opening the picker. In VSCodium, click **ReGen: Trace showcase sources** above the expression or run **ReGen: Trace Showcase Sources** there.
 
 - **Deployment requirements** opens the Sphinx-Needs directives in `regulated.rst`. **Design and readback** shows how ReGen derives the CERT checks and compares both HTML guides.
 - **Workload projections** opens the code for Kubernetes and Podman Quadlet. **Local workload**, **SQLite dump** and **Service guide** open the three local inputs.
