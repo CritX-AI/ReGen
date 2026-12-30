@@ -1756,7 +1756,9 @@ fn append_launch(launch: &launch::Launch, artifacts: &mut Vec<Value>) -> Result<
             &launch.quadlet.candidate,
         ),
     ] {
-        artifacts.push(artifact(id, label, "output", media, bytes)?);
+        let mut item = artifact(id, label, "output", media, bytes)?;
+        item["kind"] = json!("deployment");
+        artifacts.push(item);
     }
     Ok(())
 }
