@@ -146,7 +146,8 @@ pub(super) fn options(mut args: Args, values: &[String]) -> Result<Args> {
                 .map_err(|_path| usage())?
                 .to_str()
                 .ok_or_else(usage)?;
-            args.values.insert(k, rel.into());
+            args.values
+                .insert(k, rel.replace(std::path::MAIN_SEPARATOR, "/"));
         }
         args.values
             .insert("--root".into(), root.to_str().ok_or_else(usage)?.into());
@@ -296,6 +297,52 @@ fn install(
 fn capture(root: &HostRoot, path: &str) -> Result<String> {
     String::from_utf8(root.capture(path, 32 << 20)?).map_err(|_utf| usage())
 }
+fn disclosure_path(trace: &str) -> Result<String> {
+    let path = Path::new(trace);
+    if path.is_absolute() {
+        return path
+            .with_file_name("disclosure.json")
+            .into_os_string()
+            .into_string()
+            .map_err(|_path| usage());
+    }
+    // HostRoot accepts '/' between relative components on every platform.
+    Ok(match trace.rsplit_once('/') {
+        Some((dir, _)) => format!("{dir}/disclosure.json"),
+        None => "disclosure.json".to_owned(),
+    })
+}
+
+#[test]
+fn disclosure_siblings_preserve_portable_and_native_paths() -> Result<(), Box<dyn std::error::Error>>
+{
+    for (trace, sibling) in [
+        ("masked/edit-trace.json", "masked/disclosure.json"),
+        ("a/b/edit-trace.json", "a/b/disclosure.json"),
+        ("edit-trace.json", "disclosure.json"),
+    ] {
+        assert_eq!(disclosure_path(trace)?, sibling);
+    }
+    let root = std::env::current_dir()?;
+    let dir = root.join("masked");
+    let trace = dir.join("edit-trace.json");
+    let trace = trace.to_str().ok_or("trace path")?;
+    assert_eq!(
+        disclosure_path(trace)?,
+        dir.join("disclosure.json").to_str().ok_or("sibling path")?
+    );
+    let args = Args::parse(vec![
+        "edit".into(),
+        "verify".into(),
+        "--root".into(),
+        root.to_str().ok_or("root path")?.into(),
+        "--trace".into(),
+        trace.into(),
+    ])?;
+    assert_eq!(args.get("--trace")?, "masked/edit-trace.json");
+    Ok(())
+}
+
 fn target(args: &Args) -> String {
     args.values
         .get("--destination")
@@ -368,8 +415,9 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         .map(edit::parse)
         .transpose()?;
     let disclosure = if vault.is_some() {
-        let sibling = Path::new(args.get("--trace")?).with_file_name("disclosure.json");
-        capture(&root, sibling.to_str().ok_or_else(usage)?).ok()
+        let sibling = disclosure_path(args.get("--trace")?)?;
+        // As in the inline operation, verify_bytes refuses a missing disclosure.
+        capture(&root, &sibling).ok()
     } else {
         None
     };
