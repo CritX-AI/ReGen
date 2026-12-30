@@ -7,7 +7,7 @@ use serde_json::{Value as V, json};
 use std::ops::Range;
 mod audit;
 mod spans;
-pub use audit::{Audit, redact_trace, verify};
+pub use audit::{Audit, redact_trace, verify, verify_bytes};
 const MAX: usize = 4 << 20;
 const MAX_OPS: usize = 1024;
 const MARKER: &str = "critx-wire.withheld";

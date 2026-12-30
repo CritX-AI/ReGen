@@ -25,12 +25,6 @@ fn missing() -> Error {
         "supply --openings with a private file outside the public directory",
     )
 }
-fn mismatch() -> Error {
-    Error::invalid(
-        "edit_mismatch",
-        "disclosure does not match the private wire openings",
-    )
-}
 const FILES: &[&str] = &[
     "--input",
     "--patch",
@@ -373,15 +367,9 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         .as_deref()
         .map(edit::parse)
         .transpose()?;
-    let disclosure = if let Some(v) = &vault {
+    let disclosure = if vault.is_some() {
         let sibling = Path::new(args.get("--trace")?).with_file_name("disclosure.json");
-        let s = capture(&root, sibling.to_str().ok_or_else(usage)?).map_err(|_io| mismatch())?;
-        if v["wire_openings"]["disclosure"]
-            != json!({"bytes":s.len(),"sha256":format!("sha256:{}",regen_core::sha256(s.as_bytes()))})
-        {
-            return Err(mismatch());
-        }
-        Some(edit::parse(&s)?)
+        capture(&root, sibling.to_str().ok_or_else(usage)?).ok()
     } else {
         None
     };
@@ -391,12 +379,12 @@ pub(super) fn run(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
     } else {
         "--edited"
     })?;
-    let a = edit::verify(
+    let a = edit::verify_bytes(
         &trace,
         original.as_deref(),
         edited.as_deref(),
         vault.as_ref(),
-        disclosure.as_ref(),
+        disclosure.as_deref(),
     )?;
     if mode == "verify" {
         return Ok((report(&a, original.is_some(), edited.is_some()), 0));
@@ -448,12 +436,12 @@ pub(super) fn inline(v: &Value) -> Result<Value> {
             } else {
                 v["edited"].as_str()
             };
-            let a = edit::verify(
+            let a = edit::verify_bytes(
                 &edit::parse(text("trace")?)?,
                 original,
                 edited,
                 parsed("openings")?.as_ref(),
-                parsed("disclosure")?.as_ref(),
+                v["disclosure"].as_str(),
             )?;
             if mode == "verify" {
                 return Ok(report(&a, original.is_some(), edited.is_some()));

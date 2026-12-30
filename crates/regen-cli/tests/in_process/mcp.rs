@@ -1819,8 +1819,83 @@ mod served {
             json!({"mode":"verify","trace":trace,"edited":result["edited"]}),
         ))?;
         assert_eq!(public["withheld_hunks"], 1);
-        let restored:Value=serde_json::from_slice(&session.record("regen_edit",json!({"mode":"reverse","trace":trace,"input":result["edited"],"openings":result["openings"].to_string(),"disclosure":result["disclosure"].to_string()})))?;
-        assert_eq!(restored["restored"], source);
+        let directory = Directory::new();
+        directory.write("trace.json", trace.as_bytes());
+        let edited = result
+            .get("edited")
+            .and_then(Value::as_str)
+            .ok_or("edited")?;
+        directory.write("edited", edited.as_bytes());
+        let openings = result.get("openings").ok_or("openings")?.to_string();
+        directory.write("openings", openings.as_bytes());
+        let disclosure = result.get("disclosure").ok_or("disclosure")?;
+        let canonical = disclosure.to_string();
+        assert_eq!(
+            result
+                .pointer("/openings/wire_openings/disclosure/sha256")
+                .ok_or("digest")?,
+            &format!("sha256:{}", regen_core::sha256(canonical.as_bytes()))
+        );
+        let mut reordered = disclosure.as_object().ok_or("object")?.clone();
+        let first = reordered.shift_remove("format").ok_or("format")?;
+        reordered.insert("format".into(), first);
+        let pretty = serde_json::to_string_pretty(disclosure)?;
+        let reordered = Value::Object(reordered);
+        let reordered = reordered.to_string();
+        assert_eq!(reordered.len(), canonical.len());
+        assert_ne!(reordered, canonical);
+        for mode in ["verify", "reverse"] {
+            let mut args = vec![
+                mode,
+                "--trace",
+                "trace.json",
+                "--openings",
+                "openings",
+                "--json",
+            ];
+            let mut call = json!({"mode":mode,"trace":trace,"openings":openings});
+            let arguments = call.as_object_mut().ok_or("call")?;
+            if mode == "verify" {
+                args.extend(["--edited", "edited"]);
+                arguments.insert("edited".into(), json!(edited));
+            } else {
+                args.extend(["--input", "edited", "--output", "restored"]);
+                arguments.insert("input".into(), json!(edited));
+            }
+            directory.write("disclosure.json", canonical.as_bytes());
+            arguments.insert("disclosure".into(), json!(canonical));
+            let cli = directory.run("edit", &args);
+            assert!(cli.status.success(), "{cli:?}");
+            let record: Value =
+                serde_json::from_slice(&session.record("regen_edit", call.clone()))?;
+            if mode == "verify" {
+                assert_eq!(record, serde_json::from_slice::<Value>(&cli.stdout)?);
+                assert_eq!(record.get("reversal_checked").ok_or("reversal")?, true);
+            } else {
+                assert_eq!(record.get("restored").ok_or("restored")?, source);
+                assert_eq!(directory.read("restored/edited"), source.as_bytes());
+            }
+            for changed in [Some(&pretty), Some(&reordered), None] {
+                if let Some(raw) = changed {
+                    directory.write("disclosure.json", raw.as_bytes());
+                    call.as_object_mut()
+                        .ok_or("call")?
+                        .insert("disclosure".into(), json!(raw));
+                } else {
+                    fs::remove_file(directory.0.join("disclosure.json"))?;
+                    call.as_object_mut().ok_or("call")?.remove("disclosure");
+                }
+                let cli = directory.run("edit", &args);
+                assert_eq!(cli.status.code(), Some(1));
+                let refused: Value = serde_json::from_slice(&cli.stdout)?;
+                let error = session.failure("regen_edit", call.clone());
+                assert_eq!(
+                    error.pointer("/diagnostics/0/code").ok_or("code")?,
+                    "edit_mismatch"
+                );
+                assert_eq!(error.get("diagnostics"), refused.get("diagnostics"));
+            }
+        }
         Ok(())
     }
 

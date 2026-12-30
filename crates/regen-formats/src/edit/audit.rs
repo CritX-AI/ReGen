@@ -154,7 +154,9 @@ fn wire(trace: &V, original: &V, private: &[V]) -> Result<(V, V)> {
         openings.push(opening);
     }
     let hidden = commitment(data(&original["salt"])?, &original["sha256"])?;
-    let disclosure = json!({"format":"critx-wire.disclosure/1","id":"disclosure","original":{"commitment":hidden},"omissions":omissions});
+    let mut disclosure = json!({"format":"critx-wire.disclosure/1","id":"disclosure","original":{"commitment":hidden},"omissions":omissions});
+    // Inline clients receive the same member order used by the file writer.
+    disclosure.sort_all_objects();
     let binding = bytes(&encoded(disclosure.clone())?);
     let vault = json!({"format":"critx-wire.openings/1","id":"openings","original":original,"disclosure":binding,"openings":openings});
     Ok((disclosure, vault))
@@ -491,6 +493,30 @@ fn verify_disclosure(trace: &V, rows: &[V], private: usize, disclosure: Option<&
     }
     Ok(())
 }
+/// Verify the supplied disclosure bytes before decoding any of their JSON fields.
+///
+/// # Errors
+/// Private verification requires the exact disclosure bound by the openings.
+/// Returns the same trace and opening refusals as [`verify`].
+pub fn verify_bytes(
+    trace: &V,
+    original: Option<&str>,
+    edited: Option<&str>,
+    vault: Option<&V>,
+    disclosure: Option<&str>,
+) -> Result<Audit> {
+    if let Some(vault) = vault
+        && !disclosure.is_some_and(|text| vault["wire_openings"]["disclosure"] == bytes(text))
+    {
+        return Err(Error::invalid(
+            "edit_mismatch",
+            "disclosure does not match the private wire openings",
+        ));
+    }
+    let decoded = disclosure.map(super::parse).transpose()?;
+    verify(trace, original, edited, vault, decoded.as_ref())
+}
+
 /// Check exact coverage and bindings for every supplied byte stream.
 ///
 /// # Errors

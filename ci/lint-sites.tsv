@@ -2851,8 +2851,6 @@ clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/in_process/mcp.rs	serv
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/in_process/mcp.rs	served::inline_surgical_edits_keep_openings_explicit	46314e17e404e16d	3
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/in_process/mcp.rs	served::inline_surgical_edits_keep_openings_explicit	60b9dd3658e38fd1	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/in_process/mcp.rs	served::inline_surgical_edits_keep_openings_explicit	6edd0a5993b3b0f4	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/in_process/mcp.rs	served::inline_surgical_edits_keep_openings_explicit	7776d99b9bb65ebb	1
-clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/in_process/mcp.rs	served::inline_surgical_edits_keep_openings_explicit	a44373fbb30c5dd2	3
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/in_process/mcp.rs	served::inline_surgical_edits_keep_openings_explicit	be8a20135fb880a2	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/in_process/mcp.rs	served::inline_surgical_edits_keep_openings_explicit	d7ebde4eaf5aa463	1
 clippy::indexing_slicing	regen-cli	crates/regen-cli/tests/in_process/mcp.rs	served::malformed_messages_cancellation_and_admission	0d56f5890ed3dba3	1
