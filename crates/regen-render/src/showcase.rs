@@ -892,6 +892,9 @@ fn route(
     const PAD: f64 = 4.0;
     const TRACK: f64 = 10.0;
     const HEAD: f64 = 14.0;
+    // Two ports fit between the 8 px corners, with 9 px clear of a 42 px pill.
+    const CORNER: f64 = 8.0;
+    const PORT_PITCH: f64 = CHIP_HEIGHT - 2.0 * CORNER;
     let count = chips.len();
     let mut used = lanes.to_vec();
     used.sort_unstable();
@@ -907,13 +910,6 @@ fn route(
     }
     let free = |r: usize, l: usize| cell[r * used.len() + l] == usize::MAX;
     // Sizes along the flow and across it.
-    let size = |item: usize| {
-        if down {
-            (CHIP_HEIGHT, chips[item].width)
-        } else {
-            (chips[item].width, CHIP_HEIGHT)
-        }
-    };
     let tag = |index: usize| {
         let (wide, high) = (pill(&links[index]), rise(&links[index]));
         if down { (high, wide) } else { (wide, high) }
@@ -921,22 +917,27 @@ fn route(
     let between: f64 = if down { 16.0 } else { 20.0 };
     let mut broad = vec![0.0f64; used.len()];
     let mut incoming = Vec::with_capacity(count);
-    for (item, &row) in lane.iter().enumerate() {
+    for (item, (chip, &row)) in chips.iter().zip(&lane).enumerate() {
         let into: Vec<_> = links
             .iter()
             .enumerate()
             .filter_map(|(index, link)| (link.to == item).then_some(index))
             .collect();
-        // Use the full straight side between the chip's 8 px corners. Two
-        // ports then sit 30 px apart, 9 px clear of the other 42 px pill.
-        let spread = if !down && into.len() > 1 {
-            CHIP_HEIGHT - 2.0 * 8.0
-        } else {
+        // Grow the receiving face for each additional port so the wires
+        // stay the same distance apart all the way through the labels.
+        let spread = if down {
             0.0
+        } else {
+            PORT_PITCH * into.len().saturating_sub(1) as f64
+        };
+        let size = if down {
+            (CHIP_HEIGHT, chip.width)
+        } else {
+            (chip.width, CHIP_HEIGHT.max(spread + 2.0 * CORNER))
         };
         let labels = into.iter().map(|&index| tag(index).1).fold(0.0, f64::max);
-        broad[row] = broad[row].max(size(item).1).max(spread + labels);
-        incoming.push((into, spread));
+        broad[row] = broad[row].max(size.1).max(spread + labels);
+        incoming.push((into, size));
     }
     // When the near input continues straight into a join, bring an earlier
     // input on that same row under the intervening chips and up to the spine.
@@ -989,7 +990,7 @@ fn route(
         vec![0.0f64; links.len()],
         vec![0.0f64; count],
     );
-    for (item, (width, (mut into, spread))) in zone.iter_mut().zip(incoming).enumerate() {
+    for (item, (width, (into, size))) in zone.iter_mut().zip(&mut incoming).enumerate() {
         if into.is_empty() {
             continue;
         }
@@ -1003,11 +1004,7 @@ fn route(
         };
         into.sort_by(|&a, &b| mean(a).total_cmp(&mean(b)).then(a.cmp(&b)));
         let ports = into.len() as f64;
-        let pitch = if spread > 0.0 {
-            spread / (ports - 1.0)
-        } else {
-            size(item).1 / ports
-        };
+        let pitch = if down { size.1 / ports } else { PORT_PITCH };
         for (place, &index) in into.iter().enumerate() {
             level[index] = middle[lane[item]] + (place as f64 - (ports - 1.0) / 2.0) * pitch;
             if place > 0 {
@@ -1019,6 +1016,7 @@ fn route(
             *width += tag(index).0;
         }
     }
+    let size = |item: usize| incoming[item].1;
     let mut blocked = 0usize;
     let mut ways: Vec<Vec<Way>> = Vec::with_capacity(links.len());
     for (index, link) in links.iter().enumerate() {
@@ -4374,7 +4372,7 @@ mod tests {
                     .contains(">Spare</a><span>JSON, 5 bytes</span>")
         );
         // Chips of one kind carry no icon: it would tell nothing apart.
-        let plain = render(&fans());
+        let plain = render(&fans(["Prepare"; 4]));
         assert!(
             !plain.contains("rgs-kind")
                 && !between(&plain, "<dl class=\"rgs-glossary\">", "</dl>").contains("Data</dt>")
@@ -4385,7 +4383,7 @@ mod tests {
     }
 
     /// Four inputs prepared into one packet, three examinations out of it, one analysis each.
-    fn fans() -> serde_json::Value {
+    fn fans(verbs: [&str; 4]) -> serde_json::Value {
         let artifact = |id: &str, label: &str, role: &str| json!({"id":id,"label":label,"role":role,"media_type":"application/json","content":id,"sha256":sha256(id.as_bytes())});
         let finding = |title: String| json!({"outcome":"failed","title":title,"summary":"The record lists what is missing."});
         let mut artifacts: Vec<_> = [
@@ -4399,7 +4397,8 @@ mod tests {
         .collect();
         let mut relations: Vec<_> = ["intent", "candidate", "baseline", "planned"]
             .into_iter()
-            .map(|input| json!({"from":input,"to":"packet","label":"Prepare"}))
+            .zip(verbs)
+            .map(|(input, verb)| json!({"from":input,"to":"packet","label":verb}))
             .collect();
         artifacts.push(artifact("packet", "Review packet", "output"));
         for state in ["Unexamined", "Partial", "Complete"] {
@@ -4419,8 +4418,16 @@ mod tests {
         json!({"format":"regen.static-showcase/1","title":"Fans","summary":"Fan-in, fan-out and parallel runs","artifacts":artifacts,"relations":relations,"notes":[]})
     }
     #[test]
-    fn fans_merge_at_the_target_and_leave_by_distinct_ports() {
-        let html = render(&fans());
+    fn fans_merge_at_the_target_and_leave_by_distinct_ports()
+    -> std::result::Result<(), &'static str> {
+        // Four separate verbs need four clear runs into the same packet.
+        let distinct = render(&fans(["Read", "Load", "Check", "Plan"]));
+        let (_, wide) = drawings(&distinct)
+            .into_iter()
+            .find(|(name, _)| *name == "wide")
+            .ok_or("missing wide arrangement")?;
+        traceable(wide);
+        let html = render(&fans(["Prepare"; 4]));
         assert_eq!(
             between(&html, "<ol class=\"rgs-results\"", "</ol>")
                 .matches("<span class=\"rgs-said\">Not held</span>")
@@ -4542,6 +4549,7 @@ mod tests {
         for (name, drawing) in &shown[..2] {
             assert!(html.contains(&format!("@container rgs-flows (min-width:{}px){{[id=\"case-1\"] [data-rgs-arrangement=\"{name}\"]{{display:block;width:min(100cqi - var(--rgs-gutter),{:.0}px)}}", if *name == "mid" { 520.0 } else { (natural(drawing) * 12.0 / 13.0).ceil() + 26.0 }, (natural(drawing) * 1.2).floor())), "{name}");
         }
+        Ok(())
     }
 
     #[test]
