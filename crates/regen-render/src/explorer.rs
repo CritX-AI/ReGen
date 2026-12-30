@@ -952,6 +952,8 @@ struct TraceLayer {
 struct TraceArtifact {
     media_type: String,
     bytes: u64,
+    #[serde(default)]
+    sha256: String,
 }
 #[derive(Deserialize)]
 struct TraceCount {
@@ -1295,6 +1297,24 @@ pub fn from_records(
     metrics: Option<&[u8]>,
     checks: &[Check],
 ) -> Result<Option<Scene>> {
+    from_records_with_html(trace, metrics, checks, &BTreeMap::new())
+}
+
+// The trace has room for 48 characters. When the showcase also retains the
+// matching HTML, show complete short blocks using their recorded byte ranges.
+fn block_text<'a>(element: &TraceElement, html: Option<&'a str>) -> Option<&'a str> {
+    let prefix = element.text.as_deref()?.strip_suffix('…')?;
+    let span = element.span?;
+    let block = html?.get(usize::try_from(span.start).ok()?..usize::try_from(span.end).ok()?)?;
+    (block.len() <= 800 && block.starts_with(prefix) && loose(block, 200)).then_some(block)
+}
+
+pub(super) fn from_records_with_html(
+    trace: Option<&[u8]>,
+    metrics: Option<&[u8]>,
+    checks: &[Check],
+    html: &BTreeMap<&str, &str>,
+) -> Result<Option<Scene>> {
     let bad = |error: serde_json::Error| refuse(error.to_string());
     let (mut title, mut records, mut headlines, mut whole) =
         (String::new(), Vec::new(), BTreeMap::new(), Vec::new());
@@ -1532,6 +1552,7 @@ pub fn from_records(
     };
     let mut layers = Vec::with_capacity(trace.layers.len());
     for layer in &trace.layers {
+        let document = html.get(layer.artifact.sha256.as_str()).copied();
         let (place, rank, lane) = if layer.role == "side_input" {
             let (rank, lane) = above(&mut taken, layer.rank);
             (Place::Support, rank, lane)
@@ -1605,7 +1626,9 @@ pub fn from_records(
                 kind: element.kind.clone(),
                 count: 1,
                 address: Some(element.address.clone()).filter(|address| !address.is_empty()),
-                text: element.text.clone(),
+                text: block_text(element, document)
+                    .or(element.text.as_deref())
+                    .map(str::to_owned),
                 span: element.span,
                 within: match element.group {
                     Some(group) => Some(whole_of(layer, group)?),

@@ -1911,12 +1911,22 @@ fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
         .enumerate()
         .min_by_key(|(_, value)| *value)
         .map(|(index, _)| index);
-    let best = if down {
+    let mut best = if down {
         packed_down(chips, links, &part)
     } else {
         fold_entries(&mut rank, &part, links);
         settle(chips, links, &rank, &turn, &part, false)
     };
+    // Two joints sharing the outermost target enter through separate ports.
+    // Their labels can extend past the chip at either edge of the drawing.
+    let mut shift = 0.0_f64;
+    for &(_, across, _, size) in &best.spots {
+        shift = shift.max(4.0 - across);
+        best.extent.1 = best.extent.1.max(across + size + 4.0);
+    }
+    if shift > 0.0 {
+        best.translate(0.0, shift);
+    }
     layered_drawing(&best, links, &rank, entry, down)
 }
 
@@ -2594,10 +2604,17 @@ fn render(
                     ))
                 })
                 .collect();
-            super::explorer::from_records(
+            let html = case
+                .artifacts
+                .iter()
+                .filter(|a| a.media_type == "text/html")
+                .filter_map(|a| Some((a.sha256.as_str(), a.content.as_deref()?)))
+                .collect();
+            super::explorer::from_records_with_html(
                 record(&explore.trace)?,
                 record(&explore.metrics)?,
                 &checks,
+                &html,
             )?
             .map(|scene| scene.with_headlines(&counts))
             .map(|scene| {
