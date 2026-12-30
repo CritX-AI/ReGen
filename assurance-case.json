@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2 format conversions, checked chains, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 46,
-      "predecessor_sha256": "sha256:b4fbe27fe358be51d8214403a93321cf0ac5a9650051977236074ae098481d0b"
+      "number": 47,
+      "predecessor_sha256": "sha256:941baa049bb916eeee076b0fdd4b296f43e56f5e08602190e69401daa95fb769"
     },
     "modules": []
   },
@@ -333,7 +333,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "scripts/check_guide_pages.py",
-        "sha256": "sha256:8ff1954f8a29b2fe47633b104c665a641b876d001804dfb641114df7258f7ff7",
+        "sha256": "sha256:89654ac7486a555781211cb66a48f0f1feaa67feaa717d59f6654168807fc56e",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -849,7 +849,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/src/documentation_landing.rs",
-        "sha256": "sha256:e983d137d75be050d9f477c450ce43de2b190534169202a734d3db6953b1f5d7",
+        "sha256": "sha256:f3e33f3e5670a9e95cfb314e22b0dca69ebf44b3d411c2c37da26ea09e93aa26",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
