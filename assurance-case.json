@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2 format conversions, checked chains, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 47,
-      "predecessor_sha256": "sha256:941baa049bb916eeee076b0fdd4b296f43e56f5e08602190e69401daa95fb769"
+      "number": 48,
+      "predecessor_sha256": "sha256:275a547d9a27500c9aa9c08b746057e49154936843bf9a15c9496304a7cd3f2b"
     },
     "modules": []
   },
@@ -16,7 +16,7 @@
       "id": "G1",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "For the selected fixtures and profiles, ReGen 2.2 delivers the declared transformations, preserves prior output on pre-installation refusal and distinguishes a proposed launch or startup order from supported observations.",
+      "statement": "For the selected fixtures and profiles, ReGen 2.2 bounds untrusted data, preserves the declared values and links, and keeps prior output on pre-installation refusal. Deployment review distinguishes a proposal from supported observations.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -24,7 +24,7 @@
     {
       "id": "C1",
       "kind": "context",
-      "statement": "The claims cover the cited fixtures and configured profiles (RG-AoU-6). Check other grammar constructs and workloads in the target build and reader. CI results apply to the commit, features and platform of each run.",
+      "statement": "The claims cover the cited ReGen 2.2 fixtures and profiles (RG-AoU-6). Each result applies to the tested commit, features and platform. Interpretation in the receiving application remains outside this case (RG-AoU-1).",
       "cites": [
         {
           "path": "examples/transformations/inputs/toml-compatible.json",
@@ -56,7 +56,7 @@
         },
         {
           "path": "crates/regen-cli/tests/in_process/mcp.rs",
-          "sha256": "sha256:c8643639468c3f7c34789f4a52af4ebda4d834cfc6469b4afb20f5b0a43f9a11"
+          "sha256": "sha256:0a91f559f1df0a853e72a56b9dfcf216f0579ab174b8d544e4256f8692f4d061"
         },
         {
           "path": "docs/data/format-matrix.json",
@@ -162,7 +162,7 @@
     {
       "id": "A1",
       "kind": "assumption",
-      "statement": "The operator reviews content, controls the host and selects profiles, mappings, loss rules, templates, providers and adapters (RG-AoU-2 through RG-AoU-4). ReGen bounds untrusted data. Each receiving tool interprets the result (RG-AoU-1).",
+      "statement": "The operator reviews content, controls the host and working roots, and selects profiles, mappings, loss rules, templates, providers and adapters (RG-AoU-2 through RG-AoU-4).",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -218,7 +218,7 @@
       "id": "G3",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "Under the cited synthetic requirements mappings and loss policies, bidirectional requirement and SysML v2 transformations preserve declared fields, explicit exclusions, and exact directed verification-link endpoints. The readers reject the tested invalid times and excessive ownership depth.",
+      "statement": "The selected ReqIF and SysML v2 exchanges preserve declared fields, exclusions and the direction and multiplicity of verification links. The readers reject the tested invalid times and excessive ownership depth.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -256,13 +256,13 @@
     {
       "id": "Sn8",
       "kind": "solution",
-      "statement": "The measurement tests compare a JSON-to-TOML conversion, inverse JSON and metrics with retained fixtures. They also check explicit exclusions and detect exchanged verification targets in the selected requirements mappings.",
+      "statement": "The measurement tests compare JSON-to-TOML products, inverse JSON and metrics with retained fixtures. The acquisition-gate and flight-control fixtures check verification targets. The flight-control test compares fields, exclusions and ordered endpoints through ReqIF and SysML v2 and detects extra, duplicate and exchanged links.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/measure.rs",
-        "sha256": "sha256:aba4d2440cb9547e096f79de372674eb020125fb6399a7b068901c94897cae91",
+        "sha256": "sha256:977c4967c8972ec5190b2d709dba5c49c48af7a14df435e8ebb1f13d177787d9",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -272,7 +272,7 @@
       "id": "G24",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "For the cited builds, delivered assets and incremental output match the reference bytes, the guide agrees with the default build and the example GSN diagrams preserve argument marks and routing.",
+      "statement": "The cited site builds deliver the intended files and guide content, reuse declared inputs correctly and preserve the meaning of the example diagrams.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -280,7 +280,7 @@
     {
       "id": "S2",
       "kind": "strategy",
-      "statement": "Compare copied assets and incremental trees with their originals and cold builds. Resolve guide links and compare the matrix and agent index with executable capabilities. Check GSN shapes, marks and routes separately.",
+      "statement": "Compare installed trees with originals and cold builds. Check the guide against the selected executable and inspect the diagram geometry and links.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -351,7 +351,7 @@
     {
       "id": "A2",
       "kind": "assumption",
-      "statement": "The host declares every input a reusable compiled provider reads (RG-AoU-5). The evaluator cannot observe an undeclared host read.",
+      "statement": "The host declares every input a reusable compiled provider reads, including environment and toolchain dependencies (RG-AoU-5).",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -375,7 +375,7 @@
       "id": "G5",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "The example GSN diagrams preserve element shapes and marks, keep defeat crosses on their segments and route each relation with at most six bends.",
+      "statement": "The example diagrams preserve the selected views and navigation. The GSN examples retain shapes and marks, keep defeat crosses on their segments and route each relation with at most six bends.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -429,7 +429,7 @@
       "id": "G6",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "CLI and MCP return matching records and refusals for the selected calls. A late CSV or JSON Lines error installs no partial output.",
+      "statement": "CLI and MCP agree on the selected records and refusals, including the exact disclosure bytes required for private reversal. A late CSV or JSON Lines error installs no partial output.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -507,7 +507,7 @@
       "id": "G23",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "For the cited 2.2 fixtures, the model checks, CLI tests and consumer checks cover arithmetic, tabular data, startup decisions, selected conversions and chains, deployment traces, diagram navigation and report mappings.",
+      "statement": "The cited ReGen 2.2 products meet their declared comparisons and retain the evidence needed to check decisions and reverse edits.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -515,7 +515,7 @@
     {
       "id": "S3",
       "kind": "strategy",
-      "statement": "Check arithmetic, table, launch, stack and startup decisions against the model and CLI fixtures. Examine conversion products, deployment projections, diagram views and report mappings with their respective tests. Check Foundation and CERT record bounds, deterministic policy derivation, selective disclosure and byte reversal against the cited examples.",
+      "statement": "Compare executable decisions with independent model predictions. Check the products against authored expectations and exercise the readers that consume them.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -524,7 +524,7 @@
       "id": "G25",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "On the cited inputs, the arithmetic and launch checks detect boundary refusals and changed products, stack review retains mandatory obligations and rollout review separates a startup proposal from supported readiness. The selected TSV inputs produce the predicted CSV bytes and recovered TSV or the expected refusal before installation.",
+      "statement": "For the sampled inputs, arithmetic, threshold documents and tabular exchanges agree with the model. Changed launch candidates fail review, mandatory stack obligations remain open and a startup proposal alone establishes no readiness.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -533,7 +533,7 @@
       "id": "G26",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "The cited conversions and chains meet their declared comparisons. The deployment profiles produce byte-span traces on every tested directed pair. On hosts with the pinned local validator bundle, the tested Compose projections pass the specified validators. The diagram and report fixtures produce the checked views and mappings. The bounded checks cover path selection, table admission and reconstruction, unit counts and byte ranges.",
+      "statement": "The selected conversions preserve the declared values and report ownership. Deployment traces identify the fields they describe. Readers and accounting checks enforce the tested limits.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -541,7 +541,7 @@
     {
       "id": "C2",
       "kind": "context",
-      "statement": "Lean correspondence covers the enumerated inputs and tested binary. Launch checks cover the three-format critx.public-workload/1 subset (pod, nixos, quadlet). Startup checks use the typed plan.json and seven observation sets. The TSV panel combines short rows over two symbols with one or two columns, including repeated and empty header names. Sn55 covers CLI rollout behavior. External validation requires the pinned local bundle in $REGEN_EXTERNAL_VALIDATORS_BIN (default $HOME/.local/share/critx/test-envs/bin) and covers the Compose routes in Sn49.",
+      "statement": "Release22.lean covers all inputs satisfying each theorem’s hypotheses. A valid canonical document fixes the TOML source and recovery, model JSON and compact forward bytes. A threshold page also requires agreement with the expression value and comparison bits. LF-terminated rectangular TSV and CSV tables have 1–4096 distinct headers and nonempty printable ASCII cells up to 1048576 bytes excluding quotes and commas. Previews require distinct Pod, NixOS or Quadlet endpoints, a shared workload shape, public projection consent, nonempty shared needs and no stack features. Quadlet readback requires framed arguments. A supported proposal has pointwise minimal waves and exactly the required distinct positive observations. A rechecked positive receipt binds arithmetic, a cleared hold and installed and candidate bytes. Executable agreement covers only the tested binary and samples, including short tables, the typed startup plan and seven observation sets.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
@@ -552,7 +552,7 @@
         },
         {
           "path": "proofs/lean/Observe.lean",
-          "sha256": "sha256:0c3ac5d8998304c60b34b24a6165609e2e99fea3afea98119238650f199dc1c4"
+          "sha256": "sha256:dde771e71c40f9d3618a4f669a678ff64b80ab934aadec5a85404ea98951b3a4"
         },
         {
           "path": "examples/deployment/plan.json",
@@ -568,7 +568,7 @@
         },
         {
           "path": "crates/regen-formats/tests/workload_spec.rs",
-          "sha256": "sha256:e77488e9f2f8b705d0c8130461315be11fb795715553c72df8f1b3a54962f12c"
+          "sha256": "sha256:fbd09c368a3acecf80433bb16ef4dcf441aac091016af7a19463550e841b8a61"
         },
         {
           "path": "proofs/lean/stack.json",
@@ -579,7 +579,7 @@
     {
       "id": "Sn43",
       "kind": "solution",
-      "statement": "The model binds the shown threshold to the expression and forward bytes. A mandatory stack feature prevents a launch preview. A supported startup proposal is minimal and has exactly the required positive observations. For rectangular tables of nonempty unquoted cells in the restricted printable ASCII alphabet, the model proves TSV and CSV readback and TSV injectivity.",
+      "statement": "The model characterizes checked conversions and threshold pages, including the arithmetic regression. It proves table readback and TSV injectivity, launch inversion, mandatory holds, conditional Quadlet readback, startup minimality with exact observations and the conditions for positive replay.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
@@ -594,13 +594,13 @@
     {
       "id": "Sn44",
       "kind": "solution",
-      "statement": "The driver compares 778 arithmetic cases, 215 arithmetic boundary refusals, 48 document pairs, 12 TSV round trips, 36 TSV refusals, six launch products and seven startup observation sets with Lean predictions. It adds CLI refusals for a nonfinite product and an inexact quotient, then checks changed candidates and eight unresolved obligations on both stack routes.",
+      "statement": "The driver compares sampled arithmetic, conversions, tables, launches and startup observations with Lean predictions. One correctly rendered page agrees with the matching document and fails thresholdPage with another valid conversion. The driver also checks boundary refusals, changed candidates and unresolved stack obligations.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "proofs/lean/check.py",
-        "sha256": "sha256:ebfdac7af8a8449ce409d71b0bd8fea156e530f83d574f76a675c9ce94ddd07a",
+        "sha256": "sha256:9d80b31cc5c80961630b6ad18ac1800fa7a26ef7680d62cc7db412a5272bf897",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -669,7 +669,7 @@
     {
       "id": "Sn49",
       "kind": "solution",
-      "statement": "The test checks values on nine single-service and eight multi-service Compose projections, plus returns through Kubernetes and Terraform. External validation needs the separate offline bundle. Without it, only the value checks run.",
+      "statement": "The Compose fixture repeats /etc/ledger in an argument and a volume. The test compares projected values and selected returns. A value_only run checks values alone. A validated run also requires the pinned offline tools in REGEN_EXTERNAL_VALIDATORS_BIN or the default bundle directory to accept each tested artifact, including the NixOS module supplement.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
@@ -684,7 +684,7 @@
     {
       "id": "Sn50",
       "kind": "solution",
-      "statement": "The CLI tests cover manifest rollout for Compose and five configuration profiles, selected trace and inventory checks, and LCOV, GCC JSON, Open Test Reporting and CycloneDX 1.6 mappings. Telemetry CSV and instrumentation JSON Lines fixtures check input digests, record spans, rule IDs and levels. The MCP test checks the included Chef-to-Salt trace.",
+      "statement": "CLI tests check rollout, trace and inventory records, industrial report mappings, and digests and record spans for telemetry and instrumentation. The MCP test checks the included Chef-to-Salt trace.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
@@ -720,7 +720,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/support/chains.rs",
-        "sha256": "sha256:abe7fe2b859480cd8caf53e308ea40d83a5b0f2cde5faaf93167907ad66dd128",
+        "sha256": "sha256:04b023323ed09d18053d153cc9af5f9a0d231d31a17647c6328765fa76b36599",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -729,13 +729,13 @@
     {
       "id": "Sn54",
       "kind": "solution",
-      "statement": "The workload tests exercise all 90 directed deployment pairs, check readback and UTF-8 byte spans, and test refusals for unpinned images, inline secrets, and imperative operations. The verification-cell fixture checks internal listeners, wave order, and a full Compose reconstruction from generated HCL.",
+      "statement": "The workload tests check field locations on both sides of each directed pair. Changing the config argument leaves the Kubernetes mount in mountPath. Repeated values stay with their service, ambiguous tokens have no span and a final digest digit changes the equality verdict.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/workload_spec.rs",
-        "sha256": "sha256:e77488e9f2f8b705d0c8130461315be11fb795715553c72df8f1b3a54962f12c",
+        "sha256": "sha256:fbd09c368a3acecf80433bb16ef4dcf441aac091016af7a19463550e841b8a61",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -760,7 +760,7 @@
       "id": "G27",
       "kind": "goal",
       "claim_kind": "design_goal",
-      "statement": "The CritX Foundation profiles and the narrower binder and ADD bundle readers check the selected record formats. The fixtures cover reversible exchanges, declared projections, policy derivation from requirements, plans, deployments and GSN cases, and edits that restore source bytes without exposing private preimages. The private opening must match the commitment.",
+      "statement": "The cited records support bounded admission, policy assessment and reversible edits within their declared profiles.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false
@@ -819,7 +819,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/cert.rs",
-        "sha256": "sha256:bb73502254e307d5acbe19371d7fca4a5603e641ca7b5b759cb94590c145c0bf",
+        "sha256": "sha256:ca7d72baeefa250106f91722985755bce47d2fd2f097a927174e6b0835b7ddf7",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -828,13 +828,13 @@
     {
       "id": "Sn60",
       "kind": "solution",
-      "statement": "The CLI interoperability tests exercise all four CritX CERT profiles, surgical policy edits, and fail-closed policy derivation over CLI commands, then evaluate generated deployment, requirement, and GSN policies with critx-cert assess when that executable is present.",
+      "statement": "The CLI tests check deployment pointers against the serialized workload. With critx-cert installed they assess generated requirement, GSN and deployment policies and verify that changing one protected deployment field fails exactly its criterion.",
       "status": "supported",
       "undeveloped": false,
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/cert.rs",
-        "sha256": "sha256:a38836c3be8108e524f7ace974614ba96847f5ae83c15e1b3417f8b9f47b09fb",
+        "sha256": "sha256:a3c2808450f7cf91ccc47cd1450a129196f18da98a0d30fd93198f08c3036016",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -984,11 +984,215 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/src/edit.rs",
-        "sha256": "sha256:0f4ec06ec65caecede0bd653c1773c581c283d56c0e1e405121379839362ea89",
+        "sha256": "sha256:60bc8dac00aeb23e8ce404f5c2aef75ce3a0341cb790b4d4c0ad1e827f84b075",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
       }
+    },
+    {
+      "id": "G28",
+      "kind": "goal",
+      "claim_kind": "design_goal",
+      "statement": "The tested routes and conversions meet their declared comparisons. Kani and CBMC mappings retain explicit check owners and distinguish assertions from cover and unwinding obligations.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false
+    },
+    {
+      "id": "G29",
+      "kind": "goal",
+      "claim_kind": "design_goal",
+      "statement": "The tested deployment routes preserve the selected values. Trace locations refer to the owning service and field. Equality uses full typed values. Only runs with the pinned validator bundle can support external acceptance of the tested Compose projections.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false
+    },
+    {
+      "id": "G30",
+      "kind": "goal",
+      "claim_kind": "design_goal",
+      "statement": "The tested table and stream readers enforce column and byte bounds. The accounting checks distinguish linked units from equal values and admit only ordered, in-range spans.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false
+    },
+    {
+      "id": "G31",
+      "kind": "goal",
+      "claim_kind": "design_goal",
+      "statement": "The Foundation, binder and ADD readers accept the selected records and reject conflicting references, mixed versions and unsupported authority claims.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false
+    },
+    {
+      "id": "G32",
+      "kind": "goal",
+      "claim_kind": "design_goal",
+      "statement": "The generated requirement, GSN and deployment policies apply to their bound inputs. Each deployment image criterion identifies its service by key, and a changed protected field fails its own criterion.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false
+    },
+    {
+      "id": "G33",
+      "kind": "goal",
+      "claim_kind": "design_goal",
+      "statement": "Private reversal restores the tested source bytes only with matching openings and disclosure. The public edit records withhold the selected private preimages.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false
+    },
+    {
+      "id": "Sn71",
+      "kind": "solution",
+      "statement": "CLI and MCP verification and reversal accept the original disclosure bytes. Both reject reordered keys, pretty printing and a missing disclosure with the same diagnostic.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-cli/tests/in_process/mcp.rs",
+        "sha256": "sha256:0a91f559f1df0a853e72a56b9dfcf216f0579ab174b8d544e4256f8692f4d061",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn72",
+      "kind": "solution",
+      "statement": "The mapper uses each check’s explicit owner before its enclosing harness. It rejects conflicting owner fields and consults ID and description patterns only when the class is absent.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/src/report_map/verification/model.rs",
+        "sha256": "sha256:ad6f4772557ac15211e179e7fe70102f2cb64fa3976dbea510a71504cff2df78",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn73",
+      "kind": "solution",
+      "statement": "The report fixtures check owner values and source ranges in top-level and nested collections. An assertion remains a property despite a cover or unwinding prefix. Conflicting owner fields fail admission.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/tests/report_map_verification.rs",
+        "sha256": "sha256:8626a7add7ea6b776b3874e86025c60174ea2c6f5348875e90ddaa81235baa40",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn74",
+      "kind": "solution",
+      "statement": "The trace selects a unique match within the native field and compares parsed values independently of clipped display text.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/src/workload_spec/trace.rs",
+        "sha256": "sha256:14175cbcea4360c3e5e928261c100d806086b66389fe5a0848f4286f78afa09a",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn75",
+      "kind": "solution",
+      "statement": "The location index groups native tokens by service and attribute using structured document paths, resource parser ranges and Quadlet sections.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/src/workload_spec/trace/locations.rs",
+        "sha256": "sha256:6eddb610c5f35733d717cf3fce7d43b2c9a1b122f60c43e36deb10ad2bf09476",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn76",
+      "kind": "solution",
+      "statement": "The workload serializer keys services by ID and emits read_only_rootfs for a read-only root. An array index or a read_only member would miss the intended value.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/src/workload_spec/profile.rs",
+        "sha256": "sha256:6a2c7f3455799d4d3d16ad317c5e3eecc002632e2044802624d0801ee86aee1a",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn77",
+      "kind": "solution",
+      "statement": "The acquisition-gate fixture assigns each verification to a named requirement. Exchanging two targets leaves the number of objectives and verification links unchanged.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "examples/transformations/inputs/requirements/projects/set-c/acquisition-gate.sysml",
+        "sha256": "sha256:ab88970278d043f96f9a46ee5443c98980804b5bfc626a6c8dbcd445e14de273",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "Sn78",
+      "kind": "solution",
+      "statement": "The generator builds RFC 6901 pointers from service keys and uses the serialized image, read_only_rootfs and port values for field comparisons.",
+      "status": "supported",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "evidence": {
+        "path": "crates/regen-formats/src/cert/policy_gen.rs",
+        "sha256": "sha256:b2e330ad4204569f0c8d40cee477c5b8040cceb16c3f4e232381bd1d144e8402",
+        "kind": "design",
+        "dimension": "evidence_linked",
+        "class": "design_record"
+      }
+    },
+    {
+      "id": "CG1",
+      "kind": "goal",
+      "claim_kind": "hypothesis",
+      "statement": "A mount target repeated in a command argument can give the mount a span inside that argument.",
+      "status": "challenged",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "defeated": true
+    },
+    {
+      "id": "CG2",
+      "kind": "goal",
+      "claim_kind": "hypothesis",
+      "statement": "Generated deployment criteria can point to array positions or field names absent from the keyed workload.",
+      "status": "challenged",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "defeated": true
+    },
+    {
+      "id": "CG3",
+      "kind": "goal",
+      "claim_kind": "hypothesis",
+      "statement": "The endpoint checks could accept exchanged targets with unchanged counts or miss a second link in one objective.",
+      "status": "challenged",
+      "undeveloped": false,
+      "uninstantiated": false,
+      "defeated": true
     }
   ],
   "links": [
@@ -1245,76 +1449,10 @@
       "to": "Sn55"
     },
     {
-      "id": "L-G26-Sn48",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn48"
-    },
-    {
-      "id": "L-G26-Sn49",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn49"
-    },
-    {
-      "id": "L-G26-Sn50",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn50"
-    },
-    {
-      "id": "L-G26-Sn51",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn51"
-    },
-    {
-      "id": "L-G26-Sn53",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn53"
-    },
-    {
-      "id": "L-G26-Sn54",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn54"
-    },
-    {
       "id": "L-S3-G27",
       "kind": "supported_by",
       "from": "S3",
       "to": "G27"
-    },
-    {
-      "id": "L-G27-Sn56",
-      "kind": "supported_by",
-      "from": "G27",
-      "to": "Sn56"
-    },
-    {
-      "id": "L-G27-Sn57",
-      "kind": "supported_by",
-      "from": "G27",
-      "to": "Sn57"
-    },
-    {
-      "id": "L-G27-Sn58",
-      "kind": "supported_by",
-      "from": "G27",
-      "to": "Sn58"
-    },
-    {
-      "id": "L-G27-Sn59",
-      "kind": "supported_by",
-      "from": "G27",
-      "to": "Sn59"
-    },
-    {
-      "id": "L-G27-Sn60",
-      "kind": "supported_by",
-      "from": "G27",
-      "to": "Sn60"
     },
     {
       "id": "L-G4-Sn61",
@@ -1329,52 +1467,250 @@
       "to": "Sn62"
     },
     {
-      "id": "L-G26-Sn63",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn63"
-    },
-    {
-      "id": "L-G26-Sn64",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn64"
-    },
-    {
-      "id": "L-G26-Sn65",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn65"
-    },
-    {
-      "id": "L-G26-Sn66",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn66"
-    },
-    {
-      "id": "L-G26-Sn67",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn67"
-    },
-    {
-      "id": "L-G26-Sn68",
-      "kind": "supported_by",
-      "from": "G26",
-      "to": "Sn68"
-    },
-    {
       "id": "L-G3-Sn69",
       "kind": "supported_by",
       "from": "G3",
       "to": "Sn69"
     },
     {
-      "id": "L-G27-Sn70",
+      "id": "L-G5-Sn51",
+      "kind": "supported_by",
+      "from": "G5",
+      "to": "Sn51"
+    },
+    {
+      "id": "L-G6-Sn71",
+      "kind": "supported_by",
+      "from": "G6",
+      "to": "Sn71"
+    },
+    {
+      "id": "L-G26-G28",
+      "kind": "supported_by",
+      "from": "G26",
+      "to": "G28"
+    },
+    {
+      "id": "L-G26-G29",
+      "kind": "supported_by",
+      "from": "G26",
+      "to": "G29"
+    },
+    {
+      "id": "L-G26-G30",
+      "kind": "supported_by",
+      "from": "G26",
+      "to": "G30"
+    },
+    {
+      "id": "L-G28-Sn48",
+      "kind": "supported_by",
+      "from": "G28",
+      "to": "Sn48"
+    },
+    {
+      "id": "L-G28-Sn53",
+      "kind": "supported_by",
+      "from": "G28",
+      "to": "Sn53"
+    },
+    {
+      "id": "L-G28-Sn63",
+      "kind": "supported_by",
+      "from": "G28",
+      "to": "Sn63"
+    },
+    {
+      "id": "L-G28-Sn72",
+      "kind": "supported_by",
+      "from": "G28",
+      "to": "Sn72"
+    },
+    {
+      "id": "L-G28-Sn73",
+      "kind": "supported_by",
+      "from": "G28",
+      "to": "Sn73"
+    },
+    {
+      "id": "L-G29-Sn49",
+      "kind": "supported_by",
+      "from": "G29",
+      "to": "Sn49"
+    },
+    {
+      "id": "L-G29-Sn50",
+      "kind": "supported_by",
+      "from": "G29",
+      "to": "Sn50"
+    },
+    {
+      "id": "L-G29-Sn54",
+      "kind": "supported_by",
+      "from": "G29",
+      "to": "Sn54"
+    },
+    {
+      "id": "L-G29-Sn74",
+      "kind": "supported_by",
+      "from": "G29",
+      "to": "Sn74"
+    },
+    {
+      "id": "L-G29-Sn75",
+      "kind": "supported_by",
+      "from": "G29",
+      "to": "Sn75"
+    },
+    {
+      "id": "L-G30-Sn64",
+      "kind": "supported_by",
+      "from": "G30",
+      "to": "Sn64"
+    },
+    {
+      "id": "L-G30-Sn65",
+      "kind": "supported_by",
+      "from": "G30",
+      "to": "Sn65"
+    },
+    {
+      "id": "L-G30-Sn66",
+      "kind": "supported_by",
+      "from": "G30",
+      "to": "Sn66"
+    },
+    {
+      "id": "L-G30-Sn67",
+      "kind": "supported_by",
+      "from": "G30",
+      "to": "Sn67"
+    },
+    {
+      "id": "L-G30-Sn68",
+      "kind": "supported_by",
+      "from": "G30",
+      "to": "Sn68"
+    },
+    {
+      "id": "L-G27-G31",
       "kind": "supported_by",
       "from": "G27",
+      "to": "G31"
+    },
+    {
+      "id": "L-G27-G32",
+      "kind": "supported_by",
+      "from": "G27",
+      "to": "G32"
+    },
+    {
+      "id": "L-G27-G33",
+      "kind": "supported_by",
+      "from": "G27",
+      "to": "G33"
+    },
+    {
+      "id": "L-G31-Sn56",
+      "kind": "supported_by",
+      "from": "G31",
+      "to": "Sn56"
+    },
+    {
+      "id": "L-G31-Sn57",
+      "kind": "supported_by",
+      "from": "G31",
+      "to": "Sn57"
+    },
+    {
+      "id": "L-G32-Sn59",
+      "kind": "supported_by",
+      "from": "G32",
+      "to": "Sn59"
+    },
+    {
+      "id": "L-G32-Sn60",
+      "kind": "supported_by",
+      "from": "G32",
+      "to": "Sn60"
+    },
+    {
+      "id": "L-G32-Sn78",
+      "kind": "supported_by",
+      "from": "G32",
+      "to": "Sn78"
+    },
+    {
+      "id": "L-G33-Sn58",
+      "kind": "supported_by",
+      "from": "G33",
+      "to": "Sn58"
+    },
+    {
+      "id": "L-G33-Sn70",
+      "kind": "supported_by",
+      "from": "G33",
       "to": "Sn70"
+    },
+    {
+      "id": "L-G33-Sn71",
+      "kind": "supported_by",
+      "from": "G33",
+      "to": "Sn71"
+    },
+    {
+      "id": "L-CG1-Sn49",
+      "kind": "supported_by",
+      "from": "CG1",
+      "to": "Sn49"
+    },
+    {
+      "id": "L-CG1-G29",
+      "kind": "challenges",
+      "from": "CG1",
+      "to": "G29"
+    },
+    {
+      "id": "L-Sn54-CG1",
+      "kind": "challenges",
+      "from": "Sn54",
+      "to": "CG1"
+    },
+    {
+      "id": "L-CG2-Sn76",
+      "kind": "supported_by",
+      "from": "CG2",
+      "to": "Sn76"
+    },
+    {
+      "id": "L-CG2-G32",
+      "kind": "challenges",
+      "from": "CG2",
+      "to": "G32"
+    },
+    {
+      "id": "L-Sn60-CG2",
+      "kind": "challenges",
+      "from": "Sn60",
+      "to": "CG2"
+    },
+    {
+      "id": "L-CG3-Sn77",
+      "kind": "supported_by",
+      "from": "CG3",
+      "to": "Sn77"
+    },
+    {
+      "id": "L-CG3-G3",
+      "kind": "challenges",
+      "from": "CG3",
+      "to": "G3"
+    },
+    {
+      "id": "L-Sn8-CG3",
+      "kind": "challenges",
+      "from": "Sn8",
+      "to": "CG3"
     }
   ],
   "authority_boundary": {
