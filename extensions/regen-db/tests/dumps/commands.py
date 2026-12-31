@@ -137,6 +137,9 @@ def run(root, binary, case):
         assert row['id";'] == '9007199254740992' and row['t'] == "single' quote; --", row
         assert row.get('raw', row.get('b')) == 'AP8=', row
         if source == 'sql-pg':
+            mapped = {rule['from']: rule['to'] for rule in table}
+            assert all(mapped[t] == 'INTEGER' for t in ('int2', 'int4', 'int8')), mapped
+            assert mapped['bool'] == 'INT', mapped
             assert row['b'] == 1 and row['n'] == '12.340' and row['stamp'] == '2001-02-03T04:05:06.000000Z' and json.loads(row['j']) == {'k':1}, row
         convert('json', target, 'plain/result.json', 'back', *ROWS_BACK)
         assert (root/'cross/result.sql').read_bytes() == (root/'back/result.sql').read_bytes()
@@ -230,7 +233,7 @@ def clauses_keys_and_names(root, convert, binary):
                 'CONSTRAINT "child_pkey" PRIMARY KEY ("id")', 'CONSTRAINT "pair_pkey" PRIMARY KEY ("a", "b")',
                 'CONSTRAINT "child_parent_fkey" FOREIGN KEY ("parent_id") REFERENCES "parent" ("id")',
                 'CONSTRAINT "child_pair_fkey" FOREIGN KEY ("pa", "pb") REFERENCES "pair" ("a", "b")',
-                'CREATE TABLE "parent" ("id" "INT" NOT NULL']:
+                'CREATE TABLE "parent" ("id" "INTEGER" NOT NULL']:
         assert key in written, (key, written)
     with closing(sqlite3.connect(":memory:")) as db:
         db.execute("PRAGMA foreign_keys = ON")
@@ -238,6 +241,8 @@ def clauses_keys_and_names(root, convert, binary):
         db.executescript(written)
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT id FROM child ORDER BY id").fetchall() == [(10,), (11,)]
+        db.execute("INSERT INTO parent(code) VALUES ('three')")
+        assert db.execute("SELECT id FROM parent WHERE code = 'three'").fetchall() == [(3,)]
     convert('sql-sqlite', 'sql-pg', 'late-sqlite/result.sql', 'late-pg')
     written = (root/'late-pg/result.sql').read_text()
     for key in ['"parent_pkey" PRIMARY KEY ("id")', '"parent_code_key" UNIQUE ("code")', '"child_pkey" PRIMARY KEY ("id")',
@@ -1100,7 +1105,7 @@ def canonical_json(text):
 
 
 # What each PostgreSQL type becomes in SQLite, pinned here rather than read from the result.
-PG_TO_SQLITE_TYPE = {'int2': 'INT', 'int4': 'INT', 'int8': 'INT', 'bool': 'INT', 'float4': 'REAL',
+PG_TO_SQLITE_TYPE = {'int2': 'INTEGER', 'int4': 'INTEGER', 'int8': 'INTEGER', 'bool': 'INT', 'float4': 'REAL',
                      'float8': 'REAL', 'bytea': 'BLOB'}
 
 

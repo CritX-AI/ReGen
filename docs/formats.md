@@ -300,7 +300,7 @@ Every column needs a destination type, even in an empty table. `regen rules --fr
 
 | From `sql-pg` | To `sql-sqlite` | Rule and loss |
 | --- | --- | --- |
-| `smallint`, `integer`, `bigint` | `INT` | Width widens to 64 bits |
+| `smallint`, `integer`, `bigint` | `INTEGER` | SQLite stores 64-bit integers and generates a key when an insert omits a single-column integer primary key |
 | `text`, `varchar(n)` | `TEXT` | The length is not carried |
 | `numeric`, `numeric(p,s)` | `TEXT` | Positional text with its stored scale; `NaN` and the infinities by name; the type's precision and scale are not carried |
 | `real`, `double precision` | `REAL` | The same value, `real` widened exactly; the infinities are written as SQLite's overflow literals. `NaN` (SQLite stores it as NULL) and negative zero (SQLite stores it as zero) refuse |

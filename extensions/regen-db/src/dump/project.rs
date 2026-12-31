@@ -19,9 +19,9 @@ macro_rules! rules {
     };
 }
 pub const PG_TO_SQLITE: &[Rule] = rules! {
-    "int2-to-int": "int2" => "INT", "Integer width widens to 64 bits";
-    "int4-to-int": "int4" => "INT", "Integer width widens to 64 bits";
-    "int8-to-int": "int8" => "INT", "None in the common projection";
+    "int2-to-int": "int2" => "INTEGER", "Widens to 64 bits. A single-column primary key aliases the SQLite rowid";
+    "int4-to-int": "int4" => "INTEGER", "Widens to 64 bits. A single-column primary key aliases the SQLite rowid";
+    "int8-to-int": "int8" => "INTEGER", "A single-column primary key aliases the SQLite rowid";
     "text-to-text": "text" => "TEXT", "None in the common projection";
     "varchar-to-text": "varchar" => "TEXT", "Length constraint not carried";
     "bytea-to-blob": "bytea" => "BLOB", "None in the common projection";
@@ -789,7 +789,7 @@ mod tests {
         assert_eq!(forward.get("int8-to-int"), Some(&0));
         let (pg, reverse, omitted) = project(&sqlite, Engine::Postgres, &b)?;
         assert_eq!(omitted.get("strict_table"), Some(&2));
-        assert_eq!(reverse.get("int-to-int8"), Some(&0));
+        assert_eq!(reverse.get("integer-to-int8"), Some(&0));
         assert_eq!(super::super::write(Engine::Postgres, &pg, &b)?, expected);
         Ok(())
     }
