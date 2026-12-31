@@ -641,7 +641,7 @@ fn ad01_values_and_no_recompile_replacement() {
             .generation
             .get("result")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         input
@@ -684,7 +684,7 @@ fn ad01_values_and_no_recompile_replacement() {
             .generation
             .get("result")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         input
@@ -1027,7 +1027,7 @@ fn ad09_offline_supplied_schema_unicode_crlf() {
             .generation
             .get("result")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         raw
@@ -1068,7 +1068,7 @@ fn ad10_raw_split_frames_batched_credit_and_minima() {
                 .generation
                 .get("result")
                 .unwrap()
-                .read_bytes(16_777_216, &regen_core::NeverCancel)
+                .read_bytes(16_777_216, &NeverCancel)
                 .unwrap()
                 .as_ref(),
             b"\x00\xff\x0a\x22\x5c"
@@ -1082,7 +1082,7 @@ fn ad10_raw_split_frames_batched_credit_and_minima() {
             .generation
             .get("result")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .is_empty()
     );
@@ -1092,7 +1092,7 @@ fn ad10_raw_split_frames_batched_credit_and_minima() {
             .generation
             .get("result")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         b"\x00\xff\x0a\x22\x5c"
@@ -1107,7 +1107,7 @@ fn ad10_raw_split_frames_batched_credit_and_minima() {
             .generation
             .get("result")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         b"\x00\xff\x0a\x22\x5c"
@@ -1169,7 +1169,7 @@ fn ad11_each_changed_closure_member_requires_renewal() {
                 .generation
                 .get("result")
                 .unwrap()
-                .read_bytes(16_777_216, &regen_core::NeverCancel)
+                .read_bytes(16_777_216, &NeverCancel)
                 .unwrap()
                 .as_ref(),
             b"\x00\xff\x0a\x22\x5c"
@@ -1214,7 +1214,7 @@ fn regression_provenance_relational_admission() {
             .generation
             .get("result")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         b"\x00\xff\x0a\x22\x5c"
@@ -1224,7 +1224,7 @@ fn regression_provenance_relational_admission() {
             .generation
             .get("provenance")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
     )
@@ -1274,7 +1274,7 @@ fn regression_stderr_is_bounded_untrusted_lossy_data() {
             .generation
             .get("result")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         b"\x00\xff\x0a\x22\x5c"

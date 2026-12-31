@@ -386,6 +386,14 @@ pub struct JpegEncoder<W> {
     exif: Vec<u8>,
 }
 
+impl<W> core::fmt::Debug for JpegEncoder<W> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("JpegEncoder")
+            .field("components", &self.components.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<W: Write> JpegEncoder<W> {
     /// Create a new encoder that writes its output to ```w```
     pub fn new(w: W) -> JpegEncoder<W> {

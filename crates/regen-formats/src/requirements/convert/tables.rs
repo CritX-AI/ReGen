@@ -23,6 +23,7 @@ fn profile(id: &str) -> Profile {
     [
         Profile::Json,
         Profile::Csv,
+        Profile::Tsv,
         Profile::Jsonl,
         Profile::Toml,
         Profile::Reqif,
@@ -96,7 +97,7 @@ macro_rules! twin {
 pub(super) fn all() -> &'static [&'static Adapter] {
     static ALL: OnceLock<Vec<&'static Adapter>> = OnceLock::new();
     ALL.get_or_init(|| {
-        #[allow(unused_mut)]
+        #[cfg_attr(not(any(feature="sysml-json", all(feature="reqif",feature="rst"),all(feature="reqif",feature="sysml"),all(feature="rst",feature="sysml"))),expect(unused_mut, reason="J-INTERFACE: a build with no matching conversion has no enabled table to append"))]
         let mut all: Vec<&'static Adapter> = Vec::new();
         #[cfg(all(feature = "reqif", feature = "rst"))]
         all.extend([twin!("reqif-to-rst-needs"), twin!("rst-needs-to-reqif")]);
@@ -126,7 +127,7 @@ pub(super) fn all() -> &'static [&'static Adapter] {
             twin!("requirements-to-json-records"),
         ]);
         #[cfg(feature = "csv")]
-        all.push(twin!("csv-table-to-requirements"));
+        all.extend([twin!("csv-table-to-requirements"), twin!("tsv-table-to-requirements")]);
         #[cfg(feature = "jsonl")]
         all.push(twin!("jsonl-table-to-requirements"));
         all

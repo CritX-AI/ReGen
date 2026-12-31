@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Coverage explorer: a transformation chain as stacked layers, one per artifact,
+//! Coverage explorer: a transformation graph, one per artifact,
 //! with every element traced across the space between them.
 //!
 //! The browser component draws and highlights one closed model, the
@@ -13,7 +13,7 @@
 //! and nothing can be traced. Every count comes from a record; the one sum made
 //! here is the count of a closed row that stands for several listed ends.
 use super::icons;
-use regen_core::{Error, Result};
+use regen_core::{Error, NeverCancel, Result, contracts::Limits};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -113,6 +113,13 @@ pub struct Holds {
     pub total: u64,
     pub listed: u64,
 }
+/// Half-open UTF-8 byte range, where the trace records one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Span {
+    pub start: u64,
+    pub end: u64,
+}
 /// One listed element of an artifact, or `count` elements or units the trace
 /// names only together. `within` names the cell that contains it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -127,6 +134,8 @@ pub struct Cell {
     pub address: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<Span>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -465,7 +474,7 @@ impl Scene {
                 || !text(&layer.label, 120)
                 || !loose(&layer.unit, 40)
                 || layer.rank > 31
-                || layer.lane.abs() > 15
+                || layer.lane.unsigned_abs() > 15
                 || layer.cells.len() > 8192
                 || (!self.tracing && !layer.cells.is_empty())
             {
@@ -493,6 +502,11 @@ impl Scene {
                     ));
                 }
                 // A container is declared before what it contains, in the same layer.
+                if cell.span.is_some_and(|span| {
+                    span.start > span.end || layer.bytes.is_some_and(|size| span.end > size)
+                }) {
+                    return Err(refuse("an element span must lie within its artifact"));
+                }
                 if cell.within.as_deref().is_some_and(|outer| {
                     !layer.cells[..place].iter().any(|other| other.id == outer)
                 }) {
@@ -715,7 +729,7 @@ impl Scene {
                         continue;
                     };
                     let place = format!(
-                        "<td>{}</td><td>{}{}</td>",
+                        "<td>{}</td><td>{}{}{}</td>",
                         esc(&layer.label),
                         esc(cell
                             .address
@@ -726,7 +740,11 @@ impl Scene {
                             String::new()
                         } else {
                             format!(" ({})", esc(&cell.kind))
-                        }
+                        },
+                        cell.span.map_or_else(String::new, |s| format!(
+                            " (bytes {}..{})",
+                            s.start, s.end
+                        ))
                     );
                     let mut left = false;
                     for step in &self.steps {
@@ -934,6 +952,8 @@ struct TraceLayer {
 struct TraceArtifact {
     media_type: String,
     bytes: u64,
+    #[serde(default)]
+    sha256: String,
 }
 #[derive(Deserialize)]
 struct TraceCount {
@@ -953,6 +973,8 @@ struct TraceGroup {
 }
 #[derive(Deserialize)]
 struct TraceElement {
+    #[serde(default)]
+    span: Option<Span>,
     address: String,
     kind: String,
     label: String,
@@ -1270,11 +1292,36 @@ fn above(taken: &mut BTreeSet<(u32, i32)>, rank: u32) -> (u32, i32) {
 
 /// The scene of the records a showcase names under `explore`: a trace with or
 /// without metrics, or metrics alone. `None` where it names neither.
+/// Each record admits up to 4 MiB, 64 levels of nesting and 1,000,000 JSON values.
 pub fn from_records(
     trace: Option<&[u8]>,
     metrics: Option<&[u8]>,
     checks: &[Check],
 ) -> Result<Option<Scene>> {
+    from_records_with_html(trace, metrics, checks, &BTreeMap::new())
+}
+
+// The trace has room for 48 characters. When the showcase also retains the
+// matching HTML, show complete short blocks using their recorded byte ranges.
+fn block_text<'a>(element: &TraceElement, html: Option<&'a str>) -> Option<&'a str> {
+    let prefix = element.text.as_deref()?.strip_suffix('…')?;
+    let span = element.span?;
+    let block = html?.get(usize::try_from(span.start).ok()?..usize::try_from(span.end).ok()?)?;
+    (block.len() <= 800 && block.starts_with(prefix) && loose(block, 200)).then_some(block)
+}
+
+pub(super) fn from_records_with_html(
+    trace: Option<&[u8]>,
+    metrics: Option<&[u8]>,
+    checks: &[Check],
+    html: &BTreeMap<&str, &str>,
+) -> Result<Option<Scene>> {
+    // Check both records, including fields serde will skip, before allocating either model.
+    let mut limits = Limits::bounded();
+    limits.input_resource_bytes = super::diagram::transformation::input_maximum(&limits);
+    for bytes in [trace, metrics].into_iter().flatten() {
+        regen_formats::json::check(bytes, &limits, &NeverCancel)?;
+    }
     let bad = |error: serde_json::Error| refuse(error.to_string());
     let (mut title, mut records, mut headlines, mut whole) =
         (String::new(), Vec::new(), BTreeMap::new(), Vec::new());
@@ -1512,6 +1559,7 @@ pub fn from_records(
     };
     let mut layers = Vec::with_capacity(trace.layers.len());
     for layer in &trace.layers {
+        let document = html.get(layer.artifact.sha256.as_str()).copied();
         let (place, rank, lane) = if layer.role == "side_input" {
             let (rank, lane) = above(&mut taken, layer.rank);
             (Place::Support, rank, lane)
@@ -1562,6 +1610,7 @@ pub fn from_records(
                     count: found.elements,
                     address: None,
                     text: None,
+                    span: None,
                     within: match found.parent {
                         Some(parent) => Some(whole_of(layer, parent)?),
                         None => None,
@@ -1584,7 +1633,10 @@ pub fn from_records(
                 kind: element.kind.clone(),
                 count: 1,
                 address: Some(element.address.clone()).filter(|address| !address.is_empty()),
-                text: element.text.clone(),
+                text: block_text(element, document)
+                    .or(element.text.as_deref())
+                    .map(str::to_owned),
+                span: element.span,
                 within: match element.group {
                     Some(group) => Some(whole_of(layer, group)?),
                     None => None,
@@ -1735,10 +1787,12 @@ pub fn from_records(
                         count: members
                             .iter()
                             .map(|&index| terminals[index].count)
-                            .sum::<u64>()
+                            .try_fold(0u64, u64::checked_add)
+                            .ok_or_else(|| refuse("terminal unit counts exceed u64"))?
                             .max(1),
                         address: None,
                         text: None,
+                        span: None,
                         within: None,
                         holds: None,
                     });
@@ -1755,6 +1809,7 @@ pub fn from_records(
                         count: terminals[index].count.max(1),
                         address: None,
                         text: None,
+                        span: None,
                         within: outer.clone(),
                         holds: None,
                     });

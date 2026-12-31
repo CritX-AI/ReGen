@@ -189,6 +189,26 @@ class Plan(unittest.TestCase):
             with patch.object(release, 'LIMIT', limit), self.assertRaisesRegex(ValueError, reason):
                 release.inspect_archive(crate, archive, self.tmp)
 
+    def test_packaged_interop_table_requires_its_own_grant(self):
+        root = release.ROOT / 'crates/regen-formats'
+        crate = release.Crate('regen-formats', '2.2.0', root, ['contracts', 'NOTICE'], False, set())
+        table = 'contracts/foundation-shapes.json'
+        originals = {name: (root / name).read_bytes() for name in (table, 'NOTICE')}
+        archive = self.tmp / 'formats.crate'
+        for changed in [None, table, 'NOTICE']:
+            with tarfile.open(archive, 'w:gz') as out:
+                for name, body in originals.items():
+                    if changed == name:
+                        body = body.replace(b'"records"', b'"changed"') if name == table else b'Apache-2.0'
+                    entry = tarfile.TarInfo(f'{crate.label}/{name}')
+                    entry.size = len(body)
+                    out.addfile(entry, io.BytesIO(body))
+            if changed is None:
+                release.inspect_archive(crate, archive, self.tmp / 'admitted')
+            else:
+                with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, 'grant notice'):
+                    release.inspect_archive(crate, archive, self.tmp / 'refused')
+
     def test_the_overlay_holds_crates_io_lines_verbatim_and_sealed_crates_in_index_form(self):
         import release_seal
         sha = support.sha256(b'bytes')
@@ -232,7 +252,7 @@ class Sealing(unittest.TestCase):
         signed = packages / 'owner-return.xpi'
         for path in (unsigned, signed):
             with zipfile.ZipFile(path, 'w') as bundle:
-                bundle.writestr('manifest.json', b'{"version":"2.1.3"}')
+                bundle.writestr('manifest.json', b'{"version":"2.2.0"}')
                 if path == signed:
                     bundle.writestr('META-INF/signature', b'return')
         self.enterContext(patch.object(editor_assets, 'build', return_value=packages))
@@ -299,8 +319,8 @@ class Sealing(unittest.TestCase):
                     host.assert_called_with(target)
             inventory = inv.load_sealed(directory / 'sealed', None)
             self.assertEqual(inventory.commit, fixture.commit)
-            expected = [*sorted(support.ARCHIVES), 'critx.regen-2.1.3.vsix', 'regen-dev-inspector-chromium-2.1.3.zip',
-                        'regen-dev-inspector-firefox-2.1.3.xpi', 'SHA256SUMS']
+            expected = [*sorted(support.ARCHIVES), 'critx.regen-2.2.0.vsix', 'regen-dev-inspector-chromium-2.2.0.zip',
+                        'regen-dev-inspector-firefox-2.2.0.xpi', 'SHA256SUMS']
             self.assertEqual([c.id for c in inventory.children if c.kind == 'release-asset'],
                              [f'asset:{name}' for name in expected])
             self.assertEqual((directory / 'sealed' / editor_assets.XPI).read_bytes(), signed.read_bytes())

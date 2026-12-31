@@ -5,10 +5,11 @@ import assert from 'node:assert/strict';
 // Measure the guide itself: several pages use a narrower figure column than the landing page.
 export async function guideBars(page, guide, record = () => {}) {
   const pages = JSON.parse(readFileSync(new URL('../../../docs/agents/index/agent-index.json', import.meta.url))).pages;
-  const selectors = '.rgv-tools,.rgd-location,.rgd-role-key,.rge-scene-bar,.rgx-bar,.rgx-strip,.rgx-overview-answer,.rgx-crumbs,.rgx-location,.rgx-footer,.rgx-steps-bar,.rgx-key,.rgs-over-bar,.rgs-crumbs ol,.rgs-sheet-bar,.rgs-level-bar,.rgs-legend,.rgs-result,.rgs-switch,.page-tools,.feature-tools,.code-tools';
+  const selectors = '.rgv-tools,.rgd-location,.rgd-role-key,.rge-scene-bar,.rgx-bar,.rgx-tools,.rgx-bar [role=tablist],.rgs-over-bar,.rgs-crumbs ol,.rgs-sheet-bar,.rgs-level-bar,.rgs-legend,.rgs-result,.rgs-switch,.page-tools,.feature-tools,.code-tools';
   const failures = [];
   for (const route of ['index.html', ...pages.map(p => p.route)]) {
-    await page.goto(new URL(route, guide).href);
+    // The layout catalog mounts 24 independent diagrams before load.
+    await page.goto(new URL(route, guide).href, {timeout:120000});
     await page.evaluate(() => document.fonts.ready);
     for (const [width,height] of [[1280,720],[1440,900],[1920,1080],[390,844]]) {
       await page.setViewportSize({width,height});
@@ -66,8 +67,7 @@ export async function guideBars(page, guide, record = () => {}) {
       },selectors);
       for (const b of bars) {
         const row = {route,width,height,...b}; record(row);
-        // The footer contains two independent bars: step filters and the outcome key.
-        if (width >= 1280 && (b.content > b.box || (b.lines > 1 && b.bar !== 'rgx-footer'))) failures.push(row);
+        if (width >= 1280 && (b.content > b.box || b.lines > 1)) failures.push(row);
       }
     }
   }

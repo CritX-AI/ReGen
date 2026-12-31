@@ -163,4 +163,4 @@ inventories under source reordering and cancellation during closure collection.
 
 **Check it.** Open the installed `graph/index.html` and `graph/filtered.html`: keyboard-only links/disclosures and skip link; selected/full filter navigation; exact A/B occurrences and boundary counts; failed/unknown evidence; 320px layout and zoom; offline/no-JS navigation; print preview with all disclosure contents. The HTML ledger is complete without SVG, script or network resources. The SVG is hidden at narrow widths and in print, not substituted for the ledger. Labels and arbitrary URI-like strings are escaped inert text; only renderer-owned relative/fragment links are active. No evidence URI is executed, fetched or turned into an editor command.
 
-Retain per-build source, artifact, target and observed consumer results separately. Domain Acceptance and external action authority remain outside this component.
+Retain per-build source, artifact, target and observed consumer results separately. Domain acceptance and external action authority remain outside this component.

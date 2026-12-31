@@ -173,6 +173,8 @@ pub(super) fn cases<'a>(
                     if match attr.name {
                         "status" => attr.value != "run",
                         "result" => attr.value != "completed",
+                        "disabled" | "skipped" => !matches!(attr.value.as_ref(), "false" | "0"),
+                        "executed" | "enabled" => !matches!(attr.value.as_ref(), "true" | "1"),
                         _ => false,
                     } {
                         ambiguous = Some(attr.span.start);

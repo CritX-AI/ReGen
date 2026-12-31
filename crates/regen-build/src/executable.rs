@@ -501,6 +501,13 @@ pub struct ExecutableProvider<'a> {
     observation: RefCell<Option<ProcessObservation>>,
     transport_observation: RefCell<Option<TransportObservation>>,
 }
+impl std::fmt::Debug for ExecutableProvider<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExecutableProvider")
+            .field("adapter", &self.descriptor.id)
+            .finish_non_exhaustive()
+    }
+}
 impl<'a> ExecutableProvider<'a> {
     pub fn new(
         descriptor: &'a AdapterDescriptor<'a>,
@@ -770,6 +777,15 @@ pub struct CatalogEntry {
     pub publisher: String,
     pub signature: String,
     pub qualification: String,
+}
+impl std::fmt::Debug for CatalogEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CatalogEntry")
+            .field("adapter_id", &self.adapter_id)
+            .field("descriptor_sha256", &self.descriptor_sha256)
+            .field("package_sha256", &self.package_sha256)
+            .finish_non_exhaustive()
+    }
 }
 pub fn catalog(bytes: &[u8], limits: &Limits) -> Result<Vec<CatalogEntry>> {
     let v = parse(bytes, limits)?;

@@ -1598,7 +1598,7 @@ where
 
 /// Inputs to [`ImageBuffer::copy_from_color_space`].
 #[non_exhaustive]
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct ConvertColorOptions {
     /// A pre-calculated transform. This is only used when the actual colors of the input and
     /// output image match the color spaces with which the was constructed.

@@ -25,11 +25,12 @@ class RecordGuideCasesTests(unittest.TestCase):
                 'regen_version': '2.1.0',
                 'executable_sha256': '0' * 64,
                 'cases': {name: {} for name in (
-                    'transformations/inputs/requirements/projects/satellite',
-                    'transformations/inputs/requirements/projects/medical',
+                    'transformations/inputs/requirements/projects/set-d',
+                    'transformations/inputs/requirements/projects/set-c',
                     'transformations/showcases/csv',
                     'transformations/showcases/xml',
                     'transformations/showcases/html',
+                    'documentation/showcase/value-trace',
                     'specification',
                     'report-mapping',
                 )},
@@ -39,6 +40,8 @@ class RecordGuideCasesTests(unittest.TestCase):
                 'record': 'examples/documentation/showcase/document-engine.json',
                 'bytes': 123,
                 'sha256': '1' * 64,
+                'deployment': {'record': 'examples/documentation/showcase/deployment-review.json',
+                               'bytes': 456, 'sha256': '2' * 64},
             }
             with mock.patch.object(record_guide_cases, 'record', return_value=expected_projects) as mock_projects, \
                     mock.patch.object(

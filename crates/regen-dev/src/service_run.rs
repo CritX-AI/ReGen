@@ -15,6 +15,13 @@ pub struct Development<'a> {
     pub output: &'a Path,
     pub interval: Duration,
 }
+impl std::fmt::Debug for Development<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Development")
+            .field("interval", &self.interval)
+            .finish_non_exhaustive()
+    }
+}
 
 fn readiness_error(error: impl std::fmt::Display) -> Error {
     Error::new(

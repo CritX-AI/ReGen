@@ -11,7 +11,7 @@ use std::{collections::BTreeSet, sync::Arc};
 pub use crate::binding::RelationStorage;
 
 /// Host-selected validation provenance; provider phases cannot relabel inputs.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ValidationFailure {
     pub stage: String,
@@ -410,7 +410,7 @@ impl UnitStorage {
     /// owning copy of every occurrence/path during contextual native checking.
     pub(crate) fn matches_json(&self, value: &serde_json::Value) -> bool {
         let universe: std::result::Result<Universe, _> =
-            serde::Deserialize::deserialize(&value["universe"]);
+            Deserialize::deserialize(&value["universe"]);
         value.get("id").and_then(|v| v.as_str()) == Some(self.id.as_str())
             && universe.ok() == Some(self.universe)
             && value.get("universe_version").and_then(|v| v.as_str())
@@ -442,12 +442,27 @@ pub struct DispositionStorage {
     pub policy: Option<BindingStorage>,
     pub reason: String,
 }
+impl std::fmt::Debug for DispositionStorage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DispositionStorage")
+            .field("disposition", &self.disposition)
+            .field("outputs", &self.outputs.len())
+            .finish_non_exhaustive()
+    }
+}
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SelectorStorage {
     pub span: SpanStorage,
     #[serde(deserialize_with = "regen_core::required_nullable")]
     pub json_pointer: Option<String>,
+}
+impl std::fmt::Debug for SelectorStorage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SelectorStorage")
+            .field("span", &self.span)
+            .finish_non_exhaustive()
+    }
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -460,13 +475,22 @@ pub struct DisclosureStorage {
     pub extent: DisclosureExtent,
     pub required_for_inverse: bool,
 }
-#[derive(Serialize, Deserialize)]
+impl std::fmt::Debug for DisclosureStorage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DisclosureStorage")
+            .field("kind", &self.kind)
+            .field("extent", &self.extent)
+            .field("required_for_inverse", &self.required_for_inverse)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EntryStorage {
     pub artifact: ArtifactStorage,
     pub kind: OutputEntryKind,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InventoryStorage {
     pub format: String,
@@ -487,6 +511,15 @@ pub struct DimensionStorage {
     pub comparison_artifacts: Vec<ArtifactStorage>,
     #[serde(deserialize_with = "regen_core::required_nullable")]
     pub expected_relation: Option<RelationStorage>,
+}
+impl std::fmt::Debug for DimensionStorage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DimensionStorage")
+            .field("dimension", &self.dimension)
+            .field("verdict", &self.verdict)
+            .field("evidence", &self.evidence.len())
+            .finish_non_exhaustive()
+    }
 }
 impl DimensionStorage {
     pub fn new(
@@ -514,7 +547,7 @@ impl DimensionStorage {
         Ok(self)
     }
 }
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct MeasurementStorage {
     pub artifact: ArtifactStorage,
     pub universe: Universe,
@@ -561,7 +594,7 @@ pub(crate) struct CompareConfig {
     pub format: String,
     pub policy: crate::binding::EquivalenceStorage,
     #[serde(deserialize_with = "regen_core::required_nullable")]
-    pub expected_relation: Option<crate::binding::RelationStorage>,
+    pub expected_relation: Option<RelationStorage>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]

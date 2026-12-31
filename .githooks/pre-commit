@@ -1,5 +1,8 @@
 #!/bin/sh
 set -eu
-[ "$(git symbolic-ref --quiet --short HEAD || :)" = main ] || exit 0
+[ "$(git symbolic-ref --quiet --short HEAD || :)" = main ] || [ "${CRITX_PRE_COMMIT:-0}" = 1 ] || exit 0
 git diff --cached --check
 if [ -f Cargo.toml ]; then cargo fmt --all -- --check; fi
+if [ "${CRITX_SKIP_CERT_HOOK:-0}" != 1 ] && [ -f assurance-case.json ] && [ -f ci/cert_gate.py ] && command -v critx-cert >/dev/null 2>&1; then
+  python3 -B ci/cert_gate.py case --repo .
+fi

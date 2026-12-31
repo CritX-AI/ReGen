@@ -188,9 +188,9 @@ fn undeclared(mode: &str, source: Profile, target: Profile) -> Error {
     )
 }
 /// One conversion between two of the formats: the source's view, turned into the target's, written by the target.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "the independent inputs of one conversion, as in convert/source.rs"
+    reason = "J-INTERFACE: the independent inputs of one conversion, as in convert/source.rs"
 )]
 fn pair(
     mode: &str,
@@ -423,6 +423,8 @@ pub(crate) fn table_source(mode: &str) -> Option<Profile> {
         "json-table-to-requirements" => Some(Profile::Json),
         #[cfg(feature = "csv")]
         "csv-table-to-requirements" => Some(Profile::Csv),
+        #[cfg(feature = "csv")]
+        "tsv-table-to-requirements" => Some(Profile::Tsv),
         #[cfg(feature = "jsonl")]
         "jsonl-table-to-requirements" => Some(Profile::Jsonl),
         _ => None,
@@ -454,6 +456,10 @@ fn table_rule(mode: &str, rule: super::loss::By) -> super::loss::By {
         ("csv-table-to-requirements", ("json/string-key", why)) => ("csv/name", why),
         ("csv-table-to-requirements", ("json/object", why)) => ("csv/record", why),
         ("csv-table-to-requirements", ("json/array", why)) => ("csv/table", why),
+        ("tsv-table-to-requirements", ("json/string", why)) => ("tsv/field", why),
+        ("tsv-table-to-requirements", ("json/string-key", why)) => ("tsv/name", why),
+        ("tsv-table-to-requirements", ("json/object", why)) => ("tsv/record", why),
+        ("tsv-table-to-requirements", ("json/array", why)) => ("tsv/table", why),
         _ => rule,
     }
 }

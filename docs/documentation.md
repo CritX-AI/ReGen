@@ -76,7 +76,7 @@ Run `regen run --root my-docs` to replace the dedicated `public/` directory with
 
 To use a [component library](agents/component-libraries.md) for the HTML pages, add `"libraries":{"ui":null}` and `"shell":"ui"` to a `regen.project/2` manifest. From the project root, run `regen run --library ui=../my-theme`. The project template still renders the text edition.
 
-For a chapter that exceeds the Markdown source limit, raise `limits.markdown_bytes` or run `regen run --limit markdown_bytes=8388608`. Normalized pages and attachments have [separate limits](agents/component-libraries.md#set-rendering-limits).
+For a chapter that exceeds the Markdown source limit, raise `limits.markdown_bytes` or run `regen run --limit markdown_bytes=33554432` to admit up to 32 MiB. Normalized pages and attachments have [separate limits](agents/component-libraries.md#set-rendering-limits).
 
 ## Write pages
 
@@ -93,11 +93,23 @@ Use Markdown with tables, ~~strikethrough~~ and task lists:
 
 From `README.md`, link to `[the guide](docs/guide.md)`. ReGen rewrites links to selected pages and checks targets and `#heading` fragments. If a link points to any other local file, including unselected Markdown, ReGen includes its exact bytes as an attachment. Review what you link before sharing.
 
+For diagrams, use a [native diagram block](diagrams.md#put-it-in-a-guide) when readers need interactive views. For a static illustration with selectable text, put a local SVG image on a line of its own, for example `![Order flow](orders.svg)`. Use a bitmap for a screen capture or when the destination requires it. ReGen retains the file you select.
+
 Use `mailto:` for email and `./` to require a file. A reference such as `[hi]: diagram@2x.png` resolves locally first. See the [Markdown profile](agents/documentation.md#markdown-adapter-profile) for supported media and missing-file rules.
 
 Select an agent’s [`SKILL.md`](agents/documentation.md#render-a-skill-page) like any other chapter. The ReGen reader displays the name, license and description above the article and keeps the frontmatter out of the page outline.
 
 To let readers expand optional instructions, put `<details>` and `<summary>Show instructions</summary>` on consecutive lines. Leave a blank line on each side of the Markdown instructions, then close with `</details>`. Use plain text in the summary and omit attributes on both tags.
+
+### Write mathematics
+
+Use `$...$` for an expression in a sentence or table cell and `$$...$$` on its own line for a displayed equation. ReGen compiles a bounded TeX subset to native MathML Core. The browser displays the result without JavaScript.
+
+For example, write `$x_i$` for the observation $x_i$. The arithmetic mean of $n$ observations is
+
+$$\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$$
+
+Use `\mid` for a vertical bar in a table. To show the source literally, use a code span or a fenced block. A malformed expression stops the build at its [source byte range](agents/documentation.md#math-expressions).
 
 ### Read an incomplete excerpt
 
@@ -185,6 +197,18 @@ rule-list
 
 Links resolve relative to the including page. Headings join its outline; duplicate anchors get a number. Unknown or nested includes stop the build. The [include record](agents/documentation.md#includes) in `adapter.json` identifies the inputs and result by digest.
 
+### Include formalizations
+
+`regen formalizations` groups Lean theorems, Kani harnesses and agreement tests by the unit they describe. It reads source declarations and recorded outcomes without running the proofs. Readers can follow a property across units in the composition diagram and expand each unit to inspect its evidence.
+
+Declare the units and their sources in a [formalization specification](agents/cli.md#formalizations). Generate the fragment before building the guide.
+
+```sh
+regen formalizations --root . --spec docs/formalizations.json --output generated
+```
+
+Add `"properties": {"source": "generated/formalizations.md"}` to `includes` and place `properties` in a `regen-include` fence. Keep `generated` separate from your inputs. The command replaces that directory on each successful run.
+
 ### Link identifiers to their definitions
 
 If a table defines `REQ-1` in its first column, add `defines` to the include. Set `page` to the ID of the page that embeds it:
@@ -268,6 +292,8 @@ To assemble ReGen's own static guide with its original sources and link checks, 
   ]
 }
 ```
+
+For a branded reading copy, pass `--guide-library DIR` to `scripts/documentation.py` with a trusted, complete `regen-docs` library. ReGen renders the selected templates in a separate staging tree. `ASSEMBLY.json` identifies the library files. The source archive still contains the original product sources.
 
 ### Rebuild only what changed
 

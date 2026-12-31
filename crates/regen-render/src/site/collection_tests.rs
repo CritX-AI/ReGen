@@ -40,8 +40,9 @@ fn original_map_applies_the_complete_evidence_share_and_names_only_working_remed
     };
     for (capacity, used, allowed, admits_large) in [
         (SiteCapacity::BoundedV2, 16 << 20, 16 << 20, true),
-        (SiteCapacity::BoundedV2, 64 << 20, 16 << 20, false),
-        (SiteCapacity::LargeV2, 64 << 20, 64 << 20, false),
+        (SiteCapacity::BoundedV2, 64 << 20, 16 << 20, true),
+        (SiteCapacity::BoundedV2, 256 << 20, 16 << 20, false),
+        (SiteCapacity::LargeV2, 256 << 20, 256 << 20, false),
     ] {
         let limits = capacity.limits();
         let generation = Generation::full(&limits);

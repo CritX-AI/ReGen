@@ -30,6 +30,14 @@ pub struct Scratch {
     live: u64,
     custody: regen_core::ByteLedger,
 }
+impl std::fmt::Debug for Scratch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Scratch")
+            .field("files", &self.files.len())
+            .field("live", &self.live)
+            .finish_non_exhaustive()
+    }
+}
 impl Scratch {
     /// Creates a new directory; an existing directory (including a symlink)
     /// rejects. The caller must supply a private, stable parent directory.

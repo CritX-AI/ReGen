@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check that a built guide holds the required human pages and the agent-track entry points.
+"""Check built guide routes, fragments, examples and the agent track.
 
-Reads a documentation output (the directory holding guide/, as scripts/documentation.py
-writes it) and nothing else. Each required human page must exist, be marked as a guide page,
-be linked from the guide navigation (not merely from the entry page’s body) and carry its
-rendered diagram, showcase or example table. The agent entry
-page must link the MCP page, the five skills and both agent index files, which must exist in
-the tree; the JSON index must name only pages the tree holds, and the plain-text index must
-list the same pages. No page may mention the retired licence or an earlier major line.
+Compare both axes of the source format matrix and the installed operation and MCP
+tool lists with the selected regen executable. Check internal anchors on the
+landing page and every guide page. For an assembly, verify the retained matrix,
+measured figures and assurance projection against the bound source archive.
 """
 import struct
 import argparse
@@ -16,31 +13,38 @@ import hashlib
 import html
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
+import subprocess
 import sys
 import tarfile
 from urllib.parse import unquote, urlsplit
+from xml.etree import ElementTree
 
+import agent_index
+import documentation
+
+MATRIX = "docs/data/format-matrix.json"
 FORMAT = "regen.guide-page-check/1"
 # id, route, what the page is for
 HUMAN_PAGES = (
     ("architecture", "guide/architecture/index.html", "architecture: crates and data flow"),
-    ("intermediate-representations", "guide/intermediate-representations/index.html", "intermediate representations and transformations"),
     ("crates", "guide/crates/index.html", "crate-first view of internals and interfaces"),
     ("features", "guide/features/index.html", "feature sets"),
     ("reference", "guide/reference/index.html", "command reference with MCP and skills"),
-    ("decisions", "guide/decisions/index.html", "design decisions and trade-offs"),
+    ("decisions", "guide/decisions/index.html", "design decisions, intermediate representations and trade-offs"),
     ("qualification", "guide/qualification/index.html", "qualification, testing and ReGen’s assurance case"),
     ("format-profiles", "guide/formats/index.html", "format profiles"),
     ("metrics", "guide/metrics/index.html", "metrics"),
     ("adapters", "guide/adapters/index.html", "adapters"),
+    ("integration", "guide/integration/index.html", "third-party tooling import, export and proprietary format relief"),
     ("assumptions", "guide/assumptions/index.html", "individually addressable assumptions of use"),
     ("edit-from-browser", "guide/edit-from-browser/index.html", "static and live source navigation"),
     ("model", "guide/model/index.html", "model and specification example"),
     ("assurance-cases", "guide/assurance-cases/index.html", "building and linking GSN arguments"),
-    ("requirements", "guide/requirements/index.html", "satellite round trip"),
+    ("requirements", "guide/requirements/index.html", "set D round trip"),
     ("start", "guide/start/index.html", "first transformation"),
     ("convert", "guide/convert/index.html", "converted file and refusal"),
     ("verify", "guide/verify/index.html", "reconstruction and comparison"),
@@ -49,6 +53,9 @@ HUMAN_PAGES = (
     ("site", "guide/site/index.html", "bilingual site sources"),
     ("requirement-set", "guide/requirement-set/index.html", "lock specification"),
     ("report-mapping", "guide/report-mapping/index.html", "mapped diagnostic"),
+    ("deployment", "guide/deployment/index.html", "deployment transformations and multi-target projection"),
+    ("deployment-audit", "guide/deployment-audit/index.html", "projection comparison, blocked stack and policy derivation"),
+    ("orchestration", "guide/orchestration/index.html", "startup waves and observation check"),
     ("documentation", "guide/documentation/index.html", "guided story"),
     ("diagrams", "guide/diagrams/index.html", "drawing and exchanging diagrams"),
     ("diagram-styling", "guide/diagram-styling/index.html", "appearance and palette choices"),
@@ -62,15 +69,22 @@ SKILLS = ("regen-convert", "regen-documentation", "regen-transformation-verifica
           "regen-adapter-engineering", "regen-diagrams")
 INDEX_JSON = "agent-index.json"
 INDEX_TEXT = "agent-index.jsonl"
-GUIDE_BADGE = r'<a\s+class="badge group-place"\s+[^>]*href="[^"]*#map-[^"]+"[^>]*>[^<]+</a\s*>'
 AGENT_BADGE = '<span class="badge" data-track="agent" data-icon="terminal">Agent track</span>'
-DIAGRAM = (r'class="rgd-book"', r'<a class="rgd-node" [^>]+><title>[^<]+</title><[^>]+data-role="bounds"')
+DIAGRAM = (r'class="rgd-(?:book|static)"', r'<(?:a|g) class="rgd-node" [^>]+>')
 SHOWCASE = (r'class="regen-showcase"', r'<a [^>]*data-rgs-select="artifact:[^"]+"',
             r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of \d+ values',
             *(f'<div class="rgs-level" [^>]*id="doc-showcase-1~level-{stage}"'
-              for stage in ("format", "convert", "reconstruct", "render", "compare", "refuse-null")))
+              for stage in ("format", "convert", "reconstruct", "render", "compare", "refuse-null",
+                            "prepare-pod", "nixos-options", "podman-quadlet")))
+DEPLOYMENT = (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*\d+ of \d+ blocks',
+              *(f'id="doc-showcase-1~level-{stage}"' for stage in
+                ("migrate", "configure", "kubernetes", "quadlet", "publish", "prepare",
+                 "enrich", "export", "derive", "render", "html-diff")),
+              'showcase/deployment-review/regulated-guide.html')
 EXAMPLES = {
-    **dict.fromkeys(("start", "convert", "verify", "trace"), SHOWCASE),
+    **dict.fromkeys(("start", "convert", "verify"), SHOWCASE),
+    "trace": (*SHOWCASE[:2], 'data-rgx-scene', 'showcase/value-trace/table.txt',
+              *(f'id="doc-showcase-1~level-{stage}"' for stage in ("step-1", "step-2", "render"))),
     **{page: (*SHOWCASE[:2], r'<a class="rgs-edge" [^>]*aria-label="[^"]*[\d,]+ of [\d,]+ typed values',
               'data-rgx-scene', *(f'id="doc-showcase-1~level-step-{i}"' for i in steps))
        for page, steps in (("model", (1, 2)), ("requirements", (1, 2, 3)))},
@@ -80,18 +94,25 @@ EXAMPLES = {
                   'id="doc-diagram-1-view-operations-node-convert"', 'id="doc-diagram-1-view-skills-node-conv"',
                   'id="doc-diagram-1-view-skills-node-diagrams"'),
     "site": ('id="build-a-site-from-json-and-a-template"', r'<tr><td>de</td><td>home</td><td><code>de/home\.json</code></td>'),
-    "report": (*SHOWCASE, 'id="build-a-one-file-report"'),
+    "report": (*DEPLOYMENT, 'id="build-a-one-file-report"'),
     "assumptions": tuple(f'id="ID-RG-AoU-{i}" href="#ID-RG-AoU-{i}">RG-AoU-{i}</a>' for i in range(1, 7)),
-    "edit-from-browser": ('#map-build"', 'id="prepare-a-static-site"', 'id="prepare-a-live-guide"',
+    "edit-from-browser": ('id="prepare-a-static-site"', 'id="prepare-a-live-guide"',
                           'id="attach-and-pair"', 'id="disconnect"'),
     "requirement-set": (*SHOWCASE[:2], r'<h4>REQ-SET-3</h4>', r'<dt>Undeclared</dt><dd>domain, targets</dd>'),
     "report-mapping": (*SHOWCASE[:2], r'<h4>clippy::needless_return</h4>',
                        r'<dt>Reported source range</dt><dd>[^<]+</dd>'),
+    "deployment": (*DEPLOYMENT, 'id="from-local-storage-to-postgresql"'),
+    "deployment-audit": (*DIAGRAM, 'id="derive-deterministic-critx-cert-policies"',
+                         'id="compare-a-launch"', 'id="review-a-stack"'),
+    "orchestration": (*DIAGRAM, 'id="read-the-dependencies"', 'id="check-the-observations"'),
     "documentation": (r'<article data-rge-moment [^>]+><h\d [^>]+>[^<]+</h\d><p>[^<]+</p>',),
-    "intermediate-representations": ('id="compare-two-conversions-of-the-same-table"',
-                                     r'<code>/links/parent/TEMP\.1/TEMP\.2</code>', '<code>records_identifier</code>'),
+    "integration": (*DIAGRAM, 'id="choose-an-integration-seam"', 'id="build-an-import-and-export-pipeline"',
+                    'id="relieve-proprietary-format-lock-in"', 'id="adopt-regen-step-by-step"'),
     "decisions": ("json_toml_null", r"<th>Decision</th><th>Gives you</th><th>Costs you</th>",
-                  'id="bound-the-work-per-view"', 'id="build-time-and-executable-size"'),
+                  'id="bound-the-work-per-view"', 'id="intermediate-representations"',
+                  'id="compare-two-conversions-of-the-same-table"',
+                  r'<code>/links/parent/TEMP\.1/TEMP\.2</code>', '<code>records_identifier</code>',
+                  'id="build-time-and-executable-size"'),
     "qualification": (*DIAGRAM, 'id="read-the-assurance-case"', 'id="doc-diagram-1-view-regen-v4-node-Sn3"'),
     "assurance-cases": (*DIAGRAM, 'id="argue-a-case"', 'id="follow-a-claim-into-another-case"'),
     "diagrams": (*DIAGRAM, 'id="write-a-book"',
@@ -117,6 +138,11 @@ class Links(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.hrefs = []
+        self.images = []
+        self.figure_errors = set()
+        self._svg_link = False
+        self._embedded = False
+        self.anchors = set()
         self.navigation = []
         self.agent_navigation = []
         self._agent_depth = 0
@@ -127,14 +153,25 @@ class Links(HTMLParser):
         self._nav = 0
 
     def handle_starttag(self, tag, attributes):
+        self.anchors.update(value for name, value in attributes
+                            if value and (name == "id" or (tag == "a" and name == "name")))
         if tag == "span":
             self.missing_targets.extend(value for name, value in attributes if name == "data-regen-missing")
+        if tag == "figure" and ("class", "guide-svg-embed") in attributes:
+            self._embedded = True
+        if self._embedded and tag in {"image", "foreignobject", "script"}:
+            self.figure_errors.add(f"unexpected {tag} in inline figure")
+        if self._svg_link and (tag == "img" or self._embedded):
+            self.figure_errors.add("figure opens a raw SVG")
+        if tag in {"img", "image"}:
+            self.images.extend(value for name, value in attributes if name in {"src", "href", "xlink:href"} and value)
         if tag == "meta":
             attrs = dict(attributes)
             self.meta[attrs.get("property", attrs.get("name"))] = attrs.get("content")
         if tag == "a":
             hrefs = [value for name, value in attributes if name == "href" and value]
             self.hrefs.extend(hrefs)
+            self._svg_link = any(urlsplit(url).path.lower().endswith(".svg") for url in hrefs)
             if self._nav:
                 self.navigation.extend(hrefs)
                 if self._agent_depth:
@@ -147,6 +184,10 @@ class Links(HTMLParser):
             self._skip += 1
 
     def handle_endtag(self, tag):
+        if tag == "a":
+            self._svg_link = False
+        if tag == "figure":
+            self._embedded = False
         if tag == "details" and self._agent_depth:
             self._agent_depth -= 1
         if tag == "nav" and self._nav:
@@ -167,25 +208,152 @@ def parse(path):
 
 
 def resolve(page, href):
-    """Tree-relative target of a relative link from page, or None for external and fragment links."""
-    parts = urlsplit(href)
-    if parts.scheme or href.startswith(("/", "#")) or not parts.path:
+    """Return a local route relative to the build root, including directory indexes."""
+    parts = urlsplit(href.strip())
+    if parts.scheme or parts.netloc:
         return None
-    target = posixpath.normpath(posixpath.join(posixpath.dirname(page), unquote(parts.path)))
-    if target.startswith("../") or target == "..":
-        return None
-    if parts.path.endswith("/"):
+    if not parts.path:
+        return page
+    path = unquote(parts.path)
+    base = "" if path.startswith("/") else posixpath.dirname(page)
+    target = posixpath.normpath(posixpath.join(base, path.lstrip("/")))
+    if path.endswith("/") or posixpath.basename(path) in (".", ".."):
         return "index.html" if target == "." else target + "/index.html"
     return target
 
 
+def check_links(root, documents, record):
+    """Resolve each anchor against the destination document, including same-page links."""
+    problems = []
+    count = 0
+    destinations = dict(documents)
+    for page, doc in documents.items():
+        for href in doc.hrefs:
+            target = resolve(page, href)
+            if target is None:
+                continue
+            count += 1
+            if (target.startswith("../") or target == ".." or "\x00" in target or "\\" in target
+                    or not (root / target).is_file()):
+                problems.append(f"{page} -> {href} (missing file)")
+                continue
+            fragment = unquote(urlsplit(href.strip()).fragment)
+            if fragment:
+                if target not in destinations:
+                    destinations[target] = parse(root / target)
+                if fragment not in destinations[target].anchors:
+                    problems.append(f"{page} -> {href} (missing fragment)")
+    record("internal links and fragments", not problems,
+           f"{count} local links, {len(problems)} unresolved" + ("; " + "; ".join(problems[:12]) if problems else ""))
+
+
+def check_illustrations(root, documents, record):
+    """Check displayed illustrations, not social previews or explicit bitmap downloads."""
+    problems = []
+    checked = set()
+    base = root.resolve()
+    for page, doc in documents.items():
+        problems.extend(f"{page}: {issue}" for issue in sorted(doc.figure_errors))
+        for src in doc.images:
+            target = resolve(page, src)
+            if target is None:
+                if src.lower().startswith(('data:image/png', 'data:image/jpeg', 'data:image/webp')):
+                    problems.append(f"{page}: embedded bitmap")
+                continue
+            if target in checked:
+                continue
+            checked.add(target)
+            if target.startswith('../') or '\\' in target or '\x00' in target:
+                problems.append(f"{page}: invalid image path")
+                continue
+            path = root / target
+            if not path.resolve().is_relative_to(base) or not path.is_file():
+                problems.append(f"{page}: missing {target}")
+                continue
+            diagram = '/assets/readme/' in target or '/examples/diagrams/' in target
+            if path.suffix.lower() != '.svg':
+                if diagram or path.with_suffix('.svg').is_file():
+                    problems.append(f"{page}: use the SVG for {target}")
+                continue
+            if diagram:
+                try:
+                    svg = ElementTree.parse(path).getroot()
+                except ElementTree.ParseError:
+                    problems.append(f"{page}: malformed SVG in {target}")
+                    continue
+                if (svg.tag != '{http://www.w3.org/2000/svg}svg'
+                        or any(e.tag.rsplit('}', 1)[-1] in {'image', 'foreignObject'} for e in svg.iter())):
+                    problems.append(f"{page}: expected native vector geometry in {target}")
+    record("vector illustrations", not problems, "; ".join(problems[:12]) or f"{len(checked)} local images")
+
+
+def check_matrix(matrix, capabilities, record):
+    off_axis = {"yaml-frontmatter", "toml-frontmatter", "binder"}
+    names = [row["name"] for row in capabilities["formats"] if row["name"] not in off_axis]
+    expected = set(names)
+    rows, columns, cells = matrix["rows"]["items"], matrix["columns"]["items"], matrix["cells"]
+    problems = []
+    if not names or len(names) != len(expected):
+        problems.append(f"expected distinct advertised formats, got {len(expected)} in {len(names)} entries")
+    for label, items in (("rows", rows), ("columns", columns), ("cells", cells)):
+        if len(items) != len(expected) or set(items) != expected:
+            problems.append(f"{label}: {len(items)} entries, missing {sorted(expected - set(items))}, "
+                            f"unexpected {sorted(set(items) - expected)}")
+    groups = {
+        "General data": ["json", "yaml", "toml"],
+        "Records": ["jsonl", "csv", "tsv"],
+        "Markup": ["commonmark", "asciidoc", "rst", "html", "xhtml", "xml"],
+        "SQL dumps": ["sql-pg", "sql-sqlite"],
+        "Requirements": ["reqif", "rst-needs", "needs-json", "sysml", "sysml-json"],
+        "Deployment": ["compose", "k8s", "pod", "nixos", "quadlet", "ansible", "terraform", "puppet", "chef", "salt"],
+        "CritX Foundation": ["inventory", "packet", "plan", "policy", "test-discovery",
+                             "assurance-case", "examination", "record", "add-bundle"],
+    }
+    sizes = [[group, len(members)] for group, members in groups.items()]
+    if (rows != columns or rows != [name for members in groups.values() for name in members]
+            or any(matrix[axis].get("groups") != sizes for axis in ("rows", "columns"))):
+        problems.append("expected the declared profile groups in the same order on both axes")
+    requirements = groups["Requirements"]
+    routes = {(r["from"], r["to"]): "C" for r in capabilities.get("chains", [])}
+    for r in capabilities.get("conversions", []):
+        if r["from"] != r["to"]:
+            routes[r["from"], r["to"]] = "D"
+        elif r["mode"] == "same-profile":
+            routes[r["from"], r["to"]] = "N"
+    for name, row in cells.items():
+        if not isinstance(row, str) or len(row) != len(columns) or set(row) - matrix["symbols"].keys():
+            problems.append(f"{name}: expected {len(columns)} declared cell symbols")
+        elif routes and row != "".join(routes.get((name, target), "-") for target in columns):
+            problems.append(f"{name}: matrix row differs from the checked routes")
+        elif name in requirements and any(mark == "-" and target in requirements for target, mark in zip(columns, row)):
+            problems.append(f"{name}: incomplete requirements routes")
+    record("format matrix matches capabilities", not problems,
+           "; ".join(problems) or f"{len(rows)} sources and {len(columns)} targets")
+
+
+def check_operations(index, capabilities, record):
+    expected = agent_index.operations(capabilities)
+    actual = index.get("operations", [])
+    by_id = {op["id"]: op for op in actual}
+    wanted = {op["id"]: op for op in expected}
+    changed = sorted(key for key in by_id.keys() | wanted.keys() if by_id.get(key) != wanted.get(key))
+    record("agent operations match capabilities", not changed and len(by_id) == len(actual) == len(expected),
+           f"{len(actual)} operations, differences {changed}")
+    tools = [tool["name"] for tool in index.get("mcp", {}).get("tools", [])]
+    required = {op["mcp"] for op in capabilities["operations"] if op.get("mcp")}
+    record("agent MCP tools match capabilities", len(tools) == len(required) and set(tools) == required,
+           f"{len(tools)} tools, missing {sorted(required - set(tools))}, unexpected {sorted(set(tools) - required)}")
+
+
 PROJECTS = {
-    "requirements": ("transformations/inputs/requirements/projects/satellite",),
-    "model": ("transformations/inputs/requirements/projects/medical",),
+    "requirements": ("transformations/inputs/requirements/projects/set-d",),
+    "model": ("transformations/inputs/requirements/projects/set-c",),
     "formats": tuple("transformations/showcases/" + name for name in ("csv", "xml", "html")),
     "report-mapping": ("report-mapping",),
     "requirement-set": ("specification",),
-    **dict.fromkeys(("start", "convert", "verify", "trace", "report"), ("document-engine",)),
+    **dict.fromkeys(("start", "convert", "verify"), ("document-engine",)),
+    "trace": ("documentation/showcase/value-trace",),
+    **dict.fromkeys(("deployment", "report"), ("deployment-review",)),
 }
 
 
@@ -215,9 +383,9 @@ def figure_mismatches(page, model, identity):
 
 
 def check_figures(root, record):
-    paths = {case: ("examples/documentation/showcase/document-engine.json" if case == "document-engine"
+    paths = {case: (f"examples/documentation/showcase/{case}.json" if case in ("document-engine", "deployment-review")
                     else f"examples/{case}/showcase.json") for cases in PROJECTS.values() for case in cases}
-    paths.update(case="assurance-case.json", book="docs/data/diagram-data.json")
+    paths.update(case="assurance-case.json", book="docs/data/diagram-data.json", matrix=MATRIX)
     inventory = json.loads((root / "SOURCE.json").read_bytes())["files"]
     models = {}
     with tarfile.open(root / "source.tar.gz", "r|gz") as archive:
@@ -230,6 +398,7 @@ def check_figures(root, record):
                 if hashlib.sha256(raw).hexdigest() != pin["sha256"]:
                     raise ValueError(f"{member.name}: retained model differs from its binding")
                 models[member.name] = json.loads(raw)
+    record("retained format matrix", models[MATRIX] == json.loads((documentation.ROOT / MATRIX).read_bytes()), MATRIX)
     qualification = (root / "guide/qualification/index.html").read_text(encoding="utf-8")
     expected = {node["id"] for node in models[paths["case"]]["nodes"]}
     rendered = set()
@@ -247,7 +416,7 @@ def check_figures(root, record):
             problems.append(f"expected {len(cases)} figures, found {len(sections)}")
         for case, (identity, title) in zip(cases, sections):
             model = models[paths[case]]
-            if case == "document-engine":
+            if case in ("document-engine", "deployment-review"):
                 model = model["model"]
             if html.unescape(title) != model["title"]:
                 problems.append(f"expected {model['title']}")
@@ -255,7 +424,7 @@ def check_figures(root, record):
         record(f"measured figures on {slug}", not problems, "; ".join(problems) or f"{len(cases)} verified")
 
 
-def check(root):
+def check(root, capabilities=None):
     root = Path(root)
     findings, failures = [], []
 
@@ -264,18 +433,33 @@ def check(root):
         if not ok:
             failures.append(f"{requirement}: {detail}")
 
+    if capabilities is None:
+        binary = documentation.guide_binary(None, os.environ)
+        capabilities = agent_index.capabilities_of(binary)
+    try:
+        check_matrix(json.loads((documentation.ROOT / MATRIX).read_bytes()), capabilities, record)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        record("format matrix matches capabilities", False, str(error)[:200])
+
     mentions = []
-    for page in sorted((root / "guide" if (root / "guide").is_dir() else root).rglob("*.html"), key=lambda p: p.parts):
+    documents = {}
+    pages = set((root / "guide").rglob("*.html"))
+    if (root / "index.html").is_file():
+        pages.add(root / "index.html")
+    for page in sorted(pages, key=lambda p: p.parts):
         document = parse(page)
+        documents[page.relative_to(root).as_posix()] = document
         text = " ".join(document.text)
         for label, pattern in FORBIDDEN:
             if pattern.search(text):
                 mentions.append(f"{page.relative_to(root).as_posix()}: {label}")
         for target in document.missing_targets:
             record("complete guide", False, f"{page.relative_to(root).as_posix()}: supply {target}")
+    check_links(root, documents, record)
+    check_illustrations(root, documents, record)
     home = "guide/index.html"
     index_page = root / home
-    index_links = parse(index_page) if index_page.is_file() else Links()
+    index_links = documents.get(home, Links())
     navigation = [resolve(home, href) for href in index_links.navigation]
     agent_navigation = {resolve(home, href) for href in index_links.agent_navigation}
     record("guide entry", index_page.is_file(), home)
@@ -287,6 +471,10 @@ def check(root):
     record("one command reference", navigation.count("guide/reference/index.html") == 1
            and "guide/commands/index.html" not in navigation and not (root / "guide/commands/index.html").exists(),
            "list the command reference once and keep the former commands page off the reading route")
+    record("merged intermediate representations",
+           "guide/intermediate-representations/index.html" not in navigation
+           and not (root / "guide/intermediate-representations/index.html").exists(),
+           "keep intermediate representations and chain transformations in Design decisions and trade-offs")
     tuning = root / TUNING
     article = tuning.read_text(encoding="utf-8") if tuning.is_file() else ""
     record("size limits in agent navigation",
@@ -301,9 +489,11 @@ def check(root):
             record(f"human page {page_id}", False, f"{route} absent ({purpose})")
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        problems = [name for name, ok in (("guide badge", re.search(GUIDE_BADGE, text)),
+        problems = [name for name, ok in (("page tools", documentation.page_tools_match(text)),
                                           ("rendered example", all(re.search(pattern, text) for pattern in EXAMPLES.get(page_id, DIAGRAM))),
                                           ("navigation link", navigation.count(route) == 1 and route not in agent_navigation)) if not ok]
+        if page_id == "diagram-layouts" and text.count('class="rgd-book"') < 24:
+            problems.append("24 layout previews")
         record(f"human page {page_id}", not problems, route + (f" lacks {', '.join(problems)}" if problems else f" ({purpose})"))
 
     entry = root / AGENT_ENTRY
@@ -312,8 +502,8 @@ def check(root):
         return report(root, findings, failures)
     entry_text = entry.read_text(encoding="utf-8", errors="replace")
     record("agent entry", AGENT_BADGE in entry_text, AGENT_ENTRY + ("" if AGENT_BADGE in entry_text else " lacks the agent-track badge"))
-    targets = {resolve(AGENT_ENTRY, href) for href in parse(entry).hrefs} - {None}
-    present = {target for target in targets if (root / target).is_file()}
+    targets = {resolve(AGENT_ENTRY, href) for href in documents[AGENT_ENTRY].hrefs} - {None}
+    present = {target for target in targets if not target.startswith("../") and (root / target).is_file()}
     record("agent entry links MCP", MCP_PAGE in present, MCP_PAGE)
     for skill in SKILLS:
         linked = sorted(target for target in present if re.search(rf"(^|/){re.escape(skill)}/SKILL\.md(\.txt)?$", target))
@@ -343,7 +533,7 @@ def check(root):
             issues = []
             descriptions = set()
             for route in ["index.html", *routes]:
-                meta = parse(root / route).meta if (root / route).is_file() else {}
+                meta = documents[route].meta if route in documents else {}
                 description = meta.get("description", "").strip()
                 if not (description and description not in descriptions and not description.endswith((":", "…"))
                         and meta.get("twitter:description") == description and meta.get("twitter:title") == meta.get("og:title")
@@ -362,6 +552,7 @@ def check(root):
                    all(index.get(key) for key in ("operations", "skills", "schemas")) and bool(index.get("mcp", {}).get("tools")),
                    ", ".join(f"{key} {len(index.get(key, []))}" for key in ("operations", "skills", "schemas"))
                    + f", tools {len(index.get('mcp', {}).get('tools', []))}")
+            check_operations(index, capabilities, record)
             expected = sorted((name, f"skills/{name}/SKILL.md") for name in SKILLS)
             packaged = sorted((skill["name"], skill["path"]) for skill in index.get("skills", []))
             record("agent index lists portable skills", packaged == expected, str(packaged))
@@ -390,10 +581,17 @@ def report(root, findings, failures):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("output", type=Path, help="a built documentation output holding guide/")
+    parser.add_argument("output", nargs="?", type=Path, default=documentation.DEFAULT_GUIDE_OUTPUT,
+                        help="built documentation containing guide/ (default: target/guide)")
+    parser.add_argument("--regen", type=Path, help="executable for capabilities, otherwise REGEN_BIN or the workspace build")
     parser.add_argument("--report", type=Path, help="also write the full JSON record to this NEW path")
     arguments = parser.parse_args()
-    result = check(arguments.output)
+    try:
+        binary = documentation.guide_binary(arguments.regen, os.environ)
+        capabilities = agent_index.capabilities_of(binary)
+        result = check(arguments.output, capabilities)
+    except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+        sys.exit(f"guide page check failed: {error}")
     if arguments.report:
         with arguments.report.open("x", encoding="utf-8") as stream:
             json.dump(result, stream, indent=2)

@@ -385,10 +385,13 @@ impl<'b> Tokens<'_, 'b> {
         })
     }
     pub fn qualified(&mut self, pg: bool) -> Result<(String, String)> {
-        let n = self.name(pg)?;
+        let mut n = self.name(pg)?;
         if self.eat(".") {
-            if !pg && n != "main" {
-                return Err(bad("SQLite dump requires the main namespace"));
+            if !pg {
+                n.make_ascii_lowercase();
+                if n != "main" {
+                    return Err(bad("SQLite dump requires the main namespace"));
+                }
             }
             Ok((n, self.name(pg)?))
         } else {

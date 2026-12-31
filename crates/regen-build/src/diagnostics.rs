@@ -4,7 +4,7 @@ use crate::{ProviderRegistry, Registration, StagingSink, bounded_json};
 use regen_core::{Error, Result, SinkError, contracts::*};
 use serde::{Serialize, Serializer};
 use serde_json::value::RawValue;
-use std::{cell::RefCell, mem::size_of, ops::Range, rc::Rc};
+use std::{cell::RefCell, ops::Range, rc::Rc};
 
 /// Lossless native failure. Rejection before provider invocation carries an
 /// explicitly empty inventory. No implicit conversion discards observations.

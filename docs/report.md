@@ -2,12 +2,12 @@
 
 # Rendering standalone reports
 
-Send a review as one HTML page that opens and prints offline. The report starter embeds its styles, fonts and artwork. For several pages with shared navigation and translations, [build a site](site.md).
+Send a review as one HTML page that opens and prints offline. The report starter embeds its styles and uses the reader's system fonts. For several pages with shared navigation and translations, [build a site](site.md).
 
-Select [Render](#doc-showcase-1~level-render) to open the routing report. Compare the service routes with the input to find the field the template left unused.
+The [deployment example](deployment.md#from-local-storage-to-postgresql) publishes two HTML editions of a service guide. [Publish](#doc-showcase-1~level-publish) renders the CommonMark source. [Render](#doc-showcase-1~level-render) includes the PostgreSQL integration requirements. Open [Compare](#doc-showcase-1~level-html-diff) to inspect the six unchanged blocks and seven additions. **Explore** links each shared heading, paragraph and table to its byte range in both files.
 
 ```regen-showcase
-{"producer":"document-engine","layout":"stack"}
+{"producer":"deployment-review","layout":"stack"}
 ```
 
 ## Edit and preview
@@ -37,14 +37,15 @@ my-report/
   report.css.html      styles, included by the layout
   components.html      three-step graph and table
   reader.js            opens a step inside the graph
-  brand.html           header mark, included by the layout
-  licenses.html        notices, included by the layout
+  licenses.html        template license and source notice
   public/
     index.html         the report
     regen-render.json  rendering observations linked from the report
 ```
 
 Preview writes to `public/current/`. Press Enter to stop, then run `regen run --root my-report` to replace `public/` with the finished report.
+
+Set `owner` in `report.json` to change the name in the header. For an older project, [migrate in a new directory](license.md#what-you-generate).
 
 ## Put your own data in
 
@@ -67,6 +68,20 @@ The corresponding part of `report.html` reads each section in order:
 ```
 
 ReGen escapes substituted text, so `Q3 <review>` appears as written. Review the template's own markup and scripts before opening or sharing the result ([RG-AoU-2](assumptions.md#ID-RG-AoU-2)).
+
+### Calculate with integers
+
+Integer literals and JSON integers range from −9,223,372,036,854,775,808 through
+18,446,744,073,709,551,615. Arithmetic within that range is exact for integer
+operands and integer results. For example, `{{ 9223372036854775809 + -9223372036854775808 }}`
+renders `1`. Comparisons between integers use their exact values, including
+when one is negative and the other exceeds the signed range.
+
+ReGen stops rendering if any integer operation produces an out-of-range result,
+even if a later operation would bring it back into range. Division and remainder
+refuse a zero divisor. Remainder follows quotient truncation toward zero:
+`{{ -7 % 3 }}` renders `-1`. Fractional division and arithmetic with floating-point
+operands use binary64; for example, `{{ 7 / 2 }}` renders `3.5`.
 
 ### Split the layout into parts
 
@@ -122,10 +137,11 @@ For each dependency, pass `--source NAME=FILE` using the exact template name and
 
 ## Share it
 
-Send `public/index.html` for reading or printing. To keep the starter's link under **Source and rendering details** working, include `regen-render.json` beside it. A report build always writes this record and takes no `--evidence` option.
+Send `public/index.html` for reading or printing. To keep the **Rendering record** link in the header working, include `regen-render.json` beside it. A report build always writes this record and takes no `--evidence` option.
 
 ```regen-diagram
 {
+  "interactive": false,
   "format": "regen.diagram/1",
   "id": "report-flow",
   "title": "From your data to one file",
@@ -141,7 +157,7 @@ Send `public/index.html` for reading or printing. To keep the starter's link und
       "nodes": [
         {"id":"sources","label":"Write data and layout","technical":"report.json + report.html","description":"Every top-level key of report.json is a value in the template. Included parts are listed in regen.project.json.","group":"you","stage":"write","data":{"kind":"component","role":"input"}},
         {"id":"render","label":"Render the report","technical":"regen run","description":"Text is HTML-escaped when it is inserted. A missing include stops the build and keeps the previous report.","group":"regen","stage":"render","focal":true},
-        {"id":"products","label":"One file and its record","technical":"index.html + regen-render.json","description":"index.html carries its styles and fonts. regen-render.json records what the template read.","group":"regen","stage":"keep","data":{"kind":"component","role":"store"}},
+        {"id":"products","label":"One file and its record","technical":"index.html + regen-render.json","description":"index.html carries its styles and uses system fonts. regen-render.json records what the template read.","group":"regen","stage":"keep","data":{"kind":"component","role":"store"}},
         {"id":"review","label":"Read offline or print","technical":"no network, no server","group":"reader","stage":"read","data":{"kind":"component","role":"external"}}
       ],
       "edges": [

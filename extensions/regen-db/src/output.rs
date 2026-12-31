@@ -23,7 +23,7 @@ impl<'a, 'b> BoundedSink<'a, 'b> {
             diagnostics: 0,
         }
     }
-    fn check(&self) -> std::result::Result<(), SinkError> {
+    fn check(&self) -> Result<(), SinkError> {
         self.budget.check().map_err(|e| {
             if e.disposition == regen_core::contracts::Disposition::Cancelled {
                 SinkError::Cancelled
@@ -34,7 +34,7 @@ impl<'a, 'b> BoundedSink<'a, 'b> {
     }
 }
 impl OutputSink for BoundedSink<'_, '_> {
-    fn begin(&mut self, d: &OutputDeclaration<'_>) -> std::result::Result<StreamHandle, SinkError> {
+    fn begin(&mut self, d: &OutputDeclaration<'_>) -> Result<StreamHandle, SinkError> {
         self.check()?;
         if self.streams.len() as u64 >= self.budget.limits.artifacts
             || d.maximum_bytes > self.budget.limits.output_bytes
@@ -51,7 +51,7 @@ impl OutputSink for BoundedSink<'_, '_> {
         self.streams.push((h, d.maximum_bytes, false));
         Ok(h)
     }
-    fn write(&mut self, h: StreamHandle, bytes: &[u8]) -> std::result::Result<(), SinkError> {
+    fn write(&mut self, h: StreamHandle, bytes: &[u8]) -> Result<(), SinkError> {
         self.check()?;
         if bytes.len() as u64 > self.budget.limits.frame_bytes {
             return Err(SinkError::LimitExceeded);
@@ -79,7 +79,7 @@ impl OutputSink for BoundedSink<'_, '_> {
         self.bytes = total;
         Ok(())
     }
-    fn end(&mut self, h: StreamHandle) -> std::result::Result<(), SinkError> {
+    fn end(&mut self, h: StreamHandle) -> Result<(), SinkError> {
         self.check()?;
         let (_, _, ended) = self
             .streams
@@ -93,7 +93,7 @@ impl OutputSink for BoundedSink<'_, '_> {
         *ended = true;
         Ok(())
     }
-    fn diagnostic(&mut self, d: &Diagnostic<'_>) -> std::result::Result<(), SinkError> {
+    fn diagnostic(&mut self, d: &Diagnostic<'_>) -> Result<(), SinkError> {
         self.check()?;
         if self.diagnostics >= self.budget.limits.diagnostics {
             return Err(SinkError::LimitExceeded);

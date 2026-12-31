@@ -1067,7 +1067,7 @@ fn what_the_example_projects_need() {
     );
     // A value with `;`, `,` and `/` inside a string field stays one value.
     assert!(
-        matches!(&first.attributes[1].value, regen_formats::requirements::view::Value::String(scope) if scope.value == "host-tested; target qualification open")
+        matches!(&first.attributes[1].value, requirements::view::Value::String(scope) if scope.value == "host-tested; target qualification open")
     );
     assert!(matches!(
         view.documents[1].outline[0].content,

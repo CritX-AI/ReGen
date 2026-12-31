@@ -1,0 +1,28 @@
+{# SPDX-License-Identifier: Apache-2.0 #}
+{# Use the reader track when the shell separates tracks. Other guides provide ordered groups. #}
+{% if keys is undefined %}
+  {% set keys = shared.groups | map(attribute="id") %}
+  {% set labels = shared.groups | map(attribute="label") %}
+  {% set clusters = shared.groups | map(attribute="pages") %}
+{% endif %}
+<nav class="route-map"{% if page.data.map_opening is defined and page.data.map_opening %} id="guide-stations"{% endif %} aria-label="Guide map">
+  {% for key in keys %}
+    {% set i = loop.index0 %}
+    {% set icon = "book" %}
+    {% if icons is defined %}{% set icon = icons[i] %}
+    {% elif shared.groups[i].icon is defined and shared.groups[i].icon %}{% set icon = shared.groups[i].icon %}{% endif %}
+    {% set reference = key in ["inside", "lookup"] %}
+    <section class="map-group{% if reference %} map-reference{% endif %}" data-guide-group="{{ key }}">
+      <h2 id="map-{{ key }}" data-icon="{{ icon }}">{{ labels[i] }}</h2>
+      {% if reference %}<ul{% else %}<ol{% endif %} aria-labelledby="map-{{ key }}">
+        {% for id in clusters[i] %}{% for item in nav_by_id | get(key=id, default=[]) %}
+          {% set outcome = shared.reading_outcomes is defined and shared.reading_outcomes and item.title in shared.reading_outcomes %}
+          {% set description = page.data.map_descriptions is defined and id in page.data.map_descriptions %}
+          <li><a href="{{ item.path }}"{% if outcome or description %} aria-describedby="outcome-{{ id }}"{% endif %}{% if id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a>
+            {% if outcome %}<span class="map-outcome" id="outcome-{{ id }}">{{ shared.reading_outcomes[item.title] | safe }}</span>
+            {% elif description %}<span class="map-outcome" id="outcome-{{ id }}">{{ page.data.map_descriptions[id] }}</span>{% endif %}</li>
+        {% endfor %}{% endfor %}
+      {% if reference %}</ul>{% else %}</ol>{% endif %}
+    </section>
+  {% endfor %}
+</nav>

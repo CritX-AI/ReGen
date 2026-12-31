@@ -33,6 +33,8 @@ pub mod inert;
 use admission::{attribute_bytes, slots};
 #[cfg(feature = "diagram")]
 pub(crate) use fragments::drawing_tree;
+#[cfg(feature = "site")]
+pub(crate) use fragments::match_fragments;
 pub use fragments::{
     FragmentIdentifiers, Validity, fragment_identifiers, validate, validity_reservation,
 };
@@ -61,6 +63,11 @@ pub struct ParsePolicy {
     pub scripting: bool,
 }
 impl ParsePolicy {
+    fn select_fragment(&self) -> bool {
+        self.fragment.as_ref().is_some_and(|fragment| {
+            fragment.namespace == "http://www.w3.org/1999/xhtml" && fragment.local == "select"
+        })
+    }
     pub fn document_recovery() -> Self {
         Self {
             recovery: Recovery::DeclaredRecovery,
@@ -666,6 +673,8 @@ struct Shared<'a> {
     record_transitions: bool,
     /// Whether the native builder may be holding pending table text.
     table_text: Cell<bool>,
+    select_fragment: bool,
+    saw_selectedcontent: Cell<bool>,
 }
 /// Start tags (and fragment contexts) after which character tokens may wait as
 /// pending table text: table structure, and templates, whose contents can
@@ -758,7 +767,7 @@ impl Shared<'_> {
             return;
         }
         let storage = if self.lean {
-            message.len() + std::mem::size_of::<ParseDiagnostic>() + self.artifact.len() + 64
+            message.len() + size_of::<ParseDiagnostic>() + self.artifact.len() + 64
         } else {
             slots::<ParseDiagnostic>() + message.capacity() + self.span_strings()
         };
@@ -994,6 +1003,9 @@ impl TreeSink for Sink<'_> {
         } else {
             "implied_or_reconstructed"
         };
+        if name.ns == ns!(html) && AsRef::<str>::as_ref(&name.local) == "selectedcontent" {
+            self.shared.saw_selectedcontent.set(true);
+        }
         let template = flags.template.then(Node::document);
         Node::new(
             NodeValue::Element {
@@ -1146,9 +1158,18 @@ impl TreeSink for Sink<'_> {
     fn is_mathml_annotation_xml_integration_point(&self, node: &Rc<Node>) -> bool {
         node.integration
     }
+    fn pop(&self, node: &Rc<Node>) {
+        // html5ever calls the option hook directly for </option>, but reports
+        // implied end tags and the final stack drain here instead.
+        if self.shared.saw_selectedcontent.get()
+            && node.name.as_ref().is_some_and(|name| {
+                name.ns == ns!(html) && AsRef::<str>::as_ref(&name.local) == "option"
+            })
+        {
+            self.maybe_clone_an_option_into_selectedcontent(node);
+        }
+    }
     fn maybe_clone_an_option_into_selectedcontent(&self, option: &Rc<Node>) {
-        // The selected parser's 2026 selectedcontent behavior needs an actual
-        // deep DOM clone, including template contents and detached parent links.
         fn element(node: &Rc<Node>, local: &str) -> bool {
             node.name.as_ref().is_some_and(|name| {
                 name.ns == ns!(html) && AsRef::<str>::as_ref(&name.local) == local
@@ -1157,6 +1178,14 @@ impl TreeSink for Sink<'_> {
         fn attr(node: &Rc<Node>, local: &str) -> bool {
             node.attributes.borrow().iter().any(|attr| {
                 attr.name.ns == ns!() && AsRef::<str>::as_ref(&attr.name.local) == local
+            })
+        }
+        fn excluded(node: &Node) -> bool {
+            node.name.as_ref().is_some_and(|name| {
+                let local = AsRef::<str>::as_ref(&name.local);
+                (name.ns == ns!(html)
+                    && matches!(local, "script" | "frame" | "iframe" | "embed" | "object"))
+                    || (name.ns == ns!(svg) && local == "script")
             })
         }
         fn clone_node(node: &Rc<Node>, sink: &Sink<'_>, depth: u64) -> Option<Rc<Node>> {
@@ -1229,6 +1258,9 @@ impl TreeSink for Sink<'_> {
                 "generated_selectedcontent_clone",
             );
             for child in node.children.borrow().iter() {
+                if excluded(child) {
+                    continue;
+                }
                 sink.insert(
                     &cloned,
                     NodeOrText::AppendNode(clone_node(child, sink, depth + 1)?),
@@ -1236,6 +1268,10 @@ impl TreeSink for Sink<'_> {
                 );
             }
             Some(cloned)
+        }
+        // Avoid walking every growing option list in ordinary selects.
+        if !self.shared.saw_selectedcontent.get() || self.stopped() {
+            return;
         }
         let mut ancestor = option.parent.borrow().upgrade();
         let mut optgroup = false;
@@ -1262,8 +1298,7 @@ impl TreeSink for Sink<'_> {
         }
         if self.shared.lean
             && !self.shared.lean_charge(
-                (self.shared.count.get() as usize)
-                    .saturating_mul(8 * std::mem::size_of::<Rc<Node>>()),
+                (self.shared.count.get() as usize).saturating_mul(8 * size_of::<Rc<Node>>()),
             )
         {
             return;
@@ -1290,6 +1325,9 @@ impl TreeSink for Sink<'_> {
             .rev()
             .find(|node| attr(node, "selected"))
             .or_else(|| options.iter().find(|node| !attr(node, "disabled")));
+        if selected.is_some_and(|selected| !Rc::ptr_eq(selected, option)) {
+            return;
+        }
         for target in selectedcontents {
             let Some(depth) = self.absolute_depth(&target) else {
                 return;
@@ -1299,6 +1337,9 @@ impl TreeSink for Sink<'_> {
             }
             if let Some(selected) = selected {
                 for child in selected.children.borrow().iter() {
+                    if excluded(child) {
+                        continue;
+                    }
                     let Some(cloned) = clone_node(child, self, depth) else {
                         return;
                     };
@@ -1318,6 +1359,53 @@ fn remaining(queue: &BufferQueue) -> usize {
     queue.byte_len()
 }
 impl Tokens<'_, '_> {
+    // A select fragment starts in body mode. A live table or template can
+    // change dispatch (notably for hidden inputs); foreign content has its
+    // own insertion rules. Leave those contexts to the native builder.
+    fn select_body(&self) -> bool {
+        struct TableOrTemplate(Cell<bool>);
+        impl html5ever::tree_builder::Tracer for TableOrTemplate {
+            type Handle = Rc<Node>;
+            fn trace_handle(&self, node: &Rc<Node>) {
+                if node.name.as_ref().is_some_and(|name| {
+                    name.ns == ns!(html)
+                        && matches!(AsRef::<str>::as_ref(&name.local), "table" | "template")
+                }) {
+                    self.0.set(true);
+                }
+            }
+        }
+        if self
+            .tree
+            .adjusted_current_node_present_but_not_in_html_namespace()
+        {
+            return false;
+        }
+        let other = TableOrTemplate(Cell::new(false));
+        self.tree.trace_handles(&other);
+        !other.0.get()
+    }
+
+    fn dispatch(&self, token: Token, line: u64) -> TokenSinkResult<Rc<Node>> {
+        if self.shared.select_fragment
+            && let Token::TagToken(tag) = &token
+            && tag.kind == html5ever::tokenizer::StartTag
+            && AsRef::<str>::as_ref(&tag.name) == "input"
+            && self.select_body()
+        {
+            // The pinned in-body rule diagnoses this token but falls through
+            // to formatting reconstruction and insertion. Dispatch only the
+            // error, consuming the builder's pending ignore-LF flag as usual.
+            let error = Token::ParseError(Cow::Borrowed("input in select fragment"));
+            let result = self.tree.process_token(error, line);
+            if tag.self_closing {
+                self.shared
+                    .diagnostic("Unacknowledged self-closing tag".into());
+            }
+            return result;
+        }
+        self.tree.process_token(token, line)
+    }
     /// An offsets-only parse keeps no text spans: like the lean parse, it
     /// hands a run of character tokens to the tree builder as one token
     /// wherever the builder states that this has identical effects. Tags,
@@ -1470,10 +1558,7 @@ impl TokenSink for Tokens<'_, '_> {
             }
             let text = self.pending_text.take();
             if !text.is_empty() {
-                if !self
-                    .shared
-                    .lean_charge(4 * std::mem::size_of::<(u64, StrTendril)>())
-                {
+                if !self.shared.lean_charge(4 * size_of::<(u64, StrTendril)>()) {
                     return TokenSinkResult::Continue;
                 }
                 let _ = self.tree.process_token(Token::CharacterTokens(text), line);
@@ -1481,7 +1566,7 @@ impl TokenSink for Tokens<'_, '_> {
             if self.shared.error.borrow().is_some() {
                 return TokenSinkResult::Continue;
             }
-            return self.tree.process_token(token, line);
+            return self.dispatch(token, line);
         }
         let end = self
             .shared
@@ -1554,7 +1639,7 @@ impl TokenSink for Tokens<'_, '_> {
             span: self.shared.span(self.shared.token_start.get()..end),
         };
         *self.shared.current.borrow_mut() = Some(lexical);
-        let result = self.tree.process_token(token, line);
+        let result = self.dispatch(token, line);
         // The builder only borrows this record to source nodes during dispatch.
         if let Some(lexical) = self.shared.current.take() {
             self.shared.tokens.borrow_mut().push(lexical);
@@ -1666,7 +1751,7 @@ fn native_tree<'a>(
                     total
                         .checked_add(key.len())
                         .and_then(|n| n.checked_add(value.len()))
-                        .and_then(|n| n.checked_add(std::mem::size_of::<Attribute>()))
+                        .and_then(|n| n.checked_add(size_of::<Attribute>()))
                         .ok_or_else(|| Error::limit("HTML fragment context storage"))
                 },
             )?;
@@ -1747,6 +1832,8 @@ impl<'a> Shared<'a> {
             native_attributes: Cell::new(0),
             native_attribute_slots: Cell::new(0),
             record_transitions,
+            select_fragment: policy.select_fragment(),
+            saw_selectedcontent: Cell::new(false),
             table_text: Cell::new(
                 policy
                     .fragment
@@ -2432,6 +2519,8 @@ mod tests {
             native_attributes: Cell::new(0),
             native_attribute_slots: Cell::new(0),
             record_transitions: true,
+            select_fragment: false,
+            saw_selectedcontent: Cell::new(false),
             table_text: Cell::new(false),
         })
     }

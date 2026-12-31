@@ -6,10 +6,9 @@
     "track": "guide",
     "pages": [
       "home",
-      "map",
+      "assumptions",
       "start",
-      "convert",
-      "assumptions"
+      "convert"
     ]
   },
   {
@@ -21,6 +20,17 @@
       "verify",
       "trace",
       "report-mapping"
+    ]
+  },
+  {
+    "id": "deployment",
+    "label": "Deployment and orchestration",
+    "icon": "data-base",
+    "track": "guide",
+    "pages": [
+      "deployment",
+      "deployment-audit",
+      "orchestration"
     ]
   },
   {
@@ -42,8 +52,7 @@
     "pages": [
       "requirement-set",
       "requirements",
-      "model",
-      "assurance-cases"
+      "model"
     ]
   },
   {
@@ -59,20 +68,29 @@
     ]
   },
   {
+    "id": "assurance",
+    "label": "Assurance and qualification",
+    "icon": "checkmark",
+    "track": "guide",
+    "pages": [
+      "assurance-cases",
+      "decisions",
+      "qualification"
+    ]
+  },
+  {
     "id": "inside",
     "label": "Inside ReGen",
     "icon": "table-of-contents",
     "track": "guide",
     "pages": [
       "architecture",
-      "intermediate-representations",
       "crates",
       "features",
       "format-profiles",
       "metrics",
       "adapters",
-      "decisions",
-      "qualification"
+      "integration"
     ]
   },
   {
@@ -105,7 +123,7 @@
   {
     "id": "format",
     "label": "Formats and measurement",
-    "icon": "terminal",
+    "icon": "arrows-horizontal",
     "track": "agent",
     "pages": [
       "agent-formats",
@@ -119,7 +137,7 @@
   {
     "id": "figure",
     "label": "Pages and figures",
-    "icon": "terminal",
+    "icon": "template",
     "track": "agent",
     "pages": [
       "agent-documentation",
@@ -132,7 +150,7 @@
   {
     "id": "workspace",
     "label": "Workspace",
-    "icon": "terminal",
+    "icon": "fit-to-screen",
     "track": "agent",
     "pages": [
       "agent-architecture",
@@ -144,7 +162,7 @@
   {
     "id": "package",
     "label": "Packages",
-    "icon": "terminal",
+    "icon": "zoom-in",
     "track": "package",
     "pages": [
       "crate-regen-core",
@@ -162,7 +180,7 @@
   {
     "id": "note",
     "label": "Source notes",
-    "icon": "terminal",
+    "icon": "information",
     "track": "note",
     "pages": [
       "source-examples-transformations-readme",

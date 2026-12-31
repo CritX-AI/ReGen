@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.2.0
+
+- Added [native MathML Core](docs/documentation.md#write-mathematics) for inline and display expressions in guides. [`regen formalizations`](docs/documentation.md#include-formalizations) connects Lean theorems, Kani harnesses and agreement checks to requirements and assurance claims in a reusable guide fragment.
+- Added Foundation 0.4.0 [repository records and ADD handoffs](docs/formats.md#export-repository-records). Export original file bindings or a repository brief as a table. Historical ADD bundles remain readable.
+- Added [repository bubble views](docs/diagrams.md#generate-repository-overview-books) for subsystems, packages, modules and symbol details. Inspect a read, declaration, verification link or stale note and return to the previous framing with the keyboard or wheel.
+- Promoted all ten deployment, IaC, and configuration-management formats (Compose, Kubernetes, Pod, NixOS OCI, Podman Quadlet, Ansible, Terraform HCL, Puppet, Chef, and Salt, enabled by default under `workload`) to first-class two-way profiles in `regen convert`, `regen normalize`, `regen roundtrip`, `regen trace`, `regen measure`, `regen rules`, `regen model`, and `--via` chains, including bidirectional `critx.workload-spec/2` exchange with JSON, YAML, and TOML.
+- Added bounded AsciiDoc and plain reStructuredText conversions, CommonMark pipe tables, HTML normalization and ordered CSV exchange with SQLite and PostgreSQL dumps. TOML accepts row data under `[[records]]`.
+- Added tab-separated tables (`tsv`) to the `csv` feature. TSV exchanges ordered string fields with CSV, JSON Lines, JSON and TOML. The reader preserves unquoted commas and reports field spans in the original UTF-8 bytes.
+- Grouped the CritX Foundation profiles in the [supported conversions table](docs/convert.md#supported-conversions). The CLI and MCP retain the narrower readers and accept both earlier policy names. Added GSN node tables, inventory-backed citations, verification recipe projections and byte-reversible `regen edit` traces.
+- Retained `regen workload` (`critx.workload-review/2`, `critx.public-workload/1`, and `critx.stack-verdict/1`) for four-tier disposition ledgers, `--allow-loss` review mode, SHA-256 image-pin and secret screening, imperative CM/IaC host-hook refusals, and [startup-wave rollout analysis](docs/orchestration.md) (`--rollout` and `--plan`) with formal `OrchestratorRollout` availability bounds.
+- Added `yaml::DocumentStream` for Kubernetes (`k8s`) manifests with up to 256 documents per stream and anchors scoped to each document. The `yaml` conversion profile still reads one document. Added offline readers for GCC JSON, Open Test Reporting, and CycloneDX 1.6 to `regen map --format`. Its new coverage readers (`lcov`, `cobertura`, and `llvm-cov`) all support `--output-format critx.coverage-report/1`. Hardened the SARIF 2.1.0 reader in `regen map --mapping` to report failed analyzer invocations as errors.
+- Added multi-depth diagram generation (`regen diagram --from trace|workload|rollout|repo-graph --depth summary|steps|structure|full`, plus `--diagram` on `regen workload` and `regen trace`) emitting bounded `regen.diagram/1` books across all render, image, typesetter, and topology exchange targets.
+- Updated the [deployment showcase](docs/deployment.md#from-local-storage-to-postgresql) to migrate a Podman service from SQLite to PostgreSQL and check the Compose, Kubernetes and Quadlet manifests. The example compares standard and regulated HTML editions and traces six Sphinx-Needs requirements into ReqIF and a CritX CERT policy.
+- Split deployment guidance into [manifest conversions](docs/deployment.md), [projection review and policy derivation](docs/deployment-audit.md) and [startup waves](docs/orchestration.md). Moved [assumptions of use](docs/assumptions.md) ahead of installation and documented intermediate representations and checked chains in [Design decisions and trade-offs](docs/decisions.md#intermediate-representations).
+- Kept page scrolling active over unfocused showcase views and allowed scrolling to continue from code blocks into the surrounding panel.
+- Replayed the [2.2 Lean correspondence check](docs/agents/qualification.md#lean-agreement), hardened vendored Tera 64-bit integer comparisons and `pluralize` checks, tightened measurement agreement and `/2` metric and trace schemas, and withheld implicit JUnit passes on disabled, skipped, or unexecuted cases.
+
 ## 2.1.1
 
 ### Default build and workspace

@@ -255,9 +255,9 @@ struct Tokens {
     css_specimen: String,
     css_recipe: String,
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "projection helper; the arguments are the independent inputs of one view's tokens"
+    reason = "J-INTERFACE: projection helper; the arguments are the independent inputs of one view's tokens"
 )]
 fn tokens(
     state: &State,
@@ -539,9 +539,9 @@ fn authored_range<'a>(pointer: &str, ranges: &'a JsonRanges) -> Option<&'a std::
     }
     ranges.get(pointer)
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "projection helper sharing render's inputs; a context struct would only rename them"
+    reason = "J-INTERFACE: projection helper sharing render's inputs; a context struct would only rename them"
 )]
 fn map_render(
     product: &str,
@@ -722,9 +722,9 @@ fn map_render(
     }
     Ok(())
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "projection helper; the arguments are the independent inputs and ledgers of one render"
+    reason = "J-INTERFACE: projection helper; the arguments are the independent inputs and ledgers of one render"
 )]
 fn render(
     name: &str,
@@ -1085,7 +1085,7 @@ pub fn project(
             cancel,
         )
     })?;
-    if crate::four_part::decode::<State>(&raw, limits)? != *state {
+    if decode::<State>(&raw, limits)? != *state {
         return Err(invalid());
     }
     let source_ranges = |binding: &BindingStorage| -> Result<JsonRanges> {
@@ -1375,7 +1375,7 @@ pub fn render_snapshot(
     if basis.state_document.artifact.len() != basis.state_bytes.len() as u64
         || basis.state_document.artifact.digest()
             != regen_core::sha256(basis.state_bytes.as_bytes())
-        || crate::four_part::decode::<State>(basis.state_bytes.as_bytes(), limits)? != basis.state
+        || decode::<State>(basis.state_bytes.as_bytes(), limits)? != basis.state
     {
         return Err(invalid());
     }

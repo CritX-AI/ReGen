@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Bounded authored diagrams, separate from evidence-bearing `regen.graph/1`.
 //! Pure rendering consumes captured bytes. Exploration cannot edit or execute anything.
+mod analysis_layout;
 mod assurance;
+mod bubble_layout;
 mod canvas;
 mod case_outline;
 pub mod exchange;
@@ -20,9 +22,11 @@ pub mod publication;
 mod routing;
 mod spatial_layout;
 mod structured_layout;
+mod systems_layout;
 #[cfg(test)]
 mod tests;
 mod text;
+pub mod transformation;
 use canvas::{Drawing, invalid};
 pub use model::*;
 use regen_core::{ArtifactStorage, BindingStorage, Cancellation, Error, Result, contracts::Limits};
@@ -179,7 +183,7 @@ fn state(value: &ComponentState) -> Result<()> {
     }
     Ok(())
 }
-const CASE_VIEWS: usize = 128;
+const CASE_VIEWS: usize = 256;
 
 fn depth<'a>(
     name: &'a str,
@@ -233,11 +237,15 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
     if let Some(palette) = &book.palette {
         validate_palette(palette)?;
     }
-    let argument = book
+    let deep_book = book
         .views
         .iter()
-        .all(|v| matches!(v.layout, Layout::AssuranceCase {}));
-    let (max_views, max_depth) = if argument { (CASE_VIEWS, 32) } else { (32, 6) };
+        .all(|v| matches!(v.layout, Layout::AssuranceCase {}))
+        || book
+            .views
+            .iter()
+            .all(|v| matches!(v.layout, Layout::BubbleGraph { .. }));
+    let (max_views, max_depth) = if deep_book { (CASE_VIEWS, 32) } else { (32, 6) };
     if book.views.is_empty() || book.views.len() > max_views {
         return Err(invalid(format!("a diagram requires 1..{max_views} views")));
     }
@@ -257,11 +265,15 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
         label(&view.description, 4096, true)?;
         strings(&view.notes, 8)?;
         let case = matches!(view.layout, Layout::AssuranceCase {});
-        let (most_nodes, most_edges) = if case {
-            (assurance::MAX_NODES, assurance::MAX_EDGES)
-        } else {
-            (9, 12)
+        let (most_nodes, most_edges) = match view.layout {
+            Layout::AssuranceCase {} => (assurance::MAX_NODES, assurance::MAX_EDGES),
+            Layout::BubbleGraph { .. } => (bubble_layout::MAX_NODES, bubble_layout::MAX_EDGES),
+            Layout::PacketStructure { .. } => (16, 0),
+            Layout::FaultTree { .. } => (12, 12),
+            _ => (9, 12),
         };
+        let specialized =
+            systems_layout::supports(&view.layout) || analysis_layout::supports(&view.layout);
         if view.nodes.is_empty() || view.nodes.len() > most_nodes || view.edges.len() > most_edges {
             return Err(invalid(format!(
                 "each {} view requires 1..{most_nodes} nodes and at most {most_edges} relationships; split into linked child views",
@@ -283,8 +295,15 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
                     "metadata.state contradicts owning typed node state",
                 ));
             }
+            if node
+                .weight
+                .is_some_and(|weight| !weight.is_finite() || weight <= 0.0)
+            {
+                return Err(invalid("node weight must be finite and positive"));
+            }
             label(&node.label, 80, true)?;
             label(&node.description, 4096, false)?;
+            strings(&node.notes, 8)?;
             label(&node.technical, 160, false)?;
             if !nodes.insert(node.id.as_str()) {
                 return Err(invalid("duplicate node ID within view"));
@@ -296,6 +315,14 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
                 && !views.contains_key(child.as_str())
             {
                 return Err(invalid("nested child view does not exist"));
+            }
+            if specialized
+                && (node.group.is_some()
+                    || (node.stage.is_some() && !matches!(view.layout, Layout::Sankey { .. })))
+            {
+                return Err(invalid(
+                    "unexpected group or stage reference for this layout",
+                ));
             }
             if let Some(element) = node.data.case() {
                 if !case {
@@ -405,19 +432,50 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
             validate_metadata(&edge.metadata)?;
             label(&edge.label, 14, false)?;
             label(&edge.description, 4096, false)?;
+            strings(&edge.notes, 8)?;
             if !edges.insert(edge.id.as_str()) {
                 return Err(invalid("duplicate edge ID within view"));
+            }
+            if (edge.message_kind.is_some() || edge.activate || edge.deactivate)
+                && !matches!(view.layout, Layout::Sequence { .. })
+            {
+                return Err(invalid(
+                    "message kind and activation flags require a sequence",
+                ));
+            }
+            if edge.quantity.is_some() && !matches!(view.layout, Layout::Sankey { .. }) {
+                return Err(invalid("edge quantities require a Sankey layout"));
+            }
+            if specialized
+                && (edge.optional
+                    || edge.from_field.is_some()
+                    || edge.to_field.is_some()
+                    || edge.multiplicity.is_some()
+                    || edge.on_delete.is_some()
+                    || edge.before.is_some()
+                    || edge.after.is_some())
+            {
+                return Err(invalid(
+                    "expected required edges without field, multiplicity, deletion or snapshot metadata",
+                ));
+            }
+            if edge.relation == Relation::Blocked
+                && !matches!(
+                    view.layout,
+                    Layout::Architecture { .. } | Layout::DataFlow { .. }
+                )
+            {
+                return Err(invalid("blocked routes require architecture or data_flow"));
             }
             if !case
                 && (edge.defeated
                     || edge.claim_point.is_some()
-                    || matches!(
-                        edge.relation,
-                        Relation::SupportedBy | Relation::InContextOf | Relation::Challenges
-                    ))
+                    || matches!(edge.relation, Relation::InContextOf | Relation::Challenges)
+                    || (edge.relation == Relation::SupportedBy
+                        && !matches!(view.layout, Layout::FaultTree { .. })))
             {
                 return Err(invalid(
-                    "supported_by, in_context_of, challenges, defeated and claim_point belong to the assurance_case layout",
+                    "GSN relations and decorations require assurance_case, except supported_by in fault_tree",
                 ));
             }
             // A GSN challenge may target a relationship of the view (GSN 1:6.3.9).
@@ -446,6 +504,9 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
                 if !nodes.contains(snapshot.from.as_str()) || !nodes.contains(snapshot.to.as_str())
                 {
                     return Err(invalid("delta endpoint does not exist in union view"));
+                }
+                if snapshot.relation == Relation::Blocked {
+                    return Err(invalid("blocked routes require architecture or data_flow"));
                 }
                 label(&snapshot.label, 14, false)?;
             }
@@ -482,12 +543,19 @@ pub fn validate(book: &Book, limits: &Limits, cancel: &dyn Cancellation) -> Resu
             }
             _ => {}
         }
-        if graph_layout::supports(&view.layout) {
+        if let Layout::BubbleGraph { metric } = &view.layout {
+            label(metric, 80, false)?;
+            bubble_layout::validate(view)?;
+        } else if graph_layout::supports(&view.layout) {
             graph_layout::validate(view)?;
         } else if structured_layout::supports(&view.layout) {
             structured_layout::validate(view)?;
         } else if spatial_layout::supports(&view.layout) {
             spatial_layout::validate(view)?;
+        } else if systems_layout::supports(&view.layout) {
+            systems_layout::validate(view)?;
+        } else if analysis_layout::supports(&view.layout) {
+            analysis_layout::validate(view)?;
         } else {
             return Err(invalid("unsupported diagram kind"));
         }
@@ -536,10 +604,16 @@ fn draw(
     cancel: &dyn Cancellation,
     mode: canvas::DrawMode<'_>,
 ) -> Result<Drawing> {
-    if graph_layout::supports(&view.layout) {
+    if matches!(view.layout, Layout::BubbleGraph { .. }) {
+        bubble_layout::draw(view, prefix, limits, cancel, mode)
+    } else if graph_layout::supports(&view.layout) {
         graph_layout::draw(view, prefix, limits, cancel, mode)
     } else if structured_layout::supports(&view.layout) {
         structured_layout::draw(view, prefix, limits, cancel, mode)
+    } else if systems_layout::supports(&view.layout) {
+        systems_layout::draw(view, prefix, limits, cancel, mode)
+    } else if analysis_layout::supports(&view.layout) {
+        analysis_layout::draw(view, prefix, limits, cancel, mode)
     } else {
         spatial_layout::draw(view, prefix, limits, cancel, mode)
     }
@@ -583,6 +657,16 @@ pub struct Product {
     pub bytes: Vec<u8>,
     pub report: bool,
 }
+impl std::fmt::Debug for Product {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Product")
+            .field("destination", &self.destination)
+            .field("bytes", &self.bytes.len())
+            .field("report", &self.report)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug)]
 pub struct Rendered {
     pub products: Vec<Product>,
 }
@@ -639,10 +723,6 @@ pub fn render_fragment_with_context(
     )
 }
 /// Embed under the host heading. HTML has no heading beyond h6.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "the host supplies the presentation and enclosing outline"
-)]
 pub fn render_fragment_at(
     source_bytes: &[u8],
     scope: &str,
@@ -722,6 +802,14 @@ pub fn render(
     )
 }
 
+/// Inclusive byte ceiling for a diagram product or its reader palette table.
+fn product_maximum(limits: &Limits) -> u64 {
+    limits
+        .output_bytes
+        .min(limits.report_bytes)
+        .min(limits.memory_bytes / 32)
+}
+
 fn render_document(
     configuration: &ArtifactStorage,
     config_bytes: &[u8],
@@ -741,10 +829,7 @@ fn render_document(
     )?;
     let book = decode(source_bytes, limits, cancel)?;
     let selected = config.view.as_deref().unwrap_or(&book.root);
-    let maximum = limits
-        .output_bytes
-        .min(limits.report_bytes)
-        .min(limits.memory_bytes / 32);
+    let maximum = product_maximum(limits);
     let palette_source = if config.palette.is_some() {
         "configuration"
     } else if book.palette.is_some() {
@@ -931,6 +1016,7 @@ pub fn render_inline_preview(
         .find(|view| view.id == book.root)
         .ok_or_else(|| invalid("native preview view"))?;
     let mode = canvas::DrawMode {
+        views: &book.views,
         preview: true,
         colors: Some(preview_frame(&colors, &book.root, None)?),
         arrangement: 0,

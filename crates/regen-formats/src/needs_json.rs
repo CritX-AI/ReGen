@@ -1899,6 +1899,7 @@ pub fn to_rst_needs(
     rst::from_view_checked(&view, &configuration, true, limits, cancel).map_err(recode)
 }
 /// The `needs.json` profile.
+#[derive(Debug)]
 pub struct NeedsJson;
 impl Format for NeedsJson {
     const NAME: &'static str = "needs-json";

@@ -183,7 +183,8 @@ pub(super) fn constraint(
                 };
             } else if t.eat("deferrable") {
                 def = true;
-            } else if t.0.starts_with(&["NOT", "DEFERRABLE"]) {
+            } else if matches!(t.0, [a, b, ..] if a.eq_ignore_ascii_case("not") && b.eq_ignore_ascii_case("deferrable"))
+            {
                 t.pop()?;
                 t.pop()?;
             } else if t.eat("initially") {
@@ -447,6 +448,39 @@ fn default_clause(t: &mut Tokens<'_, '_>) -> Result<()> {
     Ok(())
 }
 
+/// SQLite stores the original DDL, so even quoted key members need not have
+/// the spelling of their declarations. Only ASCII letters fold.
+pub(super) fn sqlite_columns(cols: &[J]) -> Result<std::collections::BTreeMap<String, &str>> {
+    let mut names = std::collections::BTreeMap::new();
+    for col in cols {
+        let name = col.get("name")?.as_str()?;
+        if names.insert(name.to_ascii_lowercase(), name).is_some() {
+            return Err(bad("duplicate SQLite column name"));
+        }
+    }
+    Ok(names)
+}
+
+fn sqlite_key_columns(cols: &[J], keys: &mut [J]) -> Result<()> {
+    let names = sqlite_columns(cols)?;
+    for key in keys {
+        if let J::Object(fields) = key
+            && let Some(J::Array(members)) = fields.get_mut("columns")
+        {
+            for member in members {
+                if let J::String(name) = member {
+                    name.make_ascii_lowercase();
+                    let &declared = names
+                        .get(name)
+                        .ok_or_else(|| bad("constraint references unknown column"))?;
+                    declared.clone_into(name);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn columns(
     t: &mut Tokens<'_, '_>,
     pg: bool,
@@ -528,6 +562,9 @@ fn columns(
         }
     }
     t.need(")")?;
+    if !pg {
+        sqlite_key_columns(&cols, &mut keys)?;
+    }
     if pg || strict || without {
         for k in &keys {
             if k.get("kind")?.as_str()? == "primary_key" {

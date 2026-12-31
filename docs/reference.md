@@ -14,6 +14,7 @@ Choose a command by the result you need. Run `regen --help` for common commands 
 | [`convert`](#convert-and-normalize) | Convert one format into another | `result.EXT` and any requested companion |
 | [`normalize`](#convert-and-normalize) | Rewrite a document in the same format | `result.EXT` and any requested companion |
 | [`roundtrip`](#roundtrip) | Compare a reconstruction with the input | `forward.EXT`, `reconstructed.EXT`, `regen-roundtrip.json` |
+| [`workload`](#workload) | [Compare projections and derive policies](deployment-audit.md), identify missing stack obligations or [plan startup waves](orchestration.md) | JSON review; optional inert candidate directory for launch comparison only |
 | [`measure`](verify.md) | Count what was carried, kept the same and restored | `regen-metrics.json` for one conversion, plus any requested trace, explorer or companion |
 | [`trace`](trace.md) | Follow elements through a conversion or chain | Element trace on standard output |
 | [`source-index`, `map`](report-mapping.md) | Locate source nodes or import tool findings | Byte ranges or mapped findings |
@@ -24,6 +25,7 @@ Choose a command by the result you need. Run `regen --help` for common commands 
 | [`site`](#render-site-watch) | Build a site from a site configuration | Pages, assets, `sitemap.xml` |
 | [`watch`](#render-site-watch) | Rebuild one document when its files change | `current/index.html` |
 | [`diagram`](#diagram) | Draw or exchange a diagram | Offline HTML, an image, a figure for print or diagram source |
+| [`formalizations`](documentation.md#include-formalizations) | Connect Lean and Rust properties to recorded results | A guide fragment, a composition diagram and structured records |
 | [`gsn`](assurance-cases.md#follow-a-claim-into-another-case) | Trace linked assurance cases | An offline page and its records |
 | [`docs-dev`, `inspect`](#docs-dev-and-inspect) | Preview a Markdown guide or serve an existing build | A local URL |
 | [`editor-session`](edit-from-browser.md#prepare-a-static-site) | Check a complete site build against its sources | A private catalog on standard output |
@@ -56,7 +58,7 @@ regen convert --from json --to toml --input input.json --output out
 regen normalize --format json --input input.json --output tidy
 ```
 
-The default build converts `json`, `yaml`, `toml`, `jsonl`, `csv`, `commonmark`, `html`, `xml`, `xhtml`, `sql-pg`, `sql-sqlite`, `reqif`, `rst-needs`, `needs-json`, `sysml`, and `sysml-json`, and normalizes `yaml-frontmatter` and `toml-frontmatter`. See [Convert between formats](convert.md) for the complete matrix.
+Run `regen capabilities` to list the profiles in your build. The [supported conversions table](convert.md#supported-conversions) groups direct conversions, checked chains and normalizations by source and target.
 
 For [Markdown with front matter](convert.md#markdown-with-front-matter), select the header syntax explicitly; both profiles normalize the whole file. For [HTML and XHTML](convert.md#convert-markup-through-xhtml), convert between a body fragment and an XHTML document directly.
 
@@ -80,7 +82,7 @@ For a direct conversion, `--evidence` selects what to keep (`REGEN_EVIDENCE` if 
 | `regen-summary.json` | `summary` | Counts by outcome, input and output digests, and producer information |
 | `regen-evidence.zip` | `complete` | The run record: parser bindings, what was written with its digest, every part of the input as `mapped` or `excluded`, and which output bytes came from which input bytes |
 
-`none` is the default and keeps the result alone. In the record, JSON, YAML, TOML, JSON Lines, CSV, XML, XHTML and the requirements formats keep compact rows; CommonMark and the front-matter formats keep a row for each part. `--records` and `--mode` were removed from `convert` and `normalize` in 2.1; each is refused and names the level that replaces it.
+`none` is the default and keeps the result alone. In the record, JSON, YAML, TOML, JSON Lines, CSV, TSV, XML, XHTML and the requirements formats keep compact rows; CommonMark and the front-matter formats keep a row for each part. `--records` and `--mode` were removed from `convert` and `normalize` in 2.1; each is refused and names the level that replaces it.
 
 JSON output is compact: no spaces after `,` and `:`. Numbers keep their digits.
 
@@ -94,12 +96,56 @@ regen roundtrip --from json --via toml --input input.json --output trip
 
 | Option | Meaning | Default |
 | --- | --- | --- |
-| `--from FORMAT --via FORMAT` | A format pair with conversions in both directions plus, outside requirements profiles, a forward adapter declaring the reverse mode as its inverse: JSON via TOML, YAML, JSON Lines, or XML; YAML via JSON or TOML; TOML via YAML; JSON Lines via JSON or CSV; CSV via JSON Lines; CommonMark via HTML or HTML via XHTML (`document-values`); XML via JSON or XHTML; XHTML via XML; and requirements profiles with conversions in both directions. Pairs without a declared inverse (such as TOML via JSON, HTML via CommonMark, or XHTML via HTML) exit 3 with `roundtrip_profile`. | Required |
-| `--relation FORMAT-values` | Same source values, order and number spelling | `document-values` for CommonMark and HTML; otherwise the source relation (`json-values`, `yaml-values`, `toml-values`, `jsonl-values`, `csv-values`, `xml-values`, `xhtml-values`, or the requirements profile's `-values`). |
+| `--from FORMAT --via FORMAT` | Choose a pair with a declared inverse in `regen capabilities` or a requirements pair with conversions in both directions. CSV and TSV each support the other delimiter, JSON and JSON Lines. Other supported routes include JSON via YAML or TOML, XML via XHTML, CommonMark via HTML and HTML via XHTML. For TOML via JSON, select `--relation toml-values`. Unsupported pairs exit 3 with `roundtrip_profile`. | Required |
+| `--relation FORMAT-values` | Same source values, order and number spelling | `document-values` for CommonMark and HTML; otherwise the source relation (`json-values`, `yaml-values`, `toml-values`, `jsonl-values`, `csv-values`, `tsv-values`, `xml-values`, `xhtml-values`, or the requirements profile's `-values`). |
 | `--relation bytes` | Identical file | |
 | `--preformat native` | Write the input in the writer's spelling first and compare against that | Off |
 
 A match prints `Roundtrip RELATION: pass.` and exits 0. A mismatch reports `roundtrip_relation_failed`, writes nothing and exits 2. Packed `.reqifz` inputs exit 3 with `chain_packed`; use direct conversion to keep attachments or supply an unpacked `.reqif` file for `roundtrip`. See [Check round trip, coverage and reversibility](verify.md).
+
+To give a JSON consumer the projection checked against a TOML policy, use the installed `checked/forward.json`:
+
+```sh
+regen roundtrip --from toml --via json --relation toml-values --input policy.toml --output checked
+```
+
+That file has the same bytes as `regen convert --from toml --to json` on the same input. The check compares ordered keys and array items, scalar types, and exact TOML number spellings, including signed float zero. It does not check comments or source bytes, and does not declare a general inverse for TOML to JSON.
+
+Dates, times and nonfinite floats are refused. A number spelling that does not survive reconstruction, such as a leading `+` or an integer digit separator, fails the comparison. Refusals and mismatches leave prior output intact. Use `--json` for the diagnostic code and first affected path. See the [roundtrip command contract](agents/cli.md#roundtrip).
+
+### Workload
+
+`regen workload` ships in the default 2.2 build (add `--features workload` only when building with `--no-default-features`). It projects and reviews public deployment manifests across ten formats — Compose YAML (`compose`), multi-document Kubernetes YAML (`k8s`), standalone Pod JSON (`pod`), NixOS `virtualisation.oci-containers` (`nixos`), Podman Quadlet (`quadlet`), Ansible playbooks (`ansible`), Terraform/OpenTofu HCL2 (`terraform`), Puppet manifests (`puppet`), Chef recipes (`chef`), and SaltStack SLS (`salt`) — without evaluating Nix, invoking Terraform/Ruby/Salt, querying a registry, applying a unit, or contacting a cluster.
+
+Project a hardened Compose or Puppet service to Kubernetes, Terraform, or Quadlet with byte-span element tracing, or compare canonical `critx.public-workload/1` launch files:
+
+```sh
+regen workload --from compose --to terraform --input examples/deployment/source.compose.yaml \
+  --output review-tf --trace review-tf/element-trace.json \
+  --public-data --ack-projection-only --json
+regen workload --from puppet --to quadlet --input examples/deployment/source.pp \
+  --trace trace.json --public-data --ack-projection-only --json
+regen workload --from pod --to quadlet --input examples/deployment/source.pod.json \
+  --output review-quadlet --public-data --ack-projection-only
+regen workload --from pod --to quadlet --input examples/deployment/source.pod.json \
+  --verify review-quadlet --public-data --ack-projection-only
+```
+
+Omit `--output` to inspect the receipt on stdout. `--trace FILE` emits a `regen.element-trace/1` record with exact UTF-8 byte spans across both source and candidate (pass `--trace DIR/element-trace.json` with `--output DIR` and `--verify DIR` to bundle and verify it). `--output` requires a new directory outside any generator or synchronization path; `--verify` recalculates and compares the entire directory; `--candidate FILE` compares a separately supplied target without writing files. Extended projections emit `critx.workload-review/2` with a four-tier disposition ledger (`preserved`, `reconstructed`, `context_only`, `blocked`) and fail closed with exit `4` whenever obligations are blocked unless `--allow-loss` is passed explicitly for partial review. Mutable image tags fail closed with `sha256_pin_required`; embedded credentials, Kubernetes `Secret` `data`/`stringData` payloads, imperative CM/IaC host hooks (`shell`, `provisioner`, `exec`, `ruby_block`, `cmd.run`), and unrendered templates fail closed without echoing secret bytes.
+
+The [profile and stack contract](agents/cli.md#workload-review) defines exact schemas and inspection limits. With `--input STACK --launch POD`, a valid detached stack inventory reports unresolved obligations for each target, supplies diagram source, and returns exit `4`.
+
+For [orchestration review](orchestration.md), analyze a multi-service manifest directly in any of the ten formats with `--rollout` or supply a frozen startup plan with `--plan`:
+
+```sh
+regen workload --rollout examples/deployment/source.compose.yaml --from compose \
+  --public-data --ack-projection-only --json
+regen workload --plan examples/deployment/plan.json \
+  --observations examples/deployment/observations.json \
+  --public-data --ack-projection-only --json
+```
+
+Check `status`: `proposal` means startup waves are feasible; `supported` means all supplied observation rows match. Manifest rollout reviews also report `key_dictionary`, `condition_dictionary`, `port_conflicts`, `mount_conflicts`, and formal `rollout_availability` capacity bounds. See the [startup plan contract](agents/cli.md#startup-plan-review) for refusals and limits.
 
 ## Read and reshape JSON
 
@@ -164,7 +210,6 @@ The project file names what to build:
   "input": null,
   "template": null,
   "resources": {
-    "presentation.js.html": "presentation.js",
     "components.html": "components.html",
     "reader.js": "reader.js"
   },
@@ -227,13 +272,18 @@ regen diagram --input orders.json --output orders
 
 | Option | Meaning |
 | --- | --- |
-| `--from regen\|mermaid\|plantuml` | Read a native JSON diagram (default) or the [portable diagram subset](diagrams.md#exchange-diagrams) |
+| `--from regen\|mermaid\|plantuml` | Read a native JSON diagram (default) or a [supported text diagram](diagrams.md#exchange-diagrams) |
+| `--from trace\|workload\|rollout\|repo-graph` | Generate a book from a trace, a workload or rollout review, or a repository graph. Rollout steps include the startup schedule and total float. |
+| `--from requirements\|metrics\|measurement` | Generate requirement trace rows, a Sankey of source dispositions or a timing diagram of declared limits. See [input records](diagrams.md#generate-diagrams-from-traces-and-deployments). |
+| `--depth summary\|steps\|structure\|full` | Choose generated views. The default `full` includes both step and structure details where available. |
 | `--to html\|tikz\|cetz` | Write one offline page (default), or figure source and a preview document per view |
 | `--to svg\|png` | Write one static vector image or bitmap per view (both included in the default build) |
-| `--projection topology` | Export connectivity from a native view to Mermaid or PlantUML. Check `diagram-exchange.json` for renamed IDs and omitted details. |
+| `--projection topology` | Export directed connections from a linked view to Mermaid or PlantUML. Check `diagram-exchange.json` for renamed IDs and omitted details. |
 | `--to regen\|mermaid\|plantuml` | Write a complete diagram (`diagram-data.json`) or one view (`diagram.mmd` or `diagram.puml`) |
 | `--view ID` | Open HTML on this view or export just this view; omit for `--to regen` |
 | `--config FILE` | [Appearance, palette and starting view](diagram-styling.md) for rendering; excludes `--view` and source output |
+
+The [24 native layouts](diagram-layouts.md#choose-a-layout) share one book format. Text export selects `portable-graph`, `flowchart`, `flat-state-machine`, `uml-class`, `sequence`, `er-diagram` or `sankey` from the chosen view. Only Mermaid supports Sankey quantities. Use `--projection topology` to discard them explicitly for PlantUML. The exchange report identifies the projection and UTF-8 byte ranges for text elements.
 
 ReGen replaces the entire output directory on the next export. Export to a dedicated directory, copy `figure.tex` or `figure.typ` into the paper's tree, then edit that copy. See [Use a figure in a paper](diagrams.md#use-a-figure-in-a-paper).
 
@@ -244,7 +294,7 @@ ReGen replaces the entire output directory on the next export. Export to a dedic
 | 0 | Completed successfully |
 | 2 | Invalid input or usage |
 | 3 | Unsupported in this build or for these formats |
-| 4 | A needed file was not declared, or a measured case set had missing cases, failures, or unsatisfied expectations |
+| 4 | A needed file was not declared, a measurement expectation failed, or a workload review found a mismatch or blocked route |
 | 5 | A size or count limit was exceeded; see [Tuning size limits](agents/workload-size.md) |
 | 6 | Cancelled |
 | 7 | A host or provider failure |
@@ -258,9 +308,9 @@ Install with `cargo install --locked regen-cli`, or build from a checkout with `
 
 | You need | Build with |
 | --- | --- |
-| Every CLI command, format profile, diagram target, graph viewer, and site or guide builder on this page | Default features |
+| Format profiles, deployment and orchestration review (`workload`), diagram targets, graph viewer, site and guide builders, `mcp` | Default features |
 | Local executable adapters (`executable-identity`, `executable-build`, `executable-assure`, `catalog`) | `--features executable` |
-| Smallest binary, JSON only | `--no-default-features`; add individual features such as `--features toml` or `--features frontmatter` as needed |
+| Smallest binary, JSON only | `--no-default-features`; add individual features such as `--features toml`, `--features frontmatter`, or `--features workload` as needed |
 
 A command that is not in your build says so and names the feature. See [Feature sets: choose a build](features.md) to compare builds.
 
@@ -288,7 +338,7 @@ Check `operations` for the command, MCP tool and required feature, `conversions`
       "size": "fit",
       "nodes": [
         {"id":"shell","label":"A command","technical":"regen convert …","group":"in","description":"Run a command from a shell, script or CI job. Use --output for files and --json for structured results.","data":{"kind":"component","role":"input"}},
-        {"id":"mcp","label":"An MCP tool","technical":"regen mcp: 10 tools","group":"in","description":"An agent host can call capabilities, convert, rules, model, measure, measure_set, trace, requirement_set, map and source_index. Tools return data without installing files.","data":{"kind":"component","role":"input"}},
+        {"id":"mcp","label":"An MCP tool","technical":"regen mcp: 12 tools","group":"in","description":"An agent host can call capabilities, convert, rules, model, measure, measure_set, trace, requirement_set, map, source_index and workload. Tools return data without installing files.","data":{"kind":"component","role":"input"}},
         {"id":"skill","label":"A skill","technical":"skills/regen-*","group":"in","child":"skills","description":"A task guide names the operations, their order, how to read a record and what to report.","data":{"kind":"component","role":"external"}},
         {"id":"ops","label":"One operation","technical":"regen capabilities","group":"core","focal":true,"child":"operations","description":"Check the command and tool for an operation in this build, its formats, conversions and limits."},
         {"id":"record","label":"The same record","technical":"CLI and structuredContent","group":"out","description":"Compare the same view for the same input bytes, names and parameters. Tools usually return a summary by default. A refused operation returns the command’s failure document.","data":{"kind":"component","role":"store"}}

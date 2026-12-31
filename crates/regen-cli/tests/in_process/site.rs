@@ -161,7 +161,7 @@ mod first_use {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
-        let value = super::json(output);
+        let value = json(output);
         // A repeated identical build finds its accepted tree in place: unchanged, nothing written.
         let outcome = &value["installation"]["outcome"];
         assert!(outcome == "new" || outcome == "unchanged", "{outcome}");
@@ -598,7 +598,7 @@ mod first_use {
             directory.write("page.html", template.as_bytes());
             let output = directory.render(&[]);
             assert_eq!(output.status.code(), Some(4));
-            let diagnostics = super::json(&output)["provider_diagnostics"].to_string();
+            let diagnostics = json(&output)["provider_diagnostics"].to_string();
             for target in targets {
                 assert!(diagnostics.contains(target), "{diagnostics}");
             }
@@ -624,14 +624,17 @@ mod first_use {
             b"[]".as_slice(),
             br#"{"name":"one","name":"two"}"#,
             br#"{"name":"Ada","number":0.1}"#,
+            br#"{"name":"Ada","number":18446744073709551616}"#,
+            br#"{"name":"Ada","number":-18446744073709551616}"#,
             b"{",
         ] {
             directory.write("input.json", invalid);
             let output = directory.render(&[]);
             assert!(!output.status.success());
-            if invalid == br#"{"name":"Ada","number":0.1}"# {
+            if invalid.starts_with(br#"{"name":"Ada","number":"#) {
+                assert_eq!(output.status.code(), Some(2));
                 assert!(
-                    super::json(&output)["provider_diagnostics"]
+                    json(&output)["provider_diagnostics"]
                         .to_string()
                         .contains("tera_number")
                 );
@@ -1245,7 +1248,7 @@ mod first_use {
         let missing = directory.site(&[]);
         assert!(!missing.status.success());
         assert!(
-            super::json(&missing)["provider_diagnostics"]
+            json(&missing)["provider_diagnostics"]
                 .to_string()
                 .contains("fragment.html")
         );
@@ -1405,7 +1408,7 @@ mod first_use {
         ]);
         assert!(!output.status.success());
         assert_eq!(
-            super::json(&output)["diagnostics"][0]["code"],
+            json(&output)["diagnostics"][0]["code"],
             "input_output_overlap"
         );
     }
@@ -1597,8 +1600,6 @@ mod first_use {
                 "components.html=components.html",
                 "--source",
                 "reader.js=reader.js",
-                "--source",
-                "presentation.js.html=presentation.js",
             ]);
             assert!(!refused.status.success());
             let failure = json(&refused);
@@ -1649,8 +1650,6 @@ mod first_use {
             "components.html=components.html",
             "--source",
             "reader.js=reader.js",
-            "--source",
-            "presentation.js.html=presentation.js",
         ]);
         let selected = starter.run(&args);
         assert!(selected.status.success(), "{}", json(&selected));
@@ -1662,7 +1661,7 @@ mod first_use {
         for file in [
             "home.json",
             "page.html",
-            "presentation.js",
+            "reader.js",
             "components.html",
             "site.json",
         ] {

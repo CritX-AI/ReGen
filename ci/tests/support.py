@@ -13,10 +13,12 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
 import shlex
+import zlib
 import yaml_subset
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -72,7 +74,12 @@ def plain_tar(files):
 def oci_layout(salt=b'layer', tag=TAG):
     """An OCI image layout archive with one image manifest; returns (bytes, manifest digest)."""
     layer_tar = plain_tar({'hello.txt': salt})
-    layer = gzip.compress(layer_tar, compresslevel=0, mtime=0)
+    # Build the RFC 1952 gzip wrapper with fixed header bytes (XFL=4, OS=255) so fixture digests
+    # are identical across host zlib implementations (gzip.compress(..., mtime=0) delegates to
+    # zlib wbits=31, whose OS byte varies by platform, e.g. 0x13 on macOS vs 0xff on Linux).
+    layer = (b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x04\xff' +
+             zlib.compress(layer_tar, level=0, wbits=-15) +
+             struct.pack('<LL', zlib.crc32(layer_tar) & 0xffffffff, len(layer_tar) & 0xffffffff))
     config = json.dumps({'architecture': 'amd64', 'os': 'linux', 'config': {},
                          'rootfs': {'type': 'layers', 'diff_ids': ['sha256:' + sha256(layer_tar)]}}).encode()
     manifest = json.dumps({

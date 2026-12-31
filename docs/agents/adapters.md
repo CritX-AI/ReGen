@@ -22,7 +22,7 @@ Select providers explicitly ([RG-AoU-4](../assumptions.md#ID-RG-AoU-4)). In-proc
 
 ## Choose an intermediate representation
 
-For compiled providers and executables, start with the observations the receiving application needs. [Intermediate representations and transformations](../intermediate-representations.md) compares direct writers, record streams and shared models in the Rust implementation.
+For compiled providers and executables, start with the observations the receiving application needs. [Design decisions and trade-offs](../decisions.md#intermediate-representations) compares direct writers, record streams and shared models in the Rust implementation.
 
 ### Test whether a model is sufficient
 
@@ -38,7 +38,7 @@ For compiled providers and executables, start with the observations the receivin
 
 | `model` | `plain` | Selection |
 | --- | --- | --- |
-| `records` | `record-stream` | CSV or JSON Lines rows, including conversion to a JSON array |
+| `records` | `record-stream` | CSV, TSV or JSON Lines rows, including conversion to a JSON array |
 | `sql-tables` | `sql-sort` | Schema-bound SQL routes. A sort can spill. JSON input or a non-dump result can still need a buffer. |
 | `requirements-view` | `buffered` | Requirements conversions, including named records and table modes |
 | `sysml-graph` | `buffered` | SysML JSON normalization retains the element graph. |
@@ -56,8 +56,8 @@ For [diagram exchange](../diagrams.md#exchange-diagrams), validate `regen_render
 
 | Task | Decision and counterexample |
 | --- | --- |
-| Convert structured values | Keep the [source tree and exact number tokens](../intermediate-representations.md#keep-a-direct-path-when-it-suffices) when the writer checks the target range. A TOML date and a string with the same spelling are distinct. |
-| Convert rows or resolve links | `StreamingConversion::select` admits `csv-to-json-checked`, not [`csv-table-to-requirements`](../intermediate-representations.md#compare-two-conversions-of-the-same-table). `jsonl::Lines` preserves record ordinals even for identical values. |
+| Convert structured values | Keep the [source tree and exact number tokens](../decisions.md#keep-a-direct-path-when-it-suffices) when the writer checks the target range. A TOML date and a string with the same spelling are distinct. |
+| Convert rows or resolve links | `StreamingConversion::select` admits `csv-to-json-checked`, not [`csv-table-to-requirements`](../decisions.md#compare-two-conversions-of-the-same-table). `jsonl::Lines` preserves record ordinals even for identical values. |
 | Exchange SQL dumps | `sql::Codec` separates PostgreSQL and SQLite dump handling from generic JSON. `sql-to-json-typed` carries schema and rows. An empty array of plain rows cannot tell an integer column from a text column; `json-rows-to-sql` needs the table mapping. `sql::Codec::convert_stream` allows a scan and sort before writing. |
 | Preserve mixed content | In `<p>a<b/>c</p>`, moving `c` before `b` changes the content. `xml::tree::to_json` and `xml::tree::from_json` use ordered arrays and explicit namespaces. `xml::Grammar` distinguishes XML, XHTML and ReqIF. Sharing a tokenizer does not make their roots interchangeable. |
 | Render markup | `markdown::Document` keeps CommonMark events and separately selected YAML or TOML frontmatter. `html_conversion::Reader` handles the HTML fragment boundary. A matching rendered tree does not recover the original Markdown delimiters. |

@@ -50,12 +50,8 @@ fn invalid(message: impl Into<String>) -> Error {
     Error::invalid("glossary", message)
 }
 
-/// The ceilings of one glossary under the selected limits. Each is a fixed
-/// share of the capacity's product bytes (`memory_bytes / 8`): the file 1/32
-/// of it, as one Markdown source, and the others fixed fractions of the file.
-/// Under `bounded`: 1 MiB, 2048 entries, 32 forms of 256 bytes per entry,
-/// 1 KiB definitions, 16 KiB bodies, 64 domains, 512 protected phrases, 16
-/// contexts and 64 related entries per entry; four times as much under `large`.
+/// A glossary file can use 1/32 of the selected product budget, the same
+/// share as one Markdown source. Each other limit scales with the file limit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct GlossaryLimits {
     pub bytes: u64,

@@ -15,6 +15,7 @@ Match each symbol to the key below the drawing. Open **Text and settings** in th
 {
   "format": "regen.diagram/1",
   "id": "order-check",
+  "interactive": true,
   "title": "Order checks",
   "description": "The symbols distinguish component roles even in a monochrome copy.",
   "root": "check",

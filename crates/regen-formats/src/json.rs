@@ -77,7 +77,7 @@ impl<'a> Document<'a> {
     pub fn root(&self) -> &Node<'a> {
         &self.root
     }
-    #[cfg(feature = "requirements")]
+    #[cfg(any(feature = "requirements", feature = "foundation"))]
     pub(crate) fn into_root(self) -> Node<'a> {
         self.root
     }

@@ -9,7 +9,7 @@ assumptions
 
 ## The receiving application interprets the file as intended
 
-For [RG-AoU-1](#ID-RG-AoU-1), check the values and types in the application that will use them. A spreadsheet can evaluate a [CSV cell](formats.md#csv-tables) as a formula even when ReGen preserved its text exactly. A successful [round trip](verify.md) checks the selected relation using ReGen’s readers and writers, not the spreadsheet’s interpretation.
+For [RG-AoU-1](#ID-RG-AoU-1), check the values and types in the application that will use them. A spreadsheet can evaluate a [CSV or TSV cell](formats.md#csv-and-tsv-tables) as a formula even when ReGen preserved its text exactly. A successful [round trip](verify.md) checks the selected relation using ReGen’s readers and writers, not the spreadsheet’s interpretation.
 
 ## You trust the inputs as your own
 
@@ -48,7 +48,7 @@ Declare the environment values the provider reads and identify any toolchain it 
 
 ## Your fixtures represent the claim
 
-For [RG-AoU-6](#ID-RG-AoU-6), compare the [qualification fixtures](qualification.md#read-the-assurance-case) with the formats, sizes and boundary conditions in your workload. For example, a single row of simple fields does not test a [CSV reader](formats.md#csv-tables) on a quoted newline or a malformed final row.
+For [RG-AoU-6](#ID-RG-AoU-6), compare the [qualification fixtures](qualification.md#read-the-assurance-case) with the formats, sizes and boundary conditions in your workload. For example, a single row of simple fields does not test a [CSV or TSV reader](formats.md#csv-and-tsv-tables) on a quoted newline or a malformed final row.
 
 Write the expected outcomes first. Check that the newline stays inside one field and that a final row with too few fields produces `csv_width` without replacing the previous output.
 

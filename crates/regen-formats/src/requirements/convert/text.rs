@@ -885,9 +885,9 @@ impl Texts<'_> {
     // Any text into the paragraphs of a SysML documentation.
 
     /// A text as paragraphs of one single-line run each. A plain paragraph stays at its address; everything else is reduced to its runs.
-    #[allow(
+    #[expect(
         clippy::wrong_self_convention,
-        reason = "converts a text with the converter's state; self is the converter, not the value converted"
+        reason = "J-INTERFACE: converts a text with the converter's state; self is the converter, not the value converted"
     )]
     pub fn to_paragraphs(&mut self, text: &Text, address: &str) -> Result<Text> {
         let run = |run: &Spanned<String>, span: &Span| -> Option<TextNode> {

@@ -110,7 +110,7 @@ fn clip(value: &str, max: usize) -> std::borrow::Cow<'_, str> {
 }
 
 fn view_title(case: &str, anchor: &str, part: usize) -> String {
-    // Reserve room for the entire continuation suffix, including (128).
+    // Reserve room for the entire continuation suffix, including (256).
     let mut title = format!(
         "{} / {}",
         clip(case, if part >= 100 { 27 } else { 28 }),
@@ -451,7 +451,8 @@ fn element(
             e.property.as_deref().unwrap_or(&e.path)
         );
     }
-    for cite in node.cites.iter().flatten() {
+    let mut citations = node.cites.iter().flatten();
+    for cite in citations.by_ref() {
         let _ = writeln!(
             detail,
             "Cites {} ({})",
@@ -459,10 +460,12 @@ fn element(
             cite.sha256
         );
         if detail.len() > 4096 {
-            return Err(Error::limit(format!(
-                "{name}: split context citations across nodes (4096 bytes per description)"
-            )));
+            break;
         }
+    }
+    // The trace retains every citation, including those outside the description.
+    for cite in citations {
+        resolve(key, &cite.path)?;
     }
     let label = clip(&node.statement, 72);
     let description = clip(&detail, 4096);

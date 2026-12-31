@@ -1173,6 +1173,65 @@ fn a_set_keeps_every_case_in_the_denominator_and_names_collisions() {
     );
 }
 #[test]
+fn agreement_orders_matched_siblings() -> Result<(), Box<dyn std::error::Error>> {
+    let candidate = br#"{"port":7,"rack":{"i":2,"v":4,"extra":9}}"#;
+    let reference = br#"{"rack":{"v":1,"missing":0,"i":2},"port":7}"#;
+    let output = bound("out", "out", "Out", "target", 1, Profile::Json, candidate);
+    let mut record = measure::conversion(
+        &Subject {
+            id: "normalize",
+            label: "Normalize",
+            conversion: "same-profile",
+            operation: "serialize",
+            source: Bound {
+                layer: "in",
+                artifact: "in",
+                role: "source",
+                rank: 0,
+                ..output
+            },
+            target: Some(output),
+            target_profile: None,
+        },
+        None,
+        &limits(),
+        &NeverCancel,
+    )?
+    .record;
+    measure::agreement(
+        &mut record,
+        &output,
+        &Bound {
+            layer: "ref",
+            artifact: "ref",
+            bytes: reference,
+            ..output
+        },
+        &Origin::parse(Some("authored"))?,
+        &limits(),
+        &NeverCancel,
+    )?;
+    let metric = record.metric("agreement.elements").ok_or("no agreement")?;
+    // Twelve reference elements and two extras. The value, missing pair
+    // and both containers fail, not the re-ordered leaves themselves.
+    assert_eq!((metric.value, metric.of), (Some(7), Some(14)));
+    let keys: Vec<_> = metric.parts.iter().map(|part| part.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            "value differs: value /rack/v",
+            "missing: name /rack/missing",
+            "missing: value /rack/missing",
+            "order differs: value (root)",
+            "order differs: value /rack",
+            "extra: name /rack/extra",
+            "extra: value /rack/extra",
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_reference_is_never_the_candidate() {
     for refused in [
         "candidate",

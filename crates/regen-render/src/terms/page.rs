@@ -37,6 +37,11 @@ pub struct PageParts<'a> {
     /// The `href` of an entry's normative source, resolved by the host.
     pub source: &'a mut dyn FnMut(&Entry, &Source) -> Result<String>,
 }
+impl std::fmt::Debug for PageParts<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PageParts").finish_non_exhaustive()
+    }
+}
 
 impl Glossary {
     /// The glossary section of the page `page` describes (its definitions are

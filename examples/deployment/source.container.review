@@ -1,0 +1,6 @@
+[Container]
+Image=registry.example.invalid/critx/reviewer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+Label=io.critx.workload=reviewer
+Exec=inspect --mode=offline --limit=2
+Environment=PUBLIC_LEVEL=info
+Environment=PUBLIC_REGION=eu-test

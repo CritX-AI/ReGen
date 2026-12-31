@@ -27,21 +27,25 @@ import documentation_notices
 # Read literal commands, including inline recipes. A prose-only mention, commands
 # assembled by a shell, and Markdown synthesized by a template are not executable evidence.
 FORMAT_FEATURE = {"reqif": "reqif", "rst": "rst", "rst-needs": "rst", "needs-json": "rst",
-                  "sysml": "sysml", "sysml-json": "sysml-json", "csv": "csv", "html": "html-convert",
-                  "xml": "xml", "xhtml": "xhtml", "sql-pg": "sql", "sql-sqlite": "sql"}
+                  "sysml": "sysml", "sysml-json": "sysml-json", "csv": "csv", "tsv": "csv", "html": "html-convert",
+                  "xml": "xml", "xhtml": "xhtml", "sql-pg": "sql", "sql-sqlite": "sql",
+                  "asciidoc": "markdown", "yaml-frontmatter": "frontmatter", "toml-frontmatter": "frontmatter",
+                  "compose": "workload", "quadlet": "workload", "k8s": "workload", "pod": "workload",
+                  "nixos": "workload", "ansible": "workload", "terraform": "workload", "puppet": "workload",
+                  "chef": "workload", "salt": "workload"}
 SHOWCASE = {
-    "supplier-export": "inputs/requirements/projects/satellite",
-    "specification-to-model": "inputs/requirements/projects/medical",
+    "supplier-export": "inputs/requirements/projects/set-d",
+    "specification-to-model": "inputs/requirements/projects/set-c",
     "csv-round-trip": "showcases/csv", "markdown-round-trip": "showcases/html",
     "xml-round-trip": "showcases/xml",
-    "document-engine": None, "mapped-findings": None, "specification-import": None,
+    "value-trace": None, "document-engine": None, "deployment-review": None, "mapped-findings": None, "specification-import": None,
 }
 FENCES = re.compile(r"^(`{3,})([^`\n]*)\n(.*?)^\1[ \t]*$", re.M | re.S)
 
 
 def profile_features(profile):
     prefixes = {"reqif12-": "reqif", "rst-": "rst", "needs-json-": "rst", "sysml20-text": "sysml",
-                "sysml20-api": "sysml-json", "csv-rfc": "csv", "whatwg-html": "html-convert",
+                "sysml20-api": "sysml-json", "csv-rfc": "csv", "tsv-header": "csv", "whatwg-html": "html-convert",
                 "xml10-": "xml", "xhtml10-": "xhtml"}
     return {feature for prefix, feature in prefixes.items() if profile.startswith(prefix)}
 
@@ -54,6 +58,8 @@ def command_features(command):
     operation, args = call.groups()
     if operation == "graph" and "--input " in args:
         return {"graph"}
+    if operation == "workload" and ("--input " in args or "--plan " in args):
+        return {"workload"}
     if (operation.startswith("executable-") or operation == "catalog") and "--root " in args:
         return {"executable"}
     if operation == "map":
@@ -73,7 +79,8 @@ def command_features(command):
         if mode[1] == "reqif-to-needs-config":
             features.add("rst")
         elif mode[1] in {"json-records-to-requirements", "requirements-to-json-records",
-                         "json-table-to-requirements", "jsonl-table-to-requirements", "csv-table-to-requirements"}:
+                         "json-table-to-requirements", "jsonl-table-to-requirements", "csv-table-to-requirements",
+                         "tsv-table-to-requirements"}:
             features.add("requirements")
     return features
 
@@ -173,13 +180,14 @@ regen convert --from xml --to xhtml --input page.xml --output document
 """
         self.assertEqual(page_features(text, {}), {"sysml-json", "xhtml"})
 
-    def test_named_table_mapping_needs_a_requirements_reader_beyond_the_csv_route(self):
-        command = "regen convert --from csv --to json --input readings.csv --output model"
-        mapped = command + " --conversion csv-table-to-requirements --mapping mapping.json"
-        self.assertEqual(page_features(f"`{command}`", {}), {"csv"})
-        self.assertEqual(page_features(f"`{mapped}`", {}), {"csv", "rst"})
-        text = f"`{mapped}`\n`regen convert --from reqif --to json --input spec.reqif --output items`"
-        self.assertEqual(page_features(text, {}), {"csv", "reqif"})
+    def test_named_table_mapping_needs_a_requirements_reader_beyond_the_table_route(self):
+        for profile in ("csv", "tsv"):
+            command = f"regen convert --from {profile} --to json --input readings.{profile} --output model"
+            mapped = command + f" --conversion {profile}-table-to-requirements --mapping mapping.json"
+            self.assertEqual(page_features(f"`{command}`", {}), {"csv"})
+            self.assertEqual(page_features(f"`{mapped}`", {}), {"csv", "rst"})
+            text = f"`{mapped}`\n`regen convert --from reqif --to json --input spec.reqif --output items`"
+            self.assertEqual(page_features(text, {}), {"csv", "reqif"})
 
     def test_report_figure_follows_the_mapped_fields(self):
         module = runpy.run_path(str(documentation.ROOT / "examples/transformations/showcases/imports.py"))
@@ -263,6 +271,24 @@ regen convert --from xml --to xhtml --input page.xml --output document
         self.assertIn("Sn6: supply the missing evidence path", message)
         self.assertIn("Sn7: supply the missing evidence sha256", message)
 
+    def test_context_citations_are_bound_to_retained_source_bytes(self):
+        source = {"sha256": "a" * 64}
+        citation = {"path": "model.lean", "sha256": "sha256:" + source["sha256"]}
+        case = {"format": "critx.assurance-case/2", "nodes": [
+            {"id": "Sn1", "kind": "solution", "evidence": citation},
+            {"id": "C1", "kind": "context", "cites": [citation]},
+            {"id": "C2", "kind": "context", "cites": [citation, {**citation, "path": "case.json"}]},
+        ]}
+        sources = {"model.lean": source, "case.json": source}
+        copies = documentation.check_case_evidence(case, sources)
+        self.assertEqual([entry[0] for entry in copies], ["Sn1", "C1", "C2", "C2"])
+        sources["case.json"] = {"sha256": "b" * 64}
+        with self.assertRaisesRegex(RuntimeError, "C2: case.json: cited .* retained"):
+            documentation.check_case_evidence(case, sources)
+        del sources["model.lean"]
+        with self.assertRaisesRegex(RuntimeError, "C1: model.lean: cited .* not in"):
+            documentation.check_case_evidence(case, sources)
+
     def test_source_link_names_its_retained_copy_and_matches_its_bytes(self):
         self.put("example.rs.txt", "example\n")
         source = documentation.binding(self.stage / "example.rs.txt")
@@ -303,35 +329,47 @@ regen convert --from xml --to xhtml --input page.xml --output document
                     self.assertEqual(path in actual, level == "complete", path)
                 self.assertEqual(any(path.startswith("guide/regen-site-pages/") for path in actual), level == "complete")
 
-    def test_reading_order_checks_destinations_titles_badges_and_tracks_without_pagers(self):
-        rows = [{"slug": "", "id": "home", "title": "Start"},
-                {"slug": "map", "id": "map", "title": "Map"},
+    def test_reading_order_checks_destinations_titles_tools_and_tracks_without_pagers(self):
+        rows = [{"slug": "", "id": "home", "title": "Start", "assurance": ["G1"]},
+                {"slug": "start", "id": "start", "title": "Install"},
                 {"slug": "agent", "id": "agent", "title": "Agents: Start"}]
         home = ('<html data-guide-group="read"><nav aria-label="Documentation">'
                 '<p class="nav-group" id="nav-read">Read</p><ul>'
-                '<li><a href="index.html">Start</a></li><li><a href="map/index.html">Map</a></li></ul>'
+                '<li><a href="index.html">Start</a></li><li><a href="start/index.html">Install</a></li></ul>'
                 '<details class="guide-agents"><a href="agent/index.html">Start</a></details></nav>'
-                '<a class="badge group-place" href="map&#x2F;index.html#map-read">Read</a>'
+                '<nav class="page-tools">'
+                '<span class="source-tools">'
+                '<a href="#file"><span>Source file</span></a>'
+                '<a href="#path"><span>Source path</span></a></span>'
+                '<details class="doc-assurance-menu"><summary><span>Assurance</span></summary>'
+                '<ul class="doc-assurance-menu__list"><li>'
+                '<a class="doc-assurance-chip" data-assurance-claim="regen:G1" href="https://critx.ai/assurance/#argument-map-node-regen:G1">G1</a></li></ul>'
+                '</details></nav>'
                 '<table aria-label="Reference table: Read the guide in order">'
                 '<tr><td>Read</td><td><a href="index.html">Start</a></td><td>Introduction</td></tr>'
-                '<tr><td></td><td><a href="map/index.html">Map</a></td><td>Stations</td></tr></table>')
-        map_page = '<html{state}><a class="badge group-place" href="index.html#map-read">Read</a>'
-        self.put("guide/map/index.html", map_page.format(state=' data-guide-group="read"'))
+                '<tr><td></td><td><a href="start/index.html">Install</a></td><td>Installation</td></tr></table>')
+        install_page = ('<html{state}><nav class="page-tools">'
+                        '<span class="source-tools">'
+                        '<a href="#file"><span>Source file</span></a>'
+                        '<a href="#path"><span>Source path</span></a></span></nav>')
+        self.put("guide/start/index.html", install_page.format(state=' data-guide-group="read"'))
         self.put("guide/index.html", home)
-        self.put("index.html", '<a class="explore-entry" href="guide/map/index.html"><span data-guide-group="read">Map</span></a>')
+        self.put("index.html", '<a class="explore-entry" href="guide/start/index.html"><span data-guide-group="read">Install</span></a>')
         documentation.check_reading_order(self.stage, rows)
         for state in (' data-guide-group="other"', '', ' data-guide-group="read" data-guide-group="other"'):
             with self.subTest(state=state):
-                self.put("guide/map/index.html", map_page.format(state=state))
-                with self.assertRaisesRegex(RuntimeError, r"guide/map/index\.html: set the page's guide group to 'read'"):
+                self.put("guide/start/index.html", install_page.format(state=state))
+                with self.assertRaisesRegex(RuntimeError, r"guide/start/index\.html: set the page's guide group to 'read'"):
                     documentation.check_reading_order(self.stage, rows)
-        self.put("guide/map/index.html", map_page.format(state=' data-guide-group="read"'))
+        self.put("guide/start/index.html", install_page.format(state=' data-guide-group="read"'))
         for changed, reason in (
-                (home.replace('>Map</a></td>', '>Glossary</a></td>'), 'reading table'),
-                (home.replace('map/index.html">Map</a></li>', 'index.html">Map</a></li>'), 'route and title'),
-                (home.replace('#map-read', '#map-other'), 'badge'),
+                (home.replace('>Install</a></td>', '>Glossary</a></td>'), 'reading table'),
+                (home.replace('start/index.html">Install</a></li>', 'index.html">Install</a></li>'), 'route and title'),
+                (home.replace('regen:G1', 'regen:G2'), 'page tools'),
+                (home.replace('Source path', 'Old path'), 'page tools'),
+                (home.replace('source-tools', 'source-tools group-place'), 'page tools'),
                 (home.replace('agent/index.html', 'index.html'), 'agent disclosure'),
-                (home + '<nav class="page-pager"><a href="map/index.html">Map</a></nav>', 'redundant pager'),
+                (home + '<nav class="page-pager"><a href="start/index.html">Install</a></nav>', 'redundant pager'),
                 (home + '<h2 id="next">Next</h2><p>Continue.</p>', 'Next section')):
             with self.subTest(reason=reason):
                 self.put("guide/index.html", changed)
@@ -826,6 +864,28 @@ regen convert --from xml --to xhtml --input page.xml --output document
         self.assertEqual(documentation.inventory(destination), documentation.inventory(self.stage))
         (destination / "extra").write_bytes(b"undeclared")
         self.assertNotEqual(documentation.inventory(destination), documentation.inventory(self.stage))
+
+    def test_separate_reader_keeps_originals_and_refuses_linked_presentation_inputs(self):
+        owner = self.root / "owner"
+        reader = self.root / "reader"
+        original = owner / "libraries/regen-docs"
+        original.mkdir(parents=True)
+        reader.mkdir()
+        (original / "library.json").write_bytes(b"product")
+        (owner / "chapter.md").write_bytes(b"# Original\n")
+        (reader / "library.json").write_bytes(b"reading copy")
+        selected = ["libraries/regen-docs/library.json", "chapter.md"]
+        with patch.object(documentation, "ROOT", owner):
+            copy = documentation.stage_reader(self.stage, selected, reader)
+            self.assertEqual((copy / "libraries/regen-docs/library.json").read_bytes(), b"reading copy")
+            self.assertEqual((copy / "chapter.md").read_bytes(), b"# Original\n")
+            self.assertEqual((original / "library.json").read_bytes(), b"product")
+            try:
+                (reader / "borrowed").symlink_to(owner / "chapter.md")
+            except OSError as error:
+                self.skipTest(f"symlink unavailable: {error}")
+            with self.assertRaisesRegex(RuntimeError, "symlink"):
+                documentation.stage_reader(self.root / "linked", selected, reader)
 
     def test_source_archive_retains_exact_bytes_and_excludes_private_roots(self):
         source = self.root / "source"

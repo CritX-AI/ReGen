@@ -212,6 +212,107 @@ fn sqlite_numeral_comment_apostrophe_preserves_inserts() -> Test {
 
 #[cfg(feature = "sql-sqlite")]
 #[test]
+fn sqlite_dump_binds_keys_to_declaration_spelling() -> Test {
+    let source = br#"CREATE TABLE Child(Ref INT, Site TEXT,
+        FOREIGN KEY(ref, SITE) REFERENCES "parent"(id, site) not deferrable);
+        CREATE TABLE Parent(Id INT, Site TEXT, PRIMARY KEY("ID", site)) STRICT;
+        INSERT INTO MAIN.parent(site, id) VALUES('west',7);
+        INSERT INTO Child VALUES(7,'west');"#;
+    let strict = ReadOptions {
+        strict: true,
+        ..ReadOptions::default()
+    };
+    let dump = dump::read(Engine::Sqlite, source, strict, &budget()?)?;
+    let [child, parent] = dump.snapshot.schema.tables()? else {
+        return Err("missing SQLite relation".into());
+    };
+    let [fk] = child.get("constraints")?.as_array()? else {
+        return Err("missing SQLite foreign key".into());
+    };
+    assert_eq!(fk.get("referenced_table")?.as_str()?, "Parent");
+    assert_eq!(
+        fk.get("columns")?.as_array()?,
+        [Json::string("Ref"), Json::string("Site")]
+    );
+    assert_eq!(
+        fk.get("referenced_columns")?.as_array()?,
+        [Json::string("Id"), Json::string("Site")]
+    );
+    for column in parent.get("columns")?.as_array()? {
+        assert!(!column.get("nullable")?.as_bool()?);
+    }
+    let spans = dump
+        .spans
+        .get(&regen_db::table_id("main", "Parent")?)
+        .ok_or("lost table spelling")?;
+    let fields: Vec<_> = spans
+        .iter()
+        .flatten()
+        .map(|s| source.get(s.clone()))
+        .collect();
+    assert_eq!(fields, [Some(b"7".as_slice()), Some(b"'west'".as_slice())]);
+    roundtrip(Engine::Sqlite, &dump)?;
+    Ok(())
+}
+
+#[cfg(feature = "sql-sqlite")]
+#[test]
+fn sqlite_name_matching_preserves_exclusions_and_rejects_ambiguity() -> Test {
+    let source = b"CREATE TABLE Skip(id TEXT COLLATE NOCASE PRIMARY KEY);
+        INSERT INTO SKIP VALUES('a'),('b');
+        CREATE TABLE Kept(ref TEXT REFERENCES skip(ID));";
+    let dump = read(Engine::Sqlite, source)?;
+    let excluded = dump
+        .excluded
+        .get(&("main".into(), "Skip".into()))
+        .ok_or("lost excluded table")?;
+    assert_eq!(
+        (excluded.class, excluded.rows),
+        ("unsupported_schema_object", 2)
+    );
+    assert_eq!(dump.omitted.get("foreign_key"), Some(&1));
+    for sql in [
+        "CREATE TABLE t(id,ID);",
+        "CREATE TABLE t(id); CREATE TABLE T(a);",
+        "CREATE TABLE t(id,other); INSERT INTO t(id,ID) VALUES(1,2);",
+    ] {
+        let err = read(Engine::Sqlite, sql.as_bytes())
+            .err()
+            .ok_or("ambiguous SQLite name accepted")?;
+        assert!(err.message.contains("duplicate"), "{err}");
+    }
+    let distinct = read(
+        Engine::Sqlite,
+        "CREATE TABLE ä(c,CÖ,Cö); CREATE TABLE Ä(x);".as_bytes(),
+    )?;
+    assert_eq!(distinct.snapshot.schema.tables()?.len(), 2);
+    roundtrip(Engine::Sqlite, &distinct)?;
+    Ok(())
+}
+
+#[cfg(feature = "sql-pg")]
+#[test]
+fn pg_quoted_names_remain_distinct() -> Test {
+    let sql = br#"CREATE TABLE t(id integer PRIMARY KEY, "ID" integer UNIQUE);
+        CREATE TABLE "T"(r integer REFERENCES t("ID"));
+        INSERT INTO t("ID",id) VALUES(1,2);"#;
+    let dump = read(Engine::Postgres, sql)?;
+    let [child, _] = dump.snapshot.schema.tables()? else {
+        return Err("case-distinct PostgreSQL tables conflated".into());
+    };
+    let [fk] = child.get("constraints")?.as_array()? else {
+        return Err("missing PostgreSQL foreign key".into());
+    };
+    assert_eq!(
+        fk.get("referenced_columns")?.as_array()?,
+        [Json::string("ID")]
+    );
+    roundtrip(Engine::Postgres, &dump)?;
+    Ok(())
+}
+
+#[cfg(feature = "sql-sqlite")]
+#[test]
 fn sqlite_omissions() -> Test {
     let e = Engine::Sqlite;
     let r = read(e, include_bytes!("dumps/sqlite.sql"))?;

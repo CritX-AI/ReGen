@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 export async function guideAppearance(browser, guide) {
-  const url = new URL('guide/verify/index.html', guide).href;
+  const url = new URL('guide/diagrams/index.html', guide).href;
   const sample = async () => {
     const marks = [...document.querySelectorAll('.corporate-mark img')].filter(n => n.getClientRects().length);
     if (marks.length !== 1) throw Error(`Expected a single visible CritX mark, got ${marks.length}`);
@@ -87,7 +87,7 @@ export async function guideSearch(browser, guide) {
       }
     }
     await page.setViewportSize({width:1440,height:860});
-    await page.goto(new URL('guide/map/index.html', guide).href);
+    await page.goto(new URL('guide/index.html', guide).href);
     const summary = page.locator('.guide-agents > summary');
     await page.evaluate(() => document.fonts.ready);
     const height = await summary.evaluate(node => node.getBoundingClientRect().height);
@@ -235,17 +235,25 @@ export async function guideMotion(browser, guide) {
     assert.equal(await plate(), 'paused');
     assert.equal(await stream.evaluate(n => getComputedStyle(n).animationPlayState), 'paused');
     const cards = page.locator('.explore-entry');
-    const row = () => cards.evaluateAll(entries => entries.slice(-3).map(a => {
-      const {top, bottom, left} = a.getBoundingClientRect();
-      return {path: a.pathname, top, bottom, left};
+    const grid = () => cards.evaluateAll(entries => entries.map(a => {
+      const {top, bottom, left, right} = a.getBoundingClientRect();
+      return {chapter: a.pathname.split('/').at(-2), top, bottom, left, right};
     }));
-    const [model, site, editor] = await row();
-    assert.ok(model.path.endsWith('/guide/model/index.html') && site.path.endsWith('/guide/site/index.html') &&
-      editor.path.endsWith('/guide/edit-from-browser/index.html'));
-    assert.ok(site.top >= model.bottom && site.top === editor.top && site.left < editor.left);
+    const desktop = await grid();
+    assert.deepEqual(desktop.map(card => card.chapter), [
+      'start', 'verify', 'trace', 'diagrams', 'assurance-cases', 'edit-from-browser', 'deployment', 'model', 'site', 'deployment-audit',
+    ]);
+    const [cases, editor, deployment, model, site, audit] = desktop.slice(4);
+    assert.ok(editor.top >= cases.bottom && deployment.top === editor.top && editor.right <= deployment.left);
+    assert.ok(model.top >= Math.max(editor.bottom, deployment.bottom));
+    assert.ok(site.top >= model.bottom && site.top === audit.top && site.right <= audit.left);
     await page.setViewportSize({width:390,height:844});
-    const [, first, second] = await row();
-    assert.ok(second.top >= first.bottom && first.left === second.left);
+    const mobile = await grid();
+    for (const [i, card] of mobile.entries()) {
+      assert.equal(card.chapter, desktop[i].chapter);
+      assert.equal(card.left, mobile[0].left);
+      if (i) assert.ok(card.top >= mobile[i-1].bottom);
+    }
     assert.deepEqual(await page.evaluate(() => window.changedTargets), []);
   } finally { await page.close(); }
 }

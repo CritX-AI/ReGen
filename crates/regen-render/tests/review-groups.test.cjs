@@ -112,27 +112,31 @@ test('a busy step leaves its seventh route in the fold with all its linked units
   const rows=Array.from({length:9},(_,rule)=>({step,link:{...links[0],rule,count:rule+1}}));
   const b=pathBoard(scene,rows,'',true);assert.deepEqual(b.edges.map(e=>e.count),[1,2,3,4,5,6]);assert.deepEqual(b.remaining.flatMap(e=>e.rows),rows.slice(6));
 });
-test('folding preserves order, second-tier inputs, an outputless step and portrait axis',()=>{
-  const {foldLayout,flatFit}=require('../src/explorer/component.js');
-  const layers=['source','output','report','template','refused'].map((id,i)=>({id,rank:[0,1,2,1,0][i],place:i<3?'chain':i===3?'support':'branch'})),s={layers};
-  for(const [w,h] of [[390,700],[1400,400]]){
-    const {slots,tier,phone}=foldLayout(s,w,h,'strip');assert(tier.has(layers[3]));assert(tier.has(layers[4]));const k=phone?'y':'x';assert(slots.get(layers[0])[k]<slots.get(layers[1])[k]);
-    const t={a:layers[0],b:layers[1]},spread=foldLayout(s,w,h,'spread',null,t).slots;assert.equal(spread.get(t.a).r,0);assert.equal(spread.get(t.b).r,0);assert(spread.get(layers[2]).z<0);
-    const refuse=foldLayout(s,w,h,'spread',null,{a:layers[4]}).slots;assert.equal(refuse.get(layers[4]).r,0);assert.equal(refuse.size,layers.length);
-    assert.equal(foldLayout(s,w,h,'solo',layers[2]).slots.get(layers[2]).r,0);
+const {graphLayout,toward,plateWindow}=require('../src/explorer/component.js');
+const fork={
+  layers:[['pod',0,1],['sql',0,0],['compose',1,0],['k8s',2,0],['quadlet',2,1],['override',0,-1]]
+    .map(([id,rank,lane])=>({id,rank,lane,place:lane<0?'support':lane?'branch':'chain'})),
+  steps:[{id:'combine',from:['pod','sql','override'],to:'compose'},{id:'cluster',from:['compose'],to:'k8s'},
+    {id:'host',from:['compose'],to:'quadlet'},{id:'refuse',from:['override']}]
+};
+test('horizontal keys follow connections across diagonals and vertical keys choose siblings',()=>{
+  for(const portrait of [true,false]){
+    const g=graphLayout(fork,portrait);
+    const get=id=>g.nodes.find(n=>(n.layer||n.step).id===id);
+    const go=(id,dir,other)=>assert.equal(toward(g,get(id),'Arrow'+dir),other?get(other):null);
+    go('pod','Right','combine');go('combine','Left','sql');
+    go('sql','Up','override');go('override','Down','sql');
+    go('compose','Right','cluster');go('cluster','Down','host');
+    go('host','Up','cluster');go('host','Right','quadlet');
+    go('quadlet','Left','host');go('host','Left','compose');go('refuse','Right',null);
+    assert.deepEqual(get('override').next,[get('combine'),get('refuse')]);
   }
-  const chain=Array.from({length:5},(_,rank)=>({rank,lane:0,place:'chain'}));
-  const faces=[...foldLayout({layers:chain},390,406,'strip',null,null,null,78,true).slots.values()];
-  for(const [i,f] of faces.slice(1).entries())assert(f.y-f.h/2-(faces[i].y+faces[i].h/2)>=44-1e-8);
-  assert(flatFit(390,405));assert(!flatFit(1440,406));assert(flatFit(270,800));
 });
-test('member window, bundles and one-way walks keep the recorded boundaries',()=>{
-  const {plateWindow,foldBundles,counterparts,travelAnchor}=require('../src/explorer/component.js');const items=Array.from({length:34},(_,i)=>({id:String(i),count:i===3?6:1})),cells=new Map(items.map(c=>[c.id,c]));
-  assert.deepEqual(plateWindow(items,0,6,'33').shown,items.slice(-6));assert.equal(plateWindow(items,10,6,'12').start,10);
-  const links=[['0','1'],['0','2'],['1','3'],['3','4'],['2',null]].map(([from,to])=>({from,to,state:to?'mapped':'omitted',at:1,count:1}));
-  const map=k=>new Map(items.map(c=>[c.id,links.filter(l=>l[k]===c.id)]));const trace=counterparts(items[0],map('from'),map('to'),cells);
-  assert.deepEqual([...trace.ids],['1','2','3']);assert(trace.edges.has(links[4]));assert(!trace.edges.has(links[3]));
-  assert.deepEqual(foldBundles(links,id=>id==='1'||id==='2'?'branch':id).map(g=>g.count),[2,1,1,1]);assert.deepEqual(travelAnchor({x:8,y:12},{x:2,y:7}),{x:6,y:5});
+test('a bounded member window includes a distant counterpart without moving a visible selection',()=>{
+  const items=Array.from({length:8192},(_,i)=>({id:String(i)}));
+  assert.deepEqual(plateWindow(items,0,60,'8191').shown,items.slice(-60));
+  assert.equal(plateWindow(items,10,6,'12').start,10);
+  assert.equal(plateWindow(items,500,60,'7').start,7);
 });
 test('source ends, outside units and writes stay separate even with the same outcome',()=>{
   const {endMarks,stepShare,linkArrival}=require('../src/explorer/component.js');
@@ -150,25 +154,13 @@ test('source ends, outside units and writes stay separate even with the same out
   assert.equal(linkArrival(link,1,files),'Carried from Rebuilt, at Render, by {{ title }}, value unchanged');
   assert.equal(linkArrival(link,-1,files),'Carried on to Report, at Render, by {{ title }}, value unchanged');
 });
-test('all occupied ranks and lanes have disjoint file faces in both orientations',()=>{
-  const {foldLayout}=require('../src/explorer/component.js');
-  const layers=[[0,0],[1,0],[0,-1],[0,-2],[0,1],[0,2],[4,2]].map(([rank,lane])=>({rank,lane,place:lane<0?'support':lane?'branch':'chain'}));
-  for(const [w,h] of [[390,700],[760,400]]){
-    for(const pose of ['spread','solo']){
-      const plate={w:w*.56,h:h*.55,nest:51,rim:15};
-      const {slots,phone,D}=foldLayout({layers},w,h,pose,layers[0],{a:layers[0],b:layers[1]},plate);
-      const occupied=new Map();
-      for(const l of layers.filter(l=>l.lane)){
-        const g=slots.get(l),theta=g.t*Math.PI/180,half=(phone?g.w:g.h)/2,center=phone?g.x:g.y;
-        const edges=[-half,half].map(u=>{const z=g.z+(phone?-1:1)*u*Math.sin(theta);assert(z<=0);return Math.sign(l.lane)*(center+u*Math.cos(theta))/(1-z/D)}).sort((a,b)=>a-b);
-        assert(edges[0]>(phone?plate.w:plate.h)/2);
-        const key=[l.rank,Math.sign(l.lane)].join('/');assert(edges[0]>(occupied.get(key)||0));occupied.set(key,edges[1]);
-      }
-    }
-    const faces=[...foldLayout({layers},w,h,'strip').slots.values()];
-    for(const [i,a] of faces.entries()){
-      assert(Math.abs(a.x)+a.w/2<=w/2&&Math.abs(a.y)+a.h/2<=h/2);
-      for(const b of faces.slice(i+1))assert(Math.abs(a.x-b.x)>(a.w+b.w)/2||Math.abs(a.y-b.y)>(a.h+b.h)/2);
+test('all artifacts and joints occupy separate positions inside both canvas orientations',()=>{
+  for(const portrait of [true,false]){
+    const {nodes,width,height}=graphLayout(fork,portrait);
+    assert.equal(nodes.length,fork.layers.length+fork.steps.length);
+    for(const [i,a] of nodes.entries()){
+      assert(a.x>=a.w/2&&a.y>=a.h/2&&a.x+a.w/2<=width&&a.y+a.h/2<=height);
+      for(const b of nodes.slice(i+1))assert(Math.abs(a.x-b.x)>(a.w+b.w)/2||Math.abs(a.y-b.y)>(a.h+b.h)/2);
     }
   }
 });
@@ -177,14 +169,4 @@ test('questions, trace action, element kinds and outcome marks have distinct gly
   const kinds='range:report range,expr:template,space:trivia,syntax:syntax,key:key,id:id,link:ref,date:date,bool:boolean,null:null,number:number,object:object,array:array,string:string,other:unknown'.split(',').map(s=>kindIcon(s.split(':')[1]));
   const ids=[...Object.values(tabNames).map(([,id])=>id),'trace-action','information','close','minus','plus','more','fit','unfold','record','erase','follow-forward','follow-back','up','measures','find','rule-names','listing','clear-tone','step-filter',...kinds,...Object.values(MARK),'held','values'];
   assert.equal(new Set(ids.map(id=>symbols[id]||id)).size,ids.length);
-});
-test('the pixel budget for a large member index keeps every outcome and unlinked entry',()=>{
-  const {tickBuckets}=require('../src/explorer/component.js');
-  const rows=Array.from({length:8192},(_,i)=>i%3===0?new Map():new Map([[i%3===1?'excluded':'mapped',2]]));
-  const buckets=tickBuckets(rows,271,m=>m);
-  assert.equal(buckets.length,135);assert.equal(buckets[0].start,0);assert.equal(buckets.at(-1).end,8192);
-  for(const {start,end,tones,neutral} of buckets){
-    const part=rows.slice(start,end);assert.equal(neutral,part.filter(m=>!m.size).length);
-    for(const state of ['excluded','mapped'])assert.equal(tones.get(state),part.reduce((a,m)=>a+(m.get(state)||0),0));
-  }
 });

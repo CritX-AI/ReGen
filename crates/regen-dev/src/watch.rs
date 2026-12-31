@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Cancel(Arc<AtomicBool>);
 impl Cancel {
     pub fn cancel(&self) {
@@ -178,6 +178,13 @@ pub struct Built {
     pub generation: AcceptedGeneration,
     pub provider_diagnostics: regen_build::ProviderDiagnostics,
 }
+impl std::fmt::Debug for Built {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Built")
+            .field("provider_diagnostics", &self.provider_diagnostics)
+            .finish_non_exhaustive()
+    }
+}
 /// One bounded native tick observation, owned by the caller without an
 /// acknowledgement gate, mutable side slot, or cross-tick retention.
 #[derive(Debug)]
@@ -254,6 +261,7 @@ pub trait Builder {
 pub trait Publisher {
     fn commit(&mut self, status: &Status, generation: Option<&Generation>) -> Result<()>;
 }
+#[derive(Debug)]
 pub struct MemoryPublisher;
 impl Publisher for MemoryPublisher {
     fn commit(&mut self, _: &Status, generation: Option<&Generation>) -> Result<()> {

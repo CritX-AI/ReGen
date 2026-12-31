@@ -14,10 +14,11 @@ ROOT = Path(__file__).resolve().parent
 TARGET = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve()
 TRIPLE = "wasm32-unknown-unknown"
 MODULE = TARGET / TRIPLE / "release" / "regen_dev_inspector.wasm"
-FIREFOX = "regen-dev-inspector-firefox-2.1.3.zip"
+FIREFOX = "regen-dev-inspector-firefox-2.2.0.zip"
 EXTENSION = (
     "LICENSE", "NOTICE", "manifest.json", "background.js", "content.js",
     "options.html", "options.js", "resolve.js", "wysiwyg.js",
+    "icons/icon-16.png", "icons/icon-32.png", "icons/icon-48.png", "icons/icon-128.png",
 )
 SOURCES = (
     "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "build.py",

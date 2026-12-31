@@ -164,6 +164,13 @@
     "transformation": {
       "type": "object", "additionalProperties": false,
       "required": ["format", "id", "label", "operation", "disposition", "inputs", "output", "evidence", "measured", "metrics"],
+      "if": {"properties": {"format": {"const": "regen.transformation-metrics/2"}}},
+      "then": {
+        "not": {"anyOf": [{"required": ["implementation"]}, {"required": ["timing"]}]},
+        "properties": {
+          "evidence": {"items": {"properties": {"role": {"not": {"enum": ["dispositions", "provenance", "inventory"]}}}}}
+        }
+      },
       "properties": {
         "format": {"enum": ["regen.transformation-metrics/1", "regen.transformation-metrics/2"], "description": "/2 is what 2.1 delivers: the same members without the run identity (implementation), the evidence entries of the format records the numbers were computed from and size.record_bytes, which a kept run record holds instead."},
         "id": {"$ref": "#/$defs/step_id"},
@@ -223,6 +230,8 @@
     "set": {
       "type": "object", "additionalProperties": false,
       "required": ["format", "title", "population", "members", "adapters", "metrics"],
+      "if": {"properties": {"format": {"const": "regen.transformation-metrics-set/2"}}},
+      "then": {"not": {"required": ["timing"]}},
       "properties": {
         "format": {"enum": ["regen.transformation-metrics-set/1", "regen.transformation-metrics-set/2"], "description": "/2 is what 2.1 delivers: the same members without the run identity (implementation), the evidence entries of the format records the numbers were computed from and size.record_bytes, which a kept run record holds instead."},
         "title": {"type": "string", "minLength": 1, "maxLength": 80},

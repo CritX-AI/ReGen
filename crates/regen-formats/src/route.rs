@@ -5,6 +5,8 @@ use crate::Profile;
 
 #[cfg(feature = "json")]
 pub mod chain;
+#[cfg(any(feature = "json", kani))]
+pub mod formal;
 
 /// The adapter's working model for a plain conversion. A source tree belongs to its
 /// own parser; it need not have an equivalent in any other profile.
@@ -16,12 +18,15 @@ pub enum Model {
     Records,
     SqlTables,
     CommonmarkEvents,
+    AsciidocEvents,
+    RstBlocks,
     HtmlFragment,
     XmlEvents,
     XmlTree,
     XhtmlDocument,
     RequirementsView,
     SysmlGraph,
+    WorkloadSpec,
 }
 
 /// How the command converts an opened file without evidence. The provider and inline
@@ -57,11 +62,10 @@ pub struct Route {
 }
 
 impl Route {
-    /// A profile's canonical writer, where defined. HTML has checked conversions
-    /// but no canonical fragment serializer.
+    /// Every installed profile has a normalization route.
     #[must_use]
     pub fn normalization(profile: Profile) -> Option<Self> {
-        (profile != Profile::Html).then(|| Self::data(("same-profile", profile, profile)))
+        Some(Self::data(("same-profile", profile, profile)))
     }
 
     /// Checked modes in registry order. The first entry for distinct endpoints is
@@ -92,15 +96,31 @@ impl Route {
     // table-to-requirements entry never acquires the direct record writer here.
     fn data(key: (&'static str, Profile, Profile)) -> Self {
         use Profile::{
-            CommonMark, Csv, Html, Json, Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg, SqlSqlite,
-            Sysml, SysmlJson, Toml, TomlFrontmatter, Xhtml, Xml, Yaml, YamlFrontmatter,
+            AsciiDoc, CommonMark, Csv, Html, Json, Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg,
+            SqlSqlite, Sysml, SysmlJson, Toml, TomlFrontmatter, Tsv, Xhtml, Xml, Yaml,
+            YamlFrontmatter,
         };
         let model = match (key.1, key.2) {
             (SqlPg | SqlSqlite, _) | (_, SqlPg | SqlSqlite) => Model::SqlTables,
+            (p, q)
+                if crate::is_foundation(p)
+                    || crate::is_foundation(q)
+                    || crate::is_cert(p)
+                    || crate::is_cert(q) =>
+            {
+                Model::SourceTree
+            }
+            (p, q) if crate::is_workload(p) || crate::is_workload(q) => Model::WorkloadSpec,
+            (Csv | Tsv | Jsonl, Toml) => Model::SourceTree,
+            (Csv, Html) | (Html, Csv) => Model::HtmlFragment,
+            (RstNeeds, Csv) | (Csv, RstNeeds) => Model::RequirementsView,
             (Json, Json) => Model::JsonEvents,
             (Json, Xml) => Model::XmlTree,
+            (Json, YamlFrontmatter | TomlFrontmatter) => Model::CommonmarkEvents,
             (Json | Yaml | Toml, _) => Model::SourceTree,
-            (Jsonl | Csv, _) => Model::Records,
+            (Jsonl | Csv | Tsv, _) => Model::Records,
+            (Rst, AsciiDoc | CommonMark | Html) => Model::RstBlocks,
+            (AsciiDoc, _) => Model::AsciidocEvents,
             (CommonMark | YamlFrontmatter | TomlFrontmatter, _) => Model::CommonmarkEvents,
             (Html, _) => Model::HtmlFragment,
             (Xml, _) => Model::XmlEvents,
@@ -108,6 +128,7 @@ impl Route {
             // Normalization checks the view but writes the original element graph.
             (SysmlJson, _) => Model::SysmlGraph,
             (Reqif | Rst | RstNeeds | NeedsJson | Sysml, _) => Model::RequirementsView,
+            _ => Model::WorkloadSpec,
         };
         Self { key, model }
     }
@@ -130,6 +151,7 @@ impl Route {
         if !source.available()
             || !target.available()
             || (self.model == Model::RequirementsView && !cfg!(feature = "requirements"))
+            || (self.model == Model::WorkloadSpec && !cfg!(feature = "workload"))
             || (mode == "reqif-to-needs-config" && !cfg!(feature = "rst"))
         {
             return None;
@@ -141,7 +163,9 @@ impl Route {
                 target,
             })),
             #[cfg(feature = "sql")]
-            Model::SqlTables => Some(Plain::SqlSort),
+            Model::SqlTables if source != Profile::Csv && target != Profile::Csv => {
+                Some(Plain::SqlSort)
+            }
             _ => Some(Plain::Buffered),
         }
     }
@@ -154,9 +178,9 @@ mod tests {
 
     #[test]
     fn only_a_declared_triple_can_select_a_writer() {
+        assert!(Route::select(None, Json, Csv).is_some());
         for (named, source, target) in [
-            (None, Html, Html),
-            (None, Json, Csv),
+            (Some("html-to-commonmark-checked"), Html, Html),
             (None, Xml, Yaml),
             (Some("same-profile"), Json, Json),
             (Some("jsonl-to-json-checked"), Csv, Json),

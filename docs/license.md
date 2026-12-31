@@ -11,13 +11,21 @@ The licensor and sole copyright owner of the first-party work is Jan Toennemann 
 
 Third-party dependencies, fonts, icons and reserved branding keep their own terms.
 
+The default CLI reads CritX Foundation records without linking Foundation. The `foundation` feature selects ReGen’s JSON reader and a [field and constraint table](../crates/regen-formats/contracts/foundation-shapes.json). The rights holder licenses that table under Apache-2.0. Its [package notice](../crates/regen-formats/NOTICE) identifies the exact bytes. The maintainer’s [generator](../scripts/foundation_shapes.py) reads Foundation schemas and review declarations; neither the generator nor a Foundation checkout is needed to build ReGen.
+
+The grant does not cover Foundation itself, its schemas, source or fixtures. Using Foundation, Workflow or CERT separately is subject to their own terms. To build just JSON, YAML, TOML and JSON Lines support without the Foundation reader or renderer, use `cargo build --locked -p regen-cli --no-default-features --features yaml,toml,jsonl`. This selects compiled capabilities, not a different license for the source archive.
+
 The executable archives include ReGen under Apache-2.0. Linked packages and the Rust standard library keep their own licenses; their notices are in `THIRD-PARTY-LICENSES/`. In the image, the archive is under `/opt/regen/`. Debian packages keep their own licenses in `/usr/share/doc/*/copyright`.
 
 ## What you generate
 
 Your content stays yours. Generated HTML does not take on the licenses of ReGen's dependencies because ReGen produced it. Files you include in a site keep their own terms; rendering them grants no right to redistribute them.
 
-`regen init --kind site` adds the Apache LICENSE, `artwork-notice.txt` (the terms for the starter wordmarks and fonts) and the complete font notices to the project. `regen run` copies them into the site's assets and links them from each footer. The report starter includes `licenses.html`, which embeds the same notices and the full license texts in the generated HTML, so the document carries its terms without companion files. **Keep the notices when you distribute the output.** Generation grants no right to reuse the artwork elsewhere.
+`regen init --kind site` and `regen init --kind report` use system fonts and include no logos or font files. Keep the template's Apache license and source notice when distributing the output. The site links `assets/LICENSE` and `assets/NOTICE` from each footer. The report embeds both texts in `index.html` through `licenses.html`.
+
+To migrate an older starter, run `init` with the same kind in a new directory. Copy your content and merge custom routes, templates and styles into the new files. Review `resources` in `regen.project.json` and, for sites, `assets` in `site.json`. Rebuild and check the new `public/` before replacing a deployed copy. Existing projects keep their files and terms.
+
+For your own artwork or fonts, [declare site assets](site.md#add-a-stylesheet-image-or-download) or [include a report fragment](report.md#split-the-layout-into-parts). Check redistribution rights and keep the notices for every asset you include.
 
 ## ReGen artwork
 
@@ -29,7 +37,7 @@ The browser icon uses the [silver CritX tile](../examples/documentation/newbrand
 
 ## Fonts
 
-The [bilingual example](../examples/site/font-notices.txt) embeds Space Grotesk, Manrope and IBM Plex Mono. The [starters](../crates/regen-cli/starters/shared/font-notices.txt) embed IBM Plex Sans. Both sets use the SIL Open Font License 1.1, outside the Apache grant. The linked notices and each embedded-font stylesheet include the copyright and license text.
+The [bilingual example](../examples/site/font-notices.txt) embeds Space Grotesk, Manrope and IBM Plex Mono under the SIL Open Font License 1.1, outside the Apache grant. The linked notices and the example's stylesheet include the copyright and license text.
 
 The reference guide is set in IBM Plex Sans, an unchanged upstream master, and Terminess Nerd Font Mono, under the SIL Open Font License 1.1. The guide ships a subset of Terminess: an OFL Modified Version; its coverage, provenance and fallback records travel beside it, and no Reserved Font Name is used. Their [IBM Plex Sans](../crates/regen-render/src/fonts/ibm-plex-sans-OFL.txt) and [Terminess](../crates/regen-render/src/fonts/terminess-OFL.txt) license files travel with the fonts and the generated guide. Terminess is Terminus patched by Nerd Fonts and carries third-party glyph sets: see the [complete notice bundle](../crates/regen-render/src/fonts/companion-fonts-NOTICES.txt) and the [acquisition record](../crates/regen-render/src/fonts/companion-provenance.json). Reserved font names are Plex, Terminus Font, Terminus (TTF) and Pomicons.
 
@@ -43,7 +51,7 @@ Jan Toennemann `<jt@critx.ai>` holds the rights to the etched plate in the [star
 
 ## Rust dependencies
 
-The product crates declare Apache-2.0, except `regen-cli` and `regen-render`, which declare `Apache-2.0 AND OFL-1.1` for their code and fonts. The starter wordmarks retain their separate artwork terms. Dependencies keep their own licenses when you download them with Cargo or compile them into an executable. The source release includes `Cargo.lock`, the upstream notices in `vendor/` and the supplemental notices in `licenses/`.
+The product crates declare Apache-2.0, except `regen-render`, which declares `Apache-2.0 AND OFL-1.1` for its code and fonts. Dependencies keep their own licenses when you download them with Cargo or compile them into an executable. The source release includes `Cargo.lock`, the upstream notices in `vendor/` and the supplemental notices in `licenses/`.
 
 [Notice provenance](../licenses/supplemental.json) records each supplemental notice, its upstream commit and its SHA-256 digest. It includes the `AUTHORS` files for [`r-efi`](https://crates.io/crates/r-efi) 5.3.0 and 6.0.0, which state that crate's license terms and attribution. The macOS build also compiles in [`block2`](https://crates.io/crates/block2), [`dispatch2`](https://crates.io/crates/dispatch2), [`objc2`](https://crates.io/crates/objc2) and [`objc2-encode`](https://crates.io/crates/objc2-encode). Their packages declare MIT but ship no license text, so the notices add the project's license declaration and the standard MIT terms. `dispatch2` offers Zlib, Apache-2.0 or MIT; ReGen uses it under MIT.
 

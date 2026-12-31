@@ -249,7 +249,7 @@ across hosts.
 
 ## SQLite feature
 
-The optional dependency is pinned to `rusqlite = =0.40.2`, default features off,
+The optional dependency is pinned to `rusqlite = =0.41.0`, default features off,
 with `bundled`, `hooks`, and `limits`. No loadable-extension feature is enabled.
 Record the SQLite and C build dependencies and their licenses when packaging this feature.
 
@@ -448,4 +448,4 @@ configuration; those configuration bytes do not claim a compiler command ran.
 Record JSON/YAML/SQLite observations separately for each actual target.
 Linux, Windows, macOS, power-loss and hostile-writer cells are **unobserved until
 actually exercised**; one local run does not qualify another cell. Execution
-evidence, Domain Acceptance and external authorization remain separate.
+evidence, domain acceptance and external authorization remain separate.

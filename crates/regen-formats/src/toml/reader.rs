@@ -219,7 +219,7 @@ fn descend<'n, 's>(
     let allowed = match &value.kind {
         Kind::Table(t) => match form {
             Form::Implicit => matches!(t.form, Form::Implicit | Form::Header | Form::Dotted),
-            Form::Dotted => matches!(t.form, Form::Dotted | Form::Implicit),
+            Form::Dotted => t.form == Form::Dotted,
             Form::InlineDotted => t.form == Form::InlineDotted,
             _ => false,
         },
@@ -237,6 +237,11 @@ struct Open<'s> {
     keys: usize,
     depth: u64,
 }
+struct Location<'a> {
+    byte: usize,
+    pointer: &'a mut Option<String>,
+}
+
 struct Reader<'s, 'b, 'l> {
     source: Source<'s>,
     budget: &'b mut Budget<'l>,
@@ -426,7 +431,42 @@ impl<'s> Reader<'s, '_, '_> {
         }
         Ok(())
     }
-    fn batch(&mut self, tokens: &[Token], depth: u32) -> Result<()> {
+    fn diagnostic_pointer(&self) -> Option<String> {
+        use super::PathPart;
+        let mut pointer = String::new();
+        let mut table = self.root.as_table_like()?;
+        for index in &self.path {
+            let (key, node) = table.entries.get(*index)?;
+            PathPart::Key(&key.name).append(&mut pointer)?;
+            table = if let Kind::Tables(rows) = &node.kind {
+                PathPart::Index(rows.len().checked_sub(1)?).append(&mut pointer)?;
+                rows.last()?.as_table_like()?
+            } else {
+                node.as_table_like()?
+            };
+        }
+        let mut base = 0;
+        for open in &self.open {
+            for key in self.keys.get(base..open.keys)? {
+                PathPart::Key(&key.name).append(&mut pointer)?;
+            }
+            if let Kind::Array(items) = &open.node.kind {
+                PathPart::Index(items.len()).append(&mut pointer)?;
+            }
+            base = open.keys;
+        }
+        for key in self.keys.get(base..)? {
+            PathPart::Key(&key.name).append(&mut pointer)?;
+        }
+        Some(pointer)
+    }
+
+    fn batch(
+        &mut self,
+        tokens: &[Token],
+        depth: u32,
+        location: &mut Option<Location<'_>>,
+    ) -> Result<()> {
         let mut failure = None;
         let mut grammar = None;
         let mut exceeded = None;
@@ -436,12 +476,32 @@ impl<'s> Reader<'s, '_, '_> {
         parse_document(
             tokens,
             &mut RecursionGuard::new(
-                &mut |event| {
-                    if failure.is_none()
-                        && let Err(error) = self.event(event)
+                &mut |event: Event| {
+                    if failure.is_some() {
+                        return;
+                    }
+                    // Capture before the event consumes pending keys or attaches an
+                    // array item; a key event first contributes its decoded name.
+                    let locate = location.as_ref().is_some_and(|target| {
+                        event.span().end() > target.byte
+                            && !matches!(event.kind(), EventKind::Comment | EventKind::Newline)
+                    });
+                    let key = event.kind() == EventKind::SimpleKey;
+                    if locate
+                        && !key
+                        && let Some(target) = location.take()
                     {
+                        *target.pointer = self.diagnostic_pointer();
+                    }
+                    if let Err(error) = self.event(event) {
                         stopped.set(error.disposition != Disposition::InvalidInput);
                         failure = Some(error);
+                    }
+                    if locate
+                        && key
+                        && let Some(target) = location.take()
+                    {
+                        *target.pointer = self.diagnostic_pointer();
                     }
                 },
                 depth,
@@ -518,17 +578,16 @@ fn quoted_end(bytes: &[u8], start: usize, quote: u8, budget: &Budget<'_>) -> Res
 
 /// The key, equals sign and value of an inline pair start on one line.
 /// Delay reporting a split until the lexical depth scan has succeeded.
-fn preflight(source: &str, budget: &Budget<'_>) -> Result<()> {
+fn preflight(source: &str, budget: &mut Budget<'_>) -> Result<()> {
     let bytes = source.as_bytes();
-    let mut frames = [Frame::Array; 64];
-    let mut depth = 0usize;
+    let mut frames = Vec::new();
     let mut split = None;
     let mut at = 0;
     while let Some(&b) = bytes.get(at) {
         if at.is_multiple_of(4096) {
             budget.cancelled()?;
         }
-        let current = depth.checked_sub(1).and_then(|i| frames.get_mut(i));
+        let current = frames.last_mut();
         let mut key = false;
         if let Some(frame) = current {
             match b {
@@ -570,33 +629,24 @@ fn preflight(source: &str, budget: &Budget<'_>) -> Result<()> {
             }
             b'[' | b'{' => {
                 budget
-                    .depth(depth as u64 + 1, "TOML lexical nesting")
+                    .depth(frames.len() as u64 + 1, "TOML lexical nesting")
                     .map_err(|e| e.at(at))?;
-                let frame = frames.get_mut(depth).ok_or_else(|| {
-                    crate::source::exceeded(
-                        "depth",
-                        "TOML lexical nesting",
-                        depth as u64 + 1,
-                        64,
-                        regen_core::Quantity::Levels,
-                    )
-                    .at(at)
-                })?;
-                *frame = if b == b'{' {
+                grow(&mut frames, budget, 1, "TOML lexical nesting")?;
+                frames.push(if b == b'{' {
                     Frame::BeforeKey
                 } else {
                     Frame::Array
-                };
-                depth += 1;
+                });
                 at += 1;
             }
             b']' | b'}' => {
-                depth = depth.saturating_sub(1);
+                frames.pop();
                 at += 1;
             }
             _ => at += 1,
         }
     }
+    budget.release(frames.capacity() * size_of::<Frame>());
     if let Some(offset) = split {
         return Err(Error::invalid(
             "toml_inline_pair_layout",
@@ -608,7 +658,44 @@ fn preflight(source: &str, budget: &Budget<'_>) -> Result<()> {
 }
 
 pub(super) fn parse<'s>(source: &'s str, depth: u32, budget: &mut Budget<'_>) -> Result<Node<'s>> {
-    preflight(source, budget)?;
+    parse_located(source, depth, budget, None)
+}
+
+pub(super) fn diagnostic_pointer(
+    source: &str,
+    depth: u32,
+    budget: &mut Budget<'_>,
+    byte: usize,
+) -> Option<String> {
+    let mut pointer = None;
+    // The rejection is already known. This read only identifies the path at
+    // the provider's byte offset and stops if the additional read is refused.
+    let parsed = parse_located(
+        source,
+        depth,
+        budget,
+        Some(Location {
+            byte,
+            pointer: &mut pointer,
+        }),
+    );
+    if parsed.is_err_and(|error| error.disposition != Disposition::InvalidInput) {
+        return None;
+    }
+    pointer
+}
+
+fn parse_located<'s>(
+    source: &'s str,
+    depth: u32,
+    budget: &mut Budget<'_>,
+    mut location: Option<Location<'_>>,
+) -> Result<Node<'s>> {
+    if let Err(error) = preflight(source, budget)
+        && (error.code != "toml_inline_pair_layout" || location.is_none())
+    {
+        return Err(error);
+    }
     let span = range(Span::new_unchecked(0, source.len()))?;
     let root = Node::table(Form::Header, span, budget)?;
     let source = Source::new(source);
@@ -641,11 +728,11 @@ pub(super) fn parse<'s>(source: &'s str, depth: u32, budget: &mut Budget<'_>) ->
         // A top-level newline completes an expression. Keep token spans relative
         // to the original source and reuse the buffer across batches.
         if tokens.len() >= 1024 && level == 0 && token.kind() == TokenKind::Newline {
-            reader.batch(&tokens, depth)?;
+            reader.batch(&tokens, depth, &mut location)?;
             tokens.clear();
         }
     }
-    reader.batch(&tokens, depth)?;
+    reader.batch(&tokens, depth, &mut location)?;
     let scratch = tokens.capacity() * size_of::<Token>()
         + reader.keys.capacity() * size_of::<Key<'_>>()
         + reader.path.capacity() * size_of::<usize>()

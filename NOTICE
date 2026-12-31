@@ -1,20 +1,27 @@
-ReGen 2.1
+ReGen 2.2
 ReGen code and documentation are licensed under Apache-2.0.
 The licensor and sole copyright owner of the first-party work is Jan Toennemann <jt@critx.ai>.
 
+The rights holder licenses the generated field and constraint table
+`crates/regen-formats/contracts/foundation-shapes.json` under Apache-2.0 (SHA-256:
+d14d695678c738c5919a1cb290c67f57e823eafd050a4fb83ebd75ab471feb51).
+This grant covers that table only. It does not extend to the CritX Foundation
+implementation, source schemas, fixtures, marks or fonts.
+
 Jan Toennemann <jt@critx.ai> holds the rights to the seven ReGen wordmarks
 in assets/brand/ and authorizes their use in ReGen documentation and packages.
-The starters include the dark, motion and monochrome variants. Jan Toennemann
-<jt@critx.ai> also holds the rights to the start-page plate artwork
+Jan Toennemann <jt@critx.ai> also holds the rights to the start-page plate artwork
 (libraries/regen-docs/templates/landing.html) and the following site artwork and icons
 in examples/documentation/newbrand/ (SHA-256 | file):
 bb3343f6ed1421e337c1817ff0c3b5a89f374e4847e39578a6bac590290ee207 | r1.svg
-7c5e866e8d030c2cf98c42a9d4ef9a2264335418bff5ebcc1fcb42d588261df5 | r1-paper.svg
-0c8e7c1fd34c30081d792bca7cbb6f92e52d6cfde067b2985926411ef4a7a14d | r1-tile.svg
-6deecac654b4c799d640606f877c500d45ea465c57244ed6dad4639592e3078f | favicon.ico
-1f01b1827558145f095e220dbe8481afa534921ce04bd6c88685bf2c7f4298ee | touch.png
-9051039bc93df793d4cea0501f9219857b5ddf6e57a154dd3e81bfc9e14cf4d8 | social-preview.png
+9316334d9b430e00df447a6059e3e6d539f0f8a32ad9310efc10f3a07faa802b | r1-paper.svg
+cddc477ceb51ee005d006b0e605694542ff35453bb12a962db804b0ed086ce35 | r1-tile.svg
+cccdd176aaa281f10b20f1c6a5f1265cc3c1a4be5754e6a3794832bf6f982813 | favicon.ico
+5b7b5558d3daa4b04050e2529f672b24a2683d13b3b0d16156e486d211eba013 | touch.png
+f11d3d31221190e3a649954538c9269469ee92c4719133d045a1e0dd337810f0 | social-preview.png
 
+Jan Toennemann <jt@critx.ai> also holds the rights to the ReGen inspector icon
+PNGs in extensions/regen-inspector/extension/icons/ and extensions/regen-inspector/vscode/icon.png.
 The Apache-2.0 grant does not cover this artwork or grant trademark rights.
 Modified distributions must remove or replace all forms of the CritX symbol and must
 not imply affiliation with or endorsement by the rights holder. Reusing or
@@ -22,6 +29,10 @@ modifying the marks outside their authorized use requires that holder’s writte
 permission.
 See vendor/ for the licenses of the forked dependencies and licenses/ for
 supplemental notices.
+
+The Lean modules in proofs/lean/assessment originate in CritX Assessment
+NJ–26–06, ReGen assurance foundation, December 23, 2026. They are included
+under Apache-2.0. See proofs/lean/assessment.sha256 for the source bindings.
 
 Third-party materials retain their own licenses.
 ReGen pins the upstream conformance suites it is tested against. The source
@@ -48,14 +59,13 @@ Space Grotesk, Copyright 2020 The Space Grotesk Project Authors
 Manrope, Copyright 2018 The Manrope Project Authors
 (https://github.com/googlefonts/manrope);
 IBM Plex Mono, Copyright 2017 IBM Corp., Reserved Font Name "Plex".
-The starters embed IBM Plex Sans under the same license, Copyright 2017
-IBM Corp., Reserved Font Name "Plex".
 The complete copyright notices and OFL 1.1 text accompany the embedded fonts in
-examples/site/font-notices.txt and crates/regen-cli/starters/shared/font-notices.txt,
-and in the corresponding fonts.css files. Generated site starters copy these
-notices and the Apache LICENSE; self-contained report starters embed both full
-license texts and the artwork and font notices above. The Apache grant does not
-relicense these fonts.
+examples/site/font-notices.txt and examples/site/fonts.css. The Apache grant
+does not relicense these fonts.
+
+The site and report starters use system fonts and include no brand artwork.
+The site copies the Apache LICENSE and the regen-cli NOTICE. The report
+embeds both texts in the HTML.
 
 The documentation shell lists the digests of its local resources in
 examples/documentation/newbrand/NOTICE.txt.
@@ -87,7 +97,7 @@ See crates/regen-render/NOTICE and crates/regen-render/src/fonts/diagram-fonts.j
 for provenance and changes.
 The diagram identity does not import or relicense other artwork.
 
-The lineage component and the diagram reader of regen-render draw twenty-one
+The lineage component and the diagram reader of regen-render draw twenty-three
 icons from the Carbon Design System (https://github.com/carbon-design-system/carbon),
 fourteen of them for the diagram reader's controls, Copyright IBM Corp.
 2016, 2023, licensed under Apache-2.0: release v11.119.0, commit

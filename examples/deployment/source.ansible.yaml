@@ -1,0 +1,20 @@
+---
+- name: Offline review workload stack
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: "Manage container reviewer"
+      containers.podman.podman_container:
+        name: "reviewer"
+        image: "registry.example.invalid/critx/reviewer@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        state: "started"
+        command:
+          - "inspect"
+          - "--mode=offline"
+          - "--limit=2"
+        env:
+          PUBLIC_LEVEL: "info"
+          PUBLIC_REGION: "eu-test"
+        restart_policy: "no"
+        label:
+          io.critx.workload: "reviewer"

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Pure original invocation selection/package binding, without codec execution.
 use super::*;
-use regen_core::{ArtifactReader, contracts::BuildPlan};
+use regen_core::ArtifactReader;
 use std::borrow::Cow;
 
 /// Shared original config admission for execution and supplied receipt binding.

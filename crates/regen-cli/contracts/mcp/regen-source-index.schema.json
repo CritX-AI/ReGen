@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-source-index:2",
   "title": "Source index",
-  "description": "Node addresses, kinds and byte spans bound to the source digest. Formats: json, yaml, toml, jsonl, commonmark, yaml-frontmatter, toml-frontmatter, csv (csv feature).",
+  "description": "Return source-bound spans and node addresses.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "source"],

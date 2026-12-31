@@ -21,6 +21,11 @@ pub struct Sqlite<F = NoFaults> {
     root: Root,
     faults: F,
 }
+impl<F> std::fmt::Debug for Sqlite<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sqlite").finish_non_exhaustive()
+    }
+}
 impl Sqlite {
     pub fn new(root: Root) -> Self {
         Self {
@@ -305,9 +310,8 @@ impl<F: Faults> Store for Sqlite<F> {
         let mut marker = exclusive(&self.root.child(".regen-store.pending", true)?)?;
         let mut phase = Phase::Sync;
         let result = (|| -> Result<()> {
-            let mut update = |marker: &mut std::fs::File, pending: &Pending| {
-                pending.write(marker, &mut marker_bytes)
-            };
+            let mut update =
+                |marker: &mut fs::File, pending: &Pending| pending.write(marker, &mut marker_bytes);
             update(&mut marker, &p)?;
             self.root.sync()?;
             self.faults.before(phase)?;
@@ -444,13 +448,12 @@ impl<F: Faults> Store for Sqlite<F> {
         let mut marker_bytes = p.writer(limits)?;
         let mut phase = Phase::Sync;
         let result = (|| -> Result<()> {
-            let mut marker = std::fs::OpenOptions::new()
+            let mut marker = fs::OpenOptions::new()
                 .write(true)
                 .open(self.root.child(".regen-store.pending", false)?)
                 .map_err(io)?;
-            let mut update = |marker: &mut std::fs::File, pending: &Pending| {
-                pending.write(marker, &mut marker_bytes)
-            };
+            let mut update =
+                |marker: &mut fs::File, pending: &Pending| pending.write(marker, &mut marker_bytes);
             update(&mut marker, &p)?;
             self.faults.before(phase)?;
             budget.check()?;

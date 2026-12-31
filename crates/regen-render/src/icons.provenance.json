@@ -103,6 +103,17 @@
       "body_sha256": "d19aeac1c6895b4a9248ded361c67d2a5bcfb5a9c3e68e99035da1d3ec81311e"
     },
     {
+      "name": "settings--adjust",
+      "constant": "SETTINGS_ADJUST",
+      "upstream_path": "packages/icons/src/svg/32/settings--adjust.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/settings--adjust.svg",
+      "upstream_sha256": "8430a26e2d0a8e6617608be8ff0699f41e27a9099a8d8696f79252222f42501f",
+      "descriptor": "package/es/settings--adjust/32.js",
+      "descriptor_sha256": "ec216405c05bf1a23feb03ecb5c70a507c5c54b70a7832d9a4db0445ef27e8da",
+      "view_box": "0 0 32 32",
+      "body_sha256": "23dc1beb85f606932c74a4c9703c1b3da9d922e56b35272aff19eeb7f7a04365"
+    },
+    {
       "name": "data--base",
       "constant": "DATA_BASE",
       "upstream_path": "packages/icons/src/svg/32/data--base.svg",
@@ -112,6 +123,17 @@
       "descriptor_sha256": "b4ba2e85e250f47034d9d0ea284ffbcf253dd21291087e3c2ed72a09b5e4b7e5",
       "view_box": "0 0 32 32",
       "body_sha256": "494401c38d8d37583d383cb8aaa50bce63649624387695136f2cc56109c0513a"
+    },
+    {
+      "name": "cube",
+      "constant": "CUBE",
+      "upstream_path": "packages/icons/src/svg/32/cube.svg",
+      "upstream_url": "https://raw.githubusercontent.com/carbon-design-system/carbon/571cd549545dd156e11f06fd046eb14efa6a61c3/packages/icons/src/svg/32/cube.svg",
+      "upstream_sha256": "285b0f957a04c2c735f7ed4d8456f459f6c30238b848fa6b4ce9462835a2187a",
+      "descriptor": "package/es/cube/32.js",
+      "descriptor_sha256": "09eb752614e2370a30da04dea7d3655edd5a2521b5461fb7a088b7fd0845f379",
+      "view_box": "0 0 32 32",
+      "body_sha256": "6ac634aebdeb23889dd7b7b5a99b6a2c9a72d2206d612c833706f88e71b38b5a"
     },
     {
       "name": "document",

@@ -125,6 +125,16 @@ fn fixture_sources() -> Result<Fixture, Box<dyn std::error::Error>> {
     )?;
     let rows = csv.to_json(false, false, &limits, &NeverCancel)?;
     let jsonl = csv.to_json(true, false, &limits, &NeverCancel)?;
+    let tsv = regen_formats::convert_plain(
+        "csv-to-tsv-checked",
+        Profile::Csv,
+        Profile::Tsv,
+        include_bytes!("table-data/readings.csv"),
+        &Context::default(),
+        &limits,
+        &NeverCancel,
+        true,
+    )?;
     let m = mapping().to_string();
     let (bytes, records) = run(&rows, &mapping())?;
     for (mode, source, input) in [
@@ -133,6 +143,7 @@ fn fixture_sources() -> Result<Fixture, Box<dyn std::error::Error>> {
             Profile::Csv,
             include_bytes!("table-data/readings.csv").as_slice(),
         ),
+        ("tsv-table-to-requirements", Profile::Tsv, tsv.as_slice()),
         (
             "jsonl-table-to-requirements",
             Profile::Jsonl,
@@ -262,6 +273,41 @@ fn table_cells() -> Test {
         Some(&json!({"TEMP.2": {}, "TEMP.3": {}}))
     );
     check_cells(&input, &multiple, &ledger)?;
+    Ok(())
+}
+
+#[test]
+fn reordered_and_sparse_columns_keep_exact_names_and_source_order() -> Test {
+    let mut m = json!({"format":"regen.records-mapping/2","sets":[{
+        "records":"","type":"req","exclude":["a","B"],"id":"Key","text":"A",
+        "voltage":{"column":"B "},"links":{"a/~":{"type":"test","direction":"outgoing"}}
+    }]});
+    let rows = br#"[{"Key":"P","B ":"5","a":"private","A":"first","a/~":["Q"]},{"A":"second","B":"unused","Key":"Q"}]"#;
+    let (bytes, ledger) = run(rows, &m)?;
+    let view: Value = serde_json::from_slice(&bytes)?;
+    assert_eq!(
+        view.pointer("/items/P/attributes"),
+        Some(&json!({"voltage":"5"}))
+    );
+    assert_eq!(view.pointer("/items/Q/text/0/c/0"), Some(&json!("second")));
+    assert_eq!(view.get("links"), Some(&json!({"test":{"P":{"Q":{}}}})));
+    assert_eq!(
+        ledger
+            .moved
+            .iter()
+            .map(|(from, ..)| from.as_str())
+            .collect::<Vec<_>>(),
+        ["/0/Key", "/0/B ", "/0/A", "/0/a~1~0/0", "/1/A", "/1/Key"]
+    );
+    let error = run(br#"[{"Key":"X","z":"","Z":""}]"#, &m)
+        .err()
+        .ok_or("unmapped headers accepted")?;
+    assert_eq!(error.code, "records_member_unmapped");
+    assert!(error.message.contains("/0/z"));
+    *m.pointer_mut("/sets/0/voltage/column").ok_or("column")? = json!("B");
+    let error = run(rows, &m).err().ok_or("repeated column accepted")?;
+    assert_eq!(error.code, "records_mapping");
+    assert!(error.message.contains("invalid or repeated column"));
     Ok(())
 }
 

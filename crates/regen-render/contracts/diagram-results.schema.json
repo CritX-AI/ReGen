@@ -35,7 +35,7 @@
     },
     "views": {
       "type": "array",
-      "maxItems": 128,
+      "maxItems": 256,
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -59,12 +59,22 @@
               "kanban",
               "deployment",
               "dependency_graph",
+              "bubble_graph",
               "uml_class",
               "database_schema",
               "architecture_delta",
               "loop",
               "exploded_axonometric",
-              "assurance_case"
+              "assurance_case",
+              "sequence",
+              "steps",
+              "layer_stack",
+              "packet_structure",
+              "requirement_traceability",
+              "schedule_network",
+              "sankey",
+              "timing_diagram",
+              "fault_tree"
             ]
           },
           "geometry": {

@@ -23,6 +23,91 @@ impl Background {
     }
 }
 
+/// Extents for the fixed grammars. Admission and drawing use the same plan.
+#[derive(Clone, Copy)]
+pub(super) struct GridSize {
+    pub width: f64,
+    pub height: f64,
+}
+
+pub(super) fn snap(value: f64) -> f64 {
+    (value / 4.).ceil() * 4.
+}
+
+// Layout counts, time intervals and grid ticks are bounded before projection.
+pub(super) fn grid_count(count: impl TryInto<u32>) -> Result<f64> {
+    let Ok(value) = count.try_into() else {
+        return Err(invalid("layout count exceeds the grid range"));
+    };
+    Ok(f64::from(value))
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "J-FALSE-POSITIVE: GridSize admits whole, nonnegative pixel extents up to 8192, including the timing span after subtracting snapped margins"
+)]
+pub(super) fn grid_pixels(extent: f64) -> u32 {
+    debug_assert!((0.0..=8192.).contains(&extent) && extent.fract() == 0.);
+    extent as u32
+}
+
+pub(super) fn box_at(x: f64, y: f64, width: f64, height: f64) -> Rect {
+    Rect {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+pub(super) fn panel(node: &Node) -> &'static str {
+    if node.focal { "rgd-focal" } else { "rgd-box" }
+}
+
+impl GridSize {
+    pub fn new(view: &View, w: f64, h: f64) -> Result<Self> {
+        let (width, height) = view.size.dimensions();
+        let (mut width, mut height) = (f64::from(width), f64::from(height));
+        if view.size == Size::Fit {
+            width = width.max(snap(w));
+            height = height.max(snap(h));
+        }
+        if !(0.0..=width.min(8192.)).contains(&w) || !(0.0..=height.min(8192.)).contains(&h) {
+            return Err(invalid(format!(
+                "{} needs {w} by {h} pixels. Choose fit, shorten labels or split the view",
+                view.layout.kind()
+            )));
+        }
+        Ok(Self { width, height })
+    }
+
+    pub fn left(self, w: f64) -> f64 {
+        snap((self.width - w) / 2.)
+    }
+    pub fn top(self, h: f64) -> f64 {
+        snap((self.height - h) / 2.)
+    }
+    pub fn canvas<'a>(
+        self,
+        view: &'a View,
+        prefix: &'a str,
+        limits: &'a Limits,
+        cancel: &'a dyn Cancellation,
+        mode: DrawMode<'a>,
+    ) -> Result<Canvas<'a>> {
+        Canvas::new_draw(
+            view,
+            prefix,
+            grid_pixels(self.width),
+            grid_pixels(self.height),
+            limits,
+            cancel,
+            mode,
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Rect {
     pub x: f64,
@@ -102,6 +187,7 @@ pub enum Marker {
     Triangle,
     FilledDiamond,
     Diamond,
+    Blocked,
     None,
 }
 impl Marker {
@@ -112,6 +198,7 @@ impl Marker {
             Self::Triangle => "triangle",
             Self::FilledDiamond => "filled-diamond",
             Self::Diamond => "diamond",
+            Self::Blocked => "blocked",
             Self::None => "none",
         }
     }
@@ -191,12 +278,15 @@ pub struct DeltaPath<'a> {
 }
 pub struct Drawing {
     pub svg: Vec<u8>,
+    /// Computed readings for the inspector, in authored order.
+    pub(super) readings: Option<super::analysis_layout::Readings>,
     pub geometry: Value,
     /// The world hugs its content; a page shows it whole at its native size.
     pub fitted: bool,
 }
 #[derive(Clone, Copy)]
 pub(super) struct DrawMode<'a> {
+    pub views: &'a [View],
     pub preview: bool,
     pub colors: Option<(&'a super::palette::ViewColors, &'a super::palette::Frame)>,
     /// Zero is the widest arrangement of a view; narrower ones follow. Each
@@ -208,6 +298,7 @@ pub(super) struct DrawMode<'a> {
 impl DrawMode<'_> {
     #[cfg(test)]
     pub const INTERACTIVE: Self = Self {
+        views: &[],
         preview: false,
         colors: None,
         arrangement: 0,
@@ -234,14 +325,15 @@ pub struct Canvas<'a> {
     mode: DrawMode<'a>,
     /// Identifier stem of this drawing's own title, geometry group and markers.
     identity: String,
-    markers: [bool; 5],
+    markers: [bool; MARKERS.len()],
 }
-pub(super) const MARKERS: [(&str, &str, bool); 5] = [
+pub(super) const MARKERS: [(&str, &str, bool); 6] = [
     ("arrow", "M0 0 L8 4 L0 8 Z", true),
     ("open", "M0 0 L8 4 L0 8", false),
     ("triangle", "M0 0 L8 4 L0 8 Z", false),
     ("filled-diamond", "M0 4 L4 0 L8 4 L4 8 Z", true),
     ("diamond", "M0 4 L4 0 L8 4 L4 8 Z", false),
+    ("blocked", "M7 0 H9 V8 H7 Z", true),
 ];
 impl<'a> Canvas<'a> {
     #[cfg(test)]
@@ -346,7 +438,7 @@ impl<'a> Canvas<'a> {
             paths: Vec::new(),
             delta: None,
             identity: String::new(),
-            markers: [false; 5],
+            markers: [false; MARKERS.len()],
         }
     }
 
@@ -366,6 +458,7 @@ impl<'a> Canvas<'a> {
             .first()
             .ok_or_else(|| invalid("missing case paint"))?;
         let mode = DrawMode {
+            views: &[],
             preview: false,
             colors: Some((colors, frame)),
             arrangement: 0,
@@ -407,12 +500,26 @@ impl<'a> Canvas<'a> {
         self.out.number(value)
     }
     pub fn text(&mut self, x: f64, y: f64, text: &str, role: &str, anchor: &str) -> Result<()> {
+        self.positioned_text(Point { x, y }, text, role, anchor, None, None)
+    }
+
+    fn positioned_text(
+        &mut self,
+        Point { x, y }: Point,
+        text: &str,
+        role: &str,
+        anchor: &str,
+        measure: Option<f64>,
+        size: Option<&str>,
+    ) -> Result<()> {
         if !matches!(role, "name" | "technical" | "group" | "label" | "prose")
             || !matches!(anchor, "start" | "middle" | "end")
         {
             return Err(invalid("unknown diagram text role"));
         }
-        if !(0.0..=self.width as f64).contains(&x) || !(0.0..=self.height as f64).contains(&y) {
+        if !(0.0..=f64::from(self.width)).contains(&x)
+            || !(0.0..=f64::from(self.height)).contains(&y)
+        {
             return Err(invalid("diagram text outside canvas"));
         }
         if text.is_empty() {
@@ -424,6 +531,14 @@ impl<'a> Canvas<'a> {
         self.number(y)?;
         self.raw("\" class=\"rgd-")?;
         self.raw(role)?;
+        if let Some(width) = measure {
+            self.raw("\" data-title-width=\"")?;
+            self.number(width)?;
+        }
+        if let Some(size) = size {
+            self.raw("\" data-rgd-size=\"")?;
+            self.raw(size)?;
+        }
         if anchor != "start" {
             self.raw("\" text-anchor=\"")?;
             self.raw(anchor)?;
@@ -664,6 +779,114 @@ impl<'a> Canvas<'a> {
     pub(super) fn edge_group_close(&mut self) -> Result<()> {
         self.raw("</g>")?;
         self.edge_close()
+    }
+    pub(super) fn finish_node(&mut self, node: &Node, bounds: Rect) -> Result<()> {
+        self.node_close()?;
+        self.record_node(&node.id, bounds, None)
+    }
+    /// A title can occupy just one column of a row or overhang a narrow bar.
+    /// Pass its actual measure to the editable publication frames.
+    pub(super) fn name(
+        &mut self,
+        x: f64,
+        y: f64,
+        value: &str,
+        width: f64,
+        anchor: &str,
+    ) -> Result<()> {
+        self.positioned_text(Point { x, y }, value, "name", anchor, Some(width), None)
+    }
+    pub(super) fn name_sized(
+        &mut self,
+        x: f64,
+        y: f64,
+        value: &str,
+        width: f64,
+        anchor: &str,
+        size: Option<&str>,
+    ) -> Result<()> {
+        self.positioned_text(Point { x, y }, value, "name", anchor, Some(width), size)
+    }
+    /// Native geometry only. All path coordinates are computed by the layout.
+    pub(super) fn shape_path(
+        &mut self,
+        data: &str,
+        class: &str,
+        dashed: bool,
+        end: Marker,
+    ) -> Result<()> {
+        self.patterned_path(data, class, dashed.then_some("5 4"), end)
+    }
+    pub(super) fn patterned_path(
+        &mut self,
+        data: &str,
+        class: &str,
+        pattern: Option<&str>,
+        end: Marker,
+    ) -> Result<()> {
+        self.raw("<path class=\"")?;
+        self.escaped(class)?;
+        self.raw("\" d=\"")?;
+        self.escaped(data)?;
+        self.raw("\"")?;
+        if let Some(dashes) = pattern {
+            self.raw(" stroke-dasharray=\"")?;
+            self.escaped(dashes)?;
+            self.raw("\"")?;
+        }
+        if !matches!(end, Marker::None) {
+            self.raw(" marker-end=\"url(#")?;
+            self.marker_reference(end)?;
+            self.raw(")\"")?;
+        }
+        self.raw("/>")
+    }
+    /// Single source for the drawn and reported corners of prescribed routes.
+    pub(super) fn polyline(
+        &mut self,
+        edge: Option<&Edge>,
+        corners: &[(f64, f64)],
+        dashed: bool,
+        end: Marker,
+    ) -> Result<()> {
+        use std::fmt::Write as _;
+        let mut path = String::new();
+        let mut points = Vec::new();
+        for &(x, y) in corners {
+            let op = if points.is_empty() { 'M' } else { 'L' };
+            let _ = write!(path, "{op}{x} {y}");
+            points.push(Point { x, y });
+        }
+        if let Some(e) = edge {
+            self.edge_group_open(&e.id)?;
+        }
+        self.shape_path(&path, "rgd-connector rgd-muted", dashed, end)?;
+        if let Some(e) = edge {
+            self.edge_group_close()?;
+            self.record_path(
+                &e.id,
+                "orthogonal",
+                json!({"points":points, "labels":[], "bridges":false}),
+            )?;
+        }
+        Ok(())
+    }
+    pub(super) fn circle(&mut self, cx: f64, cy: f64, r: f64, class: &str) -> Result<()> {
+        self.raw(&format!(
+            r#"<circle cx="{cx}" cy="{cy}" r="{r}" class="{class}"/>"#
+        ))
+    }
+    pub(super) fn ellipse(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        rx: f64,
+        ry: f64,
+        class: &str,
+    ) -> Result<()> {
+        self.raw(&format!(
+            r#"<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" class="{class}"/>"#
+        ))
     }
     pub fn basic_node(
         &mut self,
@@ -924,12 +1147,12 @@ impl<'a> Canvas<'a> {
     /// Write routes solved for this canvas by a planner.
     pub(super) fn connect_solved(
         &mut self,
-        routes: &[Route],
+        routes: &[Route<'_>],
         solution: &routing::Solution,
     ) -> Result<()> {
         routing::emit(self, routes, &[], solution)
     }
-    pub fn connect(&mut self, placements: &[Placed], routes: &[Route]) -> Result<()> {
+    pub fn connect(&mut self, placements: &[Placed<'_>], routes: &[Route<'_>]) -> Result<()> {
         routing::draw(
             self,
             placements,
@@ -941,9 +1164,9 @@ impl<'a> Canvas<'a> {
     }
     pub fn connect_delta(
         &mut self,
-        placements: &[Placed],
-        routes: &[Route],
-        metadata: &[DeltaPath],
+        placements: &[Placed<'_>],
+        routes: &[Route<'_>],
+        metadata: &[DeltaPath<'_>],
     ) -> Result<()> {
         let width = placements
             .iter()
@@ -1105,6 +1328,7 @@ impl<'a> Canvas<'a> {
         }
         Ok(Drawing {
             fitted: self.mode.fitted,
+            readings: None,
             svg: self.out.finish(),
             geometry,
         })

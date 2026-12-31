@@ -22,6 +22,12 @@ pub(crate) static GUESS_FORMAT_HOOKS: RwLock<Vec<DetectionHook>> = RwLock::new(V
 
 /// A wrapper around a type-erased trait object that implements `Read` and `Seek`.
 pub struct GenericReader<'a>(pub(crate) BufReader<Box<dyn ReadSeek + 'a>>);
+
+impl core::fmt::Debug for GenericReader<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("GenericReader").finish_non_exhaustive()
+    }
+}
 impl Read for GenericReader<'_> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         self.0.read(buf)

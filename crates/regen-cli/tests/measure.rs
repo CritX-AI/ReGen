@@ -1453,7 +1453,7 @@ fn sysml_json_tables_agree_with_the_project_conversions() {
         d.write(
             name,
             &file(&format!(
-                "examples/transformations/inputs/requirements/projects/medical/{name}"
+                "examples/transformations/inputs/requirements/projects/set-c/{name}"
             )),
         );
     }
@@ -1578,7 +1578,8 @@ fn body_values_have_only_their_own_counterparts() -> Result<(), Box<dyn std::err
         "<h1 title='A&amp;B' id='top'>same</h1>\n<p title='B'>same</p>",
         "<div><blockquote><pre><code>x</code></pre></blockquote></div>",
         "<ul><li><em>e</em><strong>s</strong></li></ul>",
-        "<span><a title='x&amp;y' href='/q'>x</a><br><img alt='x'><b>b</b></span><hr><p></p>"
+        "<span><a title='x&amp;y' href='/q'>x</a><br><img alt='x'><b>b</b></span><hr><p></p>",
+        "<table><tbody><tr><td>t</td></tr></tbody></table>"
     );
     dir.write("html", fragment.as_bytes());
     dir.write(
@@ -1692,25 +1693,29 @@ fn body_values_have_only_their_own_counterparts() -> Result<(), Box<dyn std::err
         report.pointer("/relation/selected"),
         Some(&json!("document-values"))
     );
-    failure(
-        dir.run(
-            "roundtrip",
-            &[
-                "--from",
-                "html",
-                "--via",
-                "xhtml",
-                "--preformat",
-                "native",
-                "--input",
-                "html",
-                "--output",
-                "no",
-                "--json",
-            ],
-        ),
-        3,
-        "roundtrip_preformat",
+    let normalized = success(dir.run(
+        "roundtrip",
+        &[
+            "--from",
+            "html",
+            "--via",
+            "xhtml",
+            "--preformat",
+            "native",
+            "--input",
+            "html",
+            "--output",
+            "normalized",
+            "--json",
+        ],
+    ));
+    assert_eq!(
+        normalized.pointer("/transformation/preformat"),
+        Some(&json!("native"))
+    );
+    assert_eq!(
+        normalized.pointer("/relation/verdict"),
+        Some(&json!("pass"))
     );
     failure(
         dir.run(
@@ -1847,7 +1852,7 @@ fn rules_and_model_print_what_this_build_declares() {
             ["id", "source", "target"].map(|member| entry["table"][member].as_str().unwrap())
         })
         .collect();
-    use Profile::{Csv, Json, Jsonl, Toml, Yaml};
+    use Profile::{Csv, Json, Jsonl, Toml, Tsv, Yaml};
     use regen_formats::Profile;
     let mut expected: Vec<_> = [
         ("same-profile", Json, Json),
@@ -1862,14 +1867,98 @@ fn rules_and_model_print_what_this_build_declares() {
         ("same-profile", Jsonl, Jsonl),
         ("same-profile", Yaml, Yaml),
         ("same-profile", Toml, Toml),
+        ("toml-to-jsonl-checked", Toml, Jsonl),
+        ("jsonl-to-toml-checked", Jsonl, Toml),
+        ("toml-to-csv-checked", Toml, Csv),
+        ("csv-to-toml-checked", Csv, Toml),
+        ("toml-to-tsv-checked", Toml, Tsv),
+        ("tsv-to-toml-checked", Tsv, Toml),
         ("same-profile", Csv, Csv),
         ("csv-to-jsonl-checked", Csv, Jsonl),
         ("csv-to-json-checked", Csv, Json),
+        ("json-to-csv-checked", Json, Csv),
         ("jsonl-to-csv-checked", Jsonl, Csv),
+        ("same-profile", Tsv, Tsv),
+        ("tsv-to-jsonl-checked", Tsv, Jsonl),
+        ("tsv-to-json-checked", Tsv, Json),
+        ("json-to-tsv-checked", Json, Tsv),
+        ("jsonl-to-tsv-checked", Jsonl, Tsv),
+        ("tsv-to-csv-checked", Tsv, Csv),
+        ("csv-to-tsv-checked", Csv, Tsv),
+        ("same-profile", Profile::AsciiDoc, Profile::AsciiDoc),
+        (
+            "asciidoc-to-commonmark-checked",
+            Profile::AsciiDoc,
+            Profile::CommonMark,
+        ),
+        (
+            "commonmark-to-asciidoc-checked",
+            Profile::CommonMark,
+            Profile::AsciiDoc,
+        ),
     ]
     .into_iter()
-    .chain(regen_formats::MARKUP_CONVERSIONS.iter().copied())
+    .chain(
+        cfg!(feature = "html-convert")
+            .then_some([
+                ("asciidoc-to-html-checked", Profile::AsciiDoc, Profile::Html),
+                ("html-to-asciidoc-checked", Profile::Html, Profile::AsciiDoc),
+            ])
+            .into_iter()
+            .flatten(),
+    )
+    .chain(
+        regen_formats::MARKUP_CONVERSIONS
+            .iter()
+            .copied()
+            .filter(|(_, a, b)| regen_formats::rst_markup_pair(*a, *b)),
+    )
     .chain([
+        (
+            "yaml-frontmatter-to-toml-frontmatter",
+            Profile::YamlFrontmatter,
+            Profile::TomlFrontmatter,
+        ),
+        (
+            "toml-frontmatter-to-yaml-frontmatter",
+            Profile::TomlFrontmatter,
+            Profile::YamlFrontmatter,
+        ),
+        (
+            "yaml-frontmatter-to-json-checked",
+            Profile::YamlFrontmatter,
+            Json,
+        ),
+        (
+            "json-to-yaml-frontmatter-checked",
+            Json,
+            Profile::YamlFrontmatter,
+        ),
+        (
+            "toml-frontmatter-to-json-checked",
+            Profile::TomlFrontmatter,
+            Json,
+        ),
+        (
+            "json-to-toml-frontmatter-checked",
+            Json,
+            Profile::TomlFrontmatter,
+        ),
+        (
+            "commonmark-to-html-checked",
+            Profile::CommonMark,
+            Profile::Html,
+        ),
+        (
+            "html-to-commonmark-checked",
+            Profile::Html,
+            Profile::CommonMark,
+        ),
+        ("same-profile", Profile::Html, Profile::Html),
+        ("csv-to-html-checked", Csv, Profile::Html),
+        ("html-to-csv-checked", Profile::Html, Csv),
+        ("html-to-xhtml-checked", Profile::Html, Profile::Xhtml),
+        ("xhtml-to-html-checked", Profile::Xhtml, Profile::Html),
         ("same-profile", Profile::Xml, Profile::Xml),
         ("xml-to-json-checked", Profile::Xml, Json),
         ("json-to-xml-checked", Json, Profile::Xml),
@@ -1890,15 +1979,55 @@ fn rules_and_model_print_what_this_build_declares() {
         .chain(regen_formats::sql::PAIRS)
         .map(|&(mode, from, to)| [mode, from.id(), to.id()]),
     );
+    #[cfg(feature = "workload")]
+    expected.extend(
+        [
+            Profile::Compose,
+            Profile::K8s,
+            Profile::Pod,
+            Profile::Nixos,
+            Profile::Quadlet,
+            Profile::Ansible,
+            Profile::Terraform,
+            Profile::Puppet,
+            Profile::Chef,
+            Profile::Salt,
+        ]
+        .into_iter()
+        .map(|p| ("same-profile", p, p))
+        .chain(regen_formats::WORKLOAD_CONVERSIONS.iter().copied())
+        .filter(|(_, from, to)| from.available() && to.available())
+        .map(|(mode, from, to)| [mode, from.id(), to.id()]),
+    );
     expected.extend(
         regen_formats::rules::all()
             .iter()
             .filter(|t| {
-                regen_formats::is_requirements(t.source)
-                    || regen_formats::is_requirements(t.target)
-                    || regen_formats::REQUIREMENTS_MODES.contains(&t.id)
+                !regen_formats::is_foundation(t.source)
+                    && !regen_formats::is_foundation(t.target)
+                    && !regen_formats::is_cert(t.source)
+                    && !regen_formats::is_cert(t.target)
+                    && ((t.source == Profile::Rst && t.target == Profile::Rst)
+                        || regen_formats::is_requirements(t.source)
+                        || regen_formats::is_requirements(t.target)
+                        || regen_formats::REQUIREMENTS_MODES.contains(&t.id))
             })
             .map(|t| [t.id, t.source.id(), t.target.id()]),
+    );
+    #[cfg(feature = "foundation")]
+    expected.extend(
+        regen_formats::FOUNDATION_PROFILES
+            .iter()
+            .map(|&p| ("same-profile", p, p))
+            .chain(regen_formats::FOUNDATION_CONVERSIONS.iter().copied())
+            .chain(
+                regen_formats::CERT_PROFILES
+                    .iter()
+                    .map(|&p| ("same-profile", p, p)),
+            )
+            .chain(regen_formats::CERT_CONVERSIONS.iter().copied())
+            .filter(|(_, a, b)| a.available() && b.available())
+            .map(|(mode, a, b)| [mode, a.id(), b.id()]),
     );
     assert_eq!(listed, expected);
     let available = Profile::CommonMark.available();
@@ -1962,6 +2091,24 @@ fn rules_and_model_print_what_this_build_declares() {
         "rule_table",
     );
     // Models: the kinds with their classes and the checked conversions that read or write the format.
+    if Tsv.available() {
+        let tsv_model = success(directory.run("model", &["--format", "tsv"]));
+        assert_eq!(
+            tsv_model.pointer("/model/profile").and_then(Value::as_str),
+            Some(Tsv.id())
+        );
+        assert!(
+            tsv_model
+                .pointer("/model/kinds")
+                .and_then(Value::as_array)
+                .is_some_and(|kinds| {
+                    kinds.iter().any(|entry| {
+                        entry.get("kind") == Some(&json!("tsv/field"))
+                            && entry.get("class") == Some(&json!("string"))
+                    })
+                })
+        );
+    }
     let json_model = success(directory.run("model", &["--format", "json"]));
     // Requirements conversions are in addition to the base tables that read or write JSON.
     let of_json = json_model["conversions"]
@@ -2447,7 +2594,7 @@ fn yaml_conversion_records_exercised_rules() -> Result<(), Box<dyn std::error::E
 fn a_conversion_named_between_documents_of_one_format_is_measured_as_a_conversion() {
     // The record conversions read and write JSON: named, the step converts and the record names the conversion.
     let directory = Directory::new();
-    let project = "examples/transformations/inputs/requirements/projects/satellite";
+    let project = "examples/transformations/inputs/requirements/projects/set-d";
     for name in ["records.json", "records-mapping.json"] {
         directory.write(name, &fs::read(format!("{ROOT}/{project}/{name}")).unwrap());
     }
@@ -2510,6 +2657,7 @@ fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
 -> Result<(), Box<dyn std::error::Error>> {
     let dir = Directory::new();
     dir.write("table", b"\xef\xbb\xbfid,note\r\n001,\"read, write\"\r\n");
+    dir.write("tabs", "\u{feff}id\tclé\r\n\"007\"\té,a\r\n".as_bytes());
     dir.write(
         "lines",
         b"{ \"id\": \"001\", \"note\": \"read, write\" }\r\n",
@@ -2519,6 +2667,12 @@ fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
         ("csv", "jsonl", "table"),
         ("csv", "json", "table"),
         ("jsonl", "csv", "lines"),
+        ("csv", "tsv", "table"),
+        ("tsv", "tsv", "tabs"),
+        ("tsv", "csv", "tabs"),
+        ("tsv", "jsonl", "tabs"),
+        ("tsv", "json", "tabs"),
+        ("jsonl", "tsv", "lines"),
     ] {
         success(dir.run(
             "measure",
@@ -2527,7 +2681,28 @@ fn csv_measurements_agree_with_the_tables_on_all_accepted_kinds()
                 "--trace",
             ],
         ));
-        check::trace_holds(&dir.json("out/regen-trace.json"))?;
+        let trace = dir.json("out/regen-trace.json");
+        check::trace_holds(&trace)?;
+        if source == "tsv" {
+            assert_eq!(
+                trace
+                    .pointer("/layers/0/artifact/media_type")
+                    .and_then(Value::as_str),
+                Some("text/tab-separated-values")
+            );
+            let fields: Vec<_> = trace
+                .pointer("/layers/0/elements")
+                .and_then(Value::as_array)
+                .ok_or("missing elements")?
+                .iter()
+                .filter(|e| e.get("kind") == Some(&json!("field")))
+                .filter_map(|e| e.get("span"))
+                .collect();
+            assert_eq!(
+                fields,
+                [&json!({"start":12,"end":17}), &json!({"start":18,"end":22})]
+            );
+        }
         let record = dir.json("out/regen-metrics.json");
         let metrics = record
             .get("metrics")
@@ -2741,7 +2916,7 @@ fn medical_verifications_keep_their_reqif_targets_in_sysml()
         dir.write(
             name,
             &file(&format!(
-                "examples/transformations/inputs/requirements/projects/medical/{name}"
+                "examples/transformations/inputs/requirements/projects/set-c/{name}"
             )),
         );
     }
@@ -2811,9 +2986,7 @@ fn medical_verifications_keep_their_reqif_targets_in_sysml()
     assert_eq!(links(&model, &verification), expected);
     assert_eq!(
         model.as_bytes(),
-        file(
-            "examples/transformations/inputs/requirements/projects/medical/acquisition-gate.sysml"
-        )
+        file("examples/transformations/inputs/requirements/projects/set-c/acquisition-gate.sysml")
     );
 
     // Exchange just the targets, keeping every case, requirement and link count.
@@ -2822,5 +2995,729 @@ fn medical_verifications_keep_their_reqif_targets_in_sysml()
         .replace("::'RT-SW-002'", "::'RT-SW-001'")
         .replace("::'temp'", "::'RT-SW-002'");
     assert_ne!(links(&swapped, &verification), expected);
+    Ok(())
+}
+
+#[cfg(all(feature = "reqif", feature = "rst", feature = "sysml"))]
+#[test]
+fn configured_domain_mappings_preserve_fields_exclusions_and_directed_verification_links()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    // Synthetic requirements project with custom types,
+    // custom attributes, explicit excluded runtime-telemetry items/links, and directed HIL verifications.
+    dir.write(
+        "fcs-needs.toml",
+        br#"[needs]
+id_regex = "^[A-Z0-9-]+$"
+types = [
+  { directive = "flight_req", title = "Flight Control Requirement", prefix = "FCS-" },
+  { directive = "hil_test", title = "Hardware-in-the-Loop Verification", prefix = "HIL-" },
+  { directive = "telemetry_run", title = "Telemetry Run Log", prefix = "TLM-" },
+]
+extra_options = ["dal_level", "subsystem"]
+extra_links = [
+  { option = "proves", incoming = "proved_by", copy = false },
+  { option = "logged_in", incoming = "logs", copy = false },
+]
+"#,
+    );
+    dir.write(
+        "fcs-mapping.json",
+        br#"{
+  "format": "regen.requirements-mapping/1",
+  "identity": "identifier",
+  "reqif": {
+    "timestamp": "2026-11-12T08:00:00+00:00",
+    "source_tool": "CritX Avionics Suite 1.0",
+    "title": "Flight Control Envelope Specification",
+    "string_max_length": 4000,
+    "foreign_id": "write"
+  },
+  "sysml": {
+    "types": {
+      "flight_req": "requirement",
+      "hil_test": "verification",
+      "telemetry_run": null
+    },
+    "links": {
+      "proves": "verify",
+      "logged_in": null
+    }
+  }
+}"#,
+    );
+    dir.write(
+        "fcs-loss.json",
+        br#"{
+  "format": "regen.requirements-loss/2",
+  "residue": "exclude",
+  "text": "refuse",
+  "computed": "refuse"
+}"#,
+    );
+    dir.write(
+        "fcs.rst",
+        br#".. _FCS-SRS:
+
+Flight Control Envelope
+=======================
+
+.. flight_req:: Pitch Rate Limiter
+   :id: FCS-REQ-101
+   :dal_level: DAL-A
+   :subsystem: pitch-axis
+
+   Commanded pitch rate shall remain within 15 deg/s across the flight envelope.
+
+.. flight_req:: Roll Mode Saturation Guard
+   :id: FCS-REQ-102
+   :dal_level: DAL-A
+   :subsystem: roll-axis
+
+   Actuator saturation shall trigger deterministic rate-command anti-windup within 10 ms.
+
+.. hil_test:: Pitch Envelope Sweep
+   :id: HIL-VER-201
+   :proves: FCS-REQ-101
+   :logged_in: TLM-RUN-900
+
+   Execute closed-loop pitch sweep across Mach 0.2 to Mach 0.85.
+
+.. hil_test:: Roll Anti-Windup Injection
+   :id: HIL-VER-202
+   :proves: FCS-REQ-102
+   :logged_in: TLM-RUN-900
+
+   Inject step disturbance at 100% aileron deflection and verify recovery within 10 ms.
+
+.. telemetry_run:: Rig Run 900
+   :id: TLM-RUN-900
+
+   Recorded bench telemetry capture excluded from the formal SysML v2 architecture model.
+"#,
+    );
+
+    // 1. Convert rst-needs -> reqif -> sysml under the avionics mapping and loss policy.
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "rst-needs",
+            "--to",
+            "reqif",
+            "--input",
+            "fcs.rst",
+            "--needs-config",
+            "fcs-needs.toml",
+            "--mapping",
+            "fcs-mapping.json",
+            "--output",
+            "reqif-out",
+            "--json",
+        ],
+    ));
+    success(dir.run(
+        "measure",
+        &[
+            "--from",
+            "reqif",
+            "--to",
+            "sysml",
+            "--input",
+            "reqif-out/result.reqif",
+            "--mapping",
+            "fcs-mapping.json",
+            "--loss",
+            "fcs-loss.json",
+            "--output",
+            "measured-sysml",
+            "--trace",
+            "--json",
+        ],
+    ));
+    let metrics = dir.json("measured-sysml/regen-metrics.json");
+    holds(&metrics);
+    assert_eq!(metrics["disposition"], json!("completed"));
+    let trace = dir.json("measured-sysml/regen-trace.json");
+    check::conforms(&trace_schema(), &trace)?;
+    let mut excluded = Vec::new();
+    let elements = trace
+        .pointer("/layers/0/elements")
+        .and_then(Value::as_array)
+        .ok_or("elements")?;
+    for end in trace
+        .pointer("/steps/0/ends")
+        .and_then(Value::as_array)
+        .ok_or("ends")?
+    {
+        if end.get("state").and_then(Value::as_str) != Some("excluded") {
+            continue;
+        }
+        // Normalization also accounts for syntax, trivia and source bytes.
+        // Only element exclusions can identify an item or a link.
+        if matches!(
+            end.pointer("/units/universe").and_then(Value::as_str),
+            Some("syntax" | "lexical_trivia" | "source_bytes")
+        ) {
+            continue;
+        }
+        let index = end
+            .get("element")
+            .and_then(Value::as_u64)
+            .ok_or("element")?;
+        let element = elements
+            .get(usize::try_from(index)?)
+            .ok_or("excluded element")?;
+        if matches!(
+            element.get("kind").and_then(Value::as_str),
+            Some("item id" | "link target")
+        ) {
+            excluded.push(
+                element
+                    .get("address")
+                    .and_then(Value::as_str)
+                    .ok_or("address")?,
+            );
+        }
+    }
+    assert_eq!(
+        excluded,
+        [
+            "/items/TLM-RUN-900",
+            "/links/logged_in/HIL-VER-201/TLM-RUN-900",
+            "/links/logged_in/HIL-VER-202/TLM-RUN-900",
+        ]
+    );
+
+    let expected_links = [
+        ("HIL-VER-201", "FCS-REQ-101"),
+        ("HIL-VER-202", "FCS-REQ-102"),
+    ];
+    let items = [
+        (
+            "FCS-REQ-101",
+            "flight_req",
+            "requirement",
+            "Pitch Rate Limiter",
+            "Commanded pitch rate shall remain within 15 deg/s across the flight envelope.",
+            Some("pitch-axis"),
+        ),
+        (
+            "FCS-REQ-102",
+            "flight_req",
+            "requirement",
+            "Roll Mode Saturation Guard",
+            "Actuator saturation shall trigger deterministic rate-command anti-windup within 10 ms.",
+            Some("roll-axis"),
+        ),
+        (
+            "HIL-VER-201",
+            "hil_test",
+            "verification",
+            "Pitch Envelope Sweep",
+            "Execute closed-loop pitch sweep across Mach 0.2 to Mach 0.85.",
+            None,
+        ),
+        (
+            "HIL-VER-202",
+            "hil_test",
+            "verification",
+            "Roll Anti-Windup Injection",
+            "Inject step disturbance at 100% aileron deflection and verify recovery within 10 ms.",
+            None,
+        ),
+        (
+            "TLM-RUN-900",
+            "telemetry_run",
+            "",
+            "Rig Run 900",
+            "Recorded bench telemetry capture excluded from the formal SysML v2 architecture model.",
+            None,
+        ),
+    ];
+
+    // Read each SOURCE and TARGET independently of the generated relation ID.
+    let check_reqif = |xml: &str, with_telemetry: bool| -> Result<(), &'static str> {
+        let objects: Vec<_> = xml.split("<SPEC-OBJECT ").skip(1).collect();
+        assert_eq!(objects.len(), if with_telemetry { 5 } else { 4 });
+        for (object, &(id, kind, _, title, body, axis)) in objects.iter().zip(&items) {
+            let object = object.split_once("</SPEC-OBJECT>").ok_or("object")?.0;
+            assert!(object.starts_with(&format!("IDENTIFIER=\"{id}\"")));
+            assert!(object.contains(&format!(
+                "<SPEC-OBJECT-TYPE-REF>ot.{kind}</SPEC-OBJECT-TYPE-REF>"
+            )));
+            let xhtml: Vec<_> = object
+                .split("<ATTRIBUTE-VALUE-XHTML>")
+                .skip(1)
+                .map(|v| {
+                    v.split_once("</ATTRIBUTE-VALUE-XHTML>")
+                        .map(|(value, _)| value)
+                        .ok_or("xhtml")
+                })
+                .collect::<Result<_, _>>()?;
+            assert_eq!(xhtml.len(), 2);
+            for (field, text) in [("Name", title), ("Text", body)] {
+                let value = xhtml
+                    .iter()
+                    .find(|v| v.contains(&format!(">ad.{kind}.ReqIF.{field}<")))
+                    .ok_or("declared field")?;
+                assert!(value.contains(&format!("<xhtml:div>{text}</xhtml:div>")));
+            }
+            let mut fields = vec![("ReqIF.ForeignID", id)];
+            if let Some(subsystem) = axis {
+                fields.extend([("dal_level", "DAL-A"), ("subsystem", subsystem)]);
+            }
+            let actual: Vec<_> = object.split("<ATTRIBUTE-VALUE-STRING ").skip(1).collect();
+            assert_eq!(actual.len(), fields.len());
+            for (value, (field, expected)) in actual.iter().zip(fields) {
+                let value = value
+                    .split_once("</ATTRIBUTE-VALUE-STRING>")
+                    .ok_or("string field")?
+                    .0;
+                assert!(value.starts_with(&format!("THE-VALUE=\"{expected}\"")));
+                assert!(value.contains(&format!(">ad.{kind}.{field}<")));
+            }
+        }
+        let mut proves = Vec::new();
+        let mut logged = Vec::new();
+        for relation in xml.split("<SPEC-RELATION ").skip(1) {
+            let body = relation.split_once("</SPEC-RELATION>").ok_or("relation")?.0;
+            assert_eq!(body.matches("<SPEC-OBJECT-REF>").count(), 2);
+            let endpoint = |role: &str| -> Result<&str, &'static str> {
+                let (_, part) = body.split_once(&format!("<{role}>")).ok_or("endpoint")?;
+                let (part, _) = part.split_once(&format!("</{role}>")).ok_or("endpoint")?;
+                part.trim()
+                    .strip_prefix("<SPEC-OBJECT-REF>")
+                    .and_then(|v| v.strip_suffix("</SPEC-OBJECT-REF>"))
+                    .ok_or("object ref")
+            };
+            let pair = (endpoint("SOURCE")?, endpoint("TARGET")?);
+            let kind = body
+                .split_once("<SPEC-RELATION-TYPE-REF>")
+                .ok_or("relation type")?
+                .1
+                .split_once("</SPEC-RELATION-TYPE-REF>")
+                .ok_or("relation type end")?
+                .0;
+            match kind {
+                "rt.proves" => proves.push(pair),
+                "rt.logged_in" => logged.push(pair),
+                _ => return Err("unexpected relation"),
+            }
+        }
+        assert_eq!(proves, expected_links);
+        let telemetry = [
+            ("HIL-VER-201", "TLM-RUN-900"),
+            ("HIL-VER-202", "TLM-RUN-900"),
+        ];
+        assert_eq!(
+            logged,
+            if with_telemetry {
+                telemetry.as_slice()
+            } else {
+                &[]
+            }
+        );
+        Ok(())
+    };
+    check_reqif(
+        &String::from_utf8(dir.read("reqif-out/result.reqif"))?,
+        true,
+    )?;
+
+    // In this fixture each objective contains only verify statements. Preserve
+    // every occurrence in order, even a second target in the same objective.
+    fn endpoints(model: &str) -> Result<Vec<(&str, &str)>, &'static str> {
+        let mut pairs = Vec::new();
+        for declaration in model.split("verification <'").skip(1) {
+            let (owner, block) = declaration.split_once("'>").ok_or("verification id")?;
+            for objective in block.split("objective {").skip(1) {
+                let body = objective.split_once('}').ok_or("objective")?.0;
+                for statement in body.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+                    let target = statement
+                        .strip_prefix("verify '")
+                        .and_then(|v| v.strip_suffix('\''))
+                        .ok_or("objective target")?;
+                    pairs.push((owner, target));
+                }
+            }
+        }
+        // The text of the roll test itself also uses the word "verify".
+        let count = model
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("doc /*"))
+            .map(|line| line.matches("verify ").count())
+            .sum::<usize>();
+        assert_eq!(pairs.len(), count);
+        Ok(pairs)
+    }
+    let check_model = |model: &str| -> Result<(), &'static str> {
+        assert_eq!(endpoints(model)?, expected_links);
+        assert!(!model.contains("TLM-RUN-900") && !model.contains("logged_in"));
+        let declarations: Vec<_> = model
+            .split("\n    ")
+            .filter(|s| s.contains("<'") && !s.starts_with("package "))
+            .collect();
+        assert_eq!(declarations.len(), 4);
+        for (declaration, &(id, _, kind, title, body, axis)) in declarations.iter().zip(&items) {
+            let head = format!("{kind} <'{id}'> '{title}' {{");
+            assert!(declaration.starts_with(&head));
+            let block = model
+                .split_once(&head)
+                .ok_or("declaration")?
+                .1
+                .split_once("\n    }")
+                .ok_or("declaration end")?
+                .0;
+            assert!(block.contains(&format!("doc /* {body} */")));
+            let fields: Vec<_> = block
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.starts_with("attribute "))
+                .collect();
+            let expected = axis.map_or_else(Vec::new, |subsystem| {
+                vec![
+                    "attribute 'dal_level' = \"DAL-A\";".to_owned(),
+                    format!("attribute 'subsystem' = \"{subsystem}\";"),
+                ]
+            });
+            assert_eq!(fields, expected);
+        }
+        Ok(())
+    };
+
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "reqif",
+            "--to",
+            "sysml",
+            "--input",
+            "reqif-out/result.reqif",
+            "--mapping",
+            "fcs-mapping.json",
+            "--loss",
+            "fcs-loss.json",
+            "--output",
+            "sysml-out",
+            "--json",
+        ],
+    ));
+    let model = String::from_utf8(dir.read("sysml-out/result.sysml"))?;
+    check_model(&model)?;
+    let first = "verify 'FCS-REQ-101';";
+    let second = "verify 'FCS-REQ-102';";
+    let extra = model.replacen(first, &format!("{first} {second}"), 1);
+    let duplicate = model.replacen(first, &format!("{first} {first}"), 1);
+    let swapped = model
+        .replace(first, "verify 'temporary';")
+        .replace(second, first)
+        .replace("verify 'temporary';", second);
+    for changed in [&extra, &duplicate, &swapped] {
+        assert_ne!(endpoints(changed)?, expected_links);
+    }
+    assert_eq!(endpoints(&extra)?.len(), 3);
+    assert_eq!(endpoints(&duplicate)?.len(), 3);
+    assert_eq!(endpoints(&swapped)?.len(), expected_links.len());
+
+    // 2. Convert sysml -> reqif back and confirm declared fields & directed links survive round-trip.
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "sysml",
+            "--to",
+            "reqif",
+            "--input",
+            "sysml-out/result.sysml",
+            "--mapping",
+            "fcs-mapping.json",
+            "--output",
+            "reqif-back",
+            "--json",
+        ],
+    ));
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "reqif",
+            "--to",
+            "sysml",
+            "--input",
+            "reqif-back/result.reqif",
+            "--mapping",
+            "fcs-mapping.json",
+            "--loss",
+            "fcs-loss.json",
+            "--output",
+            "sysml-back",
+            "--json",
+        ],
+    ));
+    check_reqif(
+        &String::from_utf8(dir.read("reqif-back/result.reqif"))?,
+        false,
+    )?;
+    check_model(&String::from_utf8(dir.read("sysml-back/result.sysml"))?)?;
+    Ok(())
+}
+
+#[test]
+fn recorded_deployment_has_a_complete_conforming_trace() -> Result<(), Box<dyn std::error::Error>> {
+    let base = std::path::Path::new(ROOT).join("examples/documentation/showcase");
+    let case: Value = serde_json::from_slice(&fs::read(base.join("deployment-review.json"))?)?;
+    let trace: Value =
+        serde_json::from_slice(&fs::read(base.join("deployment-review/element-trace.txt"))?)?;
+    let artifacts = case["model"]["artifacts"].as_array().ok_or("artifacts")?;
+    let bytes = artifacts
+        .iter()
+        .find(|a| a["id"] == "metrics")
+        .and_then(|a| a["content"].as_str())
+        .ok_or("metric set")?;
+    let metrics: Value = serde_json::from_str(bytes)?;
+    check::conforms(&trace_schema(), &trace)?;
+    check::conforms(&metrics_schema(), &metrics)?;
+    check::trace_holds(&trace)?;
+    check::metrics_document_holds(&metrics)?;
+    check::trace_matches_set(&trace, &metrics, &regen_core::sha256(bytes.as_bytes()))?;
+    assert_eq!(trace["listing"]["mode"], "complete");
+    Ok(())
+}
+
+#[cfg(all(
+    feature = "csv",
+    feature = "html-convert",
+    feature = "jsonl",
+    feature = "rst",
+    feature = "workload",
+    feature = "foundation"
+))]
+#[test]
+fn cross_group_bridges_measure_pretty_html_root_documents_and_refusals()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+
+    // 1. M-04: embedded CR inside a CSV cell fails closed on csv -> html with csv_html_cr.
+    dir.write("cr.csv", b"sku,label\n005,\"Clock\rTick\"\n");
+    let cr_out = dir.run(
+        "convert",
+        &[
+            "--from", "csv", "--to", "html", "--input", "cr.csv", "--output", "cr-out", "--json",
+        ],
+    );
+    failure(cr_out, 3, "csv_html_cr");
+
+    // 2. m-05: non-need prose outside directives fails closed by default with req_residue_refused,
+    // while an outline header succeeds by default and fails closed when residue="refuse".
+    dir.write(
+        "prose.rst",
+        b"Introductory prose outside needs.\n\n.. req:: Timer\n   :id: TIME17\n",
+    );
+    let prose_out = dir.run(
+        "convert",
+        &[
+            "--from",
+            "rst-needs",
+            "--to",
+            "csv",
+            "--input",
+            "prose.rst",
+            "--output",
+            "prose-out",
+            "--json",
+        ],
+    );
+    failure(prose_out, 3, "req_residue_refused");
+    dir.write(
+        "titled.rst",
+        b"Clock Specification\n===================\n\n.. req:: Timer\n   :id: TIME17\n",
+    );
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "rst-needs",
+            "--to",
+            "csv",
+            "--input",
+            "titled.rst",
+            "--output",
+            "titled-ok",
+            "--json",
+        ],
+    ));
+    dir.write(
+        "refuse-residue.json",
+        br#"{"format":"regen.requirements-loss/2","residue":"refuse","text":"refuse","computed":"refuse"}"#,
+    );
+    let titled_refused = dir.run(
+        "convert",
+        &[
+            "--from",
+            "rst-needs",
+            "--to",
+            "csv",
+            "--input",
+            "titled.rst",
+            "--loss",
+            "refuse-residue.json",
+            "--output",
+            "titled-refused",
+            "--json",
+        ],
+    );
+    failure(titled_refused, 3, "req_residue_refused");
+
+    // 3. M-02, M-03, m-03: measure all 10 cross-group bridges (including pretty-printed multi-line HTML),
+    // verifying `document` (`kinds[0]`) has `mapped == 1, failed == 0` and every kind has `failed == 0, unknown == 0`.
+    let pretty_html = concat!(
+        "\n  <table>\n",
+        "    <thead>\n",
+        "      <tr>\n",
+        "        <th>sku</th>\n",
+        "        <th>label</th>\n",
+        "      </tr>\n",
+        "    </thead>\n",
+        "    <tbody>\n",
+        "      <tr>\n",
+        "        <td>005</td>\n",
+        "        <td>Clock</td>\n",
+        "      </tr>\n",
+        "    </tbody>\n",
+        "  </table>\n"
+    );
+    let compose_yaml = concat!(
+        "services:\n",
+        "  api:\n",
+        "    image: \"ghcr.io/critx-ai/regen:2.2.0@sha256:3c9a71d4e8025f6b91c4a3e72d805b16f49e2c71a83d06b5e94c12f87a3b60d2\"\n",
+        "    ports: [\"8443:8443/tcp\"]\n",
+        "    read_only: true\n"
+    );
+    let rst_needs_doc =
+        ".. req:: Timer\n   :id: TIME17\n   :status: approved\n\n   Read the clock.\n";
+    let req_csv =
+        "id,kind,title,status,links,statement\nTIME17,req,Timer,approved,,Read the clock.\n";
+    let foundation_records = include_str!("../../regen-formats/tests/fixtures/foundation.jsonl");
+    let plan_line = foundation_records
+        .lines()
+        .find(|line| {
+            serde_json::from_str::<Value>(line)
+                .is_ok_and(|v| v.get("format") == Some(&json!("critx.plan/1")))
+        })
+        .ok_or("missing critx.plan/1 fixture")?;
+    let mut plan_val: Value = serde_json::from_str(plan_line)?;
+    plan_val["scope"]["outputs"] = json!(["out/report.json"]);
+    plan_val["criteria"] = json!([{
+        "id": "REQ-REL-1",
+        "subject": "out/report.json",
+        "basis": "evidence",
+        "claim": "Pinned release inventory binds every generated artifact digest",
+        "condition": "All inventory entries match installed SHA-256 digests",
+        "checks": []
+    }]);
+    let plan_json = serde_json::to_string(&plan_val)?;
+
+    dir.write("sample.csv", b"sku,label\n005,Clock\n");
+    dir.write("pretty.html", pretty_html.as_bytes());
+    dir.write("compose.yaml", compose_yaml.as_bytes());
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "compose",
+            "--to",
+            "csv",
+            "--input",
+            "compose.yaml",
+            "--output",
+            "svc-csv",
+            "--json",
+        ],
+    ));
+    success(dir.run(
+        "convert",
+        &[
+            "--from",
+            "compose",
+            "--to",
+            "jsonl",
+            "--input",
+            "compose.yaml",
+            "--output",
+            "svc-jsonl",
+            "--json",
+        ],
+    ));
+    dir.write("needs.rst", rst_needs_doc.as_bytes());
+    dir.write("needs.csv", req_csv.as_bytes());
+    dir.write("plan.json", plan_json.as_bytes());
+
+    for (idx, (from, to, input)) in [
+        ("csv", "html", "sample.csv"),
+        ("html", "csv", "pretty.html"),
+        ("compose", "csv", "compose.yaml"),
+        ("csv", "compose", "svc-csv/result.csv"),
+        ("compose", "jsonl", "compose.yaml"),
+        ("jsonl", "compose", "svc-jsonl/result.jsonl"),
+        ("rst-needs", "csv", "needs.rst"),
+        ("csv", "rst-needs", "needs.csv"),
+        ("compose", "inventory", "compose.yaml"),
+        ("plan", "rst-needs", "plan.json"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let out_dir = format!("m-{idx}");
+        success(dir.run(
+            "measure",
+            &[
+                "--from", from, "--to", to, "--input", input, "--output", &out_dir, "--json",
+            ],
+        ));
+        let metrics = dir.json(&format!("{out_dir}/regen-metrics.json"));
+        holds(&metrics);
+        let kinds = metrics["kinds"].as_array().ok_or("kinds")?;
+        let doc_kind = kinds
+            .iter()
+            .find(|k| k["kind"] == "document")
+            .ok_or("missing document kind")?;
+        assert_eq!(
+            doc_kind["mapped"],
+            json!(1),
+            "{from} -> {to}: document not mapped: {doc_kind}"
+        );
+        assert_eq!(
+            doc_kind["failed"],
+            json!(0),
+            "{from} -> {to}: document failed: {doc_kind}"
+        );
+        for row in kinds {
+            assert_eq!(
+                row["failed"],
+                json!(0),
+                "{from} -> {to}: kind failed: {row}"
+            );
+            if row["status"] != "unaddressed" {
+                assert_eq!(
+                    row["unknown"],
+                    json!(0),
+                    "{from} -> {to}: addressed kind unknown: {row}"
+                );
+            }
+        }
+        if (from, to) == ("html", "csv") {
+            let decoded = kinds
+                .iter()
+                .find(|k| k["kind"] == "html/decoded-text")
+                .ok_or("missing html/decoded-text")?;
+            assert_eq!(
+                (decoded["mapped"].as_u64(), decoded["unknown"].as_u64()),
+                (Some(4), Some(0)),
+                "pretty-printed HTML decoded-text must map all 4 cells: {decoded}"
+            );
+        }
+    }
     Ok(())
 }

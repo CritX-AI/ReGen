@@ -138,7 +138,7 @@ pub(crate) mod enabled {
         host: &'a HostRoot,
         limits: Limits,
         routes: Vec<Route>,
-        renderer: crate::site_cli::enabled::Renderer,
+        renderer: site_cli::enabled::Renderer,
         copied_sources: Vec<String>,
         copier: Option<Copier<'a>>,
         copies: Vec<regen_dev::Copied>,
@@ -346,7 +346,7 @@ pub(crate) mod enabled {
 
     struct GuardedBuilder<'a> {
         inner: &'a mut dyn Builder,
-        project: Option<&'a crate::project_cli::ProjectBinding>,
+        project: Option<&'a project_cli::ProjectBinding>,
     }
 
     impl Builder for GuardedBuilder<'_> {
@@ -492,7 +492,7 @@ pub(crate) mod enabled {
     pub(crate) fn run(
         args: &Args,
         limits: &Limits,
-        project: Option<&crate::project_cli::ProjectBinding>,
+        project: Option<&project_cli::ProjectBinding>,
     ) -> Result<(Value, u8)> {
         let site = args.command == "site";
         if !site {
@@ -598,7 +598,7 @@ pub(crate) mod enabled {
                 host: &builder_host,
                 limits: *limits,
                 routes: Vec::new(),
-                renderer: crate::site_cli::enabled::Renderer::new(limits)?,
+                renderer: site_cli::enabled::Renderer::new(limits)?,
                 copied_sources,
                 copier: None,
                 copies: Vec::new(),

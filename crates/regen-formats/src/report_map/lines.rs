@@ -197,10 +197,10 @@ impl<'a> Lines<'a> {
             );
             pos += ch.len_utf8();
             supplemental |= ch.len_utf16() == 2;
-            count += if unit == Some("unicodeCodePoints") {
-                1
-            } else {
-                ch.len_utf16()
+            count += match unit {
+                Some("unicodeCodePoints") => 1,
+                Some("utf8CodeUnits") => ch.len_utf8(),
+                _ => ch.len_utf16(),
             };
         }
         check(pos)?;

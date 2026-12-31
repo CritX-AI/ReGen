@@ -28,7 +28,10 @@ DIAGRAM_EXAMPLES = tuple("examples/diagrams/" + name + ".json" for name in (
     "graph/high-level", "graph/data-flow", "graph/dependency-graph", "graph/assurance-case",
     "structured/kanban", "structured/deployment", "structured/uml-class",
     "structured/database-schema", "spatial/architecture-delta", "spatial/loop",
-    "spatial/exploded-axonometric", "palette-mappings",
+    "spatial/exploded-axonometric", "graph/assurance-case-complete", "graph/publication-ids",
+    "graph/sequence", "structured/steps", "structured/layer-stack", "structured/packet-structure",
+    "structured/requirement-traceability", "spatial/schedule-network", "spatial/sankey",
+    "spatial/timing-diagram", "graph/fault-tree", "palette-mappings",
 ))
 
 
@@ -60,7 +63,8 @@ def digest(path):
 KINDS = frozenset(("architecture", "flowchart", "state_machine", "tree", "high_level",
                    "data_flow", "kanban", "deployment", "dependency_graph", "uml_class",
                    "database_schema", "architecture_delta", "loop", "exploded_axonometric",
-                   "assurance_case"))
+                   "assurance_case", "sequence", "steps", "layer_stack", "packet_structure",
+                   "requirement_traceability", "schedule_network", "sankey", "timing_diagram", "fault_tree"))
 PRODUCTS = frozenset(("index.html", "diagram-data.json", "regen-diagram.json"))
 
 
@@ -374,7 +378,7 @@ def smoke(binary, deadline_seconds=150):
         raw = path.read_bytes()
         fixtures.append((path.relative_to(ROOT).as_posix(), raw, decode_json(raw)))
     require(fixtures and {b["views"][0]["layout"]["kind"] for _, _, b in fixtures} == KINDS,
-            "authored examples must cover every one of the fifteen native layouts")
+            "authored examples must cover all 24 native layouts")
     manifest = [{"path": name, **binding(raw)} for name, raw, _ in fixtures]
     print(json.dumps({"format": "regen.diagram-smoke-inputs/1", "cases": manifest}), flush=True)
     with tempfile.TemporaryDirectory(prefix="regen-diagram-consumer-") as temporary:

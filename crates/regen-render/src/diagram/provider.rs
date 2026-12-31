@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Graph rendering and format admission through the ordinary byte-reader/sink seam.
 use super::*;
-use regen_core::{ArtifactStorage, BindingStorage, Error, Result};
 use regen_core::{InvocationContext, OperationProvider, OutputSink, contracts::*};
-use regen_formats::json::Document;
 use serde::Deserialize;
-use std::collections::{BTreeMap, BTreeSet};
+#[derive(Debug)]
 pub struct DiagramProvider<'a> {
     descriptor: &'a AdapterDescriptor<'a>,
 }
@@ -178,7 +176,7 @@ impl OperationProvider for DiagramProvider<'_> {
                 let _ = sink.diagnostic(&Diagnostic {
                     code: &Id(error.code),
                     severity: DiagnosticSeverity::Error,
-                    message: &regen_core::contracts::Text(&error.message),
+                    message: &Text(&error.message),
                     phase: error.phase,
                     related_ids: &[],
                     spans: &[],
@@ -272,7 +270,7 @@ fn parse(context: &InvocationContext<'_>, config_bytes: &[u8]) -> Result<()> {
     let bytes = crate::provider::read(context, input, maximum)?;
     if config.profile == data_profile()? {
         let book = decode(&bytes, limits, context.cancellation)?;
-        super::validate(&book, limits, context.cancellation)?;
+        validate(&book, limits, context.cancellation)?;
     } else if config.profile == html_profile()? {
         // Format validity needs the native verdict, not the observation ledger.
         crate::html::validate(

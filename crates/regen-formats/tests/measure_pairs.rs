@@ -312,6 +312,16 @@ fn a_supplied_list_is_declared_and_the_record_says_what_the_host_checked() {
     let ini = ini();
     let found = measured(&ini_pair(&ini, &ini.list, &ini.list_bytes, false, false));
     let record = holds(&found);
+    // The document contains the root file; the file contains both sections and their names.
+    assert_eq!(
+        found
+            .source
+            .groups
+            .iter()
+            .map(|group| (group.elements, group.listed))
+            .collect::<Vec<_>>(),
+        [(15, 15), (14, 14), (6, 6), (4, 4)]
+    );
     // Counted by hand from service.ini: 16 elements (document, file, 2 sections, 2 section names, 5 keys, 5 values).
     // The candidate leaves out the empty `note` and its key.
     assert_eq!(
@@ -570,6 +580,86 @@ fn a_list_is_held_to_its_artifact_and_an_omission_stays_visible() {
         ),
         (12, 12, (1, 1), (11, 11), 59, 9, (0, 20))
     );
+}
+
+#[test]
+fn an_element_cannot_impersonate_the_document() -> Result<(), Box<dyn std::error::Error>> {
+    let ini = ini();
+    for (pointer, replacement) in [
+        ("/profile", json!("-ini")),
+        ("/elements/1/kind", json!("document")),
+        ("/elements/5/span", Value::Null),
+    ] {
+        let mut list = value(&ini.list);
+        *list.pointer_mut(pointer).ok_or("missing field")? = replacement;
+        let parsed = ElementList::parse(&serde_json::to_vec(&list)?, &ini.source);
+        assert_eq!(parsed.err().map(|error| error.code), Some("element_list"));
+    }
+    let mut changed = ini.source;
+    *changed.get_mut(54).ok_or("missing port")? = b'9';
+    assert_eq!(ini.list.checked(&changed).lexemes, (0, 1));
+    Ok(())
+}
+
+#[test]
+fn listed_text_is_measured_in_characters_but_located_in_bytes()
+-> Result<(), Box<dyn std::error::Error>> {
+    let kind = format!("{}/{}", "é".repeat(31), "界".repeat(32));
+    let text = "é".repeat(65_536);
+    let bytes = [b"\xff[".as_slice(), text.as_bytes(), b"]\xfe"].concat();
+    let model = |name: &str| {
+        Model::parse(
+            json!({"format":"regen.format-model/2","profile":"custom","kinds":[
+                {"kind":"document","class":"document","universe":"typed_values"},
+                {"kind":"file","class":"map","universe":"typed_values"},
+                {"kind":name,"class":"string","universe":"typed_values"}
+            ]})
+            .to_string()
+            .as_bytes(),
+        )
+    };
+    let list = |address: &str, value: &str| {
+        ElementList::parse(
+            json!({"format":"regen.element-list/1","profile":"custom","supplied_by":"test",
+            "artifact_sha256":regen_core::sha256(&bytes),"elements":[
+                {"address":"","role":"document","kind":"document","class":"document"},
+                {"address":"","role":"value","kind":"file","class":"map"},
+                {"address":address,"role":"value","kind":kind,"class":"string",
+                 "value":value,"span":{"start":0,"end":bytes.len()}}
+            ]})
+            .to_string()
+            .as_bytes(),
+            &bytes,
+        )
+    };
+    let listed = list("/~0~1", &text)?;
+    listed.conforms(&model(&kind)?)?;
+    assert_eq!(listed.checked(&bytes).texts, (1, 1));
+    let mut split = bytes.clone();
+    *split.get_mut(100).ok_or("missing text")? = 0xff;
+    assert_eq!(listed.checked(&split).texts, (0, 1));
+    assert!(model(&format!("{kind}a")).is_err());
+    assert!(list("/item", &format!("{text}a")).is_err());
+    for address in ["/~", "/a~2"] {
+        assert!(list(address, "a").is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_trace_cannot_name_an_impossible_table_or_rule() {
+    let parse = |digest: &str, rule: u64| {
+        RuleTrace::parse(
+            json!({"format":"regen.rule-trace/2","table_sha256":digest,"supplied_by":"test",
+                "claims":[{"address":"","role":"document","rule":rule}]})
+            .to_string()
+            .as_bytes(),
+        )
+    };
+    let digest = regen_core::sha256(&example("ini-to-json.rules.json"));
+    assert!(parse(&digest, 63).is_ok());
+    assert!(parse(&digest, 64).is_err());
+    assert!(parse(&"z".repeat(64), 0).is_err());
 }
 
 #[test]

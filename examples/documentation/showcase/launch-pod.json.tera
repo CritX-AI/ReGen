@@ -1,0 +1,17 @@
+{% if translation_id == "ledger-pod" -%}
+{% set port = shared.service.port | json_encode() -%}
+{% set revision = shared.revision | json_encode() -%}
+{% if port is not matching("^[1-9][0-9]{0,4}$") or shared.service.port > 65535 -%}
+{{ throw(message="service.port must be an integer from 1 through 65535") }}
+{%- endif -%}
+{% if revision is not matching("^(0|[1-9][0-9]*)$") -%}
+{{ throw(message="revision must be a nonnegative integer") }}
+{%- endif -%}
+{% set port_arg = "--port=" ~ port -%}
+{% set revision_arg = "--revision=" ~ revision -%}
+{"apiVersion":"v1","kind":"Pod","metadata":{"name":{{ shared.service.name | json_encode() }}},"spec":{"containers":[{"args":["check-release-routing",{{ port_arg | json_encode() }},{{ revision_arg | json_encode() }},"--no-activate"],"env":[{"name":"PUBLIC_REGION","value":{{ shared.regions[0] | json_encode() }}}],"image":{{ page.image | json_encode() }},"name":"main"}],"restartPolicy":"Never"}}
+{% else -%}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Ledger launch review</title></head>
+<body><h1>Ledger launch review</h1><p><a href="ledger.pod.json">Release routing check (Pod JSON)</a>. Review only; no activation.</p></body></html>
+{% endif -%}

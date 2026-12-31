@@ -42,20 +42,20 @@ mod documentation_memo;
 mod documentation_showcase;
 #[path = "documentation_matrix.rs"]
 mod matrix;
+#[path = "documentation_pictures.rs"]
+mod pictures;
 #[path = "documentation_search.rs"]
 mod search;
 #[path = "documentation_skill.rs"]
 mod skill;
 #[path = "documentation_spans.rs"]
 mod spans;
+#[path = "documentation_svg.rs"]
+mod svg;
 
 const ADAPTER: &str = "regen-docs-markdown/1";
-/// The builder's per-input ceilings under the selected limits. Each is a fixed
-/// share of the capacity's product bytes (`memory_bytes / 8`, everything one
-/// build holds): one Markdown source and one attachment 1/32, one page's
-/// normalized body and its JSON record 1/16. The bounded capacity keeps the
-/// values the builder always had; the large capacity, the default of the
-/// documentation commands, admits four times as much.
+/// The builder bounds each Markdown source and attachment at 1/32 of the
+/// product budget and each normalized body and its JSON record at 1/16.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Ceilings {
     markdown: u64,
@@ -187,10 +187,29 @@ struct Page {
     description: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     features: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    assurance: Vec<String>,
     source: String,
     title: String,
     slug: String,
     id: String,
+}
+
+fn valid_assurance_tag(tag: &str) -> bool {
+    let (case, node) = tag.split_once(':').map_or(("", tag), |(c, n)| (c, n));
+    let valid_case = case.is_empty()
+        || (case.len() <= 32
+            && case.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+            && case
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
+    let valid_node = !node.is_empty()
+        && node.len() <= 48
+        && node.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+        && node
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    valid_case && valid_node
 }
 
 /// Retain the reading table's code spans. The template inserts this fragment
@@ -553,6 +572,7 @@ fn options() -> Options {
     Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_MATH
         | Options::ENABLE_GFM
 }
 fn markdown_events(
@@ -567,10 +587,13 @@ fn markdown_events(
     if parser_options.contains(Options::ENABLE_YAML_STYLE_METADATA_BLOCKS)
         && !matches!(parser.peek(), Some((Event::Start(Tag::MetadataBlock(_)), span)) if span.start == 0)
     {
-        parser = parse(source, options());
+        parser = parse(
+            source,
+            parser_options - Options::ENABLE_YAML_STYLE_METADATA_BLOCKS,
+        );
     }
     let mut offset = 0;
-    std::iter::from_fn(move || {
+    let parsed = std::iter::from_fn(move || {
         let (event, span) = parser.next()?;
         // Ranges are relative to the suffix the parser received, so both
         // endpoints plus its origin are bounded by source.len().
@@ -579,19 +602,26 @@ fn markdown_events(
             let body = source.split_at(original.end).1;
             if body.contains("---") {
                 offset = original.end;
-                parser = parse(body, options());
+                parser = parse(
+                    body,
+                    parser_options - Options::ENABLE_YAML_STYLE_METADATA_BLOCKS,
+                );
             }
         }
-        Some((event, original))
-    })
-    .enumerate()
-    .map(move |(n, item)| {
+        Some(Ok((event, original)))
+    });
+    // Both the parser and the expanded stream obey the event ceiling. Index
+    // definitions and render them with the same event ordinals.
+    let bounded = move |(n, item): (usize, _)| {
         if n as u64 >= limit {
             Err(Error::limit("documentation Markdown event count"))
         } else {
-            Ok(item)
+            item
         }
-    })
+    };
+    pictures::normalize(source, parsed.enumerate().map(bounded))
+        .enumerate()
+        .map(bounded)
 }
 
 /// GFM splits cells before inline parsing and discards excess cells. Give its
@@ -605,6 +635,33 @@ fn table_markdown(
 ) -> Result<(Cow<'_, str>, Vec<usize>)> {
     let mut probe = Cow::Borrowed(source);
     let mut pipes = Vec::new();
+    // Find math before GFM can discard part of a cell. Keep a same-width
+    // probe and restore the original expression after the table pass.
+    if source.contains('$') && source.contains('|') {
+        for item in markdown_events(source, limit, parser_options - Options::ENABLE_TABLES) {
+            let (Event::InlineMath(_) | Event::DisplayMath(_), span) = item? else {
+                continue;
+            };
+            let raw = source
+                .get(span.clone())
+                .ok_or_else(|| Error::missing("math source span"))?;
+            for (at, _) in raw.match_indices('|') {
+                if raw
+                    .split_at(at)
+                    .0
+                    .bytes()
+                    .rev()
+                    .take_while(|&b| b == b'\\')
+                    .count()
+                    .is_multiple_of(2)
+                {
+                    let pipe = span.start + at;
+                    probe.to_mut().replace_range(pipe..=pipe, ":");
+                    pipes.push(pipe);
+                }
+            }
+        }
+    }
     let mut start = 0;
     for (pipe, _) in source.match_indices('|') {
         let preceding = source.split_at(pipe).0.split_at(start).1;
@@ -624,6 +681,8 @@ fn table_markdown(
     }
     // The parser reports disjoint tables in source order. Copy a span only
     // when it contains a reference, never editing an unrelated prose run.
+    pipes.sort_unstable();
+    pipes.dedup();
     let mut candidates = pipes.into_iter().peekable();
     let mut copied = 0;
     let mut text = String::new();
@@ -776,7 +835,10 @@ fn page_description(
                     return Ok(text);
                 }
             }
-            Event::Text(value) | Event::Code(value) => {
+            Event::Text(value)
+            | Event::Code(value)
+            | Event::InlineMath(value)
+            | Event::DisplayMath(value) => {
                 if let Some(text) = &mut paragraph {
                     text.push_str(&value);
                 }
@@ -797,7 +859,10 @@ fn task_name(following: &[(Event<'_>, std::ops::Range<usize>)], checked: bool) -
     let mut text = String::new();
     for (event, _) in following {
         match event {
-            Event::Text(value) | Event::Code(value) => text.push_str(value),
+            Event::Text(value)
+            | Event::Code(value)
+            | Event::InlineMath(value)
+            | Event::DisplayMath(value) => text.push_str(value),
             // Raw inline HTML is shown as escaped text; comments are omitted.
             Event::InlineHtml(value) => {
                 if !value.trim_start().starts_with("<!--") {
@@ -987,7 +1052,7 @@ struct MarkdownPosition<'a> {
 
 impl MarkdownPosition<'_> {
     fn scope(&mut self, kind: &str) -> Result<String> {
-        if self.components == 16 {
+        if self.components == 32 {
             return Err(Error::limit("documentation components per page"));
         }
         self.components += 1;
@@ -1016,6 +1081,8 @@ struct Adapter<'a> {
     excluded_components: &'a [String],
     included: Vec<Value>,
     components: BTreeSet<&'static str>,
+    // Shared across includes and the separate Markdown bodies of a glossary.
+    embeds: svg::Embeds,
     /// Lay out diagram books. A discovery pass only learns which files the
     /// pages read, which a diagram's layout never changes, so it skips it.
     layout: bool,
@@ -1227,6 +1294,7 @@ impl GuideReport {
 
 enum Link {
     Url(String),
+    Svg { url: String, asset: String },
     Outside,
     Missing,
 }
@@ -1279,7 +1347,7 @@ impl Adapter<'_> {
     fn link(&mut self, page: &Page, target: &str, image: bool) -> Result<Option<String>> {
         Ok(
             match self.link_at(page, target, (!image).then_some(LinkType::Inline), None)? {
-                Link::Url(url) => Some(url),
+                Link::Url(url) | Link::Svg { url, .. } => Some(url),
                 Link::Outside | Link::Missing => None,
             },
         )
@@ -1514,8 +1582,17 @@ impl Adapter<'_> {
         };
         self.closure
             .add(&name, ResourceKind::Asset, media_type, bytes, self.limits)?;
-        self.assets.insert(name, destination.clone());
-        Ok(Link::Url(relative(&route(page), &destination)))
+        let url = relative(&route(page), &destination);
+        let link = if link_type.is_none() && media_type == "image/svg+xml" {
+            Link::Svg {
+                url,
+                asset: name.clone(),
+            }
+        } else {
+            Link::Url(url)
+        };
+        self.assets.insert(name, destination);
+        Ok(link)
     }
     fn exploration_fragment(&mut self, page: &Page, source: &[u8], scope: &str) -> Result<Vec<u8>> {
         // Admit original duplicate-free bytes before derived URL normalization.
@@ -1708,6 +1785,9 @@ impl Adapter<'_> {
                 };
                 match &mut event {
                     Event::InlineHtml(value) => *value = CowStr::Borrowed(raw()?),
+                    Event::InlineMath(value) | Event::DisplayMath(value) => {
+                        *value = CowStr::Borrowed(raw()?.trim_matches('$'));
+                    }
                     Event::Start(Tag::Link {
                         link_type: LinkType::Autolink,
                         dest_url,
@@ -1758,7 +1838,10 @@ impl Adapter<'_> {
                 for (event, _) in &events[index + 1..] {
                     match event {
                         Event::End(TagEnd::Heading(_)) => break,
-                        Event::Text(value) | Event::Code(value) => text.push_str(value),
+                        Event::Text(value)
+                        | Event::Code(value)
+                        | Event::InlineMath(value)
+                        | Event::DisplayMath(value) => text.push_str(value),
                         Event::SoftBreak | Event::HardBreak => text.push(' '),
                         _ => (),
                     }
@@ -1803,6 +1886,7 @@ impl Adapter<'_> {
             }
         };
         let mut unavailable = Vec::new();
+        let mut nobr_links = Vec::new();
         let last_line = std::cell::Cell::new((0, 1));
         let mut component_source: Option<(&str, String)> = None;
         let mut include_count = 0u8;
@@ -1817,10 +1901,33 @@ impl Adapter<'_> {
         let mut table_names = BTreeSet::new();
         // Headings of included fragments, each after the page heading it follows.
         let mut inserted: Vec<(usize, Value)> = Vec::new();
+        let mut drawings = svg::plan(&events);
         let mut disclosures = disclosures::balanced(source, &events, self.limits.depth);
+        // A stand-alone display supplies its own block spacing.
+        let display_wrappers: BTreeSet<_> = events
+            .windows(3)
+            .enumerate()
+            .filter_map(|(i, window)| {
+                matches!(
+                    window,
+                    [
+                        (Event::Start(Tag::Paragraph), _),
+                        (Event::DisplayMath(_), _),
+                        (Event::End(TagEnd::Paragraph), _)
+                    ]
+                )
+                .then_some([i, i + 2])
+            })
+            .flatten()
+            .collect();
+        let mut math_bytes = 0u64;
         let mut through = None;
         for (index, (event, range)) in events.into_iter().enumerate() {
-            if through.is_some_and(|end| index <= end) {
+            if display_wrappers.contains(&index) || through.is_some_and(|end| index <= end) {
+                continue;
+            }
+            let drawing = drawings.remove(&index);
+            if matches!(drawing, Some(svg::Action::Skip)) {
                 continue;
             }
             if let Some(block) = disclosures.remove(&index) {
@@ -1931,7 +2038,7 @@ impl Adapter<'_> {
                                 ));
                             }
                             include_count += 1;
-                            if include_count > 16 {
+                            if include_count > 32 {
                                 return Err(Error::limit("documentation includes per page"));
                             }
                             let name = bytes.trim().to_owned();
@@ -1960,8 +2067,15 @@ impl Adapter<'_> {
                                     position,
                                 )
                                 .map_err(|mut error| {
-                                    error.message =
-                                        format!("regen-include {name}: {}", error.message);
+                                    error.message = format!(
+                                        "regen-include {name} ({}): {}",
+                                        include
+                                            .source
+                                            .as_deref()
+                                            .or(include.template.as_deref())
+                                            .unwrap_or(&name),
+                                        error.message
+                                    );
                                     error
                                 })?;
                             for rewrite in &mut self.rewrites[before..] {
@@ -2044,6 +2158,19 @@ impl Adapter<'_> {
                             }
                         } else if *kind == "matrix" {
                             let scope = position.scope(kind)?;
+                            if self.layout
+                                && let Some(target) = position.landing_matrix.take()
+                            {
+                                *target = String::from_utf8(matrix::fragment(
+                                    bytes,
+                                    "landing-matrix",
+                                    self.limits,
+                                    true,
+                                )?)
+                                .map_err(|error| {
+                                    Error::invalid("docs_matrix", error.to_string())
+                                })?;
+                            }
                             matrix::fragment(bytes, &scope, self.limits, self.layout).map_err(
                                 |mut error| {
                                     error.message =
@@ -2070,12 +2197,6 @@ impl Adapter<'_> {
                         };
                         let html = String::from_utf8(fragment)
                             .map_err(|error| Error::invalid("docs_component", error.to_string()))?;
-                        // Both pages use the same validated, self-contained table and hints.
-                        if *kind == "matrix"
-                            && let Some(target) = position.landing_matrix.take()
-                        {
-                            target.push_str(&html);
-                        }
                         output.push(Event::Html(CowStr::from(html)));
                         output.extend(end_host);
                         component_source = None;
@@ -2135,6 +2256,18 @@ impl Adapter<'_> {
                         title,
                         id,
                     }));
+                    nobr_links.push(false);
+                }
+                Event::Start(Tag::Link { dest_url, .. })
+                    if matches!(dest_url.as_ref(), "nobr" | "nobr:") =>
+                {
+                    // Explicit non-breakable sequence: `[C++](nobr)` -> `<span class="cx-nobr">C++</span>`.
+                    unavailable.push(None);
+                    nobr_links.push(true);
+                    mark(output.len(), range);
+                    output.push(Event::InlineHtml(CowStr::Borrowed(
+                        "<span class=\"cx-nobr\">",
+                    )));
                 }
                 Event::Start(Tag::Link {
                     link_type,
@@ -2165,6 +2298,7 @@ impl Adapter<'_> {
                         title,
                         id,
                     }));
+                    nobr_links.push(false);
                 }
                 event @ Event::Start(Tag::Link {
                     link_type: LinkType::Email,
@@ -2172,6 +2306,7 @@ impl Adapter<'_> {
                 }) => {
                     // The HTML writer supplies the scheme for CommonMark email autolinks.
                     unavailable.push(None);
+                    nobr_links.push(false);
                     mark(output.len(), range);
                     output.push(event);
                 }
@@ -2198,7 +2333,31 @@ impl Adapter<'_> {
                         last_line.set((range.start, number));
                         located.then_some(number)
                     };
-                    let target = self.link_at(page, url, link_type, Some(&line))?;
+                    let target = match self.link_at(page, url, link_type, Some(&line))? {
+                        Link::Svg { url: target, asset } => {
+                            if let Some(svg::Action::Figure { alt, end }) = drawing {
+                                let original = self
+                                    .closure
+                                    .blobs
+                                    .iter()
+                                    .find(|blob| blob.name == asset)
+                                    .ok_or_else(|| Error::missing("captured guide SVG"))?;
+                                let html = self.embeds.render(
+                                    &original.bytes,
+                                    url,
+                                    &alt,
+                                    self.root.inputs().ceilings(self.limits).normalized,
+                                    self.limits,
+                                )?;
+                                mark(output.len(), range);
+                                output.push(Event::Html(html.into()));
+                                through = Some(end);
+                                continue;
+                            }
+                            Link::Url(target)
+                        }
+                        other => other,
+                    };
                     if let Link::Url(target) = target {
                         if let Some(terms) = terms
                             && link_type.is_some()
@@ -2210,6 +2369,9 @@ impl Adapter<'_> {
                         }
                         *url = CowStr::from(target);
                         unavailable.push(None);
+                        if link_type.is_some() {
+                            nobr_links.push(false);
+                        }
                         mark(output.len(), range);
                         output.push(Event::Start(tag));
                     } else {
@@ -2237,11 +2399,18 @@ impl Adapter<'_> {
                             ))
                         };
                         unavailable.push(Some(note));
+                        if link_type.is_some() {
+                            nobr_links.push(false);
+                        }
                         output.push(Event::Start(Tag::Emphasis));
                     }
                 }
                 Event::End(end @ (TagEnd::Link | TagEnd::Image)) => {
-                    if let Some(Some(note)) = unavailable.pop() {
+                    let is_nobr = matches!(end, TagEnd::Link) && nobr_links.pop() == Some(true);
+                    if is_nobr {
+                        let _ = unavailable.pop();
+                        output.push(Event::InlineHtml(CowStr::Borrowed("</span>")));
+                    } else if let Some(Some(note)) = unavailable.pop() {
                         output.push(Event::End(TagEnd::Emphasis));
                         raw.insert(output.len());
                         output.push(note);
@@ -2270,7 +2439,7 @@ impl Adapter<'_> {
                         BlockQuoteKind::Caution => "Caution",
                     };
                     output.push(Event::Html(CowStr::from(format!(
-                        "<div class=\"guide-alert\" role=\"note\"><strong>{label}</strong>"
+                        "<div class=\"guide-alert\" data-alert-kind=\"{}\" role=\"note\"><strong>{label}</strong>", label.to_ascii_lowercase()
                     ))));
                 }
                 Event::End(TagEnd::BlockQuote(Some(_))) => {
@@ -2329,6 +2498,42 @@ impl Adapter<'_> {
                 {
                     raw.insert(output.len());
                     output.push(Event::Text(value));
+                }
+                Event::InlineMath(ref tex) | Event::DisplayMath(ref tex) => {
+                    let display = matches!(event, Event::DisplayMath(_));
+                    let html = if display {
+                        regen_render::mathml::render_display(tex)
+                    } else {
+                        regen_render::mathml::render_inline(tex)
+                    }
+                    .map_err(|error| {
+                        Error::invalid(
+                            "docs_math",
+                            format!(
+                                "{} bytes {}..{}: {error}",
+                                page.source, range.start, range.end
+                            ),
+                        )
+                        .at(range.start + if display { 2 } else { 1 } + error.offset)
+                    })?;
+                    // Preserve grouping and scripts in the plain-text search index.
+                    let html = html.replacen(
+                        "<math",
+                        &format!(r#"<math data-guide-tex="{}""#, attribute(tex)),
+                        1,
+                    );
+                    math_bytes = math_bytes.saturating_add(html.len() as u64);
+                    if math_bytes > self.root.inputs().ceilings(self.limits).normalized {
+                        return Err(Error::limit(
+                            "normalized documentation math; split the page",
+                        ));
+                    }
+                    mark(output.len(), range);
+                    output.push(if display {
+                        Event::Html(html.into())
+                    } else {
+                        Event::InlineHtml(html.into())
+                    });
                 }
                 Event::Html(value) | Event::InlineHtml(value) => {
                     // Source-owned comments have no visible content. Other raw HTML
@@ -2550,9 +2755,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Result<()> {
     }
     Ok(())
 }
-/// `--record-showcase SOURCE_ROOT`: the explicit job that measures the
-/// document-engine case and keeps it, with the digest of every file it read,
-/// in the source tree, where every later guide build reads and verifies it.
+/// Measure both cases before replacing either record. Guide builds only read them.
 fn record_showcase(args: &[std::ffi::OsString]) -> Result<()> {
     let [_, root] = args else {
         return Err(Error::invalid(
@@ -2563,34 +2766,40 @@ fn record_showcase(args: &[std::ffi::OsString]) -> Result<()> {
     let root = fs::canonicalize(root).map_err(io)?;
     let inputs = Inputs::default();
     let source = InputRoot::authorize(&root, &inputs)?;
-    let (bytes, files) =
-        documentation_showcase::record(&source, &generation(None, Records::None)?.limits)?;
+    let limits = generation(None, Records::None)?.limits;
+    let document = documentation_showcase::DOCUMENT.record(&source, &limits)?;
+    let deployment = documentation_showcase::DEPLOYMENT.record(&source, &limits)?;
+    let mut receipt = keep_showcase(&root, &documentation_showcase::DOCUMENT, document)?;
+    receipt["format"] = json!("regen.documentation-showcase-recorded/1");
+    receipt["deployment"] = keep_showcase(&root, &documentation_showcase::DEPLOYMENT, deployment)?;
+    crate::output(&receipt)
+}
+
+fn keep_showcase(
+    root: &Path,
+    case: &documentation_showcase::Native,
+    (bytes, files): documentation_showcase::Kept,
+) -> Result<Value> {
     // The captures first, each replaced by rename; the case that binds them last.
-    let directory = root.join(documentation_showcase::CASE_CAPTURES);
+    let directory = root.join(case.captures);
     fs::create_dir_all(&directory).map_err(io)?;
     let kept: BTreeSet<_> = files.iter().map(|(path, _)| root.join(path)).collect();
+    for (path, content) in files
+        .iter()
+        .map(|(p, b)| (root.join(p), b))
+        .chain(std::iter::once((root.join(case.path), &bytes)))
+    {
+        let pending = path.with_extension("pending");
+        write_new(&pending, content)?;
+        fs::rename(&pending, &path).map_err(io)?;
+    }
     for entry in fs::read_dir(&directory).map_err(io)? {
         let path = entry.map_err(io)?.path();
         if !kept.contains(&path) && path.extension().is_some_and(|e| e == "txt") {
             fs::remove_file(&path).map_err(io)?;
         }
     }
-    for (path, content) in files
-        .iter()
-        .map(|(p, b)| (root.join(p), b))
-        .chain(std::iter::once((
-            root.join(documentation_showcase::CASE_RECORD),
-            &bytes,
-        )))
-    {
-        let pending = path.with_extension("pending");
-        write_new(&pending, content)?;
-        fs::rename(&pending, &path).map_err(io)?;
-    }
-    crate::output(
-        &json!({"format":"regen.documentation-showcase-recorded/1","record":documentation_showcase::CASE_RECORD,
-        "bytes":bytes.len(),"sha256":sha256(&bytes)}),
-    )
+    Ok(json!({"record":case.path,"bytes":bytes.len(),"sha256":sha256(&bytes)}))
 }
 /// A test build with the guide's complete records, which most tests read.
 #[cfg(test)]
@@ -2716,7 +2925,13 @@ fn reference_shell(
         assets.insert(name.clone(), format!("assets/{name}"));
     }
     let skill = (has_skills && reader.templates.contains_key("skill.html")).then_some("skill.html");
+    // Keep the same include name as the exported library in flat reader builds.
+    let map = reader
+        .templates
+        .contains_key("guide-map.html")
+        .then_some(("guide-map.html", "regen-docs/guide-map.html"));
     for (key, logical) in std::iter::once((page, "page.html"))
+        .chain(map)
         .chain(regen_brand.then_some(("landing.html", "landing.html")))
         .chain(skill.map(|name| (name, name)))
     {
@@ -2977,7 +3192,7 @@ impl FooterNotice {
         let source_id = blob.artifact.id().to_owned();
         let name = format!("pages/{}.json", self.id);
         let page = json!({"title":self.title,"description":format!("Verbatim rendering of {}.", self.source),
-            "data":{"features":[],"body":body,"contents":[{"id":"verbatim-notice","level":1,"title":self.title,
+            "data":{"features":[],"assurance":[],"body":body,"contents":[{"id":"verbatim-notice","level":1,"title":self.title,
                 "source_start":0,"source_end":bytes.len()}],"source":self.source,"source_url":source_url,
                 "source_sha256":sha256(bytes),"source_bytes":bytes.len(),"source_artifact":source_id,
                 "planned_route":planned_route,"normalized_resource":name,"verbatim_file":true}});
@@ -3266,6 +3481,7 @@ fn run_memoised(
                                 | "sysml"
                                 | "sysml-json"
                                 | "csv"
+                                | "tsv"
                                 | "html-convert"
                                 | "frontmatter"
                                 | "xml"
@@ -3273,6 +3489,7 @@ fn run_memoised(
                                 | "sql"
                                 | "diagram-png"
                                 | "executable"
+                                | "workload"
                                 | "graph"
                                 | "watch"
                         ))
@@ -3295,6 +3512,21 @@ fn run_memoised(
             return Err(Error::invalid(
                 "docs_pages",
                 "unsafe or duplicate page identity",
+            ));
+        }
+        let mut assurance = BTreeSet::new();
+        if page.assurance.len() > 16
+            || page
+                .assurance
+                .iter()
+                .any(|tag| !valid_assurance_tag(tag) || !assurance.insert(tag.as_str()))
+        {
+            return Err(Error::invalid(
+                "docs_pages",
+                format!(
+                    "{}: use up to 16 distinct assurance claim references ([case:]ID)",
+                    page.source
+                ),
             ));
         }
     }
@@ -3669,6 +3901,7 @@ fn run_memoised(
             excluded_components: &settings.excluded_components,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: !matches!(pass, Pass::Discover { layout: false }),
             limits: &limits,
         };
@@ -3744,6 +3977,7 @@ fn run_memoised(
                     order: None,
                     description: None,
                     features: Vec::new(),
+                    assurance: Vec::new(),
                     source: chosen.source.clone(),
                     title: page.title.clone(),
                     slug: page.slug.clone(),
@@ -3893,13 +4127,25 @@ fn run_memoised(
         }
         let planned_route = route(page);
         let mut normalized = json!({"title":page.title,"description":description,
-            "data":{"features":page.features,"body":body,"map_opening":opening,"contents":contents,"source":page.source,"source_url":relative(&planned_route,&original_destination),
+            "data":{"features":page.features,"assurance":page.assurance,"body":body,"map_opening":opening,"contents":contents,"source":page.source,"source_url":relative(&planned_route,&original_destination),
                 "source_sha256":source_sha256,"source_bytes":source_bytes,"source_artifact":source_id,
                 "planned_route":planned_route,"normalized_resource":format!("pages/{}.json",page.id)}});
         let data = normalized
             .get_mut("data")
             .and_then(Value::as_object_mut)
             .ok_or_else(|| Error::missing("normalized page data"))?;
+        if page.id == "map" && !regen_brand && !groups.is_empty() {
+            let descriptions: BTreeMap<_, _> = pages
+                .iter()
+                .filter_map(|item| {
+                    item.description
+                        .as_deref()
+                        .filter(|s| !s.trim().is_empty())
+                        .map(|text| (item.id.as_str(), text))
+                })
+                .collect();
+            data.insert("map_descriptions".into(), json!(descriptions));
+        }
         let template = if let Some(skill) = skill {
             data.insert("skill".into(), json!(skill));
             skill_template.as_deref().unwrap_or(page_template)
@@ -3963,7 +4209,9 @@ fn run_memoised(
             format!("embed regen-include {name} on its declared definition page"),
         ));
     }
-    let mut shared = json!({"public_url":settings.public_url,"regen_brand":regen_brand,"reading_outcomes":outcomes,"groups":groups,"font_license":font_license,"crates":pages.iter().filter(|p|p.id.starts_with("crate-")).map(|p|&p.id).collect::<Vec<_>>()});
+    // ReGen opts into stations by explicitly selecting its map chapter.
+    let enable_route_map = regen_brand && pages.iter().any(|page| page.id == "map");
+    let mut shared = json!({"enable_route_map":enable_route_map,"public_url":settings.public_url,"regen_brand":regen_brand,"reading_outcomes":outcomes,"groups":groups,"font_license":font_license,"crates":pages.iter().filter(|p|p.id.starts_with("crate-")).map(|p|&p.id).collect::<Vec<_>>()});
     if !regen_brand {
         let notices = footer_notices(
             project.as_ref().map(|_| &library.head),
@@ -4150,28 +4398,30 @@ fn run_memoised(
             }
         }
     }
-    let landing_template =
-        if project.is_none() && regen_brand && showcases.contains_key("document-engine") {
-            if capture_only && evidence == Records::Complete {
-                for path in dev::SHOWCASE_CODE {
-                    if source_root.checked_path(path)?.try_exists().map_err(io)? {
-                        source_root.capture(path, ceilings.attachment)?;
-                    } else {
-                        source_root.remember_absent(path)?;
-                    }
+    let landing_template = if project.is_none()
+        && regen_brand
+        && showcases.contains_key(documentation_showcase::DEPLOYMENT.name)
+    {
+        if capture_only && evidence == Records::Complete {
+            for path in dev::SHOWCASE_CODE {
+                if source_root.checked_path(path)?.try_exists().map_err(io)? {
+                    source_root.capture(path, ceilings.attachment)?;
+                } else {
+                    source_root.remember_absent(path)?;
                 }
             }
-            let bytes = closure
-                .blobs
-                .iter()
-                .find(|b| b.name == "landing.html")
-                .ok_or_else(|| Error::missing("landing template"))?
-                .bytes
-                .clone();
-            Some(bytes)
-        } else {
-            None
-        };
+        }
+        let bytes = closure
+            .blobs
+            .iter()
+            .find(|b| b.name == "landing.html")
+            .ok_or_else(|| Error::missing("landing template"))?
+            .bytes
+            .clone();
+        Some(bytes)
+    } else {
+        None
+    };
     closure.add(
         "documentation-capacity.json",
         ResourceKind::Asset,
@@ -4272,8 +4522,8 @@ fn run_memoised(
                         .map(|(path, _)| path)
                         .collect(),
                     encode(
-                        &showcases["document-engine"]
-                            .presentation("index.html", "guide/assets/showcase/document-engine")?,
+                        &showcases[documentation_showcase::DEPLOYMENT.name]
+                            .presentation("index.html", documentation_landing::ASSETS)?,
                     )?,
                 ))
             })
@@ -4321,11 +4571,8 @@ fn run_memoised(
             .map(|template| {
                 documentation_landing::render(
                     template,
-                    &showcases["document-engine"],
+                    &showcases[documentation_showcase::DEPLOYMENT.name],
                     &landing_matrix,
-                    diagram_palette
-                        .as_ref()
-                        .ok_or_else(|| Error::missing("palette"))?,
                     &pages,
                     &products,
                     evidence,
@@ -4496,7 +4743,7 @@ fn run_memoised(
             }
         }
         let mut build_record = json!({"format":ADAPTER,"implementation":{"source":"crates/regen-cli/src/documentation.rs","sha256":sha256(include_bytes!("documentation.rs"))},
-            "markdown":{"parser":"pulldown-cmark 0.13.6","extensions":["tables","strikethrough","tasklists"],"raw_html":"comments omitted; balanced attribute-free details with plain summaries admitted; other raw HTML escaped",
+            "markdown":{"parser":"pulldown-cmark 0.13.6","extensions":["tables","strikethrough","tasklists","math"],"raw_html":"comments omitted; balanced attribute-free details with plain summaries admitted; other raw HTML escaped",
                 "task_lists":"disabled checkbox named by its item text, else by its state",
                 "tables":"scroll region named by the nearest preceding heading, else by ordinal; unique per page",
                 "attachments":"svg, png, jpg, jpeg, gif, webp, webm, mp4, vtt, json and pdf keep name and media type; other regular files are retained as .txt source text",
@@ -4655,6 +4902,7 @@ mod tests {
                 order: None,
                 description: None,
                 features: Vec::new(),
+                assurance: Vec::new(),
                 source: "docs/a.md".into(),
                 title: "A".into(),
                 slug: "a".into(),
@@ -4664,6 +4912,7 @@ mod tests {
                 order: None,
                 description: None,
                 features: Vec::new(),
+                assurance: Vec::new(),
                 source: "docs/b.md".into(),
                 title: "B".into(),
                 slug: "b".into(),
@@ -4695,10 +4944,18 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
         };
         let source = "# One\n\n# One\n\n| Key | Value |\n| --- | --- |\n| false | 0 |\n\n```rust\nlet x = false;\n```\n\n[Next](b.md#two)\n";
+        let page = pages.first().ok_or_else(|| Error::missing("test page"));
+        let error = page
+            .and_then(|page| adapter.markdown(page, "Use $x+\\bad$."))
+            .err();
+        assert!(error.is_some_and(|e| e.code == "docs_math"
+            && e.offset == Some(7)
+            && e.message.contains("docs/a.md bytes 4..12")));
         let (body, headings) = adapter.markdown(&pages[0], source).unwrap();
         let error = adapter
             .markdown(&pages[0], "# Guide\r\n\r\n[Next](b/index.html#two)\r\n")
@@ -4749,6 +5006,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "Guide".into(),
             slug: "".into(),
@@ -4776,6 +5034,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &Limits::bounded(),
         };
@@ -4869,6 +5128,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "Diagram".into(),
             slug: "".into(),
@@ -4898,6 +5158,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -4924,6 +5185,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "Case".into(),
             slug: "".into(),
@@ -4953,6 +5215,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -4998,6 +5261,7 @@ mod tests {
                 order: None,
                 description: None,
                 features: Vec::new(),
+                assurance: Vec::new(),
                 source: "README.md".into(),
                 title: "Reading".into(),
                 slug: "".into(),
@@ -5007,6 +5271,7 @@ mod tests {
                 order: None,
                 description: None,
                 features: Vec::new(),
+                assurance: Vec::new(),
                 source: "guide.md".into(),
                 title: "Guide".into(),
                 slug: "guide".into(),
@@ -5037,6 +5302,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -5058,7 +5324,7 @@ mod tests {
                 )
                 .is_err()
         );
-        assert!(adapter.markdown(&pages[0], &fence.repeat(17)).is_err());
+        assert!(adapter.markdown(&pages[0], &fence.repeat(33)).is_err());
         let mut linked: Value = serde_json::from_str(data).unwrap();
         linked["moments"][0]["technical"] = json!({"label":"Read the guide","href":"guide.md"});
         let (body, _) = adapter
@@ -5081,6 +5347,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "A".into(),
             slug: "a".into(),
@@ -5119,6 +5386,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
         };
@@ -5149,6 +5417,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "A".into(),
             slug: "a".into(),
@@ -5193,6 +5462,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
         };
@@ -5315,6 +5585,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: filename.into(),
             title: "A".into(),
             slug: "".into(),
@@ -5344,6 +5615,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -5365,6 +5637,20 @@ mod tests {
     }
 
     #[test]
+    fn skill_table_math_preserves_pipes_with_and_without_frontmatter() {
+        let table = "| Condition | Result |\n| --- | --- |\n| $|x| = 1$ | Keep |\n";
+        for header in ["---\nname: build\ndescription: Hello\n---\n\n", ""] {
+            let body = rendered_at("docs/SKILL.md", &format!("{header}{table}"));
+            assert!(
+                body.contains("<mo>|</mo><mi>x</mi><mo>|</mo><mo>=</mo><mn>1</mn>"),
+                "{body}"
+            );
+            assert!(body.contains("<td>Keep</td>"), "{body}");
+            assert!(!body.contains("name: build"));
+        }
+    }
+
+    #[test]
     fn skill_description_falls_back_to_prose_after_the_leading_metadata() -> Result<()> {
         for end in ["---", "..."] {
             let source = format!(
@@ -5374,6 +5660,78 @@ mod tests {
                 page_description(&source, "Build", true, Limits::bounded().units)?,
                 "Build from source."
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn guide_math_in_prose_tables_disclosures_and_search() -> Result<()> {
+        let source = concat!(
+            "Use $x_i < y$ here.\n\n",
+            "<details>\n<summary>Properties</summary>\n\n",
+            "| Condition | Result |\n| --- | --- |\n| $|x| = 1$ | $x^2$ |\n\n",
+            "$$\\frac{a}{b}$$\n\n</details>\n",
+        );
+        let body = rendered(source);
+        assert!(
+            body.contains("<msub><mi>x</mi><mi>i</mi></msub><mo>&lt;</mo>"),
+            "{body}"
+        );
+        assert!(body.contains("<mo>|</mo><mi>x</mi><mo>|</mo>"), "{body}");
+        assert!(body.contains("<msup><mi>x</mi><mn>2</mn></msup>"));
+        assert!(body.contains(r#"<span class="guide-math-block"><math"#));
+        assert!(body.contains("<mfrac><mi>a</mi><mi>b</mi></mfrac>"));
+        assert!(!body.contains(r#"<p><span class="guide-math-block">"#));
+        assert_eq!(
+            page_description(source, "", false, 1000)?,
+            "Use x_i < y here."
+        );
+        let mut index = search::Index::new(&Limits::bounded());
+        let page = Page {
+            id: "p".into(),
+            title: "Properties".into(),
+            source: "p.md".into(),
+            slug: "p".into(),
+            order: None,
+            description: None,
+            features: vec![],
+            assurance: vec![],
+        };
+        index.add(&page, None, &body, &Limits::bounded(), &NeverCancel)?;
+        let text = String::from_utf8_lossy(&index.finish()?).into_owned();
+        assert!(
+            text.contains(r"x_i \u003c y") && text.contains(r"\\frac{a}{b}"),
+            "{text}"
+        );
+        assert!(!text.contains("mfrac"));
+        Ok(())
+    }
+
+    #[test]
+    fn display_math_sharing_a_paragraph_survives_strict_html_compaction() -> Result<()> {
+        use regen_render::html::{ParsePolicy, Recovery, compact, page_parse, validate_page};
+        let limits = Limits::bounded();
+        let mut policy = ParsePolicy::document_recovery();
+        policy.recovery = Recovery::Strict;
+        for (markdown, count) in [("The mean is:\n$$x = 1$$", 1), ("$$a$$\n$$b$$", 2)] {
+            let body = rendered(markdown);
+            assert!(
+                body.starts_with("<p>") && body.trim_end().ends_with("</p>"),
+                "{body}"
+            );
+            assert_eq!(
+                body.matches(r#" display="block">"#).count(),
+                count,
+                "{body}"
+            );
+            let page = format!("<!doctype html><title>Math</title><body>  {body}</body>");
+            let parsed = page_parse(page.as_bytes(), "math", &limits, &NeverCancel)?;
+            let compact::Compaction::Compacted(page) =
+                compact::compact(&parsed, compact::Options::default(), &limits)
+            else {
+                return Err(Error::invalid("math", "expected a compacted page"));
+            };
+            validate_page(&page.bytes, "math", &policy, &limits, &NeverCancel)?;
         }
         Ok(())
     }
@@ -5447,7 +5805,10 @@ mod tests {
                 label.to_ascii_uppercase()
             );
             let body = rendered(&source);
-            assert!(body.contains(&format!("role=\"note\"><strong>{label}</strong>")));
+            assert!(body.contains(&format!(
+                "data-alert-kind=\"{}\" role=\"note\"><strong>{label}</strong>",
+                label.to_ascii_lowercase()
+            )));
             assert!(body.contains("<a href=\"https://regen.critx.ai/\">Install</a>"));
             assert!(body.contains("<blockquote>"));
             assert_eq!(
@@ -5560,6 +5921,213 @@ mod tests {
         (directory, args)
     }
     #[test]
+    fn picture_svg_pairs_keep_source_order_and_selectable_text_with_or_without_links()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let markdown = r#"# Guide
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="night.svg">
+  <img src="day.svg" alt="Day & night" width="100" height="50">
+</picture>
+
+<a href="day.svg"><picture><source srcset="day.svg" media="(prefers-color-scheme: light)"/><source media="(prefers-color-scheme: dark)" srcset="night.svg"/><img alt="Linked" src="night.svg"/></picture></a>
+"#;
+        let (dir, args) = generic_consumer(
+            markdown,
+            &[
+                ("day.svg", b"<svg><text>Day</text></svg>"),
+                ("night.svg", b"<svg><text>Night</text></svg>"),
+            ],
+        );
+        run(&args)?;
+        let page = fs::read_to_string(dir.0.join("stage/guide/index.html"))?;
+        let figures: Vec<_> = page
+            .split(r#"<figure class="guide-svg-embed" "#)
+            .skip(1)
+            .filter_map(|s| s.split_once("</figure>").map(|(figure, _)| figure))
+            .collect();
+        assert_eq!(figures.len(), 4);
+        for (figure, (theme, label, text)) in figures.iter().zip([
+            ("dark", "Day &amp; night", "Night"),
+            ("light", "Day &amp; night", "Day"),
+            ("light", "Linked", "Day"),
+            ("dark", "Linked", "Night"),
+        ]) {
+            assert!(
+                figure.starts_with(&format!(r#"data-theme-variant="{theme}">"#)),
+                "{figure}"
+            );
+            assert!(
+                figure.contains(&format!(r#"aria-label="{label}""#)),
+                "{figure}"
+            );
+            assert!(figure.contains(&format!("<text>{text}</text>")), "{figure}");
+        }
+        assert!(!page.contains("day.svg\"") && !page.contains("night.svg\""));
+        Ok(())
+    }
+
+    #[test]
+    fn picture_brand_and_screenshot_emit_plain_image_pairs()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let markdown = r#"# Guide
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/brand/regen-v3-rendezvous.svg"><source media="(prefers-color-scheme: light)" srcset="assets/brand/regen-v3-rendezvous-light.svg"><img alt="ReGen" src="assets/brand/regen-v3-rendezvous-light.svg"></picture>
+
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/view-dark.png"><img alt="View" src="assets/screenshots/view-light.png"></picture></p>
+"#;
+        let (dir, args) = generic_consumer(
+            markdown,
+            &[
+                ("assets/brand/regen-v3-rendezvous.svg", b"<svg/>"),
+                ("assets/brand/regen-v3-rendezvous-light.svg", b"<svg/>"),
+                ("assets/screenshots/view-dark.png", b"dark"),
+                ("assets/screenshots/view-light.png", b"light"),
+            ],
+        );
+        run(&args)?;
+        let page = fs::read_to_string(dir.0.join("stage/guide/index.html"))?;
+        assert!(page.contains(
+            r#"<p><img src="assets/source/assets/brand/regen-v3-rendezvous.svg" alt="ReGen" />
+<img src="assets/source/assets/brand/regen-v3-rendezvous-light.svg" alt="ReGen" /></p>"#
+        ));
+        assert!(page.contains(
+            r#"<p><img src="assets/source/assets/screenshots/view-dark.png" alt="View" />
+<img src="assets/source/assets/screenshots/view-light.png" alt="View" /></p>"#
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn picture_rejects_malformed_or_active_blocks_as_a_whole() {
+        let pair = r#"<picture><source media="(prefers-color-scheme: dark)" srcset="d.svg"><img alt="View" src="l.svg"></picture>"#;
+        let light = r#"<source media="(prefers-color-scheme: light)" srcset="light.svg">"#;
+        for malformed in [
+            pair.replace("dark", "light"),
+            pair.replace("dark", "no-preference"),
+            pair.replace("<source ", "<source onload=\"bad()\" "),
+            pair.replace("<img ", "<img onerror=\"bad()\" "),
+            pair.replace("<img ", "<img width=\"10px\" "),
+            pair.replace("<img ", "<img height=\"１２\" "),
+            pair.replace("<img ", "<img src=\"l.svg\" "),
+            pair.replace("alt=\"View\" ", ""),
+            pair.replace("View", &"a".repeat(2049)),
+            pair.replace("d.svg", "l.svg"),
+            pair.replace(
+                "<img",
+                r#"<source media="(prefers-color-scheme: dark)" srcset="other.svg"><img"#,
+            ),
+            pair.replace("<img", &format!("{light}<img")),
+            pair.replace("<img", "<script>bad()</script><img"),
+            pair.replace("</picture>", "<br></picture>"),
+            format!("<a href=\"other.svg\">{pair}</a>"),
+            format!("<a href=\"d.svg\" onclick=\"bad()\">{pair}</a>"),
+            format!("<p align=\"right\">{pair}</p>"),
+            format!("Before {pair}"),
+            format!("{pair} after"),
+        ]
+        .into_iter()
+        .chain(
+            [
+                "https://example.org/a",
+                "//example.org/a",
+                "/a",
+                "data:image/svg+xml,x",
+                "javascript:bad()",
+                "d.svg#x",
+                "d.svg 2x",
+                "a,b",
+                "a\\b",
+                "a%20b",
+                "",
+            ]
+            .into_iter()
+            .flat_map(|url| [pair.replace("d.svg", url), pair.replace("l.svg", url)]),
+        ) {
+            let body = rendered(&malformed);
+            assert!(body.contains("&lt;picture&gt;"), "{body}");
+            assert!(
+                !body.contains("<img") && !body.contains("<script") && !body.contains("<figure"),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn picture_expansion_obeys_the_markdown_event_budget() -> Result<()> {
+        let pair = format!(
+            r#"<picture><source media="(prefers-color-scheme: dark)" srcset="../../night.svg"><img alt="{}" src="../../day.svg"></picture>"#,
+            "é".repeat(1024)
+        );
+        let events = markdown_events(&pair, 9, options()).collect::<Result<Vec<_>>>()?;
+        assert_eq!(events.len(), 9);
+        assert!(
+            events
+                .iter()
+                .any(|(event, _)| matches!(event, Event::Text(alt) if alt.len() == 2048))
+        );
+        assert!(
+            matches!(markdown_events(&pair, 8, options()).collect::<Result<Vec<_>>>(), Err(e) if e.code == "limit_exceeded")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn picture_links_each_image_to_its_own_original() -> Result<()> {
+        let pair = r#"<a href="d.png"><picture><source media="(prefers-color-scheme: dark)" srcset="d.png"><img alt="View" src="l.png"></picture></a>"#;
+        let images =
+            "[![View](d.png#gh-dark-mode-only)](d.png)\n[![View](l.png#gh-light-mode-only)](l.png)";
+        let events = markdown_events(pair, 13, options())
+            .map(|item| item.map(|(event, _)| event))
+            .collect::<Result<Vec<_>>>()?;
+        assert!(events.into_iter().eq(Parser::new(images)));
+        Ok(())
+    }
+
+    #[test]
+    fn local_svg_figures_keep_text_and_scope_references_without_active_content()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let image = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 901 80" onload="bad()">
+            <defs><path id="line" d="M1 1L2 2"/><marker id="arrow"/></defs>
+            <use href="#line" marker-end="url(#arrow)"/><text>Cost &amp; count</text>
+            <style>body{display:none}</style><script>bad()</script>
+            <foreignObject><p>hidden payload</p></foreignObject><use href="https://invalid.example/a"/>
+            </svg>"##;
+        let (dir, args) = generic_consumer(
+            "# Guide\n\n[![Light](view.svg#gh-light-mode-only)](view.svg)\n![Dark](view.svg#gh-dark-mode-only)\n",
+            &[("view.svg", image)],
+        );
+        run(&args)?;
+        let guide = dir.0.join("stage/guide");
+        let page = fs::read_to_string(guide.join("index.html"))?;
+        assert_eq!(
+            fs::read(guide.join("assets/source/view.svg"))?,
+            image.as_slice()
+        );
+        assert_eq!(
+            page.matches(r#"<figure class="guide-svg-embed""#).count(),
+            2
+        );
+        for (index, variant) in [(1, "light"), (2, "dark")] {
+            assert!(page.contains(&format!(r#"data-theme-variant="{variant}""#)));
+            assert!(page.contains(&format!(r#"id="guide-svg-{index}-line""#)));
+            assert!(page.contains(&format!(r##"href="#guide-svg-{index}-line""##)));
+            assert!(page.contains(&format!("url(#guide-svg-{index}-arrow)")));
+        }
+        assert_eq!(page.matches("<text>Cost &amp; count</text>").count(), 2);
+        for unsafe_part in [
+            "bad()",
+            "body{display:none}",
+            "hidden payload",
+            "invalid.example",
+            "view.svg\"",
+        ] {
+            assert!(!page.contains(unsafe_part), "{unsafe_part}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn exchanged_diagrams_share_native_scopes_but_plain_code_stays_literal()
     -> Result<(), Box<dyn std::error::Error>> {
         let input = "# View\n\n```regen-mermaid\nflowchart LR\nA --> B\n```\n\n\
@@ -5641,13 +6209,13 @@ mod tests {
                 " ".repeat(size - example.len() - 1)
             )
         };
-        assert!(rendered(&padded(16_384)).contains("<dt>Archive</dt>"));
-        let (dir, args) = generic_consumer(&padded(16_385), &[]);
+        assert!(rendered(&padded(49_152)).contains("<dt>Archive</dt>"));
+        let (dir, args) = generic_consumer(&padded(49_153), &[]);
         assert!(
-            matches!(run(&args), Err(e) if e.code == "limit_exceeded" && e.message.contains("16384"))
+            matches!(run(&args), Err(e) if e.code == "limit_exceeded" && e.message.contains("49152"))
         );
         assert!(!dir.0.join("stage/guide").exists());
-        let (dir, args) = generic_consumer(&fence.repeat(17), &[]);
+        let (dir, args) = generic_consumer(&fence.repeat(33), &[]);
         assert!(matches!(run(&args), Err(e) if e.message.contains("components per page")));
         assert!(!dir.0.join("stage/guide").exists());
         Ok(())
@@ -5814,6 +6382,14 @@ mod tests {
                 normalized: 8_388_608
             }
         );
+        assert_eq!(
+            Ceilings::of(&SiteCapacity::LargeV2.limits()),
+            Ceilings {
+                markdown: 16_777_216,
+                attachment: 16_777_216,
+                normalized: 33_554_432
+            }
+        );
     }
     #[test]
     fn footer_notice_limit_applies_before_and_after_escaping()
@@ -5888,7 +6464,7 @@ mod tests {
             "README.md",
             "large.webm",
             "ceiling of 1048576 bytes",
-            "the large capacity admits up to 4194304 bytes (--capacity large)",
+            "the large capacity admits up to 16777216 bytes (--capacity large)",
         ] {
             assert!(error.message.contains(part), "{part}: {}", error.message);
         }
@@ -5900,7 +6476,7 @@ mod tests {
             large
         );
         // Above the large ceiling no named capacity admits it.
-        let larger = vec![0u8; 4_194_304 + 1];
+        let larger = vec![0u8; 16_777_216 + 1];
         let (directory, args) = generic_consumer(
             "[Larger](larger.webm)\n",
             &[("larger.webm", larger.as_slice())],
@@ -5945,6 +6521,7 @@ mod tests {
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "A".into(),
             slug: "".into(),
@@ -5974,6 +6551,7 @@ mod tests {
             missing_links: MissingLinks::Refuse,
             included: Vec::new(),
             components: BTreeSet::new(),
+            embeds: Default::default(),
             layout: true,
             limits: &limits,
             routing: None,
@@ -6089,7 +6667,6 @@ mod tests {
                     && !nav.contains("aria-current")
                     && !nav.contains("footer-notices")
             );
-            assert!(notice.contains(r#"data-icon="document">Text file</span>"#));
             assert!(notice.contains("<span>Raw text</span>"));
             assert!(notice.contains(&format!(r#"aria-current="page">{title}</a>"#)));
             assert!(notice.contains(&format!(r#"<p class="verbatim-file-hint" data-icon="document"><span>Verbatim rendering of text file <code>{source}</code> (<a href="{raw}">raw text</a>).</span></p>"#)));
@@ -6921,21 +7498,22 @@ mod tests {
             assert_eq!(html.matches(&format!(" id=\"doc-diagram-{n}\"")).count(), 1);
         }
 
-        // Each fragment is below the limit, but the page has 8 + 1 + 8 diagrams.
+        // Each fragment is below the limit, but the page has 16 + 1 + 16 diagrams.
         let (dir, args) = included_guide(&markdown, include_settings());
-        fs::write(dir.0.join("source/build/rules.md"), diagram.repeat(8))?;
+        fs::write(dir.0.join("source/build/rules.md"), diagram.repeat(16))?;
         assert!(matches!(run(&args), Err(error) if error.message.contains("components per page")));
-        let (_dir, args) = included_guide(&include.repeat(17), include_settings());
+        let (_dir, args) = included_guide(&include.repeat(33), include_settings());
         assert!(matches!(run(&args), Err(error) if error.message.contains("includes per page")));
         Ok(())
     }
     #[test]
-    fn includes_are_closed_named_and_not_nested() {
+    fn includes_are_closed_named_and_not_nested() -> Result<(), Box<dyn std::error::Error>> {
         let (_directory, args) =
             included_guide("```regen-include\nabsent\n```\n", include_settings());
         assert!(
             run(&args)
-                .unwrap_err()
+                .err()
+                .ok_or("invalid include accepted")?
                 .message
                 .contains("regen-include absent: not an include of the guide")
         );
@@ -6945,31 +7523,44 @@ mod tests {
         fs::write(
             directory.0.join("source/nested.md"),
             "```regen-include\nrules-table\n```\n",
-        )
-        .unwrap();
+        )?;
         assert!(
             run(&args)
-                .unwrap_err()
+                .err()
+                .ok_or("invalid include accepted")?
                 .message
                 .contains("an included fragment holds no regen-include fence")
         );
         let mut settings = include_settings();
         settings["includes"]["escape"] = json!({"source":"../outside.md"});
         let (_directory, args) = included_guide("text\n", settings);
-        assert_eq!(run(&args).unwrap_err().code, "docs_settings");
+        assert_eq!(
+            run(&args).err().ok_or("invalid include accepted")?.code,
+            "docs_settings"
+        );
         let mut settings = include_settings();
         settings["includes"]["both"] = json!({"source":"build/rules.md","data":"rules.toml"});
         let (_directory, args) = included_guide("text\n", settings);
-        assert_eq!(run(&args).unwrap_err().code, "docs_settings");
+        assert_eq!(
+            run(&args).err().ok_or("invalid include accepted")?.code,
+            "docs_settings"
+        );
         // Without settings the guide keeps its generic title.
         let (directory, args) = generic_consumer("# Plain\n", &[]);
-        run(&args).unwrap();
+        run(&args)?;
         assert!(
-            fs::read_to_string(directory.0.join("stage/guide/index.html"))
-                .unwrap()
-                .contains(
-                    r#"<a class="site-title" href=".&#x2F;index.html">Source documentation</a>"#
-                )
+            fs::read_to_string(directory.0.join("stage/guide/index.html"))?.contains(
+                r#"<a class="site-title" href=".&#x2F;index.html">Source documentation</a>"#
+            )
         );
+        let (directory, args) = generic_consumer(
+            "# Routes\n\nVerify [C++](nobr) and [C++20 ABI](nobr:) spans.\n",
+            &[],
+        );
+        run(&args)?;
+        let html = fs::read_to_string(directory.0.join("stage/guide/index.html"))?;
+        assert!(html.contains(r#"<span class="cx-nobr">C++</span>"#));
+        assert!(html.contains(r#"<span class="cx-nobr">C++20 ABI</span>"#));
+        Ok(())
     }
 }

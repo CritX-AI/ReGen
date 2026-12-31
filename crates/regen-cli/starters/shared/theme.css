@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 :root {
-  color-scheme: dark; --paper:#181c23; --surface:#1e2430; --raised:#242c3c; --ink:#f5f7fa;
-  --muted:#b3bfd5; --accent:#7ca5f4; --oxide:#e78f78; --line:#42557b;
-  font:400 1rem/1.6 "IBM Plex Sans",sans-serif; scrollbar-color:var(--line) var(--paper);
+  color-scheme:light; --paper:#fcfdfc; --surface:#f0f5f4; --raised:#dfedeb; --ink:#162c31;
+  --muted:#465f64; --accent:#006962; --line:#b6cac7;
+  font:1rem/1.6 system-ui,sans-serif; scrollbar-color:var(--muted) var(--paper);
 }
-@media (prefers-color-scheme:light) {
-  :root {color-scheme:light; --paper:#f5f7fa; --surface:#eef2fa; --raised:#e6edf9; --ink:#181c23;
-    --muted:#485673; --accent:#365da6; --oxide:#984631; --line:#aec0e3}
+@media (prefers-color-scheme:dark) {
+  :root {color-scheme:dark; --paper:#131e22; --surface:#1c2b30; --raised:#243b40; --ink:#f1f7f6;
+    --muted:#b3c8cb; --accent:#77dbcb; --line:#435e64}
 }
 * {box-sizing:border-box}
 [hidden] {display:none!important}
@@ -20,34 +20,33 @@ a:hover {text-decoration-thickness:2px}
 header, footer, main {width:min(52rem,100% - 2.5rem); margin:auto}
 header, nav {display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap}
 header {justify-content:space-between; border-bottom:1px solid var(--line); padding:1rem 0}
-.product-mark {display:flex; align-items:center; gap:1rem; color:inherit; text-decoration:none; font-weight:550; font-size:.9rem}
-.product-mark picture {width:8rem; display:block; padding:.25rem .6rem; background:#181c23; border-radius:5px}
-.product-mark img {display:block; width:100%; height:auto}
-.owner, figcaption, footer, details {color:var(--muted); font-size:.925rem}
-nav a {display:block; min-height:44px; padding:.6rem 0; color:var(--muted); text-decoration:none}
-nav a:hover, nav [aria-current] {color:var(--ink); text-decoration:underline; text-underline-offset:.45em; text-decoration-color:var(--accent)}
-main {padding:2.6rem 0 4rem}
-h1,h2,h3 {font-weight:500; line-height:1.12; letter-spacing:-.025em; text-wrap:balance; color:var(--ink)}
-h1 {font-size:3.25rem; font-weight:400; margin:0 0 1rem}
-h2 {font-size:1.8rem; margin:2.5rem 0 .85rem}
-h3 {font-size:1.2rem; margin:1.2rem 0 .6rem}
+header a,nav a {display:block; min-height:44px; padding:.6rem 0}
+.site-title,.owner {font-size:1.125rem; font-weight:700; letter-spacing:-.02em; color:inherit; text-decoration:none}
+figcaption, footer, details {color:var(--muted); font-size:.925rem}
+header nav a {color:var(--muted); text-decoration:none}
+header a:hover, nav [aria-current] {color:var(--ink); text-decoration:underline 2px var(--accent); text-underline-offset:.45em}
+main {padding:clamp(1.75rem,5vw,3.5rem) 0}
+h1,h2,h3 {font-weight:650; line-height:1.14; letter-spacing:-.025em; text-wrap:balance; color:var(--ink)}
+h1 {font-size:clamp(2rem,5vw,3rem); margin:0 0 1rem}
+h2 {font-size:1.65rem; margin:2.5rem 0 .85rem}
+h3 {font-size:1.125rem; margin:1.2rem 0 .6rem}
 p {margin:0 0 1rem; max-width:68ch}
-.lead {font-size:1.25rem; line-height:1.48; color:var(--muted)}
-.status {padding:1rem 1.25rem; border:1px solid var(--oxide); color:var(--ink); background:color-mix(in srgb,var(--oxide) 6%,var(--paper)); margin:1.75rem 0; max-width:none}
+.lead {font-size:clamp(1.075rem,2.4vw,1.25rem); line-height:1.5; color:var(--muted)}
+.status {padding:1rem 1.25rem; background:var(--surface); margin:1.75rem 0; max-width:none}
 figure {margin:1.75rem 0}
 .diagram-scroll {background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:.75rem}
 .diagram-track {overflow:auto; overscroll-behavior-x:contain}
-.diagram-track svg {display:block; min-width:100%; height:auto; font:500 17px "IBM Plex Sans",sans-serif; text-anchor:middle}
-.diagram-track rect {fill:var(--paper); stroke:var(--line); stroke-width:1.5}
+.diagram-track svg {display:block; min-width:100%; height:auto; font:600 17px system-ui,sans-serif; text-anchor:middle}
+.diagram-track rect {fill:var(--paper); stroke:var(--muted); stroke-width:1.5}
 .diagram-track .edge {fill:none; stroke:var(--accent); stroke-width:2}
 .diagram-track text {fill:var(--ink)}
-.diagram-track .value {fill:var(--accent); font-variant-numeric:tabular-nums}
+.diagram-track .value {fill:var(--accent); font-size:16px; font-weight:450; font-variant-numeric:tabular-nums}
 .diagram-track a {text-decoration:none}
 .diagram-track :is(a:hover,a:focus,a[aria-current]) rect {stroke:var(--accent); stroke-width:2; fill:var(--raised)}
 .diagram-scroll > p {margin:0; place-self:center; color:var(--muted)}
 @media screen and (scripting: enabled) {
   /* Selection replaces the hint in its own row, without moving the steps or the article. */
-  .diagram-scroll {display:grid; grid-template:max-content 6rem / minmax(0,1fr)}
+  .diagram-scroll {display:grid; grid-template:max-content 6.5rem / minmax(0,1fr)}
   .diagram-scroll:has(> section:not([hidden])) > p {display:none}
   .diagram-scroll section {overflow:auto; overscroll-behavior:contain; padding:.6rem; border-top:1px solid var(--line)}
   .diagram-scroll section h3 {margin:0 0 .25rem}
@@ -56,17 +55,17 @@ figure {margin:1.75rem 0}
     .diagram-track svg {aspect-ratio:attr(width type(<number>)) / attr(height type(<number>))}
   }
 }
-button {float:right; color:var(--accent); background:var(--paper); font:inherit; border:1px solid var(--line); border-radius:5px; cursor:pointer; padding:.5rem 1rem; min-height:44px}
+button {float:right; margin-left:.5rem; color:var(--accent); background:var(--paper); font:inherit; border:1px solid var(--line); border-radius:5px; cursor:pointer; padding:.5rem 1rem; min-height:44px}
 button:hover {border-color:var(--accent)}
 figcaption {margin-top:.6rem}
 table {border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums}
 caption {font-size:.875rem; color:var(--accent); text-align:left; padding-bottom:.4rem}
-th,td {padding:.65rem .35rem; text-align:left; border-bottom:1px solid var(--line); vertical-align:top}
-th {font-weight:550}
+th,td {padding:.7rem clamp(.35rem,1.6vw,1rem); text-align:start; border-bottom:1px solid var(--line); vertical-align:top}
+th {font-weight:600}
 thead {background:var(--raised)}
 details {margin-top:1.2rem; border-top:1px solid var(--line)}
 .ledger {border:none; margin-top:.4rem}
-summary {cursor:pointer; min-height:44px; padding:.7rem 0; font-weight:550; color:var(--ink)}
+summary {cursor:pointer; min-height:44px; padding:.7rem 0; font-weight:600; color:var(--ink)}
 summary:hover {color:var(--accent)}
 .packet:target {outline:2px solid var(--accent); outline-offset:.4rem}
 code,pre {font:400 .9em/1.55 ui-monospace,monospace}
@@ -74,16 +73,16 @@ pre {padding:1rem; background:var(--surface); white-space:pre-wrap; overflow-wra
 .licenses h2 {font-size:1.2rem}
 footer {border-top:1px solid var(--line); padding:1.2rem 0 2rem}
 @media (max-width:42rem) {
-  header {gap:.4rem 1rem} main {padding-top:1.6rem} h1 {font-size:2.35rem}
-  .lead {font-size:1.1rem} nav {font-size:.94rem} .product-mark picture {width:6.5rem}
-  table {font-size:.92rem} .diagram-scroll {padding:.5rem}
-  .diagram-scroll {grid-template-rows:max-content 8rem}
+  header {gap:0 1rem; padding:.5rem 0} nav {font-size:.94rem}
+  table {font-size:.92rem}
+  .diagram-scroll {padding:.5rem; grid-template-rows:max-content 9rem}
 }
-@media (forced-colors:active) {:root {--paper:Canvas;--surface:Canvas;--raised:Canvas;--ink:CanvasText;--muted:CanvasText;--accent:LinkText;--oxide:CanvasText;--line:CanvasText}}
+@media (forced-colors:active) {:root {--paper:Canvas;--surface:Canvas;--raised:Canvas;--ink:CanvasText;--muted:CanvasText;--accent:LinkText;--line:CanvasText}}
 @page {margin:18mm}
 @media print {
-  :root {color-scheme:light;--paper:#fff;--surface:#fff;--raised:#fff;--ink:#111;--muted:#333;--accent:#111;--oxide:#111;--line:#777;font-size:11pt}
-  header,footer,main {width:100%;padding:1rem 0} .skip,nav,.diagram-scroll section,.diagram-scroll > p {display:none}
+  :root {color-scheme:light;--paper:#fff;--surface:#fff;--raised:#fff;--ink:#111;--muted:#333;--accent:#111;--line:#777;font-size:11pt}
+  header,footer,main {width:100%;padding:1rem 0} .skip,nav,header a:not(.site-title),.diagram-scroll section,.diagram-scroll > p {display:none}
+  figure,tr,.packet {break-inside:avoid}
   h1 {font-size:26pt} h2 {font-size:17pt} h1,h2,h3 {break-after:avoid}
   .diagram-track svg {width:100%; min-width:0} details>* {display:block} details::details-content {content-visibility:visible}
   p {orphans:3;widows:3} pre {padding:.5rem 0}

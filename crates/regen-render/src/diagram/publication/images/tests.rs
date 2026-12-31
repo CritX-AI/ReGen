@@ -188,7 +188,7 @@ fn gallery_retains_native_shapes_text_and_routes_in_every_layout() -> Test {
             }
         }
     }
-    assert_eq!(layouts.len(), 15);
+    assert_eq!(layouts.len(), 24);
     Ok(())
 }
 
@@ -391,6 +391,119 @@ fn blank_optional_values_do_not_create_empty_glyph_runs() -> Test {
 }
 
 #[test]
+fn narrow_flags_keep_visible_names_and_ranges_on_both_row_sizes() -> Test {
+    for bits in [8, 32] {
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "format":"regen.diagram/1","id":"header","title":"Header","description":"Protocol fields.",
+            "root":"flags","views":[{"id":"flags","title":"Flags","description":"Protocol fields.",
+            "size":"fit","layout":{"kind":"packet_structure","bits_per_row":bits},
+            "nodes":[
+                {"id":"v","label":"V","data":{"kind":"bit_field","bit_offset":0,"bit_width":1}},
+                {"id":"mode","label":"Mode","data":{"kind":"bit_field","bit_offset":1,"bit_width":2}},
+                {"id":"rest","label":"Reserved","data":{"kind":"bit_field","bit_offset":3,"bit_width":bits-3}}]}]
+        }))?;
+        let svg = one(&bytes, &config(), ImageFormat::Svg)?;
+        let dom = drawing_tree(&svg.source, &Limits::bounded(), &NeverCancel)?;
+        let mut trace = Vec::new();
+        geometry(&dom, &mut trace);
+        for label in ["V", "Mode", "0–0 / 1b", "1–2 / 2b"] {
+            assert_eq!(
+                trace.iter().filter(|(_, s)| s == label).count(),
+                1,
+                "{bits} bits: {label}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn flow_columns_share_one_pitch_from_two_to_four_stages() -> Test {
+    let limits = Limits::bounded();
+    let mut source = String::from("sankey-beta\nRequirements,Mapped,12");
+    for extra in ["", "\nMapped,Implemented,12", "\nImplemented,Verified,12"] {
+        source.push_str(extra);
+        let input = exchange::read(Notation::Mermaid, source.as_bytes(), &limits, &NeverCancel)?;
+        let [view] = input.book.views.as_slice() else {
+            return Err("missing flow view".into());
+        };
+        let drawing = draw(view, "flows", &limits, &NeverCancel, DrawMode::INTERACTIVE)?;
+        let columns = drawing
+            .geometry
+            .get("nodes")
+            .and_then(serde_json::Value::as_array)
+            .ok_or("missing flow bars")?
+            .iter()
+            .map(|n| {
+                n.pointer("/bounds/x")
+                    .and_then(serde_json::Value::as_u64)
+                    .ok_or("missing bar position")
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(columns.len(), source.lines().count());
+        assert!(columns.array_windows().all(|[left, right]| left < right));
+        assert!(
+            columns
+                .array_windows()
+                .all(|[left, mid, right]| mid - left == right - mid)
+        );
+        let bytes = serde_json::to_vec(&input.book)?;
+        for appearance in [Appearance::Light, Appearance::Dark] {
+            let svg = one(
+                &bytes,
+                &Config {
+                    appearance,
+                    ..config()
+                },
+                ImageFormat::Svg,
+            )?;
+            assert_eq!(
+                std::str::from_utf8(&svg.source)?
+                    .matches(">12</text>")
+                    .count(),
+                columns.len()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn technical_labels_keep_case_punctuation_and_units() -> Test {
+    let source = serde_json::to_vec(&serde_json::json!({
+        "format":"regen.diagram/1","id":"types","title":"Inventory","description":"Protocol trace.",
+        "root":"wire","views":[{"id":"wire","title":"Wire format","description":"Protocol trace.",
+        "size":"fit","layout":{"kind":"architecture"},
+        "nodes":[
+            {"id":"source","label":"critx.inventory/1","technical":"sha256:4a8f…"},
+            {"id":"field","label":"packet::header_id","technical":"[31:16]"},
+            {"id":"host","label":"service-01","technical":"127.0.0.1:8244"}],
+        "edges":[{"id":"read","from":"source","to":"field","label":"--from"},
+                 {"id":"wait","from":"field","to":"host","label":"µs/ms"}]}]
+    }))?;
+    let svg = one(&source, &config(), ImageFormat::Svg)?;
+    let dom = drawing_tree(&svg.source, &Limits::bounded(), &NeverCancel)?;
+    let mut trace = Vec::new();
+    geometry(&dom, &mut trace);
+    for label in [
+        "critx.inventory/1",
+        "sha256:4a8f…",
+        "packet::header_id",
+        "[31:16]",
+        "service-01",
+        "127.0.0.1:8244",
+        "--from",
+        "µs/ms",
+    ] {
+        assert!(
+            trace.iter().any(|(_, text)| text == label),
+            "missing {label}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn plantuml_absent_event_survives_every_native_render_target() -> Test {
     let source = b"@startuml\n[*] --> Idle\nIdle --> [*] : done\n@enduml\n";
     let limits = Limits::bounded();
@@ -398,7 +511,7 @@ fn plantuml_absent_event_survives_every_native_render_target() -> Test {
     let bytes = serde_json::to_vec(&input.book)?;
     let html = render_fragment(&bytes, "cycle", None, &limits, &NeverCancel)?;
     let html = std::str::from_utf8(&html)?;
-    assert!(html.contains('ε') && html.contains(">Ε</text>") && html.contains(">DONE</text>"));
+    assert!(html.contains(">ε</text>") && html.contains(">done</text>"));
     for appearance in [Appearance::Light, Appearance::Dark] {
         let cfg = Config {
             appearance,
@@ -410,13 +523,13 @@ fn plantuml_absent_event_survives_every_native_render_target() -> Test {
                 return Err("expected one state view".into());
             };
             let text = std::str::from_utf8(&figure.source)?;
-            assert!(text.contains('Ε') && text.contains("DONE") && text.contains("Idle"));
+            assert!(text.contains('ε') && text.contains("done") && text.contains("Idle"));
         }
         let svg = one(&bytes, &cfg, ImageFormat::Svg)?;
         let dom = drawing_tree(&svg.source, &limits, &NeverCancel)?;
         let mut trace = Vec::new();
         geometry(&dom, &mut trace);
-        for expected in ["Idle", "Ε", "DONE"] {
+        for expected in ["Idle", "ε", "done"] {
             assert_eq!(trace.iter().filter(|(_, s)| s == expected).count(), 1);
         }
         #[cfg(feature = "diagram-png")]
@@ -432,7 +545,7 @@ fn plantuml_absent_event_survives_every_native_render_target() -> Test {
             let other = serde_json::to_vec(&alternate.book)?;
             let (info, pixels) = decoded(&one(&bytes, &cfg, ImageFormat::Png)?.source)?;
             let second = one(&other, &cfg, ImageFormat::Png)?;
-            let [x, y] = position(&trace, "Ε")?;
+            let [x, y] = position(&trace, "ε")?;
             assert!(
                 changed_pixels(&info, &pixels, &second, x - 8.0..x + 8.0, y - 12.0..y + 3.0)? > 5
             );

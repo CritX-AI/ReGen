@@ -15,6 +15,10 @@ fn policy() -> Policy {
     }
 }
 fn one(source: &str, data: &[u8]) -> template::Rendered {
+    try_one(source, data).unwrap()
+}
+
+fn try_one(source: &str, data: &[u8]) -> regen_core::Result<template::Rendered> {
     template::render(
         &[Resource {
             name: "main.txt",
@@ -31,7 +35,6 @@ fn one(source: &str, data: &[u8]) -> template::Rendered {
         &Limits::bounded(),
         &NeverCancel,
     )
-    .unwrap()
 }
 #[test]
 fn literal_full_family_oracles() {
@@ -82,6 +85,165 @@ fn literal_full_family_oracles() {
         assert!(!result.static_branches_are_runtime_coverage);
     }
 }
+#[test]
+fn integer_arithmetic_preserves_values_and_decisions() {
+    fn comparisons(expression: &str, bound: &str) -> String {
+        use std::fmt::Write as _;
+
+        let mut source = String::new();
+        for operator in ["==", "!=", "<", "<=", ">", ">="] {
+            write!(
+                source,
+                "{{% if {expression} {operator} {bound} %}}1{{% else %}}0{{% endif %}}"
+            )
+            .unwrap();
+        }
+        source
+    }
+
+    let min = i128::from(i64::MIN);
+    let above_i64 = -min;
+    let max = i128::from(u64::MAX);
+    for (a, operator, b, expected) in [
+        (above_i64 + 1, "+", min, 1),
+        (min, "+", above_i64 + 1, 1),
+        (above_i64 - 1, "+", 1, above_i64),
+        (max, "+", -1, max - 1),
+        (0, "-", 1, -1),
+        (0, "-", above_i64, min),
+        (max, "-", max - 1, 1),
+        (min, "*", -1, above_i64),
+        (-1, "*", above_i64, min),
+        (max, "*", 1, max),
+        (
+            4_294_967_296,
+            "*",
+            4_294_967_295,
+            18_446_744_069_414_584_320,
+        ),
+        (min, "/", -1, above_i64),
+        (min, "%", -1, 0),
+        (max, "%", -1, 0),
+        (-7, "%", 3, -1),
+        (7, "%", -3, 1),
+    ] {
+        let data = format!(r#"{{"a":{a},"b":{b},"z":{expected}}}"#);
+        for expression in [format!("a {operator} b"), format!("{a} {operator} {b}")] {
+            let source = format!("{{{{ {expression} }}}} {}", comparisons(&expression, "z"));
+            assert_eq!(
+                one(&source, data.as_bytes()).bytes,
+                format!("{expected} 100101").as_bytes(),
+                "{a} {operator} {b} as {expression}"
+            );
+        }
+    }
+    let data = br#"{"a":-1,"b":18446744073709551615}"#;
+    for (left, right) in [("a", "b"), ("-1", "18446744073709551615")] {
+        assert_eq!(one(&comparisons(left, right), data).bytes, b"011100");
+        assert_eq!(one(&comparisons(right, left), data).bytes, b"010011");
+    }
+}
+
+#[test]
+fn numeric_literals_fractional_and_chained_expressions() {
+    for (source, expected) in [
+        ("{{ (0 - 1) + 1 }}", "0"),
+        (
+            "{{ 7 / 2 }}|{{ -7 / 2 }}|{{ 7 / -2 }}|{{ -7 / -2 }}",
+            "3.5|-3.5|-3.5|3.5",
+        ),
+        (
+            "{{ 1.5 + 2 }}|{{ 1 - 1.5 }}|{{ -1.5 * 2 }}|{{ 4.5 / 2 }}|{{ -4.5 % 2 }}|{{ 4.0 / 2 }}",
+            "3.5|-0.5|-3|2.25|-0.5|2",
+        ),
+        (
+            "{{ 'n=' ~ 18446744073709551615 }}",
+            "n=18446744073709551615",
+        ),
+        (
+            "{% macro show(n=18446744073709551615) %}{{ n }}{% endmacro show %}{{ self::show() }}",
+            "18446744073709551615",
+        ),
+    ] {
+        assert_eq!(one(source, b"{}").bytes, expected.as_bytes(), "{source}");
+    }
+
+    assert_eq!(
+        one("{{ n / 2.0 }}", br#"{"n":18446744073709551616.0}"#).bytes,
+        b"9223372036854775808"
+    );
+}
+
+#[test]
+fn grouped_negation_in_output_and_conditions() {
+    for (expression, expected) in [
+        ("(not true)", "false"),
+        ("(not false)", "true"),
+        ("not (not true)", "true"),
+        ("(not a) and b", "true"),
+        ("not (a or b)", "false"),
+        ("((not (a == b)))", "true"),
+    ] {
+        let source = format!(
+            "{{{{ {expression} }}}}|{{% if {expression} %}}true{{% else %}}false{{% endif %}}"
+        );
+        assert_eq!(
+            one(&source, br#"{"a":false,"b":true}"#).bytes,
+            format!("{expected}|{expected}").as_bytes(),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn absolute_value_and_divisibility_keep_integer_precision() {
+    assert!(try_one("{{ 1e308 | round(precision=1) }}", b"{}").is_err());
+    assert!(try_one("{{ 1 is divisibleby([1]) }}", b"{}").is_err());
+    assert!(try_one("{{ 18446744073709551616 is divisibleby(2) }}", b"{}").is_err());
+    let data = br#"{"min":-9223372036854775808,"odd":9007199254740993,"even":9007199254740992}"#;
+    for (source, expected) in [
+        ("{{ -9223372036854775808 | abs }}", "9223372036854775808"),
+        ("{{ min | abs }}", "9223372036854775808"),
+        ("{{ -1.25 | abs }}", "1.25"),
+        ("{{ 9007199254740993 is divisibleby(2) }}", "false"),
+        ("{{ 18446744073709551615 is divisibleby(2) }}", "false"),
+        ("{{ 18446744073709551615 is divisibleby(3) }}", "true"),
+        ("{{ min is divisibleby(-1) }}", "true"),
+        ("{{ even is divisibleby(odd) }}", "false"),
+        ("{{ odd is divisibleby(0) }}", "false"),
+        ("{{ even is divisibleby(0.0) }}", "false"),
+    ] {
+        assert_eq!(one(source, data).bytes, expected.as_bytes(), "{source}");
+    }
+}
+
+#[test]
+fn arithmetic_refuses_nonfinite_products_and_collapsed_fractions() {
+    for (expression, message) in [
+        ("18446744073709551615 / 2", "Inexact integer quotient"),
+        ("18014398509481985 / 2", "Inexact integer quotient"),
+        ("n / -2", "Inexact integer quotient"),
+        ("1e308 * 10.0", "Nonfinite product"),
+    ] {
+        for source in [
+            format!("{{{{ {expression} }}}}"),
+            format!("{{% if {expression} > 0 %}}yes{{% endif %}}"),
+        ] {
+            let error = try_one(&source, br#"{"n":18014398509481985}"#).unwrap_err();
+            assert_eq!(error.code, "tera");
+            assert!(error.message.contains(message), "{error}");
+        }
+    }
+    assert_eq!(
+        one("{{ 1e40 / 2.0 }}", b"{}").bytes,
+        format!("{}", 5e39_f64).as_bytes()
+    );
+    assert_eq!(
+        one("{{ 9007199254740991 / 2 }}", b"{}").bytes,
+        b"4503599627370495.5"
+    );
+}
+
 #[test]
 fn sole_native_inheritance_macro_include_and_exact_closure() {
     let sources = [
@@ -2106,7 +2268,7 @@ fn named_argument_winners_defaults_and_original_intervals_stay_native() {
 
 #[test]
 fn named_argument_ordering_storage_is_admitted_before_operand_evaluation() {
-    let bytes = (3 * std::mem::size_of::<(&String, &tera::ast::Expr)>()) as u64;
+    let bytes = (3 * size_of::<(&String, &tera::ast::Expr)>()) as u64;
     for source in [
         "{{ range(start=begin,end=stop,step_by=step) }}",
         "{{ '' | replace(from=needle,to=replacement,extra=unused) }}",
@@ -2732,7 +2894,7 @@ fn guide_and_skill_shells_load_the_diagram_skin_after_native_styles()
         "shared": {},
         "page": {"title": "ReGen", "description": "Sample", "data": {
             "format_matrix": "Matrix", "showcase": "", "assembly_links": [],
-            "exchange": {"mermaid": "", "plantuml": "", "regen": ""}
+            "showcase_assets": "guide/assets/showcase/deployment-review"
         }}
     }))?;
     check_order(&tera::Tera::one_off(landing, &context, true)?, None)
@@ -2774,11 +2936,8 @@ fn library_shell_groups_chapters_and_keeps_unplanned_pages()
             .contains(r#"data-guide-group="implementation""#)
     );
     assert!(html.contains(r#"<p class="nav-group" id="nav-overview" data-icon="book" data-guide-group="overview">Overview</p>"#));
-    assert!(
-        html.contains(
-            r#"<span class="badge group-place" data-icon="terminal">Implementation</span>"#
-        )
-    );
+    assert!(html.contains(r#"<p class="nav-group" id="nav-implementation" data-icon="terminal" data-guide-group="implementation">Implementation</p>"#));
+    assert!(!html.contains(r#"class="badge group-place""#));
     assert!(html.contains(r#"<a href="sample.html" aria-current="page">Build</a>"#));
     let (groups, more) = html
         .split_once(">More guides</p>")
@@ -2933,14 +3092,27 @@ fn skill_shell_escapes_metadata_and_keeps_the_article_for_markdown()
 #[test]
 fn guide_shell_escapes_feature_names_in_badge_text_and_attributes()
 -> Result<(), Box<dyn std::error::Error>> {
-    let (source, context) = guide_shell(false)?;
-    let html = tera::Tera::one_off(&source, &context, true)?;
-    for escaped in [
-        "data-feature=\"a&quot;&lt;b\"",
-        "-node-a&quot;&lt;b\"",
-        ">a&quot;&lt;b</a>",
-    ] {
-        assert!(html.contains(escaped), "{escaped}");
+    let (source, mut context) = guide_shell(false)?;
+    let skill = include_str!("../../../libraries/regen-docs/templates/skill.html");
+    for template in [source.as_str(), skill] {
+        let partial = tera::Tera::one_off(template, &context, true)?;
+        assert!(partial.contains(r#"<span class="feature-badge" data-feature="a&quot;&lt;b""#));
+        assert!(partial.contains(">a&quot;&lt;b</span>"));
+        assert!(!partial.contains("#doc-diagram-1-view-"));
+    }
+    context.insert(
+        "navigation",
+        &serde_json::json!([{"id":"features","path":"../matrix/index.html","title":"Features"}]),
+    );
+    for template in [source.as_str(), skill] {
+        let html = tera::Tera::one_off(template, &context, true)?.replace("&#x2F;", "/");
+        for escaped in [
+            "data-feature=\"a&quot;&lt;b\"",
+            "../matrix/index.html#doc-diagram-1-view-more-node-a&quot;&lt;b\"",
+            ">a&quot;&lt;b</a>",
+        ] {
+            assert!(html.contains(escaped), "{escaped}");
+        }
     }
     Ok(())
 }

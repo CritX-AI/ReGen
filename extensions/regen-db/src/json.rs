@@ -691,7 +691,7 @@ fn frame_capacity(maximum_depth: u64) -> Result<usize> {
 
 pub(crate) fn frame_bytes<T>(maximum_depth: u64) -> Result<u64> {
     maximum_depth
-        .checked_mul(std::mem::size_of::<T>() as u64)
+        .checked_mul(size_of::<T>() as u64)
         .ok_or_else(limit)
 }
 
@@ -954,7 +954,7 @@ impl<F: FnMut(usize, usize, &'static str) -> Result<()>> Parser<'_, '_, F> {
         }
         .min(maximum);
         let bytes = (capacity as u64)
-            .checked_mul(std::mem::size_of::<(usize, Container)>() as u64)
+            .checked_mul(size_of::<(usize, Container)>() as u64)
             .ok_or_else(limit)?;
         self.charge(bytes)?;
         self.frame_charged = self.frame_charged.checked_add(bytes).ok_or_else(limit)?;
@@ -1356,7 +1356,7 @@ mod tests {
             .stack_size(512 * 1024)
             .spawn(|| {
                 let budget = Budget::new(Limits::default(), &NeverCancel).unwrap();
-                let frame_size = std::mem::size_of::<(usize, Container)>() as u64;
+                let frame_size = size_of::<(usize, Container)>() as u64;
                 let frame_charge = |depth: usize| {
                     let mut capacity = 0;
                     let mut charged = 0;

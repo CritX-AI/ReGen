@@ -625,7 +625,7 @@ fn round_trip_laws_hold_on_the_fixtures() {
     );
     assert_eq!((ids(&before), links(&before)), (ids(&after), links(&after)));
     let computed = |view: &View| {
-        view.items.iter().flat_map(|item| item.residue.iter()).filter(|member| !matches!(&member.value, regen_formats::requirements::view::Residue::List(list) if list.is_empty())).count()
+        view.items.iter().flat_map(|item| item.residue.iter()).filter(|member| !matches!(&member.value, requirements::view::Residue::List(list) if list.is_empty())).count()
     };
     assert!(
         computed(&before) > 0 && computed(&after) == 0,

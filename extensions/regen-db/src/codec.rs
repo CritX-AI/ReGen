@@ -256,6 +256,14 @@ pub struct ArtifactStream<'a, 'b> {
     done: bool,
     budget: &'a Budget<'a>,
 }
+impl std::fmt::Debug for ArtifactStream<'_, '_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ArtifactStream")
+            .field("artifact", &self.artifact)
+            .field("offset", &self.offset)
+            .finish_non_exhaustive()
+    }
+}
 impl<'a, 'b> ArtifactStream<'a, 'b> {
     pub fn new(
         reader: &'a dyn ArtifactReader,

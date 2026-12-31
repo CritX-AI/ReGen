@@ -3,10 +3,9 @@
 //! Every source occurrence is retained. Only unchanged exact byte/profile pairs
 //! assert passthrough. Changed output units name actual emitted-byte locations
 //! and their whole source contributor without claiming contextual preservation.
-use super::extractor::{Report, SourceGrammar, units};
+use super::extractor::{Report, units};
 use super::*;
 use regen_core::{ArtifactReader, ReadError, SinkError, StreamHandle};
-use std::cell::RefCell;
 
 pub(super) enum OutputBytes<'a> {
     Borrowed(&'a [u8]),

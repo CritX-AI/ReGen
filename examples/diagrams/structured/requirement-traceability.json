@@ -1,0 +1,23 @@
+{
+  "format": "regen.diagram/1",
+  "interactive": true,
+  "id": "requirement-traceability",
+  "title": "Pressure monitor coverage",
+  "description": "The illustrative trace exposes two open links. The stale-sample check lacks a test, and the reset rule lacks an assigned component.",
+  "root": "requirement-traceability",
+  "views": [{
+    "id": "requirement-traceability",
+    "title": "Pressure monitor coverage",
+    "description": "The illustrative trace exposes two open links. The stale-sample check lacks a test, and the reset rule lacks an assigned component.",
+    "size": "fit",
+    "layout": {
+      "kind": "requirement_traceability"
+    },
+    "nodes": [
+      {"id": "REQ-01", "label": "Reject duplicate frames", "data": {"kind": "trace_row", "source_id": "IF-01", "source_label": "Frame counter", "satisfied_by_id": "RX-01", "satisfied_by_label": "Frame parser", "verified_by_id": "T-01", "verified_by_label": "Replay duplicate"}},
+      {"id": "REQ-02", "label": "Flag samples older than 5 ms", "focal": true, "data": {"kind": "trace_row", "source_id": "IF-02", "source_label": "Freshness", "satisfied_by_id": "RX-02", "satisfied_by_label": "Age monitor"}},
+      {"id": "REQ-03", "label": "Clear the latch on reset", "data": {"kind": "trace_row", "source_id": "OPS-01", "source_label": "Reset sequence", "verified_by_id": "T-02", "verified_by_label": "Reset with latch set"}},
+      {"id": "REQ-04", "label": "Store the calibration date", "data": {"kind": "trace_row", "source_id": "OPS-02", "source_label": "Service log", "satisfied_by_id": "LOG-01", "satisfied_by_label": "Event journal", "verified_by_id": "T-03", "verified_by_label": "Read back service log"}}
+    ]
+  }]
+}

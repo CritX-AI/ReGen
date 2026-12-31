@@ -167,7 +167,7 @@ fn snap(value: f64) -> f64 {
 /// Lines of items: a band wrapped at `wrap`, with lanes for skipping relations.
 fn lines(
     view: &View,
-    model: &Model,
+    model: &Model<'_>,
     shape: Shape,
     ends: &[(usize, usize)],
 ) -> (Vec<Vec<Item>>, Vec<usize>) {
@@ -509,7 +509,7 @@ fn label_width(value: &str) -> f64 {
     if value.is_empty() {
         0.0
     } else {
-        (text::uppercase_width(value, 8.0) + 16.0).ceil()
+        (text::width(value, 8.0) + 16.0).ceil()
     }
 }
 
@@ -539,7 +539,7 @@ struct Order {
     lines: Vec<Vec<Item>>,
     band_of_line: Vec<usize>,
 }
-fn ordered(view: &View, model: &Model, wrap: usize, ends: &[(usize, usize)]) -> Order {
+fn ordered(view: &View, model: &Model<'_>, wrap: usize, ends: &[(usize, usize)]) -> Order {
     let (mut lines, band_of_line) = lines(
         view,
         model,
@@ -568,7 +568,7 @@ fn ordered(view: &View, model: &Model, wrap: usize, ends: &[(usize, usize)]) -> 
 
 /// Put every satellite back beside its anchor after the line was reordered:
 /// the first to the right, the second to the left, and so on outward.
-fn reglue(model: &Model, line: &mut Vec<Item>) {
+fn reglue(model: &Model<'_>, line: &mut Vec<Item>) {
     let held = |item: &Item| matches!(item, Item::Node(node) if model.anchor(*node).is_some_and(|anchor| line_has(line, anchor)));
     fn line_has(line: &[Item], node: usize) -> bool {
         line.contains(&Item::Node(node))
@@ -595,7 +595,7 @@ fn reglue(model: &Model, line: &mut Vec<Item>) {
 /// Pull every satellite in to the closest spacing beside its anchor, outward
 /// from the anchor on each side. Gaps only shrink, so nothing comes to overlap.
 fn hug(
-    model: &Model,
+    model: &Model<'_>,
     lines: &[Vec<Item>],
     centres: &mut [Vec<f64>],
     span: &dyn Fn(Item) -> f64,
@@ -1025,7 +1025,7 @@ fn place<'a>(
     }
 }
 
-fn band_index(model: &Model, node: usize) -> usize {
+fn band_index(model: &Model<'_>, node: usize) -> usize {
     model
         .bands
         .iter()
@@ -1047,12 +1047,12 @@ fn side_range(bounds: Rect, side: Side) -> (f64, f64) {
 /// Returns the cards that are too short for their attachment points.
 fn attach(
     view: &View,
-    placement: &Placement,
+    placement: &Placement<'_>,
     shape: Shape,
     ranked: bool,
     ends: &[(usize, usize)],
     turns: &[u8],
-    routes: &mut [Route],
+    routes: &mut [Route<'_>],
 ) -> Vec<(usize, bool, f64)> {
     let bounds = &placement.bounds;
     let diamond = |node: usize| {
@@ -1594,16 +1594,16 @@ fn attach(
 
 /// Place, attach and route one shape, widening the gap a refused route or
 /// label needs until the drawing is complete.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "one arrangement pass; the arguments are its independent inputs"
+    reason = "J-INTERFACE: one arrangement pass; the arguments are its independent inputs"
 )]
 fn arrange<'a>(
     view: &'a View,
     model: &Model<'a>,
     shape: Shape,
     order: &Order,
-    scratch: &Canvas,
+    scratch: &Canvas<'_>,
     tags: &dyn Fn(usize) -> (&'a str, Option<String>, Option<String>),
     template: &[Route<'a>],
     relaxed: bool,
@@ -1687,7 +1687,7 @@ fn arrange<'a>(
                 .fold(0.0, f64::max)
         };
         let (width, height) = (extent(|r| r.right()) + ROOM, extent(|r| r.bottom()) + ROOM);
-        let placements: Vec<Placed> = view
+        let placements: Vec<Placed<'_>> = view
             .nodes
             .iter()
             .enumerate()
@@ -1821,7 +1821,7 @@ fn arrange<'a>(
 
 /// Shapes to try, best reading first: the authored direction at a generous
 /// measure, then the other direction, then tighter text and wrapped bands.
-pub(super) fn shapes(model: &Model) -> Vec<Shape> {
+pub(super) fn shapes(model: &Model<'_>) -> Vec<Shape> {
     let mut result = Vec::new();
     let widest = model
         .bands
@@ -1881,7 +1881,7 @@ pub(super) enum Selection<'predicate, 'a> {
 pub(super) fn arrangements<'a>(
     view: &'a View,
     model: &Model<'a>,
-    scratch: &Canvas,
+    scratch: &Canvas<'_>,
     tags: &dyn Fn(usize) -> (&'a str, Option<String>, Option<String>),
     template: &[Route<'a>],
     selection: Selection<'_, 'a>,

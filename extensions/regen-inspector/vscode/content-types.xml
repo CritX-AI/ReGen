@@ -4,6 +4,7 @@
   <Default Extension="js" ContentType="application/javascript"/>
   <Default Extension="json" ContentType="application/json"/>
   <Default Extension="md" ContentType="text/markdown"/>
+  <Default Extension="png" ContentType="image/png"/>
   <Default Extension="wasm" ContentType="application/wasm"/>
   <Override PartName="/extension/LICENSE" ContentType="text/plain"/>
   <Override PartName="/extension/kernel/LICENSE" ContentType="text/plain"/>

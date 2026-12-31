@@ -71,6 +71,16 @@ pub struct DirectoryPublisher {
     retained: u64,
     unresolved: bool,
 }
+impl std::fmt::Debug for DirectoryPublisher {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DirectoryPublisher")
+            .field("generations", &self.generations.len())
+            .field("maximum_bytes", &self.maximum_bytes)
+            .field("retained", &self.retained)
+            .field("unresolved", &self.unresolved)
+            .finish_non_exhaustive()
+    }
+}
 impl DirectoryPublisher {
     /// Creates a NEW output-only directory. Never point an external server at
     /// the source/install root. The caller protects this directory from writes.

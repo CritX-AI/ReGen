@@ -33,6 +33,13 @@ rejects zero and values above the bootstrap ceilings. `ByteLedger` and
 `ByteLease` account for the logical bytes you select, not process RSS or
 machine-wide disk usage.
 
+The compact carriers store source units once and refer to them by occurrence.
+`COMPACT_SOURCE_UNITS_SCHEMA_BYTES` and `COMPACT_DISPOSITIONS_SCHEMA_BYTES`
+define `regen.source-units.compact/2` and `regen.dispositions.compact/2`.
+`COMPACT_PROVENANCE_SCHEMA_BYTES` defines `regen.provenance.compact/1`.
+The `regen.run-summary/2` record states whether the conversion grouped
+lexical units and gives the byte threshold for grouping.
+
 `TRANSFORMATION_METRICS_SCHEMA_BYTES` (`regen.transformation-metrics/1` and `/2`,
 `regen.transformation-metrics-set/1` and `/2`) and `ELEMENT_TRACE_SCHEMA_BYTES`
 (`regen.element-trace/1` and `/2`) define the closed metrics and trace schemas.
@@ -43,6 +50,11 @@ See `contracts/fixtures/measure/` for validated examples and
 `graph` validates typed capability/artifact/domain graph data. A graph describes
 supplied occurrences and findings; it neither executes dependencies nor grants
 authority. Rendering belongs to the optional renderer.
+
+Four [bounded Kani harnesses](../../docs/agents/qualification.md#bounded-rust-checks)
+check these contracts. One in `src/compact.rs` checks span lengths. Three in
+`src/evidence/accounting.rs` check disposition totals, trace populations and
+the exact comparison required for byte restoration.
 
 ## Consumer assumptions
 

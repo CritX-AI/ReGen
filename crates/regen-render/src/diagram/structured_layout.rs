@@ -590,17 +590,15 @@ fn grid(value: f64) -> f64 {
     (value / 4.0).ceil() * 4.0
 }
 fn text_width(text: &str, technical: bool) -> f64 {
-    // Upper-bound advance at the 12px name / 14px group / 9px mono ramp.
-    // Counting Unicode scalars overestimates combining sequences rather than cropping them.
-    text.chars()
-        .map(|character| {
-            if technical && character.is_ascii() {
-                7.0
-            } else {
-                14.0
-            }
-        })
-        .sum()
+    // Table names and constraint chips share the same advance. Reserve the
+    // group heading size for names and a whole pixel per fallback mono cell.
+    if technical {
+        text.chars()
+            .map(|ch| if ch.is_ascii() { 7. } else { 14. })
+            .sum()
+    } else {
+        super::text::width(text, 14.)
+    }
 }
 fn canvas_size(view: &View, required_width: f64, required_height: f64) -> Result<(u32, u32)> {
     let (width, height) = view.size.dimensions();
@@ -642,7 +640,7 @@ pub(super) fn draw(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     validate(view)?;
     match &view.layout {
@@ -660,7 +658,7 @@ fn draw_board(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let mut column_width: f64 = 256.0;
     for column in columns {
@@ -842,7 +840,7 @@ fn draw_deployment(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let mut zone_bounds = Vec::with_capacity(zones.len());
     let mut placements = Vec::with_capacity(view.nodes.len());
@@ -1110,7 +1108,7 @@ fn draw_classes(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let sizes: Vec<_> = view.nodes.iter().map(class_size).collect();
     let columns = if view.nodes.len() <= 4 { 2 } else { 3 };
@@ -1403,7 +1401,7 @@ fn draw_tables(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let placements = table_plan(view);
     let right = placements

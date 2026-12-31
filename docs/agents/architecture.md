@@ -45,7 +45,7 @@ Use the [crate dependency table](crates.md) for an embedded build and the [CLI f
 | Opaque compiled provider | `regen-build` without JSON |
 | YAML, TOML, JSONL, CSV, XML/XHTML, SQL, requirements, Markdown/frontmatter, HTML/Tera, site, graph, diagram, store, watch, HTTP, executable transport | Each only when needed |
 
-`regen-build --no-default-features` does not depend on `regen-formats`. JSON carries control and report metadata; the operation chooses the payload's [intermediate representation](../intermediate-representations.md). The CLI enables `json` and registers JSON providers in the same registry as compiled providers for opaque or custom data.
+`regen-build --no-default-features` does not depend on `regen-formats`. JSON carries control and report metadata; the operation chooses the payload's [intermediate representation](../decisions.md#intermediate-representations). The CLI enables `json` and registers JSON providers in the same registry as compiled providers for opaque or custom data.
 
 Cargo features are additive: `default-features = false` on one edge cannot cancel another edge's selection. Check the combined selection against [Feature sets and builds](features.md).
 

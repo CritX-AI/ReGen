@@ -6,7 +6,7 @@ Use `examples/transformations/cases.json`, `run.py` and independently authored C
 
 ## Completion rules
 
-Deliver the functioning adapter and all affected declarations/callers/docs within the assigned scope, with no hidden fallback or compatibility shim. Report supported/rejected/unknown capabilities; exact source, package, descriptor, runtime, resource, operation and output bindings; expected loss/error behavior; and observed versus unexecuted checks. Report source coverage, semantics, inversion, intended forward relation, native containment and installation separately. No authored test, passing report, metrics record, inventory hash or adapter catalog declaration establishes qualification, Domain Acceptance, or publication authority.
+Deliver the functioning adapter and all affected declarations/callers/docs within the assigned scope, with no hidden fallback or compatibility shim. Report supported/rejected/unknown capabilities; exact source, package, descriptor, runtime, resource, operation and output bindings; expected loss/error behavior; and observed versus unexecuted checks. Report source coverage, semantics, inversion, intended forward relation, native containment and installation separately. No authored test, passing report, metrics record, inventory hash or adapter catalog declaration establishes qualification, domain acceptance, or publication authority.
 
 ## Verified-source reference map
 

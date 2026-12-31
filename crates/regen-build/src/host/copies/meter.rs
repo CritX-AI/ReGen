@@ -47,6 +47,7 @@ pub(in crate::host) fn metadata_synced() {
 pub(in crate::host) fn directory_synced() {
     DIRECTORY_SYNCS.set(DIRECTORY_SYNCS.get() + 1);
 }
+#[cfg(target_os = "linux")]
 pub(in crate::host) fn filesystem_synced() {
     FILESYSTEM_SYNCS.set(FILESYSTEM_SYNCS.get() + 1);
 }

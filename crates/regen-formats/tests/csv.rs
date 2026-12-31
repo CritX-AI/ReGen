@@ -157,8 +157,36 @@ fn csv_tables_and_inverse() -> Test {
         assert_eq!((err.code, err.offset), ("csv_header_only", Some(0)));
         assert_eq!(
             table.round_trip.map(|r| r.inverse),
-            lines.then_some("jsonl-to-csv-checked")
+            Some(if lines {
+                "jsonl-to-csv-checked"
+            } else {
+                "json-to-csv-checked"
+            })
         );
+    }
+    let json_array = doc.to_json(false, true, &limits, &NeverCancel)?;
+    assert_eq!(
+        csv::from_json(&json_array, true, &limits, &NeverCancel)?,
+        normal
+    );
+    let json_table = rules::adapter("json-to-csv-checked", Profile::Json, Profile::Csv)
+        .ok_or("missing JSON to CSV inverse table")?;
+    for (src, code) in [
+        ("{}", "csv_array"),
+        ("[]", "csv_no_records"),
+        ("[{}]", "csv_no_columns"),
+        ("[1]", "csv_object"),
+        (r#"[{"":"x"}]"#, "csv_empty_name"),
+        (r#"[{"a":"\u0000"}]"#, "csv_nul"),
+        (r#"[{"a":1}]"#, "csv_string"),
+        (r#"[{"a":"0"},{}]"#, "csv_columns"),
+        (r#"[{"a":"0"},{"a":"1","b":"2"}]"#, "csv_columns"),
+    ] {
+        let err = csv::from_json(src.as_bytes(), true, &limits, &NeverCancel)
+            .err()
+            .ok_or("accepted incompatible JSON")?;
+        assert!(json_table.refusal(err.code).is_some(), "{}", err.code);
+        assert_eq!(err.code, code, "{src}");
     }
     let table = rules::adapter("jsonl-to-csv-checked", Profile::Jsonl, Profile::Csv)
         .ok_or("missing inverse table")?;
@@ -196,51 +224,159 @@ fn csv_tables_and_inverse() -> Test {
 
 #[test]
 fn syntax_spans_distinguish_table_framing_from_field_contents() -> Test {
-    for final_lf in [false, true] {
-        let mut bytes = b"\xef\xbb\xbfa,b\r\n\"x,\n\"\"y\",z".to_vec();
-        if final_lf {
-            bytes.push(b'\n');
+    for (profile, prefix, input) in [
+        (Profile::Csv, "csv", b"\xef\xbb\xbfa,b\r\n\"x,\n\"\"y\",z"),
+        (
+            Profile::Tsv,
+            "tsv",
+            b"\xef\xbb\xbfa\tb\r\n\"x\t\n\"\"y\"\tz",
+        ),
+    ] {
+        for final_lf in [false, true] {
+            let mut bytes = input.to_vec();
+            if final_lf {
+                bytes.push(b'\n');
+            }
+            let mut parts = Vec::new();
+            regen_formats::source_units(
+                profile,
+                &bytes,
+                "input",
+                &Limits::bounded(),
+                &NeverCancel,
+                |unit| {
+                    if *unit.universe == regen_core::contracts::Universe::Syntax
+                        && let [format, kind] = unit.path
+                        && format.0 == prefix
+                        && let Some(span) = unit.span
+                    {
+                        parts.push((kind.0.to_owned(), span.start, span.end));
+                    }
+                    Ok(())
+                },
+            )?;
+            let mut expected = vec![
+                ("bom", 0, 3),
+                ("delimiter", 4, 5),
+                ("record-end", 6, 8),
+                ("quote", 8, 9),
+                ("quote", 12, 13),
+                ("quote", 13, 14),
+                ("quote", 15, 16),
+                ("delimiter", 16, 17),
+            ];
+            if final_lf {
+                expected.extend([("record-end", 18, 19), ("terminal-lf", 18, 19)]);
+            } else {
+                expected.push(("no-terminal-lf", 18, 18));
+            }
+            assert_eq!(
+                parts,
+                expected
+                    .into_iter()
+                    .map(|(k, a, b)| (k.to_owned(), a, b))
+                    .collect::<Vec<_>>()
+            );
         }
-        let mut parts = Vec::new();
-        regen_formats::source_units(
-            Profile::Csv,
-            &bytes,
-            "input",
-            &Limits::bounded(),
-            &NeverCancel,
-            |unit| {
-                if *unit.universe == regen_core::contracts::Universe::Syntax
-                    && let [format, kind] = unit.path
-                    && format.0 == "csv"
-                    && let Some(span) = unit.span
-                {
-                    parts.push((kind.0.to_owned(), span.start, span.end));
-                }
-                Ok(())
-            },
-        )?;
-        let mut expected = vec![
-            ("bom", 0, 3),
-            ("delimiter", 4, 5),
-            ("record-end", 6, 8),
-            ("quote", 8, 9),
-            ("quote", 12, 13),
-            ("quote", 13, 14),
-            ("quote", 15, 16),
-            ("delimiter", 16, 17),
-        ];
-        if final_lf {
-            expected.extend([("record-end", 18, 19), ("terminal-lf", 18, 19)]);
-        } else {
-            expected.push(("no-terminal-lf", 18, 18));
-        }
+    }
+    Ok(())
+}
+
+#[test]
+fn tsv_tables_and_inverse() -> Test {
+    use Profile::{Csv, Json, Jsonl, Tsv};
+    let limits = Limits::bounded();
+    let convert = |source, target, bytes: &[u8]| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let mode = regen_formats::conversion_mode(source, target).ok_or("missing conversion")?;
+        let adapter = rules::adapter(mode, source, target).ok_or("missing table")?;
         assert_eq!(
-            parts,
-            expected
-                .into_iter()
-                .map(|(k, a, b)| (k.to_owned(), a, b))
-                .collect::<Vec<_>>()
+            adapter.round_trip.map(|r| r.inverse),
+            regen_formats::conversion_mode(target, source)
         );
+        Ok(regen_formats::convert_plain(
+            mode,
+            source,
+            target,
+            bytes,
+            &regen_formats::Context::default(),
+            &limits,
+            &NeverCancel,
+            true,
+        )?)
+    };
+    let tabs = b"a,b\tc\n1,2\t3\n";
+    let commas = convert(Tsv, Csv, tabs)?;
+    assert_eq!(commas, b"\"a,b\",c\n\"1,2\",3\n");
+    assert_eq!(convert(Csv, Tsv, &commas)?, tabs);
+    let input = "\u{feff}id\tclé\r\n007\té,a\r\n";
+    let normalized = "id\tclé\n007\té,a\n";
+    let doc = Document::parse_as(Tsv, input.as_bytes(), &limits, &NeverCancel)?;
+    assert_eq!(
+        doc.serialize(true, &limits, &NeverCancel)?,
+        normalized.as_bytes()
+    );
+    for (profile, expected) in [
+        (Json, "[{\"id\":\"007\",\"clé\":\"é,a\"}]\n"),
+        (Jsonl, "{\"id\":\"007\",\"clé\":\"é,a\"}\n"),
+    ] {
+        let bytes = convert(Tsv, profile, input.as_bytes())?;
+        assert_eq!(bytes, expected.as_bytes());
+        assert_eq!(
+            doc.to_json(profile == Jsonl, true, &limits, &NeverCancel)?,
+            bytes
+        );
+        assert_eq!(convert(profile, Tsv, &bytes)?, normalized.as_bytes());
+    }
+    let mut spans = Vec::new();
+    regen_formats::source_index(
+        Tsv,
+        input.as_bytes(),
+        "input",
+        &limits,
+        &NeverCancel,
+        |node| {
+            if node.kind == "string" {
+                spans.push((node.start, node.end));
+            }
+            Ok(())
+        },
+    )?;
+    assert_eq!(spans, [(Some(12), Some(15)), (Some(16), Some(20))]);
+    let quoted = b"id\ttext\n007\t\"a\tb,\"\"c\"\"\r\nd\"\n";
+    let lines = convert(Tsv, Jsonl, quoted)?;
+    assert_eq!(
+        lines,
+        b"{\"id\":\"007\",\"text\":\"a\\tb,\\\"c\\\"\\r\\nd\"}\n"
+    );
+    assert_eq!(convert(Jsonl, Tsv, &lines)?, quoted);
+    assert_eq!(
+        convert(Csv, Tsv, b"id,text\n007,a\tb\n")?,
+        b"id\ttext\n007\t\"a\tb\"\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn tsv_refusals_use_original_byte_offsets_on_both_paths() -> Test {
+    for limits in [Limits::bounded(), plain()] {
+        for (input, code, offset) in [
+            ("é\t\n", "csv_empty_name", 3),
+            ("\u{feff}é\t\"é\"\n", "csv_duplicate_name", 6),
+            ("a,b\tc\né,x\n", "csv_width", 10),
+            ("a\tb\n1\t2\t3\n", "csv_width", 8),
+            ("a\tb\n\"x\",y\tz", "csv_after_quote", 7),
+            ("a\nx\0", "csv_nul", 3),
+            ("a\rb", "csv_line_end", 1),
+        ] {
+            let error = Document::parse_as(Profile::Tsv, input.as_bytes(), &limits, &NeverCancel)
+                .err()
+                .ok_or("accepted malformed TSV")?;
+            assert_eq!(
+                (error.code, error.offset),
+                (code, Some(offset)),
+                "{input:?}"
+            );
+        }
     }
     Ok(())
 }
@@ -1041,5 +1177,125 @@ fn retaining_a_json_lines_table_must_fit_the_budget() -> Test {
         (refusal.limit, refusal.allowed),
         ("memory_bytes", limits.memory_bytes)
     );
+    Ok(())
+}
+
+#[test]
+fn table_limits_count_decoded_bytes_and_columns_on_both_paths() -> Test {
+    for (profile, sep) in [(Profile::Csv, ","), (Profile::Tsv, "\t")] {
+        let header = (0..csv::MAX_FIELDS)
+            .map(|column| column.to_string())
+            .collect::<Vec<_>>()
+            .join(sep);
+        let full = format!("{header}\n{}\n", sep.repeat(csv::MAX_FIELDS - 1));
+        let extra = format!("{header}{sep}extra");
+        // The last decoded byte is one quote, written as two.
+        let prefix = format!("a\n\"{}", "x".repeat(csv::MAX_FIELD_BYTES - 1));
+        let at_limit = format!("{prefix}\"\"\"\n");
+        let too_long = format!("{prefix}\"\"x\"\n");
+        for limits in [Limits::bounded(), plain()] {
+            let parse = |s: &str| {
+                Document::parse_as(profile, s.as_bytes(), &limits, &NeverCancel).map(|_| ())
+            };
+            parse(&full)?;
+            parse(&at_limit)?;
+            for (input, name, bound, at) in [
+                (
+                    &extra,
+                    "fields_per_record",
+                    csv::MAX_FIELDS,
+                    header.len() + 1,
+                ),
+                (
+                    &too_long,
+                    "field_bytes",
+                    csv::MAX_FIELD_BYTES,
+                    prefix.len() + 2,
+                ),
+            ] {
+                let error = parse(input).err().ok_or("admitted excess field or byte")?;
+                let refusal = error.refusal.as_deref().ok_or("missing named bound")?;
+                assert_eq!(error.offset, Some(at as u64));
+                assert_eq!(refusal.budget, name);
+                assert_eq!(
+                    (refusal.ceiling, refusal.observed),
+                    (bound as u64, bound as u64 + 1)
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn tsv_chunk_boundaries_preserve_escaped_and_multibyte_fields() -> Test {
+    let source = "\u{feff}\"a\"\"b\"\tclé\r\n\"x\ty\r\nz\"\t東京\r\n\t";
+    let limits = Limits::bounded();
+    for size in 1..=source.len() {
+        let input = BufReader::with_capacity(size, source.as_bytes());
+        let mut reader = csv::Reader::for_profile(Profile::Tsv, input, &limits, &NeverCancel)?;
+        assert!(reader.header().iter().eq(["a\"b", "clé"]));
+        for expected in [["x\ty\r\nz", "東京"], ["", ""]] {
+            let fields = reader.next_record()?.ok_or("missing TSV record")?;
+            assert!(fields.iter().eq(expected), "chunk size {size}");
+        }
+        assert!(reader.next_record()?.is_none());
+        assert_eq!(reader.offset(), source.len() as u64);
+    }
+    Ok(())
+}
+
+#[test]
+fn tsv_json_writer_quotes_framing_bytes_and_refuses_nul() -> Test {
+    let convert = |bytes: &[u8]| {
+        regen_formats::convert_plain(
+            "json-to-tsv-checked",
+            Profile::Json,
+            Profile::Tsv,
+            bytes,
+            &regen_formats::Context::default(),
+            &Limits::bounded(),
+            &NeverCancel,
+            false,
+        )
+    };
+    assert_eq!(
+        convert(br#"[{"a\tb":"\r","c":"\n","d":"\t","e":""}]"#)?,
+        b"\"a\tb\"\tc\td\te\n\"\r\"\t\"\n\"\t\"\t\"\t\"\""
+    );
+    for (bytes, at) in [(br#"[{"\u0000":"x"}]"#, 2), (br#"[{"x":"\u0000"}]"#, 6)] {
+        let error = convert(bytes).err().ok_or("emitted NUL")?;
+        assert_eq!((error.code, error.offset), ("csv_nul", Some(at)));
+    }
+    Ok(())
+}
+
+#[test]
+fn tsv_value_equivalence_does_not_upgrade_byte_restoration() -> Test {
+    use regen_formats::measure::laws::{Trip, source_restored};
+    for (back, grade, state) in [
+        ("id\n007\n", "bytes", "pass"),
+        ("id\r\n\"007\"\r\n", "values", "pass"),
+        ("id\n008\n", "none", "fail"),
+        ("id\n", "none", "fail"),
+    ] {
+        let trip = Trip {
+            profile: Profile::Tsv,
+            name: "input",
+            source: b"id\n007\n",
+            back: back.as_bytes(),
+            original: None,
+        };
+        let (metric, observed) =
+            source_restored(&trip, "inverse", &[], &[], &Limits::bounded(), &NeverCancel)?;
+        assert_eq!(observed, grade);
+        assert_eq!(metric.state.as_deref(), Some(state));
+        let relation = if grade == "bytes" {
+            "bytes"
+        } else {
+            "tsv-values"
+        };
+        assert_eq!(metric.relation.as_deref(), Some(relation));
+    }
     Ok(())
 }

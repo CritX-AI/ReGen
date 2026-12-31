@@ -196,7 +196,7 @@ fn nested_array_storage_never_exceeds_the_selected_budget() {
     fn array_storage(node: &Node<'_>) -> usize {
         match &node.kind {
             Kind::Array(values) => {
-                values.capacity() * std::mem::size_of::<Node<'_>>()
+                values.capacity() * size_of::<Node<'_>>()
                     + values.iter().map(array_storage).sum::<usize>()
             }
             _ => 0,
@@ -204,7 +204,7 @@ fn nested_array_storage_never_exceeds_the_selected_budget() {
     }
     let input = b"[[[null]]]";
     let mut limits = Limits::bounded();
-    limits.memory_bytes = (input.len() + 8 * std::mem::size_of::<Node<'_>>()) as u64;
+    limits.memory_bytes = (input.len() + 8 * size_of::<Node<'_>>()) as u64;
     match Document::parse(input, &limits) {
         Ok(document) => {
             let retained_lower_bound = input.len() + array_storage(document.root());
@@ -234,11 +234,11 @@ fn borrowed_scalars_and_decoding_capacity_are_accounted_before_exposure() {
         Kind::Number("123456789012345678901234567890e999999")
     ));
     let retained = input.len()
-        + std::mem::size_of::<regen_formats::json::Node<'_>>()
+        + size_of::<regen_formats::json::Node<'_>>()
         + 64
         + match &document.root().kind {
             Kind::Array(values) => {
-                values.capacity() * std::mem::size_of::<regen_formats::json::Node<'_>>()
+                values.capacity() * size_of::<regen_formats::json::Node<'_>>()
                     + values
                         .iter()
                         .map(|n| match &n.kind {

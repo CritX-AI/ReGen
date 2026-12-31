@@ -801,6 +801,58 @@ mod tests {
     }
 
     #[test]
+    fn copied_links_require_connected_ids_and_html_anchors() -> Result<()> {
+        let fixture = fixture(site(ASSETS, "", ""), false)?;
+        for (markup, present) in [
+            ("<svg><a name='star'></a></svg>", false),
+            ("<template><p id='star'></p></template>", false),
+            ("<svg><g id='st&#97;r'></g></svg>", true),
+            ("<a name='star'></a>", true),
+        ] {
+            let bytes = markup.as_bytes();
+            let copies = Copies {
+                assets: vec![
+                    copied("style.css", "assets/style.css", "text/css", CSS),
+                    copied("icons.svg", "assets/icons.svg", "image/svg+xml", bytes),
+                ],
+                files: Vec::new(),
+                images: BTreeMap::new(),
+                asset_root: "assets/".into(),
+                whitespace_guard: None,
+                markup: &|_, _| Ok(bytes.to_vec()),
+            };
+            let outcome = render(&fixture, Some(&copies));
+            if present {
+                outcome?;
+            } else {
+                let err = outcome
+                    .err()
+                    .ok_or_else(|| Error::missing("accepted inert anchor"))?;
+                assert!(err.message.contains("assets/icons.svg#star"), "{err:?}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn copied_markup_refusal_uses_the_site_share_not_the_whole_heap() -> Result<()> {
+        let bytes = vec![b' '; 5 << 20];
+        let site = SiteCapacity::SITE.limits();
+        let err = crate::html::match_fragments(
+            &bytes,
+            "book",
+            &site,
+            &regen_core::NeverCancel,
+            &mut BTreeSet::from(["goal".into()]),
+        )
+        .err()
+        .ok_or_else(|| Error::missing("admitted above the fragment budget"))?;
+        assert!(err.message.contains("--capacity large"), "{}", err.message);
+        assert!(!err.message.contains("--capacity bounded"));
+        Ok(())
+    }
+
+    #[test]
     fn copied_markup_above_the_parse_bound_fails_its_link_with_a_remedy() -> Result<()> {
         let fixture = fixture(site(ASSETS, "", ""), false)?;
         let read = std::cell::Cell::new(false);

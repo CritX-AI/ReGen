@@ -197,6 +197,8 @@ pub fn record_if_requested<T>(
 #[derive(Clone, Copy, Debug)]
 pub struct Summary(());
 
+mod accounting;
+pub use accounting::{measured_scope, restoration_grade};
 mod summary;
 
 /// Explicit request for `regen-evidence.zip`.
@@ -571,25 +573,19 @@ impl Counts {
     }
 }
 
+fn count_limit() -> Error {
+    Error::limit("summary count exceeds 9007199254740991; split the run")
+}
 fn total(a: u64, b: u64) -> Result<u64> {
     a.checked_add(b)
         .filter(|n| *n <= MAX_COUNT)
-        .ok_or_else(|| Error::limit("summary count exceeds 9007199254740991; split the run"))
+        .ok_or_else(count_limit)
 }
 fn universe(o: Option<Outcomes>) -> Result<serde_json::Value> {
     let Some(o) = o else {
         return Ok("not_measured".into());
     };
-    let denominator = [
-        o.consumed,
-        o.excluded,
-        o.failed,
-        o.mapped,
-        o.passthrough,
-        o.unknown,
-    ]
-    .into_iter()
-    .try_fold(0, total)?;
+    let denominator = o.denominator().ok_or_else(count_limit)?;
     Ok(
         serde_json::json!({"consumed":o.consumed,"denominator":denominator,"excluded":o.excluded,"failed":o.failed,"mapped":o.mapped,"passthrough":o.passthrough,"unknown":o.unknown}),
     )

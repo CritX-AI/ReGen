@@ -127,6 +127,116 @@ fn fragment(value: &str, scripting: bool) -> Fragment {
     }
 }
 
+fn child<'a>(node: &'a DomNode, tag: &str) -> &'a DomNode {
+    node.children
+        .iter()
+        .find(|child| matches!(&child.value, NodeValue::Element { local, .. } if local == tag))
+        .unwrap_or_else(|| panic!("missing {tag} in {:?}", node.value))
+}
+
+#[test]
+fn select_fragment_ignores_body_input_but_keeps_tokens_and_other_namespaces() {
+    let source = concat!(
+        "<pre><INPUT id='ignored'>\nA</pre>",
+        "<svg><input id='foreign'/></svg>",
+        "<table><input type=hidden id='hidden'></table>",
+        "<input id='ignored-again'><option>ok"
+    );
+    let limits = Limits::bounded();
+    for scripting in [false, true] {
+        let policy = ParsePolicy {
+            fragment: Some(fragment("select", scripting)),
+            scripting,
+            ..ParsePolicy::document_recovery()
+        };
+        let bytes = source.as_bytes();
+        let parsed = html::parse(bytes, "selection", &policy, &limits, &NeverCancel).unwrap();
+        assert_eq!(parsed.serialize(), bytes);
+        let tokens: Vec<_> = parsed
+            .tokens
+            .iter()
+            .filter(|token| token.name.as_deref() == Some("input"))
+            .map(|token| source.get(token.span.start..token.span.end).unwrap())
+            .collect();
+        assert_eq!(
+            tokens,
+            [
+                "<INPUT id='ignored'>",
+                "<input id='foreign'/>",
+                "<input type=hidden id='hidden'>",
+                "<input id='ignored-again'>"
+            ]
+        );
+        let mut tree = String::new();
+        for element in &child(parsed.tree(), "html").children {
+            tree_lines(element, 0, &mut tree);
+        }
+        assert_eq!(
+            tree,
+            concat!(
+                "| <pre>\n|   \"\nA\"\n",
+                "| <svg svg>\n|   <svg input>\n|     id=\"foreign\"\n",
+                "| <table>\n|   <input>\n|     id=\"hidden\"\n|     type=\"hidden\"\n",
+                "| <option>\n|   \"ok\"\n"
+            )
+        );
+        let ids =
+            html::fragment_identifiers(bytes, "selection", &policy, &limits, &NeverCancel).unwrap();
+        assert_eq!(ids.identifiers, ["foreign", "hidden"]);
+        let ignored =
+            html::validate(b"<input>", "selection", &policy, &limits, &NeverCancel).unwrap();
+        assert!(ignored.recovered_input);
+        assert_eq!(ignored.diagnostics.len(), 1);
+    }
+}
+
+#[test]
+fn implicit_option_closure_clones_only_the_selected_children_without_source_spans() {
+    let limits = Limits::bounded();
+    let policy = ParsePolicy {
+        fragment: Some(fragment("body", false)),
+        ..ParsePolicy::document_recovery()
+    };
+    let start = concat!(
+        "<select><button><selectedcontent><i id='old'></i></selectedcontent></button>",
+        "<option>first<option selected><span id='choice'>second<embed></span>"
+    );
+    for end in [
+        "",
+        "</select>",
+        "<option>last</select>",
+        "</option></select>",
+    ] {
+        let source = format!("{start}{end}");
+        let bytes = source.as_bytes();
+        let parsed = html::parse(bytes, "selection", &policy, &limits, &NeverCancel).unwrap();
+        assert_eq!(parsed.serialize(), bytes);
+        let select = child(child(parsed.tree(), "html"), "select");
+        let target = child(child(select, "button"), "selectedcontent");
+        let mut tree = String::new();
+        tree_lines(target, 0, &mut tree);
+        assert_eq!(
+            tree, "| <selectedcontent>\n|   <span>\n|     id=\"choice\"\n|     \"second\"\n",
+            "{end}"
+        );
+        let cloned = child(target, "span");
+        assert_eq!(cloned.origin, "generated_selectedcontent_clone");
+        assert!(cloned.source.is_none());
+        let original = select
+            .children
+            .iter()
+            .flat_map(|node| &node.children)
+            .find(|node| matches!(&node.value, NodeValue::Element { local, .. } if local == "span"))
+            .unwrap();
+        let span = original.source.as_ref().unwrap();
+        assert_eq!(source.get(span.start..span.end), Some("<span id='choice'>"));
+        assert!(child(original, "embed").source.is_some());
+        let ids =
+            html::fragment_identifiers(bytes, "selection", &policy, &limits, &NeverCancel).unwrap();
+        assert_eq!(ids.identifiers, ["choice"]);
+    }
+}
+
 fn root() -> PathBuf {
     std::env::var_os("REGEN_UPSTREAM_DIR").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.regen-upstream"),
@@ -202,7 +312,11 @@ fn html5lib_tree_construction_corpus_through_first_party_api() {
         manifest.revision,
         "9329e64694e7835d0dcff9811e22856ef6ad16f9"
     );
-    assert!(known.iter().all(|item| !item.reason.is_empty()));
+    assert!(known.iter().all(|item| {
+        item.mode == "script-on"
+            && item.file.starts_with("tree-construction/scripted/")
+            && !item.reason.is_empty()
+    }));
     let known_ids: BTreeSet<_> = known
         .iter()
         .map(|item| (item.file.as_str(), item.case, item.mode.as_str()))
@@ -260,6 +374,10 @@ fn html5lib_tree_construction_corpus_through_first_party_api() {
     assert_eq!(cases, manifest.case_count);
     assert_eq!(runs, manifest.run_count);
     assert_eq!(observed, known_ids);
+    assert_eq!(
+        (cases, runs, runs - observed.len(), observed.len()),
+        (1796, 3553, 3549, 4)
+    );
     eprintln!(
         "html5lib tree construction: {cases} cases, {runs} mode runs, {} passed, {} known divergences",
         runs - observed.len(),

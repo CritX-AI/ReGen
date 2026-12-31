@@ -367,6 +367,14 @@ pub struct SideInput<'a> {
     pub media_type: &'a str,
     pub bytes: &'a [u8],
 }
+impl std::fmt::Debug for SideInput<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SideInput")
+            .field("media_type", &self.media_type)
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
+}
 /// The rendered report with the identity its layer has.
 #[derive(Clone, Copy)]
 pub struct Report<'a> {
@@ -377,6 +385,14 @@ pub struct Report<'a> {
     pub lane: u64,
     pub media_type: &'a str,
     pub bytes: &'a [u8],
+}
+impl std::fmt::Debug for Report<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Report")
+            .field("media_type", &self.media_type)
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
 }
 /// One executed render and the identities its record and trace step use.
 pub struct RenderInput<'a> {
@@ -396,6 +412,15 @@ pub struct RenderInput<'a> {
     /// The retained observation record: the serialized render result.
     pub observations: Retained<'a>,
 }
+impl std::fmt::Debug for RenderInput<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenderInput")
+            .field("html", &self.html)
+            .field("templates", &self.templates.len())
+            .field("side_inputs", &self.side_inputs.len())
+            .finish_non_exhaustive()
+    }
+}
 pub struct RenderMeasured {
     pub coverage: Coverage,
     /// The coverage record as retained: compact JSON.
@@ -405,6 +430,14 @@ pub struct RenderMeasured {
     pub templates: Vec<trace::Layer>,
     /// The renderer as an adapter of a set: its node rules and how this render exercised them.
     pub adapter: AdapterEntry,
+}
+impl std::fmt::Debug for RenderMeasured {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenderMeasured")
+            .field("coverage_bytes", &self.coverage_bytes.len())
+            .field("templates", &self.templates.len())
+            .finish_non_exhaustive()
+    }
 }
 fn clip(text: &str, maximum: usize) -> String {
     if text.chars().count() <= maximum {

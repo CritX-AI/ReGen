@@ -176,7 +176,7 @@ fn staging_without_detail_keeps_the_rejection_status() {
     }
 }
 
-fn output_path(root: &Path, relative: &str, fresh: bool) -> Result<PathBuf> {
+pub(super) fn output_path(root: &Path, relative: &str, fresh: bool) -> Result<PathBuf> {
     build::host::validate_destinations(&[("output".into(), relative.into())])?;
     let mut path = root.to_owned();
     let mut parts = relative.split('/').peekable();
@@ -186,7 +186,7 @@ fn output_path(root: &Path, relative: &str, fresh: bool) -> Result<PathBuf> {
             Ok(_) if fresh && parts.peek().is_none() => {
                 return Err(Error::invalid(
                     "project_exists",
-                    "init requires a new directory; existing content is never replaced",
+                    "choose a new output directory; existing content is never replaced",
                 ));
             }
             Ok(metadata) if metadata.file_type().is_dir() => {}
@@ -252,46 +252,8 @@ fn init(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
                 "text/css",
                 include_bytes!("../starters/shared/theme.css"),
             ),
-            (
-                "fonts.css",
-                "text/css",
-                include_bytes!("../starters/shared/fonts.css"),
-            ),
-            (
-                "font-notices.txt",
-                "text/plain",
-                include_bytes!("../starters/shared/font-notices.txt"),
-            ),
-            (
-                "artwork-notice.txt",
-                "text/plain",
-                include_bytes!("../starters/shared/artwork-notice.txt"),
-            ),
-            (
-                "LICENSE",
-                "text/plain",
-                include_bytes!("../starters/shared/LICENSE"),
-            ),
-            (
-                "presentation.js",
-                "application/javascript",
-                include_bytes!("../starters/shared/presentation.js"),
-            ),
-            (
-                "brand/logo.svg",
-                "image/svg+xml",
-                include_bytes!("../starters/shared/brand/regen-v3-logo.svg"),
-            ),
-            (
-                "brand/motion.svg",
-                "image/svg+xml",
-                include_bytes!("../starters/shared/brand/regen-v3-rendezvous.svg"),
-            ),
-            (
-                "brand/mono.svg",
-                "image/svg+xml",
-                include_bytes!("../starters/shared/brand/regen-v3-mono.svg"),
-            ),
+            ("LICENSE", "text/plain", include_bytes!("../LICENSE")),
+            ("NOTICE", "text/plain", include_bytes!("../NOTICE")),
         ],
         "report" => &[
             (
@@ -313,21 +275,6 @@ fn init(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
                 "report.css.html",
                 "text/x-tera",
                 include_bytes!("../starters/shared/theme.css"),
-            ),
-            (
-                "fonts.css.html",
-                "text/x-tera",
-                include_bytes!("../starters/shared/fonts.css"),
-            ),
-            (
-                "presentation.js.html",
-                "text/x-tera",
-                include_bytes!("../starters/shared/presentation.js"),
-            ),
-            (
-                "brand.html",
-                "text/x-tera",
-                include_bytes!("../starters/shared/brand.html"),
             ),
             (
                 "licenses.html",

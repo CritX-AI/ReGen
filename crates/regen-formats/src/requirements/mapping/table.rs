@@ -49,7 +49,12 @@ impl Table {
         }
         Ok(())
     }
-    pub(super) fn field(&mut self, r: &Reader, name: &str, node: &Node<'_>) -> Result<String> {
+    pub(super) fn field<'n>(
+        &mut self,
+        r: &Reader,
+        name: &str,
+        node: &'n Node<'_>,
+    ) -> Result<&'n str> {
         if name.is_empty()
             || name.chars().count() > 64
             || name
@@ -70,8 +75,9 @@ impl Table {
             None => false,
             _ => return r.bad(node, "trim_edges is true or false"),
         };
-        let header = r.string(column, "column")?;
-        self.fields.insert(header.clone(), (name.to_owned(), trim));
+        let header = r.text(column, "column")?;
+        self.fields
+            .insert(header.to_owned(), (name.to_owned(), trim));
         Ok(header)
     }
     pub(super) fn validate(

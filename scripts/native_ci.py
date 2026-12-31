@@ -286,7 +286,7 @@ class Evidence:
             raise RuntimeError(f"native check {name} failed ({code}); retained bounded log")
 
 
-PREVIEW_FEATURES = "regen-cli/reqif,regen-cli/rst,regen-cli/sysml,regen-cli/sysml-json,regen-cli/csv,regen-cli/frontmatter,regen-cli/html-convert,regen-cli/xml,regen-cli/xhtml,regen-cli/sql"
+PREVIEW_FEATURES = "regen-cli/reqif,regen-cli/rst,regen-cli/sysml,regen-cli/sysml-json,regen-cli/csv,regen-cli/tsv,regen-cli/frontmatter,regen-cli/html-convert,regen-cli/xml,regen-cli/xhtml,regen-cli/sql"
 FORMAT_TESTS = ROOT / "crates/regen-formats/tests"
 # Always-run pin tests; every other upstream_*.rs target holds ignored suites over a materialization.
 PIN_TESTS = {"upstream", "upstream_pins", "upstream_requirements_pins"}
@@ -336,19 +336,25 @@ def conformance_checks(target, output):
     """Pinned upstream suites against an existing materialization; this operation never downloads."""
     native_target(target)
     evidence = Evidence(output, target, "upstream-conformance")
+    strict_equality = "yaml_held_upstream_oracles_strict_upstream_equality"
     evidence.value["qualification_boundary"] = {
         "scope": "JSONTestSuite, yaml-test-suite, toml-test, csv-spectrum, the W3C XML Conformance Test Suite, CommonMark 0.31.2 and the html5lib tree-construction corpus, as pinned in tests/upstream/sources.json; "
                  "the requirements suites, including the Systems Modeling API schemas, pinned in tests/upstream-requirements/sources.json, one test target a suite.",
         "material": "not in the repository; scripts/materialize_upstream.py --offline re-verifies every pinned file before the suites run",
         "network": "not_used; a missing or changed materialization fails this operation instead of skipping a suite",
-        "held_oracles": "The two physical EOF results must match their pinned JSON and differ from the original upstream oracles.",
+        "held_oracles": {
+            "ids": ["yaml-test-suite/JEF9/02", "yaml-test-suite/L24T/01"],
+            "required": "yaml_held_upstream_oracles_known_differences",
+            "skipped": strict_equality,
+            "reason": "Both physical EOF results must match their pinned JSON and differ from the original upstream oracles.",
+        },
     }
     environment = qualification_environment()
     cargo = ["cargo", f"+{TOOLCHAIN}", "test", "--offline", "--locked", "--target", target]
     evidence.run("materialization", [sys.executable, ROOT / "scripts/materialize_upstream.py", "--offline"], environment, timeout=300)
     evidence.run("optional-formats", [*cargo, "-p", "regen-formats", "-p", "regen-render", "-p", "regen-cli", "--features", PREVIEW_FEATURES, "--all-targets"], environment)
     evidence.run("formats-suites", [*cargo, "-p", "regen-formats", "--all-features", "--test", "upstream", "--test", "upstream_xml", "--",
-                                    "--ignored", "--nocapture", "--test-threads=1"], environment)
+                                    "--ignored", "--skip", strict_equality, "--nocapture", "--test-threads=1"], environment)
     # One test target a suite of the requirements formats, as the format packages add them.
     suites = requirement_suites()
     evidence.value["requirements_suites"] = suites or "none_present"

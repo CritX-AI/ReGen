@@ -101,14 +101,18 @@ pub fn number(value: Option<&Value>, params: &[Value]) -> Result<bool> {
     }
 }
 
+fn integer(value: &Value) -> Option<i128> {
+    value
+        .as_i64()
+        .map(i128::from)
+        .or_else(|| value.as_u64().map(i128::from))
+}
+
 /// Returns true if `value` is an odd number. Otherwise, returns false.
 pub fn odd(value: Option<&Value>, params: &[Value]) -> Result<bool> {
     number_args_allowed("odd", 0, params.len())?;
     value_defined("odd", value)?;
-    if let Some(i) = value.and_then(Value::as_i64) {
-        return Ok(i & 1 != 0);
-    }
-    if let Some(i) = value.and_then(Value::as_u64) {
+    if let Some(i) = value.and_then(integer) {
         return Ok(i & 1 != 0);
     }
 
@@ -134,17 +138,25 @@ pub fn divisible_by(value: Option<&Value>, params: &[Value]) -> Result<bool> {
     number_args_allowed("divisibleby", 1, params.len())?;
     value_defined("divisibleby", value)?;
 
-    match value.and_then(|v| v.to_number().ok()) {
-        Some(val) => match params.first().and_then(|v| v.to_number().ok()) {
-            Some(p) => Ok(val % p == 0.0),
-            None => Err(Error::msg(
-                "Tester `divisibleby` was called with a parameter that isn't a number",
-            )),
-        },
-        None => Err(Error::msg(
-            "Tester `divisibleby` was called on a variable that isn't a number",
-        )),
+    // Upstream test_divisible_by defines a zero factor as false, including for floats.
+    if let (Some(val), Some(factor)) = (value.and_then(integer), params.first().and_then(integer)) {
+        return Ok(factor != 0 && val % factor == 0);
     }
+
+    let val = value.and_then(Value::as_f64).ok_or_else(|| {
+        Error::msg("Tester `divisibleby` was called on a variable that isn't a number")
+    })?;
+    let factor = params.first().and_then(Value::as_f64).ok_or_else(|| {
+        Error::msg("Tester `divisibleby` was called with a parameter that isn't a number")
+    })?;
+    if factor == 0.0 {
+        return Ok(false);
+    }
+    let remainder = val % factor;
+    if !remainder.is_finite() {
+        return Err(Error::msg("Nonfinite remainder"));
+    }
+    Ok(remainder == 0.0)
 }
 
 /// Returns true if `value` can be iterated over in Tera (ie is an array/tuple or an object).

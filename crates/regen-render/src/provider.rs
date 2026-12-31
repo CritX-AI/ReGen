@@ -39,6 +39,7 @@ impl Profile {
         }
     }
 }
+#[derive(Debug)]
 pub struct RenderProvider<'a> {
     descriptor: &'a AdapterDescriptor<'a>,
     profile: Profile,

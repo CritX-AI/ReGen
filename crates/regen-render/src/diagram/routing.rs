@@ -220,7 +220,7 @@ fn clearance(s: Segment, previous: &[Segment]) -> Option<u64> {
     }
     Some(penalty)
 }
-pub(super) fn sides(a: Placed, b: Placed, same: bool) -> (Side, Side) {
+pub(super) fn sides(a: Placed<'_>, b: Placed<'_>, same: bool) -> (Side, Side) {
     if same {
         return (Side::Right, Side::Top);
     }
@@ -238,7 +238,7 @@ pub(super) fn sides(a: Placed, b: Placed, same: bool) -> (Side, Side) {
         (Side::Top, Side::Bottom)
     }
 }
-fn port(p: Placed, side: Side, offset: f64) -> Point {
+fn port(p: Placed<'_>, side: Side, offset: f64) -> Point {
     let b = p.bounds;
     let mut result = match side {
         Side::Left => Point {
@@ -273,7 +273,7 @@ fn port(p: Placed, side: Side, offset: f64) -> Point {
 }
 /// The point where a lead starts: the port itself, or for a GSN outline
 /// inside its box the matching point on the box edge.
-fn edge(p: &Placed, point: Point, side: Side) -> Point {
+fn edge(p: &Placed<'_>, point: Point, side: Side) -> Point {
     if !matches!(p.shape, Shape::Case(_)) {
         return point;
     }
@@ -296,7 +296,7 @@ fn edge(p: &Placed, point: Point, side: Side) -> Point {
         },
     }
 }
-fn lead(p: Placed, point: Point, side: Side, length: f64) -> Point {
+fn lead(p: Placed<'_>, point: Point, side: Side, length: f64) -> Point {
     match side {
         Side::Left => Point {
             x: p.bounds.x - length,
@@ -342,6 +342,33 @@ fn borders(frame: Rect) -> [Segment; 4] {
         Segment { a, b: d },
     ]
 }
+/// A blocked crossing from outside a group ends before its first entry.
+/// Trim the corners before the solver places labels or reserves any tracks.
+fn stop_before_frame(points: &mut Vec<Point>, frame: Rect) {
+    let frame = expanded(frame, 4.);
+    for (index, &[a, b]) in points.array_windows().enumerate() {
+        let leg = Segment { a, b };
+        if !crosses_box(leg, frame) {
+            continue;
+        }
+        let distance = |p: Point| Segment { a: leg.a, b: p }.length();
+        let Some(hit) = borders(frame)
+            .into_iter()
+            .filter_map(|side| intersection(leg, side))
+            .min_by(|&u, &v| distance(u).total_cmp(&distance(v)))
+        else {
+            continue;
+        };
+        let reach = distance(hit);
+        // A turn directly at the boundary can be removed entirely.
+        points.truncate(index + 1);
+        if reach > 8. || index == 0 {
+            points.push(along(hit, leg.a, 8_f64.min(reach / 2.)));
+        }
+        break;
+    }
+}
+
 /// Whether a box can be crossed by any segment of a ray from `a` along its
 /// row or column: the part of `crosses_box` that does not depend on the reach.
 fn spans_ray(a: Point, row: bool, b: Rect) -> bool {
@@ -555,15 +582,15 @@ fn axes(values: &mut Vec<f64>, maximum: f64) {
     values.sort_by(f64::total_cmp);
     values.dedup_by(|a, b| (*a - *b).abs() < 0.01);
 }
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "one route search; the arguments are its independent inputs"
+    reason = "J-INTERFACE: one route search; the arguments are its independent inputs"
 )]
 fn route(
-    out: &Canvas,
+    out: &Canvas<'_>,
     start: Point,
     end: Point,
-    scene: &Scene,
+    scene: &Scene<'_>,
     previous: &[Segment],
     reserved: &[(usize, Segment)],
     owner: usize,
@@ -929,12 +956,12 @@ fn along(a: Point, b: Point, length: f64) -> Point {
         y: a.y + (b.y - a.y) * length / distance,
     }
 }
-fn coordinate(out: &mut Canvas, p: Point) -> Result<()> {
+fn coordinate(out: &mut Canvas<'_>, p: Point) -> Result<()> {
     out.number(p.x)?;
     out.raw(" ")?;
     out.number(p.y)
 }
-fn line(out: &mut Canvas, from: Point, to: Point, previous: &[Segment]) -> Result<()> {
+fn line(out: &mut Canvas<'_>, from: Point, to: Point, previous: &[Segment]) -> Result<()> {
     let segment = Segment { a: from, b: to };
     let mut crossings: Vec<_> = previous
         .iter()
@@ -1006,7 +1033,7 @@ fn hops_clear(points: &[Point], previous: &[Segment]) -> bool {
     }
     clear(current, points[points.len() - 1])
 }
-fn path(out: &mut Canvas, points: &[Point], previous: &[Segment]) -> Result<()> {
+fn path(out: &mut Canvas<'_>, points: &[Point], previous: &[Segment]) -> Result<()> {
     out.raw("M")?;
     coordinate(out, points[0])?;
     let mut current = points[0];
@@ -1044,17 +1071,16 @@ struct Label {
     bounds: Rect,
 }
 fn label(
-    out: &Canvas,
+    out: &Canvas<'_>,
     value: &str,
     segments: &[Segment],
-    scene: &Scene,
+    scene: &Scene<'_>,
     paths: &[Segment],
     bridges: &[Point],
     used: &[Label],
 ) -> Result<Label> {
     let (nodes, width, height) = (scene.placements, scene.width, scene.height);
-    let value = value.to_uppercase();
-    let single = ((text::width(&value, 8.0) + 16.0).ceil(), 20.0);
+    let single = ((text::width(value, 8.0) + 16.0).ceil(), 20.0);
     // Beside an upright leg a label of several words stands on two lines: it
     // then takes little more room than its longest word.
     let stacked: Option<(String, f64)> = if scene.style.guided {
@@ -1073,7 +1099,7 @@ fn label(
     let form = |s: Segment| -> (String, f64, f64) {
         match &stacked {
             Some((text, wide)) if !s.horizontal() => (text.clone(), *wide, 36.0),
-            _ => (value.clone(), single.0, single.1),
+            _ => (value.to_owned(), single.0, single.1),
         }
     };
     let mut ranked = segments.to_vec();
@@ -1292,10 +1318,10 @@ fn label(
     )))
 }
 fn cycle_route(
-    out: &Canvas,
+    out: &Canvas<'_>,
     start: Point,
     end: Point,
-    scene: &Scene,
+    scene: &Scene<'_>,
     previous: &[Segment],
     reserved: &[(usize, Segment)],
     owner: usize,
@@ -1396,10 +1422,10 @@ fn cycle_route(
 /// Established entry point: route and draw in one pass with the family's
 /// long-standing weights and no frames.
 pub(super) fn draw(
-    out: &mut Canvas,
-    placements: &[Placed],
-    routes: &[Route],
-    metadata: &[DeltaPath],
+    out: &mut Canvas<'_>,
+    placements: &[Placed<'_>],
+    routes: &[Route<'_>],
+    metadata: &[DeltaPath<'_>],
     width: f64,
     height: f64,
 ) -> Result<()> {
@@ -1417,9 +1443,9 @@ pub(super) fn draw(
 }
 /// Ports, routes and label positions for one scene. Nothing is written.
 pub(super) fn solve(
-    out: &Canvas,
-    scene: &Scene,
-    routes: &[Route],
+    out: &Canvas<'_>,
+    scene: &Scene<'_>,
+    routes: &[Route<'_>],
 ) -> std::result::Result<Solution, Fault> {
     let (placements, style) = (scene.placements, scene.style);
     if routes.is_empty() {
@@ -1634,8 +1660,18 @@ pub(super) fn solve(
             obstacles: &obstacles,
             ..*scene
         };
-        let start_lead = lead(a, start, from, reach[index].0);
-        let end_lead = lead(b, end, to, reach[index].1);
+        let &(start_reach, end_reach) = reach
+            .get(index)
+            .ok_or_else(|| invalid("missing route reach"))?;
+        let start_lead = lead(a, start, from, start_reach);
+        let end_lead = lead(b, end, to, end_reach);
+        // Keep the stop outside the target. Shorten before solving labels and
+        // recording geometry so all outputs agree on the end of the line.
+        let end = if matches!(r.end_marker, Marker::Blocked) {
+            lead(b, end, to, if end_reach >= 16.0 { 8.0 } else { 4.0 })
+        } else {
+            end
+        };
         let leads = [
             Segment {
                 a: start,
@@ -1652,7 +1688,15 @@ pub(super) fn solve(
             points.push(start);
             points.extend(interior);
             points.push(end);
-            let points = simplify(points);
+            let mut points = simplify(points);
+            if matches!(r.end_marker, Marker::Blocked)
+                && let Some(wall) = scene
+                    .walls
+                    .iter()
+                    .find(|frame| frame.intersects(b.bounds) && !frame.intersects(a.bounds))
+            {
+                stop_before_frame(&mut points, *wall);
+            }
             let segments: Vec<_> = points
                 .windows(2)
                 .map(|p| Segment { a: p[0], b: p[1] })
@@ -1819,7 +1863,7 @@ pub(super) fn solve(
                         .copied()
                         .max_by(|a, b| a.length().total_cmp(&b.length()))
                         .unwrap_or(segments[0]);
-                    let text = value.to_uppercase();
+                    let text = value.to_owned();
                     let width = (text::width(&text, 8.0) + 16.0).ceil();
                     let middle = along(longest.a, longest.b, longest.length() / 2.0);
                     let x =
@@ -1975,9 +2019,9 @@ pub(super) fn shared_claim_point(routes: &[&[Point]]) -> Point {
     }
 }
 pub(super) fn emit(
-    out: &mut Canvas,
-    routes: &[Route],
-    metadata: &[DeltaPath],
+    out: &mut Canvas<'_>,
+    routes: &[Route<'_>],
+    metadata: &[DeltaPath<'_>],
     solution: &Solution,
 ) -> Result<()> {
     let mut previous: Vec<Segment> = Vec::new();
@@ -1998,7 +2042,13 @@ pub(super) fn emit(
         out.checkpoint()?;
         let (r, points) = (&routes[index], &solution.routed[index].points);
         out.edge_open(r.id)?;
-        out.raw("<path class=\"rgd-connector ")?;
+        // The fitted graph key recognizes ordinary dashed connectors as
+        // cycles or optional paths. A stop has its own symbol and text key.
+        out.raw(if matches!(r.end_marker, Marker::Blocked) {
+            "<path class=\"rgd-stop "
+        } else {
+            "<path class=\"rgd-connector "
+        })?;
         out.raw(r.tone.class())?;
         out.raw("\" data-edge=\"")?;
         out.escaped(r.id)?;

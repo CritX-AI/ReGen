@@ -12,6 +12,43 @@ pub fn sync_file(path: &Path) -> io::Result<()> {
     file.sync_all()
 }
 
+/// Fill `buf` with 32 bytes from the operating system's cryptographic RNG.
+///
+/// # Errors
+/// Returns an I/O error if the operating system cannot supply 32 random bytes.
+pub fn os_entropy(buf: &mut [u8; 32]) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        use std::{ffi::c_void, ptr::null_mut};
+        #[link(name = "bcrypt")]
+        #[expect(unsafe_code, reason = "J-PLATFORM: declare the Windows system RNG")]
+        // SAFETY: the signature matches the Windows system ABI and takes a counted byte buffer.
+        unsafe extern "system" {
+            fn BCryptGenRandom(
+                algorithm: *mut c_void,
+                buffer: *mut u8,
+                length: u32,
+                flags: u32,
+            ) -> i32;
+        }
+        #[expect(
+            unsafe_code,
+            reason = "J-PLATFORM: fill a 32-byte stack buffer from BCryptGenRandom"
+        )]
+        // SAFETY: flags = 2 (BCRYPT_USE_SYSTEM_PREFERRED_RNG) accepts a null algorithm handle and buf holds 32 writable bytes.
+        let status = unsafe { BCryptGenRandom(null_mut(), buf.as_mut_ptr(), 32, 2) };
+        if status < 0 {
+            return Err(io::Error::other("BCryptGenRandom failed"));
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        use std::io::Read;
+        File::open("/dev/urandom")?.read_exact(buf)
+    }
+}
+
 /// Request an OS flush of an existing directory's namespace changes.
 ///
 /// On Windows this requires NTFS: other filesystems can acknowledge the

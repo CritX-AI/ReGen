@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
 #![cfg_attr(not(windows), forbid(unsafe_code))]
+#![cfg_attr(
+    test,
+    expect(
+        dead_code_pub_in_binary,
+        reason = "J-TEST: the unit test binary has no downstream callers of the library's public API"
+    )
+)]
 //! Bind an artifact to its exact bytes and pass its identity between a reader, a provider and an output sink.
 //!
 //! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
@@ -246,6 +253,11 @@ pub fn sha256(bytes: &[u8]) -> String {
     hex_digest(Sha256::digest(bytes).as_ref())
 }
 pub struct StreamHasher(Sha256);
+impl fmt::Debug for StreamHasher {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("StreamHasher").finish_non_exhaustive()
+    }
+}
 impl Default for StreamHasher {
     fn default() -> Self {
         Self::new()
@@ -950,6 +962,7 @@ impl Limits {
 pub trait Cancellation {
     fn is_cancelled(&self) -> bool;
 }
+#[derive(Debug)]
 pub struct NeverCancel;
 impl Cancellation for NeverCancel {
     fn is_cancelled(&self) -> bool {
@@ -998,6 +1011,13 @@ pub struct InvocationContext<'a> {
     pub reader: &'a dyn ArtifactReader,
     pub cancellation: &'a dyn Cancellation,
 }
+impl fmt::Debug for InvocationContext<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("InvocationContext")
+            .field("operation", &self.invocation.operation.operation)
+            .finish_non_exhaustive()
+    }
+}
 pub trait OperationProvider {
     fn descriptor(&self) -> &AdapterDescriptor<'_>;
     fn invoke(&self, context: &InvocationContext<'_>, sink: &mut dyn OutputSink) -> Disposition;
@@ -1006,6 +1026,13 @@ pub trait OperationProvider {
 #[derive(Default)]
 pub struct BorrowedReader<'a> {
     entries: BTreeMap<&'a str, (&'a ArtifactStorage, &'a [u8])>,
+}
+impl fmt::Debug for BorrowedReader<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BorrowedReader")
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
 }
 impl<'a> BorrowedReader<'a> {
     pub fn insert(&mut self, artifact: &'a ArtifactStorage, bytes: &'a [u8]) -> Result<()> {

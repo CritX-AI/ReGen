@@ -9,6 +9,12 @@ pub struct Frames<'a> {
     iterator: Box<dyn Iterator<Item = ImageResult<Frame>> + 'a>,
 }
 
+impl core::fmt::Debug for Frames<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Frames").finish_non_exhaustive()
+    }
+}
+
 impl<'a> Frames<'a> {
     /// Creates a new `Frames` from an implementation specific iterator.
     #[must_use]
@@ -43,6 +49,16 @@ pub struct Frame {
     /// y offset
     top: u32,
     buffer: RgbaImage,
+}
+
+impl core::fmt::Debug for Frame {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Frame")
+            .field("left", &self.left)
+            .field("top", &self.top)
+            .field("dimensions", &self.buffer.dimensions())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Clone for Frame {

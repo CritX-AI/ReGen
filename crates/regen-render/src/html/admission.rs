@@ -22,7 +22,6 @@
 //! large ordinary pages or under-reserved dense ones. The `html_admission`
 //! tests check that the measured peak never exceeds what this module charged.
 use super::*;
-use std::mem::size_of;
 
 /// A record kept in a vector grown by doubling: its slot, the up to equal unused
 /// capacity, and the previous buffer that stays live while the vector reallocates.

@@ -5,12 +5,14 @@ const { window, workspace, env } = vscode;
 const process = require("node:process");
 const { randomUUID } = require("node:crypto");
 const { lstat, opendir, writeFile, realpath, rename, chmod, unlink } = require("node:fs/promises");
-const { constants } = require("node:fs");
+const { constants, realpathSync } = require("node:fs");
 const { join } = require("node:path");
 const { Refusal, requireThat, localPath, digest, capture } = require("./local");
 const { validOrigin, listen, originLimit } = require("./bridge");
 const { authorize, landingPaths } = require("./navigation");
 
+const POSIX_PAIRING = process.platform === "linux" || process.platform === "darwin";
+const launcherRoot = POSIX_PAIRING ? realpathSync("/tmp") : undefined;
 const autoPair = "regen.automaticGuide.v1";
 const showcaseExpression = /\{\{-?\s*page\.data\.showcase\s*\|\s*safe\s*-?\}\}/;
 
@@ -27,19 +29,24 @@ function localWorkspace() {
 }
 
 function markerPath(folder) {
-  return `/tmp/regen-2.1-${process.getuid()}-${digest(folder)}.running`;
+  return join(launcherRoot, `regen-2.1-${process.getuid()}-${digest(folder)}.running`);
 }
 
-// The Linux launcher writes three bounded lines outside the checkout. Never
+// The launcher writes three bounded lines outside the checkout. Never
 // take paths, commands or authority from a preview page or a workspace file.
 async function runningGuide(folder) {
   const missing = "No current launcher for this folder. Start the guide with --open or run ReGen: Attach Preview.";
   const uid = process.getuid();
   const marker = markerPath(folder);
   const bytes = await capture(marker, 128, missing);
-  const match = /^(\/tmp\/regen-2\.1\.[a-zA-Z0-9]{8})\n([^\n]+)\n([1-9][0-9]{0,9})\n$/.exec(bytes.toString("utf8"));
-  requireThat(match && validOrigin(match[2]) && Number(match[3]) <= 2147483647, missing);
-  const [, work, origin, pid] = match;
+  const match = /^([^\n]+)\/(regen-2\.1\.[a-zA-Z0-9]{8})\n([^\n]+)\n([1-9][0-9]{0,9})\n$/.exec(bytes.toString("utf8"));
+  requireThat(match && (match[1] === "/tmp" || match[1] === launcherRoot) &&
+    validOrigin(match[3]) && Number(match[4]) <= 2147483647, missing);
+  // Only the system temporary directory may be an alias. Never follow a
+  // link in the launcher directory, marker or catalog.
+  const [, , name, origin, pid] = match;
+  const work = join(launcherRoot, name);
+  requireThat((await lstat(work)).isDirectory(), missing);
   const file = await lstat(marker);
   try {
     const original = await lstat(`${work}/attach`);
@@ -70,7 +77,7 @@ async function candidateFolders(folders) {
 
 async function runningGuides(folders) {
   const guides = [], origins = new Set(), reports = new Set();
-  if (process.platform !== "linux") return guides;
+  if (!POSIX_PAIRING) return guides;
   for (const dir of await candidateFolders(folders)) {
     const guide = await runningGuide(dir).catch(() => undefined);
     if (!guide || origins.has(guide.origin) || reports.has(guide.reportRoot)) continue;
@@ -517,7 +524,7 @@ function activate(context) {
   let timer;
   function discover() {
     const folders = workspace.workspaceFolders;
-    if (process.platform !== "linux" || !workspace.isTrusted || env.remoteName ||
+    if (!POSIX_PAIRING || !workspace.isTrusted || env.remoteName ||
         env.uiKind !== vscode.UIKind.Desktop || !folders?.length || !folders.every(isLocalFolder)) return;
     const poll = () => run(() => attach(undefined, true, true));
     timer = setInterval(poll, 1500);

@@ -37,7 +37,7 @@ pub(super) fn draw(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     match &view.layout {
         Layout::ArchitectureDelta { before, after } => {
@@ -497,7 +497,7 @@ fn draw_delta(
     after: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let d = delta(view)?;
     let mut node_w: f64 = 224.0;
@@ -507,14 +507,17 @@ fn draw_delta(
             unreachable!()
         };
         for s in [before, after].into_iter().flatten() {
-            node_w = node_w.max(grid((s.label.chars().count().min(28) as f64) * 12.0 + 40.0));
-            node_w = node_w.max(grid(s.version.chars().count() as f64 * 10.0 + 32.0));
+            // The ledger can break long tokens. A snapshot title and its
+            // version must keep every identifier on an intact line.
+            let (name, _) = super::text::fit(&s.label, 224., 12.);
+            node_w = node_w.max(grid(name + 40.));
+            node_w = node_w.max(grid(super::text::width(&s.version, 9.) + 32.));
             node_h = node_h.max(
                 80.0 + lines(&s.label, 24).len() as f64 * 24.0
                     + lines(&s.version, 24).len() as f64 * 20.0,
             );
         }
-        node_w = node_w.max(grid(node.id.chars().count() as f64 * 10.0 + 32.0));
+        node_w = node_w.max(grid(super::text::width(&node.id, 9.) + 32.));
     }
     node_h = grid(node_h);
     let slots = d.before_slots.values().chain(d.after_slots.values());
@@ -912,7 +915,7 @@ fn draw_loop(
     stations: &[String],
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let mut sw: f64 = 224.0;
     let mut sh: f64 = 112.0;
@@ -1419,7 +1422,7 @@ fn draw_exploded(
     requested: Option<u32>,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     let e = exploded(view, requested)?;
     let label_width = grid(

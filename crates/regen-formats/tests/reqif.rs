@@ -2246,13 +2246,13 @@ fn a_reqif_file_is_read_as_reqif_or_not_at_all() {
     let Some(nodes) = &read.items[0].text else {
         panic!("no text")
     };
-    let regen_formats::requirements::view::TextNode::Element { children, .. } = &nodes[0] else {
+    let requirements::view::TextNode::Element { children, .. } = &nodes[0] else {
         panic!("no div")
     };
     let attributes: Vec<(String, String)> = children
         .iter()
         .filter_map(|child| match child {
-            regen_formats::requirements::view::TextNode::Element { attributes, .. } => Some(
+            requirements::view::TextNode::Element { attributes, .. } => Some(
                 attributes
                     .iter()
                     .map(|(name, value)| (name.value.clone(), value.value.clone())),
@@ -2806,7 +2806,7 @@ fn a_schema_valid_document_reads_whatever_it_names_and_bounds() {
             .unwrap()
             .keys()
             .map(String::as_str)
-            .collect::<std::collections::BTreeSet<_>>(),
+            .collect::<BTreeSet<_>>(),
         ["o2", "ot"].into()
     );
     assert_eq!(view["items"]["A"]["type"], "ot");
@@ -3181,6 +3181,29 @@ fn relation_and_group_endpoints_are_typed_local_references()
                 .code,
             code
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn creation_time_observes_leap_day_midnight_and_zone_limits() -> regen_core::Result<()> {
+    let source = text("reqif/minimal.reqif");
+    let with_time = |time: &str| source.replace("2026-11-11T10:00:00+01:00", time);
+    for time in ["2000-02-29T24:00:00.0+14:00", "2024-02-29T23:59:59-14:00"] {
+        view(with_time(time).as_bytes())?;
+    }
+    for time in [
+        "1900-02-29T00:00:00Z",
+        "2000-02-29T24:00:00.1+14:00",
+        "2024-02-29T23:59:59-14:01",
+        "2024-02-29T23:59:59+14:01",
+    ] {
+        let input = with_time(time);
+        let error = view(input.as_bytes())
+            .err()
+            .ok_or_else(|| regen_core::Error::missing(time))?;
+        assert_eq!(error.code, "reqif_value", "{time}");
+        assert_eq!(error.offset, input.find(time).map(|at| at as u64));
     }
     Ok(())
 }

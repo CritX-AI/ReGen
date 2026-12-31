@@ -32,7 +32,7 @@ fn fail(view: &View, message: &str) -> regen_core::Error {
     ))
 }
 
-fn index(view: &View, id: &str) -> Result<usize> {
+pub(super) fn index(view: &View, id: &str) -> Result<usize> {
     view.nodes
         .iter()
         .position(|node| node.id == id)
@@ -95,7 +95,7 @@ fn reachable(view: &View, start: usize, reverse: bool) -> Result<Vec<bool>> {
 }
 
 /// Longest-path ranks in a DAG. The optional omitted edge is the single displayed cycle.
-fn ranks(view: &View, omitted: Option<usize>) -> Result<Option<Vec<usize>>> {
+pub(super) fn ranks(view: &View, omitted: Option<usize>) -> Result<Option<Vec<usize>>> {
     let count = view.nodes.len();
     let mut incoming = vec![0; count];
     for (i, edge) in view.edges.iter().enumerate() {
@@ -296,6 +296,11 @@ pub(super) fn validate(view: &View) -> Result<()> {
             ));
         }
         let accepted = match view.layout {
+            Layout::Architecture { .. } | Layout::DataFlow { .. }
+                if edge.relation == Relation::Blocked =>
+            {
+                edge.from != edge.to
+            }
             Layout::Architecture { .. } | Layout::HighLevel { .. } => matches!(
                 edge.relation,
                 Relation::Flow
@@ -581,7 +586,9 @@ pub(super) fn validate(view: &View) -> Result<()> {
                         "data handoffs cannot travel backward in step order; use a state machine for retries",
                     ));
                 }
-                if edge.relation != Relation::Trigger && edge.label.trim().is_empty() {
+                if !matches!(edge.relation, Relation::Trigger | Relation::Blocked)
+                    && edge.label.trim().is_empty()
+                {
                     return Err(fail(
                         view,
                         "data handoffs require an explicit payload label",
@@ -621,7 +628,7 @@ fn node_size(view: &View) -> (f64, f64) {
         .iter()
         .enumerate()
         .map(|(i, node)| {
-            super::canvas::sized(
+            sized(
                 node,
                 degree(view, i, true).max(degree(view, i, false)),
                 matches!(view.layout, Layout::DependencyGraph {}),
@@ -1190,7 +1197,7 @@ fn label_clearance(
             .into_iter()
             .flatten()
             .filter(|value| !value.is_empty())
-            .map(|value| (super::text::uppercase_width(value, 8.0) + 16.0).ceil())
+            .map(|value| (super::text::width(value, 8.0) + 16.0).ceil())
             .fold(0.0_f64, f64::max);
     }
     let capacity = placements.len() + routes.len();
@@ -1340,6 +1347,11 @@ fn styled<'a>(view: &'a View, back: Option<usize>) -> Result<Vec<Route<'a>>> {
                     route.tone = LineTone::Link;
                 }
             }
+            if edge.relation == Relation::Blocked {
+                route.tone = LineTone::Accent;
+                route.dashed = true;
+                route.end_marker = Marker::Blocked;
+            }
             Ok(route)
         })
         .collect()
@@ -1356,6 +1368,9 @@ fn legend() -> &'static [(&'static str, &'static str)] {
 /// view draws. A fitted drawing carries no key: the plain arrow needs none, and
 /// these sentences sit once beside the diagram's other detail.
 pub(super) fn line_styles(view: &View) -> Result<Vec<&'static str>> {
+    if matches!(view.layout, Layout::BubbleGraph { .. }) {
+        return Ok(super::bubble_layout::line_styles(view));
+    }
     if !supports(&view.layout) || matches!(view.layout, Layout::HighLevel { .. }) {
         return Ok(Vec::new());
     }
@@ -1370,6 +1385,9 @@ pub(super) fn line_styles(view: &View) -> Result<Vec<&'static str>> {
     if drawn(&[Relation::Read, Relation::Reference]) {
         notes.push("A lighter dashed line reads or refers to its target; nothing is handed over.");
     }
+    if drawn(&[Relation::Blocked]) {
+        notes.push("A dashed line ending in a bar stops before the target. The route is blocked.");
+    }
     if drawn(&[Relation::Trigger]) {
         notes.push("A dashed line triggers its target.");
     }
@@ -1378,8 +1396,9 @@ pub(super) fn line_styles(view: &View) -> Result<Vec<&'static str>> {
     }
     if matches!(view.layout, Layout::DataFlow { .. }) {
         for edge in &view.edges {
-            if view.nodes[index(view, &edge.from)?].group
-                != view.nodes[index(view, &edge.to)?].group
+            if edge.relation != Relation::Blocked
+                && view.nodes[index(view, &edge.from)?].group
+                    != view.nodes[index(view, &edge.to)?].group
             {
                 notes.push("A line in the link colour hands over between roles.");
                 break;
@@ -1482,6 +1501,7 @@ fn scratch<'a>(
         limits,
         cancel,
         DrawMode {
+            views: &[],
             preview: true,
             colors: None,
             arrangement: 0,
@@ -1735,7 +1755,7 @@ pub(super) fn draw_all(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Vec<Drawing>> {
     validate(view)?;
     let sheets = match model(view)? {
@@ -1767,7 +1787,7 @@ pub(super) fn draw(
     prefix: &str,
     limits: &Limits,
     cancel: &dyn Cancellation,
-    mode: super::canvas::DrawMode<'_>,
+    mode: DrawMode<'_>,
 ) -> Result<Drawing> {
     validate(view)?;
     let sheet = match model(view)? {
@@ -1894,10 +1914,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(sizes(&labelled), sizes(&bare));
-        assert_eq!(
-            labelled["paths"][0]["data"]["labels"][0]["text"],
-            label.to_uppercase()
-        );
+        assert_eq!(labelled["paths"][0]["data"]["labels"][0]["text"], label);
     }
 
     /// Every graph view the repository ships: the authored examples and the
@@ -2668,7 +2685,7 @@ mod tests {
         assert_eq!(paths.len(), 6);
         for edge in &view.edges {
             let path = paths.iter().find(|path| path["id"] == edge.id).unwrap();
-            let text = edge.label.to_uppercase();
+            let text = edge.label.as_str();
             assert!(
                 path["data"]["labels"]
                     .as_array()
@@ -2734,7 +2751,7 @@ mod tests {
         assert_eq!(paths.len(), 8);
         for edge in &view.edges {
             let path = paths.iter().find(|path| path["id"] == edge.id).unwrap();
-            let text = edge.label.to_uppercase();
+            let text = edge.label.as_str();
             assert!(
                 path["data"]["labels"]
                     .as_array()
@@ -2840,7 +2857,7 @@ mod tests {
             assert_eq!(paths.len(), relations.len(), "{name}");
             for edge in &view.edges {
                 let path = paths.iter().find(|path| path["id"] == edge.id).unwrap();
-                let expected = edge.label.to_uppercase();
+                let expected = edge.label.as_str();
                 assert!(
                     path["data"]["labels"]
                         .as_array()

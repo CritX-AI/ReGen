@@ -705,14 +705,14 @@ impl<'a> Budget<'a> {
             let capacity = values.capacity().saturating_mul(2).max(4);
             self.charge(
                 capacity
-                    .checked_mul(std::mem::size_of::<T>())
+                    .checked_mul(size_of::<T>())
                     .ok_or_else(|| Error::limit("format capacity"))?,
             )?;
             values
                 .try_reserve_exact(capacity - values.len())
                 .map_err(|_| Error::limit("format allocation"))?;
             if values.capacity() > capacity {
-                self.charge((values.capacity() - capacity) * std::mem::size_of::<T>())?;
+                self.charge((values.capacity() - capacity) * size_of::<T>())?;
             }
         }
         values.push(value);
@@ -720,7 +720,7 @@ impl<'a> Budget<'a> {
     }
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ReboundSpan<'a> {
     pub artifact_id: &'a str,
     pub sha256: &'a str,
@@ -728,7 +728,7 @@ pub struct ReboundSpan<'a> {
     pub end: u64,
 }
 /// Frozen UnitRef-shaped borrowed metadata, not evidence of preservation.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ReboundUnit<'a> {
     pub id: UnitId,
     pub universe: &'a Universe,

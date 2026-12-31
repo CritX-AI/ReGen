@@ -477,7 +477,7 @@ fn ta08_jsonl_records_delimiters_and_empty_stream() {
 }
 #[cfg(feature = "markdown")]
 #[test]
-fn commonmark_blocks_inlines_references_html_and_no_gfm() {
+fn commonmark_blocks_inlines_references_html_and_standalone_tables() {
     for source in [
         "# A\n\n> quote\n\n- one\n- two\n\n1. ordered\n2. list\n",
         "A *b* **c** `d`  \nnext\\\nlast\n\n---\n",
@@ -485,6 +485,7 @@ fn commonmark_blocks_inlines_references_html_and_no_gfm() {
         "```js\nfalse\n```\n\n    code\n",
         "<div>raw</div>\n\nA &amp; B \\* C\n",
         "[unused]: /x\n[unused]: /y \"duplicate\"\n",
+        "| A | B |\n|---|---|\n| a | b |\n",
         "| A | B |\n|---|---|\n| a | b |\n\n~~not-strike~~\n",
         "",
     ] {
@@ -653,9 +654,6 @@ fn yaml_core_tags_resolve_by_uri_and_non_specific_tags_keep_their_type() {
         let error = Document::parse(source.as_bytes(), &Limits::bounded())
             .err()
             .unwrap();
-        assert_eq!(
-            error.disposition,
-            regen_core::contracts::Disposition::InvalidInput
-        );
+        assert_eq!(error.disposition, Disposition::InvalidInput);
     }
 }

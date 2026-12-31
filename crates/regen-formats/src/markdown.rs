@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Plain CommonMark with every extension disabled. Frontmatter is a separately
+//! CommonMark with standalone, rectangular GFM pipe tables. Frontmatter is a separately
 //! selected composition; content never selects the profile.
 use crate::source::*;
 use pulldown_cmark::{Event, Options, Parser, Tag};
@@ -27,6 +27,18 @@ pub enum Metadata<'a> {
     // TOML root only when that explicitly selected frontmatter is present.
     Toml(Box<crate::toml::Document<'a>>),
 }
+#[cfg(any(feature = "yaml", feature = "toml"))]
+impl std::fmt::Debug for Metadata<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            #[cfg(feature = "yaml")]
+            Self::Yaml(_) => "Yaml(..)",
+            #[cfg(feature = "toml")]
+            Self::Toml(_) => "Toml(..)",
+        })
+    }
+}
+#[derive(Debug)]
 pub struct Delimiters {
     pub opening: Range<usize>,
     pub metadata: Range<usize>,
@@ -36,6 +48,14 @@ pub struct Occurrence<'a> {
     pub event: Event<'a>,
     pub span: Range<usize>,
 }
+impl std::fmt::Debug for Occurrence<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Occurrence")
+            .field("span", &self.span)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug)]
 pub struct Definition {
     pub span: Range<usize>,
 }
@@ -150,6 +170,7 @@ impl<'a> Document<'a> {
                 Error::invalid("utf8", "malformed UTF-8 in CommonMark body")
                     .at(body.start + error.valid_up_to())
             })?;
+        check_table(body_source, cancel)?;
         Ok(Self {
             source: bytes,
             body_source,
@@ -347,10 +368,68 @@ impl<'a> Document<'a> {
         Ok(())
     }
 }
+// Enable the extension only for an explicitly delimited table. Pulldown
+// otherwise pads short rows and silently discards surplus cells.
+fn separator(text: &str) -> Option<&str> {
+    let mut lines = text.trim().lines();
+    lines.next()?.strip_prefix('|')?;
+    let rule = lines.next()?.trim().strip_prefix('|')?.strip_suffix('|')?;
+    // A blank line ends a standalone table. Keep the existing CommonMark
+    // interpretation for mixed prose, including fenced examples of tables.
+    if lines.any(|line| line.trim().is_empty()) {
+        return None;
+    }
+    rule.split('|')
+        .all(|cell| {
+            let cell = cell.trim();
+            cell.len() >= 3 && cell.bytes().all(|b| b == b'-')
+        })
+        .then_some(rule)
+}
+
+fn check_table(text: &str, cancel: &dyn Cancellation) -> Result<()> {
+    let Some(rule) = separator(text) else {
+        return Ok(());
+    };
+    let width = rule.split('|').count();
+    let mut offset = text.len() - text.trim_start().len();
+    for line in text.trim().split_inclusive('\n') {
+        check_cancel(cancel)?;
+        let mut escape = false;
+        let mut pipes = 0;
+        for b in line.trim().bytes() {
+            if b == b'|' && !escape {
+                pipes += 1;
+            }
+            escape = !escape && b == b'\\';
+        }
+        if pipes != width + 1
+            || !line.trim().starts_with('|')
+            || !line.trim().ends_with('|')
+            || width > 4096
+        {
+            return Err(unsupported(
+                "markdown_table_width",
+                "use one rectangular pipe table with at most 4096 columns",
+                offset,
+            ));
+        }
+        offset += line.len();
+    }
+    Ok(())
+}
+
 fn parser(text: &str) -> Parser<'_> {
     #[cfg(any(test, debug_assertions))]
     PARSER_CONSTRUCTIONS.set(PARSER_CONSTRUCTIONS.get() + 1);
-    Parser::new_ext(text, Options::empty())
+    Parser::new_ext(
+        text,
+        if separator(text).is_some() {
+            Options::ENABLE_TABLES
+        } else {
+            Options::empty()
+        },
+    )
 }
 
 fn check_scalar(event: &Event<'_>, budget: &Budget<'_>) -> Result<()> {
@@ -540,7 +619,6 @@ fn render<'a>(
 /// # Errors
 /// Unbalanced, unsupported or unrepresentable events, insufficient capacity
 /// and cancellation return errors rather than partial output.
-#[cfg(feature = "html-convert")]
 pub fn write_events(
     events: &[Occurrence<'_>],
     limits: &Limits,
@@ -553,7 +631,6 @@ pub fn write_events(
 ///
 /// # Errors
 /// As for [`write_events`].
-#[cfg(feature = "html-convert")]
 pub fn write_events_in(
     events: &[Occurrence<'_>],
     limits: &Limits,
@@ -566,6 +643,20 @@ pub fn write_events_in(
     let mut output = Output::new(&memory);
     writer::write(events.iter(), &hints, &mut output, limits, cancel)?;
     output.trim_gap(1);
+    Ok(output.into_bytes())
+}
+
+pub(crate) fn write_commonmark_events(
+    events: &[Occurrence<'_>],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    held: u64,
+) -> Result<Vec<u8>> {
+    let mut budget = Budget::new(limits, cancel, held)?;
+    let hints = writer::hints(events.iter(), &mut budget)?;
+    let memory = Memory::new(limits.memory_bytes, budget.charged());
+    let mut output = Output::new(&memory);
+    writer::write(events.iter(), &hints, &mut output, limits, cancel)?;
     Ok(output.into_bytes())
 }
 #[cfg(all(test, feature = "html-convert"))]
@@ -943,6 +1034,8 @@ pub fn partition(source: &[u8], mode: Frontmatter) -> Result<Option<Delimiters>>
 pub(crate) fn event_role(event: &Event<'_>) -> &'static str {
     match event {
         Event::Start(tag) => match tag {
+            Tag::Table(_) => "table",
+            Tag::TableHead | Tag::TableRow | Tag::TableCell => "table-part",
             Tag::Paragraph => "paragraph",
             Tag::Heading { .. } => "heading",
             Tag::BlockQuote(_) => "block-quote",

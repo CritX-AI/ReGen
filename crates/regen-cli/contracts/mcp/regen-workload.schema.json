@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-workload:1",
+  "title": "Workload review",
+  "description": "Review deployment files, stacks or rollouts offline.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "public_data": {"type": "boolean"},
+    "ack_projection_only": {"type": "boolean"},
+    "allow_loss": {"type": "boolean"},
+    "include_trace": {"type": "boolean"},
+    "from": {"type": "string", "maxLength": 32},
+    "to": {"type": "string", "maxLength": 32},
+    "input": {"type": "string"},
+    "candidate": {"type": "string"},
+    "stack": {"type": "string"},
+    "launch": {"type": "string"},
+    "plan": {"type": "string"},
+    "rollout": {"type": "string"},
+    "observations": {"type": "string"},
+    "max_result_bytes": {"type": "integer", "minimum": 1024, "maximum": 8388608}
+  },
+  "examples": [{"from":"quadlet","to":"pod","public_data":true,"ack_projection_only":true,"input":"[Container]\nImage=registry.example.invalid/lab/tool@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\nLabel=io.critx.workload=demo\nExec=inspect\n"}]
+}

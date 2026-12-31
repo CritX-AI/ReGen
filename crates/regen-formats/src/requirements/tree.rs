@@ -10,40 +10,10 @@ use super::view::{
     Content, Document, Member, Node as Outline, Residue, Spanned, Text, TextNode, Title, Value,
     View,
 };
-use crate::semantic::{Binder, Native, Step};
-use crate::source::Inventory;
-use regen_core::{
-    Error, Result,
-    contracts::{UnitRef, Universe},
-};
+pub use crate::addressed_tree::{At, Node, Tree};
+use regen_core::{Error, Result};
 use std::{collections::BTreeMap, ops::Range};
 
-/// Where a node sits under its parent.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum At {
-    Root,
-    /// The name of a member; the member's value follows under the same key.
-    Name(String),
-    Member(String),
-    Item(u64),
-}
-/// One typed value: its kind and class from the format model, its bytes where the artifact states it,
-/// and the decoded text of a leaf (a string, a name, the lexeme of a number or a date, an opaque unit).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Node {
-    pub parent: Option<usize>,
-    pub at: At,
-    pub kind: &'static str,
-    pub class: &'static str,
-    pub span: Option<Range<usize>>,
-    pub text: Option<String>,
-    pub boolean: Option<bool>,
-}
-/// The typed values of one artifact in document order; a parent precedes its children.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Tree {
-    pub nodes: Vec<Node>,
-}
 struct Builder {
     kinds: &'static [(&'static str, &'static str)],
     prefix: &'static str,
@@ -532,59 +502,5 @@ impl Tree {
         Ok(Self {
             nodes: builder.nodes,
         })
-    }
-    /// The JSON pointer of a node, as measurement addresses it.
-    pub fn address(&self, node: usize) -> String {
-        let mut parts = Vec::new();
-        let mut at = Some(node);
-        while let Some(index) = at {
-            match &self.nodes[index].at {
-                At::Root => (),
-                At::Name(key) | At::Member(key) => {
-                    parts.push(key.replace('~', "~0").replace('/', "~1"))
-                }
-                At::Item(ordinal) => parts.push(ordinal.to_string()),
-            }
-            at = self.nodes[index].parent;
-        }
-        parts.iter().rev().fold(String::new(), |mut address, part| {
-            address.push('/');
-            address.push_str(part);
-            address
-        })
-    }
-    /// Emit every typed value as a unit and bind it under `document`.
-    pub(crate) fn inventory<'d, F: FnMut(&UnitRef<'_>) -> Result<()>, B: Binder<'d>>(
-        &'d self,
-        inventory: &mut Inventory<'_, F>,
-        bindings: &mut B,
-        document: Option<usize>,
-    ) -> Result<()> {
-        let mut bound: Vec<usize> = Vec::new();
-        bound
-            .try_reserve_exact(self.nodes.len())
-            .map_err(|_| Error::limit("requirements binding allocation"))?;
-        for node in &self.nodes {
-            let parent = node.parent.map(|parent| bound[parent]).or(document);
-            let step = match &node.at {
-                At::Root => Step::ValueRoot,
-                At::Name(key) => Step::Key(key),
-                At::Member(key) => Step::Value(key),
-                At::Item(ordinal) => Step::Ordinal(*ordinal),
-            };
-            let (prefix, suffix) = node.kind.split_once('/').unwrap_or(("", node.kind));
-            let mut current = 0;
-            inventory.emit_bound(
-                Universe::TypedValues,
-                node.span.clone(),
-                &[prefix, suffix],
-                |unit| {
-                    current = bindings.bind(unit, Native::Tree(node), parent, step)?;
-                    Ok(())
-                },
-            )?;
-            bound.push(current);
-        }
-        Ok(())
     }
 }

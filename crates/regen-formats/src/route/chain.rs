@@ -41,68 +41,78 @@ impl Chain {
     /// checked adapter at each boundary. Never substitute a different mode.
     #[must_use]
     pub fn select(source: Profile, target: Profile) -> Option<Self> {
-        use Profile::{
-            CommonMark, Csv, Html, Json, Jsonl, NeedsJson, Reqif, Rst, RstNeeds, SqlPg, SqlSqlite,
-            Sysml, SysmlJson, Toml, Xhtml, Xml, Yaml,
-        };
-        let via: &[Profile] = match (source, target) {
-            // Records require an array; TOML's root is always a table.
-            (Json, Csv) => &[Jsonl],
-            (Yaml, Csv) => &[Json, Jsonl],
-            (CommonMark | Html | Xhtml | Xml, _) | (_, CommonMark | Html | Xhtml | Xml) => {
-                // One ordered path in either direction. YAML and TOML are leaves
-                // of the JSON tree representation, never intermediates.
-                let path = [CommonMark, Html, Xhtml, Xml, Json];
-                let position = |p| match p {
-                    Yaml | Toml => Some(path.len()),
-                    _ => path.iter().position(|&item| item == p),
-                };
-                let (a, b) = (position(source)?, position(target)?);
-                if a.abs_diff(b) < 2 {
-                    return None;
-                }
-                let via = path.get(a.min(b) + 1..a.max(b))?.iter().copied();
-                return if a < b {
-                    Self::connect(source, target, via)
-                } else {
-                    Self::connect(source, target, via.rev())
-                };
-            }
-            // The Needs exchange file is not the JSON requirements view.
-            (NeedsJson, Yaml | Toml) => &[RstNeeds, Json],
-            (Yaml | Toml, NeedsJson) => &[Json, RstNeeds],
-            // Needs has no specification ID. ReqIF requires one and does
-            // not invent it for the unlabeled RST produced from Needs.
-            (NeedsJson, Json | Sysml | SysmlJson)
-            | (Json | Reqif | Sysml | SysmlJson, NeedsJson) => &[RstNeeds],
-            // A view, ordered tree or typed dump must fit the receiving
-            // profile. ReqIF to TOML is already a configuration export.
-            (Jsonl | Csv | SqlPg | SqlSqlite | Reqif, Yaml)
-            | (Yaml, Jsonl | SqlPg | SqlSqlite)
-            | (Yaml | Toml, Reqif | Rst | RstNeeds | Sysml | SysmlJson)
-            | (Rst | RstNeeds | Sysml | SysmlJson, Yaml | Toml) => &[Json],
-            _ => return None,
-        };
-        Self::connect(source, target, via.iter().copied())
+        let via = super::formal::select(source, target)?;
+        Self::connect(source, target, via.as_slice())
     }
 
-    fn connect(
-        source: Profile,
-        target: Profile,
-        via: impl ExactSizeIterator<Item = Profile>,
-    ) -> Option<Self> {
-        if Route::select(None, source, target)
-            .and_then(Route::plain)
-            .is_some()
+    /// Resolve an explicit caller-requested `--via` path (`via != "auto"`):
+    /// admits every canonical `Chain::select` path as well as explicit multi-hop
+    /// chains within shape-compatible families (deployment `critx.workload-spec/2`,
+    /// markup `AsciiDoc`/`CommonMark`/`Rst`/`Html`/`Xhtml`, and `Reqif --via json --to Toml`
+    /// requirement view symmetry).
+    #[must_use]
+    pub fn select_explicit(source: Profile, target: Profile, via: &[Profile]) -> Option<Self> {
+        if source == target || via.is_empty() || via.len() >= 15 {
+            return None;
+        }
+        for (i, &hop) in via.iter().enumerate() {
+            if hop == source
+                || hop == target
+                || via.get(..i).is_some_and(|prev| prev.contains(&hop))
+            {
+                return None;
+            }
+        }
+        if super::formal::select(source, target).is_some_and(|path| path.as_slice() == via) {
+            return Self::connect(source, target, via);
+        }
+        // A table belongs to a single application domain. Do not launder
+        // a workload into a requirements view via several generic writers.
+        let nodes = || {
+            std::iter::once(source)
+                .chain(via.iter().copied())
+                .chain([target])
+        };
+        let has_workload = nodes().any(crate::is_workload);
+        let has_requirements = nodes().any(crate::is_requirements);
+        let has_foundation = nodes().any(|p| crate::is_foundation(p) || crate::is_cert(p));
+        let general = |p| matches!(p, Profile::Json | Profile::Yaml | Profile::Toml);
+        let special = matches!(
+            (source, via, target),
+            (
+                Profile::Yaml,
+                [Profile::Json, Profile::Jsonl],
+                Profile::Csv | Profile::Tsv
+            ) | (
+                Profile::Csv | Profile::Tsv,
+                [Profile::Jsonl, Profile::Json],
+                Profile::Yaml
+            ) | (Profile::Reqif, [Profile::Json], Profile::Toml)
+        );
+        if !special
+            && ((has_workload && has_requirements)
+                || (nodes().any(general) && !(has_workload || has_foundation)))
         {
             return None;
         }
+        // A caller can deliberately choose a non-default view, e.g.
+        // ReqIF -> JSON -> TOML instead of the direct configuration export.
+        // Every junction still has to carry the previous adapter's shape.
+        Self::connect(source, target, via)
+    }
+
+    fn connect(source: Profile, target: Profile, via: &[Profile]) -> Option<Self> {
         let mut steps = Vec::with_capacity(via.len() + 1);
+        let mut previous = None;
         let mut from = source;
-        for to in via.chain([target]) {
+        for to in via.iter().copied().chain([target]) {
+            if previous.is_some_and(|p| !super::formal::compatible(p, from, to)) {
+                return None;
+            }
             let route = Route::select(None, from, to)?;
             route.plain()?;
             steps.push(route);
+            previous = Some(from);
             from = to;
         }
         Some(Self {
@@ -132,7 +142,10 @@ impl Chain {
     /// # Errors
     /// A named resource has no consumer on this path.
     pub fn resources(&self, [config, mapping, loss]: [bool; 3]) -> Result<()> {
-        use Profile::{Json, NeedsJson, Reqif, Rst, RstNeeds, Sysml, SysmlJson};
+        use Profile::{
+            CertAssuranceCase, CritxInventory, Json, NeedsJson, Reqif, Rst, RstNeeds, Sysml,
+            SysmlJson,
+        };
         let uses = |p| self.source == p || self.target == p || self.via().any(|via| via == p);
         if config && !uses(RstNeeds) {
             return Err(Error::invalid(
@@ -144,7 +157,8 @@ impl Chain {
             && !self.steps.iter().any(|r| {
                 matches!(
                     r.key(),
-                    (_, Reqif, Json | RstNeeds)
+                    (_, CertAssuranceCase, CritxInventory)
+                        | (_, Reqif, Json | RstNeeds)
                         | (_, Json | RstNeeds, Reqif)
                         | (_, RstNeeds, Sysml | SysmlJson)
                         | (_, Sysml | SysmlJson, RstNeeds)
@@ -156,7 +170,18 @@ impl Chain {
                 "no step reads this --mapping; use a direct conversion with the matching mode",
             ));
         }
-        if loss && !uses(NeedsJson) && !matches!(self.target, Reqif | Rst | RstNeeds | Sysml) {
+        if loss
+            && !uses(NeedsJson)
+            && !matches!(self.target, Reqif | RstNeeds | Sysml)
+            && !(self.target == Rst && uses(Json))
+            && !self.steps.iter().any(|r| {
+                matches!(
+                    r.key(),
+                    (_, Reqif | Sysml | SysmlJson, RstNeeds)
+                        | (_, RstNeeds, Reqif | Sysml | Profile::Csv)
+                ) || (crate::is_requirements(r.key().1) && r.key().2 == Profile::CertPolicy)
+            })
+        {
             return Err(Error::invalid(
                 "usage",
                 "no step reads a requirements --loss selection; omit it",
@@ -274,11 +299,50 @@ impl Chain {
                 }
                 stage.output_bytes = available;
                 source::check_cancel(cancel)?;
+                let default_needs_context;
+                let step_context = if context.needs_configuration.is_none()
+                    && (from == Profile::RstNeeds || to == Profile::RstNeeds)
+                    && (to == Profile::CertPolicy || self.target == Profile::CertPolicy)
+                {
+                    default_needs_context = Context {
+                        needs_configuration: Some(crate::DEFAULT_CERT_NEEDS_CONFIG),
+                        ..*context
+                    };
+                    &default_needs_context
+                } else if context.needs_configuration.is_none()
+                    && (from == Profile::RstNeeds || to == Profile::RstNeeds)
+                    && (matches!(
+                        self.source,
+                        Profile::Csv
+                            | Profile::Tsv
+                            | Profile::Jsonl
+                            | Profile::CritxPlan
+                            | Profile::CertAssuranceCase
+                            | Profile::CertExamination
+                    ) || self.via().any(|p| p == Profile::Csv)
+                        || matches!(self.target, Profile::Csv | Profile::Tsv | Profile::Jsonl))
+                {
+                    default_needs_context = Context {
+                        needs_configuration: Some(crate::DEFAULT_NEEDS_CONFIG),
+                        ..*context
+                    };
+                    &default_needs_context
+                } else {
+                    context
+                };
                 #[cfg(feature = "requirements")]
-                check_resources(from, to, context, &stage)?;
-                let produced =
-                    crate::convert_plain(mode, from, to, &bytes, context, &stage, cancel, true)
-                        .map_err(|error| source::bind_output(error, limit, allowed, available))?;
+                check_resources(from, to, step_context, &stage)?;
+                let produced = crate::convert_plain(
+                    mode,
+                    from,
+                    to,
+                    &bytes,
+                    step_context,
+                    &stage,
+                    cancel,
+                    true,
+                )
+                .map_err(|error| source::bind_output(error, limit, allowed, available))?;
                 // Also cover adapters that return a buffer directly (CSV).
                 let mut live = source::Budget::new(&stage, cancel, bytes.len() as u64)?;
                 live.charge_named(produced.capacity(), "retained chain output")?;

@@ -11,10 +11,10 @@ import tempfile
 
 import build
 
-CHROMIUM = "regen-dev-inspector-chromium-2.1.3.zip"
-VSIX = "critx.regen-2.1.3.vsix"
+CHROMIUM = "regen-dev-inspector-chromium-2.2.0.zip"
+VSIX = "critx.regen-2.2.0.vsix"
 HOST = (
-    "LICENSE", "NOTICE.md", "README.md", "package.json",
+    "LICENSE", "NOTICE.md", "README.md", "package.json", "icon.png",
     "extension.js", "bridge.js", "local.js", "navigation.js",
 )
 

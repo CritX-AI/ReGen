@@ -311,6 +311,7 @@ fn increment(n: u64) -> Result<u64> {
         Ok(n + 1)
     }
 }
+#[derive(Debug)]
 pub struct Logo<'a> {
     identity: &'a ModelIdentity<'a>,
 }

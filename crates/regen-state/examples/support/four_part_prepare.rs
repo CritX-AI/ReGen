@@ -72,13 +72,13 @@ pub fn prepare(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     };
     identity.validate()?;
     let state = resource_inventory::read(Path::new(&args[4]), four_part::MAX_TOTAL)?;
-    let input = crate::support::input_with_inventory(
+    let input = crate::support::input_inner(
         &identity,
         ModelCallOperation::Project,
         &state,
         None,
         None,
-        Path::new(&args[3]),
+        Some(Path::new(&args[3])),
         capacity,
     )?;
     let result = bundle::evaluate_with_profile(&input, &identity, capacity)?;

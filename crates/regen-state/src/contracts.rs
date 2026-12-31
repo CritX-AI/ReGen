@@ -60,7 +60,7 @@ pub enum ModelCallOperation {
     Snapshot,
     ClassifyChange,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ModelCall<'a> {
     pub format: ModelCallFormat,
     pub operation: ModelCallOperation,
@@ -71,6 +71,7 @@ pub struct ModelCall<'a> {
     pub resources: &'a ResourceSet<'a>,
     pub limits: &'a Limits,
 }
+#[derive(Debug)]
 pub struct ModelResult<'a> {
     pub format: ModelResultFormat,
     pub disposition: &'a Disposition,
@@ -81,6 +82,7 @@ pub struct ModelResult<'a> {
     pub invalidated_snapshots: &'a [&'a Id<'a>],
     pub diagnostics: &'a [&'a Diagnostic<'a>],
 }
+#[derive(Debug)]
 pub struct Head<'a> {
     pub workspace: &'a Id<'a>,
     pub epoch: &'a Id<'a>,
@@ -94,6 +96,7 @@ pub struct Head<'a> {
     pub model: &'a ModelIdentity<'a>,
     pub receipt_inventory_sha256: &'a Digest<'a>,
 }
+#[derive(Debug)]
 pub struct Snapshot<'a> {
     pub format: SnapshotFormat,
     pub id: &'a Id<'a>,

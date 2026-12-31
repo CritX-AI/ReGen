@@ -237,9 +237,10 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
             );
         }
     }
-    let fragment = regen_render::showcase::render_fragment(
+    let fragment = regen_render::showcase::render_fragment_with_trace(
         &encode(&case).unwrap(),
         "native-case",
+        &captured.captures["element-trace"],
         &limits,
         &NeverCancel,
     )
@@ -266,6 +267,9 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
             "Compare",
             "Convert",
             "Normalize",
+            "Prepare Pod",
+            "NixOS",
+            "Quadlet",
             "Reconstruct",
             "Refuse null",
             "Render"
@@ -281,7 +285,7 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         );
     }
     assert!(
-        html.contains("data-rgs-checked=\"6\" data-rgs-total=\"6\"")
+        html.contains("data-rgs-checked=\"9\" data-rgs-total=\"9\"")
             && !html.contains("class=\"rgs-unchecked\"")
     );
     let inputs = |label: &str| {
@@ -296,6 +300,36 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
         ["inverse-result", "report-template", "report-summary"]
     );
     assert_eq!(inputs("Compare"), ["formatted", "inverse-result"]);
+    assert_eq!(inputs("Prepare Pod"), ["inverse-result"]);
+    let pod = content("launch-pod");
+    let parsed = regen_formats::workload::parse("pod", pod.as_bytes())?;
+    assert_eq!(parsed.workload_id, "ledger");
+    assert_eq!(parsed.env["PUBLIC_REGION"], "eu-west");
+    assert_eq!(
+        parsed.args,
+        [
+            "check-release-routing",
+            "--port=8443",
+            "--revision=9007199254740993",
+            "--no-activate"
+        ]
+    );
+    for (label, format, id) in [
+        ("NixOS", "nixos", "nixos-options"),
+        ("Quadlet", "quadlet", "podman-quadlet"),
+    ] {
+        assert_eq!(inputs(label), ["launch-pod"]);
+        let reverse =
+            regen_formats::workload::project(format, "pod", content(id).as_bytes(), true, true)?;
+        assert_eq!(reverse.candidate, pod.as_bytes());
+        assert_eq!(reverse.receipt["applied"], false);
+        assert!(html.contains(&format!("id=\"native-case~level-{id}\"")));
+    }
+    assert!(content("nixos-module").contains("autoStart = false;"));
+    assert!(content("nixos-module").contains("\"--revision=9007199254740993\""));
+    assert!(content("podman-quadlet").contains(
+        "Exec=check-release-routing --port=8443 --revision=9007199254740993 --no-activate\n"
+    ));
     let check = |label: &str| {
         &relations
             .iter()
@@ -435,14 +469,15 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
     // The rows count one unit, values, so no row carries a unit word: 12/12, 12/12, 12/12 and 11/12.
     assert!(!html.contains("data-rgs-units") && !html.contains("class=\"rgs-unit\""));
     assert_eq!((html.matches("<span class=\"rgs-count\" aria-hidden=\"true\"><span>12</span><span>/12</span></span>").count(), html.matches("<span class=\"rgs-count\" aria-hidden=\"true\"><span>11</span><span>/12</span></span>").count()), (3, 1));
-    // The showcase names the two records the explorer opens on; both are retained inline.
+    // The explorer opens on the inline metrics and the exact trace download.
     assert_eq!(
         case["explore"],
         json!({"trace":"element-trace","metrics":"metrics"})
     );
     assert!(
         find("metrics")["content"].is_string()
-            && find("element-trace")["content"].is_string()
+            && find("element-trace")["bytes"] == content("element-trace").len()
+            && html.contains("element-trace.txt")
             && html.contains("data-rgx-scene")
             && html.contains("Explore")
     );
@@ -626,9 +661,8 @@ fn native_case_retains_real_outputs_and_both_comparison_relations()
     assert!(
         !report.contains("platform-team")
             && summary.contains("which value the template omits")
-            && summary.contains(
-                "For each completed transformation, see which values it carried and whether it can be reversed."
-            )
+            && summary.contains("NixOS")
+            && summary.contains("Podman Quadlet")
     );
     assert_eq!(crate::format_cli::value_coverage(br#"[{"unit":{"universe":"typed_values"},"disposition":"mapped"},{"unit":{"universe":"typed_values"},"disposition":"passthrough"},{"unit":{"universe":"typed_values"},"disposition":"excluded"},{"unit":{"universe":"syntax"},"disposition":"excluded"}]"#), Some((2, 3, 1)));
     assert_eq!(crate::format_cli::value_coverage(b"[]"), None);
@@ -947,6 +981,7 @@ fn markdown_requests_cannot_choose_paths_or_commands() {
         order: None,
         description: None,
         features: Vec::new(),
+        assurance: Vec::new(),
         source: "README.md".into(),
         title: "Case".into(),
         slug: String::new(),
@@ -977,6 +1012,7 @@ fn markdown_requests_cannot_choose_paths_or_commands() {
         missing_links: MissingLinks::Refuse,
         included: Vec::new(),
         components: BTreeSet::new(),
+        embeds: Default::default(),
         layout: true,
         limits: &limits,
         routing: None,
@@ -1031,6 +1067,7 @@ fn external_captures_move_once_and_manifest_root_and_nested_routes_stay_exact() 
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "Home".into(),
             slug: String::new(),
@@ -1040,6 +1077,7 @@ fn external_captures_move_once_and_manifest_root_and_nested_routes_stay_exact() 
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: "README.md".into(),
             title: "Nested".into(),
             slug: "nested".into(),
@@ -1071,6 +1109,7 @@ fn external_captures_move_once_and_manifest_root_and_nested_routes_stay_exact() 
         missing_links: MissingLinks::Refuse,
         included: Vec::new(),
         components: BTreeSet::new(),
+        embeds: Default::default(),
         layout: true,
         limits: &limits,
         routing: None,
@@ -1163,6 +1202,17 @@ fn drill_down_views_restate_native_records_and_adapter_tables()
         )
         .unwrap()
     };
+    for (label, id) in [
+        ("Prepare Pod", "prepare-pod"),
+        ("NixOS", "nixos-options"),
+        ("Quadlet", "podman-quadlet"),
+    ] {
+        assert_eq!(check(label)["view"], id);
+        assert_eq!(check(label)["outcome"], "held");
+        assert!(check(label).get("measure").is_none());
+        assert_eq!(view(id)["level"], "transformation");
+    }
+    assert_eq!(check("NixOS")["evidence"], "nixos-module");
     // Every transformation opens a view; the three conversions open their adapter's table from there.
     for (label, id, rules) in [
         ("Normalize", "format", "rules-json-format"),
@@ -1451,7 +1501,7 @@ fn drill_down_views_restate_native_records_and_adapter_tables()
     );
     // The renderer admits the whole case and writes every level once.
     let html = String::from_utf8(
-        regen_render::showcase::render_fragment(
+        regen_render::showcase::render_fragment_with_trace(
             &encode(
                 &captured
                     .presentation("index.html", "guide/assets/showcase/document-engine")
@@ -1459,6 +1509,7 @@ fn drill_down_views_restate_native_records_and_adapter_tables()
             )
             .unwrap(),
             "lineage",
+            &captured.captures["element-trace"],
             &limits,
             &NeverCancel,
         )
@@ -1489,28 +1540,25 @@ fn the_manifest_carries_the_metrics_and_trace_of_the_fixtures()
     let inputs = Inputs::default();
     let root = InputRoot::authorize(path, &inputs).unwrap();
     let captured = measure_case(&root, &Limits::native_documentation())?;
-    let content = |id: &str| {
-        captured.model["artifacts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|artifact| artifact["id"] == id)
-            .unwrap()["content"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
-    let (set, traced) = (content("metrics"), content("element-trace"));
+    let set = captured.model["artifacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|artifact| artifact["id"] == "metrics")
+        .unwrap()["content"]
+        .as_str()
+        .unwrap();
+    let traced = std::str::from_utf8(&captured.captures["element-trace"])?;
     // The two records the page reads are the W0 fixtures in every metric value, rule count, link and end; the
     // differences are the recorded decisions the shared comparison names.
     crate::measure_cli::tests::landing_equals_fixtures(
-        &serde_json::from_str(&set).unwrap(),
-        &serde_json::from_str(&traced).unwrap(),
+        &serde_json::from_str(set).unwrap(),
+        &serde_json::from_str(traced).unwrap(),
         &sha256(set.as_bytes()),
         true,
     );
-    // Nothing on the page is authored beside them: each row's count is its record's scalar coverage.
-    let metrics: Value = serde_json::from_str(&set).unwrap();
+    // Each measured row uses its record's scalar coverage.
+    let metrics: Value = serde_json::from_str(set).unwrap();
     for (label, id) in [
         ("Normalize", "format"),
         ("Convert", "convert"),
@@ -1563,9 +1611,10 @@ fn the_landing_fragment_fits_the_html_budget_of_one_page()
     let model = captured
         .presentation("index.html", "guide/assets/showcase/document-engine")
         .unwrap();
-    let fragment = regen_render::showcase::render_fragment(
+    let fragment = regen_render::showcase::render_fragment_with_trace(
         &encode(&model).unwrap(),
         "landing-showcase",
+        &captured.captures["element-trace"],
         &limits,
         &NeverCancel,
     )
@@ -1600,6 +1649,236 @@ fn the_landing_fragment_fits_the_html_budget_of_one_page()
         (Some(METRICS_MEDIA_TYPE), Some(TRACE_MEDIA_TYPE))
     );
     assert!(METRICS_MEDIA_TYPE.ends_with("+json") && TRACE_MEDIA_TYPE.ends_with("+json"));
+    // The landing page now mounts deployment-review with its own element trace and metrics set.
+    let deployment = deployment::measure(&limits, &mut |path| {
+        root.capture(path, Ceilings::of(&limits).attachment)
+    })?;
+    let deploy_model = deployment
+        .presentation("index.html", "guide/assets/showcase/deployment-review")
+        .unwrap();
+    let deploy_fragment = regen_render::showcase::render_fragment_with_trace(
+        &encode(&deploy_model).unwrap(),
+        "landing-showcase",
+        deployment.capture_bytes("element-trace").unwrap(),
+        &limits,
+        &NeverCancel,
+    )
+    .unwrap();
+    let deploy_html = String::from_utf8(deploy_fragment.clone()).unwrap();
+    assert!(
+        deploy_html.contains("data-rgx-scene")
+            && deploy_html.contains("Explore")
+            && deploy_html.contains("element-trace.txt")
+            && deploy_html.contains("id=\"landing-showcase~level-migrate\"")
+            && deploy_html.contains("id=\"landing-showcase~level-html-diff\"")
+            && deploy_html.contains("id=\"landing-showcase~level-quadlet\"")
+    );
+    // Verify the horizontal `wide` SVG fits desktop viewports cleanly without falling back to a skinny tower.
+    let wide_marker = "data-rgs-arrangement=\"wide\"";
+    let wide_pos = deploy_html
+        .find(wide_marker)
+        .expect("missing wide SVG in deployment-review fragment");
+    let viewbox_slice = &deploy_html[wide_pos..];
+    let vb_start = viewbox_slice
+        .find("viewBox=\"")
+        .expect("missing viewBox on wide SVG")
+        + "viewBox=\"".len();
+    let vb_end = viewbox_slice[vb_start..]
+        .find('"')
+        .expect("unterminated viewBox");
+    let vb_parts: Vec<f64> = viewbox_slice[vb_start..vb_start + vb_end]
+        .split_whitespace()
+        .map(|part| part.parse::<f64>().expect("numeric viewBox component"))
+        .collect();
+    assert_eq!(vb_parts.len(), 4);
+    eprintln!(
+        "deployment-review wide SVG viewBox: 0 0 {:.1} {:.1} (container min-width: {:.0}px)",
+        vb_parts[2],
+        vb_parts[3],
+        (vb_parts[2] * 12.0 / 13.0).ceil() + 26.0
+    );
+    assert!(
+        vb_parts[2] <= 1080.0,
+        "deployment-review wide SVG width {} exceeds 1080px desktop budget",
+        vb_parts[2]
+    );
+    regen_render::html::parse(
+        &deploy_fragment,
+        "landing-deployment",
+        &regen_render::html::ParsePolicy::document_recovery(),
+        &budget,
+        &NeverCancel,
+    )
+    .map(|_| ())
+    .unwrap();
+    Ok(())
+}
+
+#[test]
+fn deployment_review_embeds_the_sql_mappings_and_exact_html_changes()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("checkout")?;
+    let limits = Limits::native_documentation();
+    let inputs = Inputs::default();
+    let root = InputRoot::authorize(checkout, &inputs)?;
+    let captured = deployment::measure(&limits, &mut |path| {
+        root.capture(path, Ceilings::of(&limits).attachment)
+    })?;
+    let files = captured
+        .model
+        .get("artifacts")
+        .and_then(Value::as_array)
+        .ok_or("files")?;
+    let body = |id: &str| {
+        files
+            .iter()
+            .find(|f| f.get("id").and_then(Value::as_str) == Some(id))
+            .and_then(|f| f.get("content")?.as_str())
+            .ok_or("artifact")
+    };
+    let relations = captured
+        .model
+        .get("relations")
+        .and_then(Value::as_array)
+        .ok_or("relations")?;
+    for (label, id, source, media) in [
+        (
+            "Cluster",
+            "kubernetes-return",
+            "compose",
+            "application/yaml",
+        ),
+        ("Host", "quadlet-return", "compose", "application/yaml"),
+        (
+            "Publish",
+            "service-guide-return",
+            "markdown",
+            "text/markdown",
+        ),
+        ("Prepare", "service-rst-return", "markdown", "text/markdown"),
+    ] {
+        let route = relations
+            .iter()
+            .find(|r| r["label"] == label)
+            .ok_or("route")?;
+        assert_eq!(
+            route.pointer("/check/reversible").and_then(Value::as_str),
+            Some("values"),
+            "{label}"
+        );
+        let file = files
+            .iter()
+            .find(|f| f["id"] == id)
+            .ok_or("return artifact")?;
+        assert_eq!(file["role"], "trace");
+        assert_eq!(file["media_type"], media);
+        let returned = captured.capture_bytes(id).ok_or("missing return trace")?;
+        assert_eq!(file["sha256"], sha256(returned));
+        assert_ne!(returned, body(source)?.as_bytes());
+        let text = std::str::from_utf8(returned)?;
+        if source == "compose" {
+            assert!(text.contains(&sha256(body("postgres-schema")?.as_bytes())));
+        } else {
+            assert_eq!(text.trim_end().split("\n\n").count(), 6);
+            assert!(text.contains("| Setting | Purpose |"));
+        }
+    }
+    let standard = body("service-guide")?;
+    let regulated = body("regulated-guide")?;
+    assert!(standard.contains("<table>"));
+    let added = regulated
+        .strip_prefix(standard)
+        .ok_or("shared guide changed")?;
+    assert_eq!(added.lines().count(), 7);
+    assert!(added.starts_with("<h1>PostgreSQL integration</h1>"));
+    let policy: Value = serde_json::from_str(body("policy")?)?;
+    let observations: Value = serde_json::from_str(body("deployment")?)?;
+    for (i, c) in policy
+        .get("criteria")
+        .and_then(Value::as_array)
+        .ok_or("criteria")?
+        .iter()
+        .enumerate()
+    {
+        let id = format!("REQ-{:02}", i + 1);
+        assert!(added.contains(&id) && body("reqif")?.contains(&id));
+        assert_eq!(
+            observations.pointer(c.get("pointer").and_then(Value::as_str).ok_or("pointer")?),
+            c.get("expected")
+        );
+    }
+    let trace = captured.capture_bytes("element-trace").ok_or("trace")?;
+    let scene =
+        regen_render::explorer::from_records(Some(trace), Some(body("metrics")?.as_bytes()), &[])?
+            .ok_or("scene")?;
+    scene.validate()?;
+    let step = |id: &str| scene.steps.iter().find(|s| s.id == id).ok_or("step");
+    let sql = step("migrate")?;
+    assert!(sql.rules.iter().any(|r| r.label == "REAL to float8"));
+    assert!(
+        sql.rules
+            .iter()
+            .any(|r| r.label == "Carry scalar" && r.count == 10)
+    );
+    let delta = step("html-diff")?;
+    assert_eq!(
+        delta
+            .links
+            .iter()
+            .filter(|l| l.state == regen_render::explorer::State::Generated)
+            .count(),
+        7
+    );
+    assert_eq!(
+        delta
+            .links
+            .iter()
+            .filter(|l| l.same.contains(&regen_render::explorer::Same::Lexeme))
+            .count(),
+        6
+    );
+    assert_eq!(step("configure")?.from.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn deployment_record_tracks_changed_requirements_and_refuses_a_mismatched_policy()
+-> std::result::Result<(), Box<dyn std::error::Error>> {
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("checkout")?;
+    let limits = generation(None, Records::None)?.limits;
+    let inputs = Inputs::default();
+    let root = InputRoot::authorize(checkout, &inputs)?;
+    let (fresh, captures) = DEPLOYMENT.record(&root, &limits)?;
+    assert_eq!(fs::read(checkout.join(DEPLOYMENT.path))?, fresh);
+    for (path, bytes) in captures {
+        assert_eq!(fs::read(checkout.join(path))?, bytes);
+    }
+    let directory = super::super::tests::Directory::new();
+    for path in DEPLOYMENT.inputs.iter().copied().chain([DEPLOYMENT.path]) {
+        let target = directory.0.join(path);
+        fs::create_dir_all(target.parent().ok_or("parent")?)?;
+        fs::copy(checkout.join(path), target)?;
+    }
+    let source = directory
+        .0
+        .join(DEPLOYMENT.inputs.last().ok_or("appendix")?);
+    fs::write(
+        &source,
+        fs::read_to_string(&source)?.replace("verify-full", "disable"),
+    )?;
+    let inputs = Inputs::default();
+    let root = InputRoot::authorize(&directory.0, &inputs)?;
+    let error = DEPLOYMENT
+        .record(&root, &limits)
+        .err()
+        .ok_or("accepted a mismatched TLS policy")?;
+    assert!(error.message.contains("REQ-01"), "{error}");
     Ok(())
 }
 
@@ -1616,9 +1895,16 @@ fn the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale
     // between executables and are compared as digests only.
     fn figures(bytes: &[u8]) -> Vec<u8> {
         // Provider versions appear both in records and in embedded JSON.
-        let normalized = String::from_utf8_lossy(bytes)
-            .replace(r#""version":"2.1.0""#, r#""version":"2.1.1""#)
-            .replace(r#"\"version\":\"2.1.0\""#, r#"\"version\":\"2.1.1\""#);
+        let mut normalized = String::from_utf8_lossy(bytes).into_owned();
+        for previous in ["2.1.0", "2.1.1"] {
+            for quote in ["\"", "\\\""] {
+                let key = format!("{quote}version{quote}:{quote}");
+                normalized = normalized.replace(
+                    &format!("{key}{previous}{quote}"),
+                    &format!("{key}{}{quote}", env!("CARGO_PKG_VERSION")),
+                );
+            }
+        }
         let bytes = normalized.as_bytes();
         let mut kept = Vec::with_capacity(bytes.len());
         let mut at = 0;
@@ -1684,9 +1970,9 @@ fn the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale
         Ok(())
     };
     refused("cannot be read")?;
-    let record_path = directory.0.join(CASE_RECORD);
-    let (bytes, files) = record(&root, &limits)?;
-    fs::create_dir_all(directory.0.join(CASE_CAPTURES))?;
+    let record_path = directory.0.join(DOCUMENT.path);
+    let (bytes, files) = DOCUMENT.record(&root, &limits)?;
+    fs::create_dir_all(directory.0.join(DOCUMENT.captures))?;
     for (path, content) in &files {
         fs::write(directory.0.join(path), content)?;
     }
@@ -1697,6 +1983,21 @@ fn the_kept_document_engine_case_is_read_verified_and_refused_by_name_when_stale
     fs::write(&record_path, serde_json::to_vec(&older)?)?;
     refused("was measured by ReGen \"0.0.0\"")?;
     fs::write(&record_path, &bytes)?;
+    let template = directory.0.join(launch::INPUTS[1]);
+    let original = fs::read_to_string(&template)?;
+    fs::write(&template, original.replace("--no-activate", "--other-mode"))?;
+    refused("is stale: examples/documentation/showcase/launch-pod.json.tera")?;
+    let inputs = Inputs::default();
+    let changed = InputRoot::authorize(&directory.0, &inputs)?;
+    let error = DOCUMENT
+        .record(&changed, &limits)
+        .expect_err("both readers must not accept a wrong template");
+    assert!(
+        error
+            .message
+            .contains("does not match the release routing check")
+    );
+    fs::write(template, original)?;
     // An input document of the example changed: the case is stale.
     let input = directory
         .0

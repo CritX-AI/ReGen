@@ -722,7 +722,7 @@
      // Function pointers, for pointy stuff.
      /// Dequantize and idct function
      // This is determined at runtime which function to run, statically it's
-@@ -139,69 +141,69 @@
+@@ -139,69 +141,77 @@
      pub(crate) idct_1x1_func: IDCTPtr,
      // Color convert function which acts on 16 YCbCr values
      pub(crate) color_convert_16: ColorConvert16Ptr,
@@ -753,6 +753,14 @@
      pub(crate) extended_xmp_segments: Vec<ExtendedXmpSegment>,
  }
  
++impl<T> core::fmt::Debug for JpegDecoder<T> {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("JpegDecoder")
++            .field("info", &self.info)
++            .finish_non_exhaustive()
++    }
++}
++
  impl<T> JpegDecoder<T>
  where
 -    T: ZByteReaderTrait
@@ -832,7 +840,7 @@
              extended_xmp_segments: vec![],
          }
      }
-@@ -267,7 +269,7 @@
+@@ -267,7 +277,7 @@
              Some(
                  usize::from(self.width())
                      .checked_mul(usize::from(self.height()))?
@@ -841,7 +849,7 @@
              )
          } else {
              None
-@@ -309,7 +311,11 @@
+@@ -309,7 +319,11 @@
      /// - None : Indicates the headers weren't decoded
      #[must_use]
      pub fn input_colorspace(&self) -> Option<ColorSpace> {
@@ -854,7 +862,7 @@
      }
      /// Set decoder options
      ///
-@@ -344,7 +350,8 @@
+@@ -344,7 +358,8 @@
          }
  
          // Sort by offset
@@ -864,7 +872,7 @@
  
          let guid = &self.extended_xmp_segments[0].guid;
          let total_size = self.extended_xmp_segments[0].total_size;
-@@ -419,7 +426,7 @@
+@@ -419,7 +434,7 @@
          ) {
              self.color_convert_16 = choose_ycbcr_to_rgb_convert_func(
                  self.options.jpeg_get_out_colorspace(),
@@ -873,7 +881,7 @@
              )
              .unwrap();
          }
-@@ -467,7 +474,7 @@
+@@ -467,7 +482,7 @@
                          /*No reason to use this*/
                          {
                              return Err(DecodeErrors::FormatStatic(
@@ -882,7 +890,7 @@
                              ));
                          }
  
-@@ -620,7 +627,7 @@
+@@ -620,7 +635,7 @@
              Marker::DRI => {
                  if self.stream.get_u16_be_err()? != 4 {
                      return Err(DecodeErrors::Format(
@@ -891,7 +899,7 @@
                      ));
                  }
  
-@@ -697,7 +704,8 @@
+@@ -697,7 +712,8 @@
  
              marker_present[usize::from(chunk.seq_no)] = Some(chunk);
          }
@@ -901,7 +909,7 @@
          // assemble the data now
          for chunk in marker_present.get(1..=num_markers).unwrap() {
              if let Some(ch) = chunk {
-@@ -953,7 +961,7 @@
+@@ -953,7 +969,7 @@
  
  #[derive(Default, Clone, Eq, PartialEq, Debug)]
  pub struct GainMapInfo {
@@ -910,6 +918,23 @@
  }
  
  #[derive(Default, Clone, Eq, PartialEq, Debug)]
+@@ -1004,6 +1020,16 @@
+     pub multi_picture_information_offset: Option<u64>,
+ }
+ 
++impl core::fmt::Debug for ImageInfo {
++    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
++        f.debug_struct("ImageInfo")
++            .field("width", &self.width)
++            .field("height", &self.height)
++            .field("components", &self.components)
++            .finish_non_exhaustive()
++    }
++}
++
+ impl ImageInfo {
+     /// Set width of the image
+     ///
 --- a/zune-jpeg-0.5.15/src/errors.rs
 +++ b/zune-jpeg-0.5.15/src/errors.rs
 @@ -16,7 +16,7 @@
@@ -1332,6 +1357,16 @@
          ]);
  
          pos += stride;
+--- a/zune-jpeg-0.5.15/src/lib.rs
++++ b/zune-jpeg-0.5.15/src/lib.rs
+@@ -163,7 +163,6 @@
+ #![cfg_attr(not(any(feature = "x86", feature = "neon")), forbid(unsafe_code))]
+ #![cfg_attr(not(feature = "std"), no_std)]
+ #![cfg_attr(feature = "portable_simd", feature(portable_simd))]
+-#![macro_use]
+ extern crate alloc;
+ extern crate core;
+ 
 --- a/zune-jpeg-0.5.15/src/marker.rs
 +++ b/zune-jpeg-0.5.15/src/marker.rs
 @@ -52,7 +52,7 @@

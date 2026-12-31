@@ -53,11 +53,14 @@ impl Reader {
         }
         Ok(members)
     }
-    fn string(&self, node: &Node<'_>, what: &str) -> Result<String> {
+    fn text<'n>(&self, node: &'n Node<'_>, what: &str) -> Result<&'n str> {
         match &node.kind {
-            Kind::String(text) => Ok(text.to_string()),
+            Kind::String(text) => Ok(text),
             _ => self.bad(node, format!("{what} is a string")),
         }
+    }
+    fn string(&self, node: &Node<'_>, what: &str) -> Result<String> {
+        self.text(node, what).map(str::to_owned)
     }
     /// A name of 1 to `maximum` characters.
     fn name(&self, node: &Node<'_>, what: &str, maximum: usize) -> Result<String> {
@@ -171,6 +174,8 @@ pub struct Reqif {
     /// `LAST-CHANGE` of every element and `CREATION-TIME`.
     pub timestamp: Option<String>,
     pub source_tool: Option<String>,
+    /// Explicit identifier for a single unlabelled source document.
+    pub specification_id: Option<String>,
     pub title: Option<String>,
     /// Write the item's key as `ReqIF.ForeignID` (guide 2.4).
     pub foreign_id: bool,
@@ -192,6 +197,7 @@ impl Default for Reqif {
         Self {
             timestamp: None,
             source_tool: None,
+            specification_id: None,
             title: None,
             foreign_id: true,
             string_max_length: None,
@@ -282,6 +288,7 @@ impl Mapping {
                         Some(&[
                             "timestamp",
                             "source_tool",
+                            "specification_id",
                             "title",
                             "foreign_id",
                             "string_max_length",
@@ -303,6 +310,9 @@ impl Mapping {
                             "timestamp" => reqif.timestamp = Some(reader.string(value, &place)?),
                             "source_tool" => {
                                 reqif.source_tool = Some(reader.string(value, &place)?)
+                            }
+                            "specification_id" => {
+                                reqif.specification_id = Some(reader.name(value, &place, 200)?)
                             }
                             "title" => reqif.title = Some(reader.string(value, &place)?),
                             "foreign_id" => {
@@ -564,24 +574,22 @@ impl Reader {
         })
     }
 
-    fn columns(
+    fn columns<'n>(
         &self,
-        field: &Member<'_>,
+        field: &'n Member<'_>,
         members: &mut Vec<(String, Role)>,
+        seen: &mut std::collections::BTreeSet<&'n str>,
         table: Option<&mut Table>,
     ) -> Result<()> {
         let value = &field.value;
         let is_table = table.is_some();
-        let mut add = |name: String, role, node: &Node<'_>| {
-            if name.is_empty()
-                || !is_table && name.chars().count() > 64
-                || members.iter().any(|(other, _)| *other == name)
-            {
+        let mut add = |name: &'n str, role, node: &Node<'_>| {
+            if name.is_empty() || !is_table && name.chars().count() > 64 || !seen.insert(name) {
                 return self.bad(
                     node,
                     format!(
                         "invalid or repeated column {}; use a distinct nonempty header{}",
-                        crate::source::sample(&name),
+                        crate::source::sample(name),
                         if is_table {
                             ""
                         } else {
@@ -590,7 +598,7 @@ impl Reader {
                     ),
                 );
             }
-            members.push((name, role));
+            members.push((name.to_owned(), role));
             Ok(())
         };
         match field.key.as_ref() {
@@ -601,7 +609,7 @@ impl Reader {
                     _ => Role::Text,
                 };
                 if role == Role::Id || !matches!(value.kind, Kind::Null) {
-                    add(self.string(value, &field.key)?, role, value)?;
+                    add(self.text(value, &field.key)?, role, value)?;
                 }
             }
             "exclude" => {
@@ -609,13 +617,13 @@ impl Reader {
                     return self.bad(value, "exclude is a list of member names");
                 };
                 for node in names {
-                    add(self.string(node, "exclude")?, Role::Excluded, node)?;
+                    add(self.text(node, "exclude")?, Role::Excluded, node)?;
                 }
             }
             "links" => {
                 for link in self.object(value, "links", None)? {
                     add(
-                        link.key.to_string(),
+                        &link.key,
                         Role::Link(self.link(&link.value, table.is_some())?),
                         &link.value,
                     )?;
@@ -642,7 +650,7 @@ impl Reader {
                             "an attribute is a string, text, integer, real, boolean, date or list",
                         ),
                     };
-                    add(attr.key.to_string(), Role::Attribute(kind), &attr.value)?;
+                    add(&attr.key, Role::Attribute(kind), &attr.value)?;
                 }
             }
             key => {
@@ -682,6 +690,7 @@ impl Reader {
 
     fn set(&self, entry: &Node<'_>, is_table: bool) -> Result<Set> {
         let mut table = is_table.then(Table::default);
+        let mut seen = std::collections::BTreeSet::new();
         let (mut records, mut kind, mut members, mut document) = (None, None, Vec::new(), None);
         for field in self.object(entry, "a set", None)? {
             let value = &field.value;
@@ -701,7 +710,7 @@ impl Reader {
                 }
                 "type" => kind = Some(self.name(value, "type", 64)?),
                 "document" => document = Some(self.placement(value)?),
-                _ => self.columns(field, &mut members, table.as_mut())?,
+                _ => self.columns(field, &mut members, &mut seen, table.as_mut())?,
             }
         }
         let (Some(records), Some(kind)) = (records, kind) else {

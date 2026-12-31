@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #[path = "support/chains.rs"]
 mod chains;
+#[cfg(feature = "diagram")]
+#[path = "support/formalizations.rs"]
+mod formalizations;
 #[path = "support/portable.rs"]
 mod portable;
 use serde_json::{Value, json};
@@ -206,6 +209,45 @@ fn complete_population_refusals_name_the_next_capacity_or_what_to_split() {
     }
 }
 
+#[cfg(feature = "csv")]
+#[test]
+fn tsv_keeps_commas_in_cells_and_uses_its_own_extension() {
+    let dir = Directory::new();
+    dir.write("input.tsv", b"\xef\xbb\xbfa,b\tc\r\n1,2\t3\r\n");
+    normalized(&dir, "tsv", "input.tsv", "normal");
+    let tabs = b"a,b\tc\n1,2\t3\n";
+    assert_eq!(
+        dir.files("normal").get("result.tsv").map(Vec::as_slice),
+        Some(tabs.as_slice())
+    );
+    for (from, to, input, out, file, expected) in [
+        (
+            "tsv",
+            "csv",
+            "input.tsv",
+            "commas",
+            "result.csv",
+            b"\"a,b\",c\n\"1,2\",3\n".as_slice(),
+        ),
+        (
+            "csv",
+            "tsv",
+            "commas/result.csv",
+            "tabs",
+            "result.tsv",
+            tabs.as_slice(),
+        ),
+    ] {
+        success(dir.run(
+            "convert",
+            &[
+                "--from", from, "--to", to, "--input", input, "--output", out, "--json",
+            ],
+        ));
+        assert_eq!(dir.files(out).get(file).map(Vec::as_slice), Some(expected));
+    }
+}
+
 /// A table with more cells than the ceiling on source units converts at `--evidence none`.
 #[cfg(feature = "csv")]
 #[test]
@@ -387,6 +429,74 @@ fn gsn_installs_one_bound_book_and_preserves_it_on_refusal()
     ] {
         assert_eq!(record.pointer(path).and_then(Value::as_str), Some(expected));
     }
+    Ok(())
+}
+
+#[cfg(feature = "diagram")]
+#[test]
+fn gsn_shortens_the_description_but_retains_and_validates_every_citation()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = Directory::new();
+    let run = |cites: &[Value]| {
+        let case = json!({
+            "format":"critx.assurance-case/2",
+            "case":{"id":"top","title":"Recorder","subject":"Temperature","root_goal":"G1",
+                "revision":{"number":1,"predecessor_sha256":null},"modules":[]},
+            "nodes":[
+                {"id":"G1","kind":"goal","statement":"The recorder meets the specification.",
+                 "claim_kind":"design_goal","status":"not_run","undeveloped":true,"uninstantiated":false},
+                {"id":"C1","kind":"context","statement":"Applicable specifications.",
+                 "status":"supported","undeveloped":false,"uninstantiated":false,"cites":cites}
+            ],
+            "links":[{"id":"L1","kind":"in_context_of","from":"G1","to":"C1"}],
+            "authority_boundary":{"domain_acceptance":false,"external_authority":false}
+        }).to_string();
+        let set = json!({"format":"critx.assurance-set/1","root":"top","cases":[{
+            "id":"top","key":"case.json","byte_len":case.len(),"sha256":regen_core::sha256(case.as_bytes())
+        }]});
+        dir.write("case.json", case.as_bytes());
+        dir.write("set.json", set.to_string().as_bytes());
+        dir.run(
+            "gsn",
+            &[
+                "--input",
+                "set.json",
+                "--source",
+                "case.json=case.json",
+                "--output",
+                "out",
+                "--json",
+            ],
+        )
+    };
+    let digest = format!("sha256:{}", regen_core::sha256(b"specification"));
+    let mut cites: Vec<_> = (0..60)
+        .map(|i| json!({"path":format!("spec/file-{i}.txt"),"sha256":digest}))
+        .collect();
+    success(run(&cites));
+    let files = dir.files("out");
+    let book: Value = serde_json::from_slice(files.get("diagram-data.json").ok_or("book")?)?;
+    let description = book
+        .pointer("/views/0/nodes/1/description")
+        .and_then(Value::as_str)
+        .ok_or("context description")?;
+    assert_eq!(description.chars().count(), 4096);
+    assert!(description.ends_with('…'));
+    let trace: Value = serde_json::from_slice(files.get("trace.json").ok_or("trace")?)?;
+    assert_eq!(
+        trace.get("losses"),
+        Some(&json!([{"view":"top-v1","node":"C1","field":"description","reason":"shortened"}]))
+    );
+    assert_eq!(
+        trace.pointer("/cases/0/mapping/nodes/1/cites"),
+        Some(&json!(cites))
+    );
+
+    *cites.last_mut().ok_or("last citation")? = json!({"path":"../escape","sha256":digest});
+    let refused = run(&cites);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&refused.stdout).contains("citation leaves the set directory"));
+    assert_eq!(dir.files("out"), files);
     Ok(())
 }
 
@@ -1540,7 +1650,7 @@ fn commonmark_normalization_preserves_rendered_block_and_inline_meaning() {
 
 #[cfg(not(feature = "yaml"))]
 #[test]
-fn unavailable_format_rejects_before_opening_a_root() {
+fn format_admission_precedes_opening_a_root() -> serde_json::Result<()> {
     let directory = Directory::new();
     let result = directory.run(
         "normalize",
@@ -1556,10 +1666,27 @@ fn unavailable_format_rejects_before_opening_a_root() {
             "--json",
         ],
     );
-    assert_eq!(result.status.code(), Some(3));
-    let report: Value = serde_json::from_slice(&result.stdout).unwrap();
-    assert_eq!(report["diagnostics"][0]["code"], "format_feature");
+    // Workspace feature unification can link the YAML reader through
+    // another package. Only a linked reader may reach the missing root.
+    let (status, code) = if regen_formats::Profile::Yaml.available() {
+        (7, "host_io")
+    } else {
+        (3, "format_feature")
+    };
+    assert_eq!(result.status.code(), Some(status));
+    let report: Value = serde_json::from_slice(&result.stdout)?;
+    assert_eq!(
+        report
+            .pointer("/diagnostics/0/code")
+            .and_then(Value::as_str),
+        Some(code)
+    );
+    assert_eq!(
+        report.get("installation").and_then(Value::as_str),
+        Some("not_attempted")
+    );
     assert!(!directory.0.join("out").exists());
+    Ok(())
 }
 
 /// A dump conversion named in a build without the dump formats names the feature it needs.
@@ -1814,6 +1941,26 @@ fn template_decisions_are_exact_and_missing_conditions_refuse_at_every_level() -
         )));
         let html = fs::read_to_string(directory.0.join("out/index.html"))?;
         assert!(html.contains("distinct exact 0 guarded"), "{level} {html}");
+        let installed = directory.files("out");
+        for (body, diagnostic) in [
+            ("{{ (page.data.max + 1) - 1 }}", "Integer out of bounds:"),
+            ("{{ (page.data.min - 1) + 1 }}", "Integer out of bounds:"),
+            (
+                "{{ (page.data.max * page.data.max) * 0 }}",
+                "Integer out of bounds:",
+            ),
+            ("{{ page.data.max / -1 }}", "Integer out of bounds:"),
+            ("{{ 18446744073709551616 - 1 }}", "Integer out of bounds:"),
+            ("{{ -9223372036854775809 + 1 }}", "Integer out of bounds:"),
+            ("{% if 0 / 0 %}wrong{% endif %}", "Division by zero"),
+            ("{% if 0 % 0 %}wrong{% endif %}", "Modulo by zero"),
+        ] {
+            let output = run(body);
+            assert_eq!(output.status.code(), Some(2), "{level} {body}");
+            let details = String::from_utf8_lossy(&output.stdout);
+            assert!(details.contains(diagnostic), "{details}");
+            assert_eq!(directory.files("out"), installed, "{level} {body}");
+        }
     }
     Ok(())
 }

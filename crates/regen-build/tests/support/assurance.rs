@@ -529,6 +529,13 @@ pub struct Mapping<'a> {
     #[cfg(feature = "executable")]
     pub native: Option<&'a build::executable::ExecutableProvider<'a>>,
 }
+impl std::fmt::Debug for Mapping<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Mapping")
+            .field("stage", &self.stage)
+            .finish_non_exhaustive()
+    }
+}
 pub fn run<T>(
     forward_mode: &str,
     inverse_mode: &str,
@@ -648,7 +655,7 @@ pub fn with_fixture_provider<T>(
     result_schema["oneOf"]
         .as_array_mut()
         .unwrap()
-        .push(serde_json::from_slice(regen_core::EMPTY_INVENTORIES_SCHEMA_BYTES).unwrap());
+        .push(serde_json::from_slice(EMPTY_INVENTORIES_SCHEMA_BYTES).unwrap());
     if forward_mode.starts_with("effective-report-") {
         result_schema["oneOf"].as_array_mut().unwrap().push(json!({
             "type": "array", "items": {"type": "integer"}, "minItems": 1
@@ -701,7 +708,7 @@ pub fn with_fixture_provider<T>(
         let implementation=json!({"adapter_id":id.0,"version":version.0,"package_sha256":package_hash,"descriptor_sha256":sha256(&descriptor_bytes),"runtime_closure":{"sha256":sha256(runtime),"bytes":runtime.len()}});
         let mut blobs:Vec<(ArtifactStorage,Vec<u8>)>=vec![(original.clone(),original_bytes.to_vec())];
         let mut add=|id:&str,role:&str,profile:&Binding<'_>,data:Vec<u8>|->Result<Value>{let artifact=ArtifactStorage::capture(id,role,if ["expected-output","source","structural-source"].contains(&role){"application/x-boolean"}else{"application/json"},BindingStorage::new(profile.id.0,profile.version.0,profile.sha256.0)?,&data)?;let value=serde_json::to_value(&artifact).unwrap();blobs.push((artifact,data));Ok(value)};
-        let schema_common=add("common-schema","schema",common,regen_core::COMMON_SCHEMA_BYTES.to_vec())?;let schema_custom=add("custom-schema","schema",custom,custom_schema.to_vec())?;let schema_results=add("result-schema","schema",results,result_schema.to_vec())?;
+        let schema_common=add("common-schema","schema",common,COMMON_SCHEMA_BYTES.to_vec())?;let schema_custom=add("custom-schema","schema",custom,custom_schema.to_vec())?;let schema_results=add("result-schema","schema",results,result_schema.to_vec())?;
         let mapping_schema=if let Some(bytes)=mapping.as_ref().and_then(|m|m.result_schema){let binding=BindingStorage::new("urn:regen:fixture:mapping-results:1","1.0.0",sha256(bytes))?;Some(binding.with_view(|binding|add("mapping-result-schema","schema",binding,bytes.to_vec()))?)}else{None};
         let loss_schema_bytes=br#"{"$id":"urn:example:loss:1","type":"object","properties":{"format":{"const":"example.loss/1"},"permission":{"const":"requires-independent-checker"}},"required":["format","permission"],"additionalProperties":false}"#;
         let loss_binding=BindingStorage::new("urn:example:loss:1","1.0.0",sha256(loss_schema_bytes))?;

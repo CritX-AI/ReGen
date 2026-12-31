@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A table group is one identified row followed by its empty-ID rows. It cannot cross a set boundary.
 use super::{
-    Builder, CONSUMED, EXCLUDED_MEMBER, IDENTIFIER, KEYED, MEMBER_UNMAPPED, Pending, STRING,
-    VALUE_KIND, read_sets, spanned, view_json,
+    Builder, CONSUMED, Columns, EXCLUDED_MEMBER, IDENTIFIER, KEYED, MEMBER_UNMAPPED, Pending,
+    STRING, VALUE_KIND, read_sets, spanned, view_json,
 };
 use crate::requirements::{
     loss::{By, Losses, MAPPING, token},
@@ -376,12 +376,12 @@ fn empty_policy(
     Ok(policy)
 }
 
-/// The measurement interface spells original source addresses as JSON pointers. A CSV
+/// The measurement interface spells original source addresses as JSON pointers. A CSV or TSV
 /// header, a nested set pointer or an array-valued cell name can occur in many of them.
 pub(super) fn reserve_source_addresses(
     path: &str,
     rows: &[Node<'_>],
-    set: &Set,
+    columns: &Columns<'_>,
     used: &mut u64,
     ceiling: u64,
     cancel: &dyn Cancellation,
@@ -392,7 +392,9 @@ pub(super) fn reserve_source_addresses(
         if let Kind::Object(members) = &row.kind {
             for member in members {
                 let endpoints = match &member.value.kind {
-                    Kind::Array(ends) if matches!(set.role(&member.key), Some(Role::Link(_))) => {
+                    Kind::Array(ends)
+                        if matches!(columns.role(&member.key), Some(Role::Link(_))) =>
+                    {
                         ends.len()
                     }
                     _ => 0,
@@ -431,7 +433,7 @@ pub(super) fn container(profile: Profile, address: &str, rule: By) -> By {
 
 pub(super) fn rows<'m>(
     builder: &mut Builder<'m>,
-    set: &'m Set,
+    columns: &Columns<'m>,
     table: &Table,
     slot: usize,
     source: (&str, &[Node<'_>], Profile),
@@ -439,6 +441,7 @@ pub(super) fn rows<'m>(
     mut losses: Option<&mut Losses>,
 ) -> Result<()> {
     let (path, rows, profile) = source;
+    let set = columns.set;
     if let Some(entries) = &mut losses {
         entries.drop_by(
             path,
@@ -457,8 +460,8 @@ pub(super) fn rows<'m>(
         let id = Cell {
             set: path,
             row,
-            display_row: row + 1 + usize::from(profile == Profile::Csv),
-            column: set.id(),
+            display_row: row + 1 + usize::from(matches!(profile, Profile::Csv | Profile::Tsv)),
+            column: columns.id,
         };
         let members = id.members(record)?;
         if let Some(entries) = &mut losses {
@@ -500,7 +503,7 @@ pub(super) fn rows<'m>(
                 display_row: id.display_row,
                 column: &member.key,
             };
-            let role = set.role(cell.column).ok_or_else(|| {
+            let role = columns.role(cell.column).ok_or_else(|| {
                 cell.error(
                     MEMBER_UNMAPPED,
                     &member.value,
@@ -559,8 +562,9 @@ pub(in crate::requirements::convert) fn to_table_view(
     let root = match profile {
         Profile::Json => Document::parse_with_cancel(bytes, limits, cancel)?.into_root(),
         #[cfg(feature = "csv")]
-        Profile::Csv => {
-            csv = crate::csv::Document::parse(bytes, limits, cancel).map_err(located)?;
+        Profile::Csv | Profile::Tsv => {
+            csv =
+                crate::csv::Document::parse_as(profile, bytes, limits, cancel).map_err(located)?;
             csv.table().map_err(located)?
         }
         #[cfg(feature = "jsonl")]

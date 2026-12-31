@@ -212,10 +212,10 @@ fn compare(
 fn pilot_exports_match_the_textual_requirements() -> Test {
     for source in [
         "sysml-json/relationships.sysml",
-        "projects/amr/motion-gate.sysml",
-        "projects/medical/acquisition-gate.sysml",
-        "projects/satellite/satellite.sysml",
-        "projects/automotive/supervisor.sysml",
+        "projects/set-a/batch.sysml",
+        "projects/set-c/acquisition-gate.sysml",
+        "projects/set-d/set-d.sysml",
+        "projects/set-b/supervisor.sysml",
         "sysml-json/ordinary.sysml",
         "sysml-json/inside-part.sysml",
         "sysml-json/libraries.sysml",

@@ -198,17 +198,10 @@ enum Format {
 impl Format {
     /// `paired` says whether a candidate is supplied: a format this build does not know can then be named, and is measured from its element list.
     fn of(name: &str, paired: bool) -> Result<Self> {
-        match crate::format_cli::profile(name) {
+        match format_cli::profile(name) {
             Ok(profile) => Ok(Self::Known(profile)),
             Err(error) if paired && error.code == "usage" => {
-                let bytes = name.as_bytes();
-                if bytes.is_empty()
-                    || bytes.len() > 32
-                    || bytes[0] == b'-'
-                    || !bytes.iter().all(|byte| {
-                        byte.is_ascii_lowercase() || byte.is_ascii_digit() || *byte == b'-'
-                    })
-                {
+                if !measure::elements::valid_profile(name) {
                     return Err(Error::invalid(
                         "usage",
                         "a format this build cannot read is named by [a-z0-9][a-z0-9-]{0,31}",
@@ -233,13 +226,13 @@ impl Format {
     }
     fn media(&self) -> &'static str {
         match self {
-            Self::Known(profile) => crate::format_cli::media(*profile),
+            Self::Known(profile) => format_cli::media(*profile),
             Self::Named(_) => "application/octet-stream",
         }
     }
     fn destination(&self) -> String {
         match self {
-            Self::Known(profile) => crate::format_cli::destination(*profile).to_owned(),
+            Self::Known(profile) => format_cli::destination(*profile).to_owned(),
             Self::Named(name) => format!("result.{name}"),
         }
     }
@@ -332,7 +325,10 @@ fn rules_command(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> R
     )?;
     let models = measure::models();
     let declared = |id: &str, peer: &str| {
-        if [id, peer].contains(&Profile::Html.id()) {
+        if [id, peer]
+            .iter()
+            .any(|id| *id == Profile::Html.id() || *id == Profile::Rst.id())
+        {
             let profile = |id: &str| {
                 format_cli::FORMATS
                     .iter()
@@ -354,13 +350,24 @@ fn rules_command(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> R
         let root = Reader::open(args, served)?;
         let maximum = limits.control_bytes.min(limits.input_resource_bytes);
         let table = rules::Table::parse(&root.capture(path, maximum)?)?;
-        let supplied = |flag: &str| {
-            args.values
-                .get(flag)
-                .map(|path| model::Model::parse(&root.capture(path, maximum)?))
-                .transpose()
+        let supplied = |flag: &str, profile: &str| {
+            let Some(path) = args.values.get(flag) else {
+                return Ok(None);
+            };
+            let model = model::Model::parse(&root.capture(path, maximum)?)?;
+            if model.profile != profile {
+                return Err(Error::invalid(
+                    "format_model",
+                    format!(
+                        "{flag} describes {:?}; supply a model for the table's profile {profile:?}",
+                        model.profile
+                    ),
+                ));
+            }
+            Ok(Some(model))
         };
-        let (source, target) = (supplied("--source-model")?, supplied("--target-model")?);
+        let source = supplied("--source-model", &table.source)?;
+        let target = supplied("--target-model", &table.target)?;
         let report = measure::table_report(
             &table,
             source
@@ -397,10 +404,7 @@ fn rules_command(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> R
         ));
     }
     let selected = match (args.values.get("--from"), args.values.get("--to")) {
-        (Some(from), Some(to)) => Some((
-            crate::format_cli::profile(from)?,
-            crate::format_cli::profile(to)?,
-        )),
+        (Some(from), Some(to)) => Some((format_cli::profile(from)?, format_cli::profile(to)?)),
         (None, None) => None,
         _ => {
             return Err(Error::invalid(
@@ -495,26 +499,40 @@ fn model_check(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> Res
             ));
         }
         // Kinds in the order the model declares them, then what the list uses beyond it, in the list's order.
-        let mut seen: Vec<(String, String, u64)> = Vec::new();
+        let mut counts = BTreeMap::new();
+        let mut seen = Vec::new();
         for element in &list.elements {
-            match seen
-                .iter_mut()
-                .find(|(kind, class, _)| *kind == element.kind && *class == element.class)
-            {
-                Some((.., count)) => *count += 1,
-                None => seen.push((element.kind.clone(), element.class.clone(), 1)),
+            let key = (element.kind.as_str(), element.class.as_str());
+            *counts.entry(key).or_insert_with(|| {
+                seen.push(key);
+                0u64
+            }) += 1;
+        }
+        let mut witnessed = Vec::with_capacity(supplied.kinds.len());
+        let mut unwitnessed = Vec::new();
+        for kind in &supplied.kinds {
+            let key = (kind.kind.as_str(), kind.class.as_str());
+            let count = counts.get(&key).copied().unwrap_or_default();
+            if count == 0 {
+                unwitnessed.push(&kind.kind);
+            }
+            witnessed.push(json!({"kind":kind.kind,"class":kind.class,"elements":count}));
+        }
+        let mut undeclared = Vec::new();
+        let mut other_class = Vec::new();
+        for (kind, class) in seen {
+            let count = counts.get(&(kind, class));
+            match supplied.class(kind) {
+                None => undeclared.push(json!({"kind":kind,"class":class,"elements":count})),
+                Some(declared) if declared != class => other_class.push(
+                    json!({"kind":kind,"listed_class":class,"model_class":declared,"elements":count}),
+                ),
+                Some(_) => {}
             }
         }
-        let witnessed: Vec<Value> = supplied.kinds.iter().map(|kind| json!({"kind":kind.kind,"class":kind.class,"elements":seen.iter().filter(|(found, class, _)| *found == kind.kind && *class == kind.class).map(|(.., count)| count).sum::<u64>()})).collect();
-        let undeclared: Vec<Value> = seen
-            .iter()
-            .filter(|(kind, ..)| supplied.class(kind).is_none())
-            .map(|(kind, class, count)| json!({"kind":kind,"class":class,"elements":count}))
-            .collect();
-        let other_class: Vec<Value> = seen.iter().filter(|(kind, class, _)| supplied.class(kind).is_some_and(|declared| declared != class)).map(|(kind, class, count)| json!({"kind":kind,"listed_class":class,"model_class":supplied.class(kind),"elements":count})).collect();
         report["accepted"] = json!(undeclared.is_empty() && other_class.is_empty());
         report["elements"] = json!({"listed":list.elements.len(),"supplied_by":list.supplied_by,"list_sha256":sha256(&listing),"artifact_sha256":list.artifact_sha256,
-            "kinds":witnessed,"unwitnessed":supplied.kinds.iter().filter(|kind| !seen.iter().any(|(found, ..)| *found == kind.kind)).map(|kind| kind.kind.clone()).collect::<Vec<_>>(),"undeclared":undeclared,"class_differs":other_class});
+            "kinds":witnessed,"unwitnessed":unwitnessed,"undeclared":undeclared,"class_differs":other_class});
     }
     let code = if report["accepted"] == json!(true) {
         0
@@ -539,7 +557,7 @@ fn model_command(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> R
         return model_check(args, limits, served);
     }
     args.allowed(&["--format"], false)?;
-    let profile = crate::format_cli::profile(args.get("--format")?)?;
+    let profile = format_cli::profile(args.get("--format")?)?;
     let declared = model::declared(profile).ok_or_else(|| {
         Error::new(
             Disposition::Unsupported,
@@ -1194,7 +1212,7 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                 rank: 0,
                 lane: 0,
                 profile: from,
-                media_type: crate::format_cli::media(from),
+                media_type: format_cli::media(from),
                 bytes: subject.input,
             };
             let refused = Subject {
@@ -1262,7 +1280,7 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                 rank: 1,
                 lane: 0,
                 profile: to,
-                media_type: crate::format_cli::media(to),
+                media_type: format_cli::media(to),
                 bytes: stage.result(),
             };
             let completed = Subject {
@@ -1348,7 +1366,7 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
     {
         // The declared inverse on the actual output, then the forward conversion on what came back.
         let step = subject.id;
-        let restored_path = format!("inverse/{}", crate::format_cli::destination(from));
+        let restored_path = format!("inverse/{}", format_cli::destination(from));
         let mut found = Vec::new();
         match plan.producer.transform(
             plan.args,
@@ -1432,7 +1450,7 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                         rank: 1,
                         lane: 0,
                         profile: to,
-                        media_type: crate::format_cli::media(to),
+                        media_type: format_cli::media(to),
                         bytes: output,
                     };
                     let rebuilt = Bound {
@@ -1443,7 +1461,7 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                         rank: 2,
                         lane: 0,
                         profile: from,
-                        media_type: crate::format_cli::media(from),
+                        media_type: format_cli::media(from),
                         bytes: back.result(),
                     };
                     let reverse = back.measure(
@@ -1635,7 +1653,7 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                     rank: 1,
                     lane: 0,
                     profile: to,
-                    media_type: crate::format_cli::media(to),
+                    media_type: format_cli::media(to),
                     bytes: output,
                 };
                 let reference = Bound {
@@ -1646,7 +1664,7 @@ fn measure_one(plan: &Plan<'_>, subject: &Subjected<'_>) -> Result<Outcome> {
                     rank: 1,
                     lane: 1,
                     profile: to,
-                    media_type: crate::format_cli::media(to),
+                    media_type: format_cli::media(to),
                     bytes,
                 };
                 measure::agreement_in(
@@ -1909,7 +1927,7 @@ fn install(
     };
     let staged: Vec<project_cli::File<'_>> = files
         .iter()
-        .map(|(path, media, bytes)| crate::project_cli::File {
+        .map(|(path, media, bytes)| project_cli::File {
             path: path.clone(),
             media,
             bytes,
@@ -2046,17 +2064,15 @@ pub(super) fn measure_command(
         source.known(),
         target.known(),
     ) {
-        (Some(named), Some(from), Some(to)) => {
-            Some(crate::format_cli::named_conversion(named, from, to)?)
-        }
+        (Some(named), Some(from), Some(to)) => Some(format_cli::named_conversion(named, from, to)?),
         (Some(_), ..) => {
             return Err(Error::invalid(
                 "usage",
                 "--conversion names a conversion of this build between two formats it reads",
             ));
         }
-        (None, Some(from), Some(to)) if paired => crate::format_cli::conversion_mode(from, to).ok(),
-        (None, Some(from), Some(to)) => Some(crate::format_cli::conversion_mode(from, to)?),
+        (None, Some(from), Some(to)) if paired => format_cli::conversion_mode(from, to).ok(),
+        (None, Some(from), Some(to)) => Some(format_cli::conversion_mode(from, to)?),
         _ => None,
     };
     #[cfg(not(feature = "diagram"))]
@@ -2260,7 +2276,7 @@ pub(super) fn measure_command(
         trace: has("--trace"),
         cancel,
     };
-    let resources = crate::format_cli::BoundResources::capture(args, limits, |path, maximum| {
+    let resources = format_cli::BoundResources::capture(args, limits, |path, maximum| {
         root.capture(path, maximum)
     })?;
     let context = resources.context([source.known(), target.known()]);
@@ -2539,7 +2555,7 @@ pub(super) fn measure_command(
         // The models a table is read against: this build's own, and the caller's for a format it declares none for.
         let mut models = measure::models();
         let pair = [plan.source.known(), plan.target.known()];
-        if pair.contains(&Some(Profile::Html)) {
+        if pair.contains(&Some(Profile::Html)) || pair.contains(&Some(Profile::Rst)) {
             for (side, peer) in [(pair[0], pair[1]), (pair[1], pair[0])] {
                 if let Some(model) = side.and_then(|profile| model::declared_beside(profile, peer))
                     && !models.iter().any(|known| known.profile == model.profile)
@@ -2784,7 +2800,7 @@ pub(super) fn measure_command(
         .values
         .get("--destination")
         .map_or(default_destination.as_str(), String::as_str);
-    let reserved = crate::format_cli::RECORD_FILES
+    let reserved = format_cli::RECORD_FILES
         .into_iter()
         .chain(format_cli::COMPANION_FILES)
         .chain([

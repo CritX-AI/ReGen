@@ -319,6 +319,15 @@ pub struct CicpTransform {
     output_coefs: [f32; 3],
 }
 
+impl core::fmt::Debug for CicpTransform {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CicpTransform")
+            .field("from", &self.from)
+            .field("into", &self.into)
+            .finish_non_exhaustive()
+    }
+}
+
 pub(crate) type CicpApplicable<'lt, C> = dyn Fn(&[C], &mut [C]) + Send + Sync + 'lt;
 
 #[derive(Clone)]

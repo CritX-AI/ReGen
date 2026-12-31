@@ -3,14 +3,20 @@
 <html lang="{{ language.code }}" dir="{{ language.direction }}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ project.title }}{% if project.title | trim | lower != page.title | trim | lower %}: {{ page.title }}{% endif %}</title><meta name="description" content="{{ page.description }}">
-<link rel="canonical" href="{{ canonical_url }}"><link rel="stylesheet" href="{{ assets['fonts.css'] }}"><link rel="stylesheet" href="{{ assets['site.css'] }}"></head>
-<body><a class="skip" href="#content">Skip to content</a>
+<link rel="canonical" href="{{ canonical_url }}"><link rel="stylesheet" href="{{ assets['site.css'] }}"></head>
+<body><a class="skip" href="#content">{{ site.skip_label }}</a>
 <header>
-<a class="product-mark" href="{{ site_root }}index.html" data-regen-motion><picture><source media="print, (forced-colors: active)" srcset="{{ assets['brand/mono.svg'] }}"><img src="{{ assets['brand/logo.svg'] }}" data-still-src="{{ assets['brand/logo.svg'] }}" data-motion-src="{{ assets['brand/motion.svg'] }}" width="504" height="174" alt="ReGen"></picture><span>{{ project.title }}</span></a>
-<nav aria-label="Pages">{% for item in navigation %}<a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a>{% endfor %}</nav>
+<a class="site-title" href="{{ site_root }}index.html">{{ project.title }}</a>
+<nav aria-label="{{ site.navigation_label }}">{% for item in navigation %}<a href="{{ item.path }}"{% if item.id == translation_id %} aria-current="page"{% endif %}>{{ item.title }}</a>{% endfor %}</nav>
 </header>
 <main id="content" tabindex="-1"><h1>{{ page.data.heading }}</h1><p class="lead">{{ page.description }}</p>
 {% if page.data.graph is defined %}{{ report::sequence(graph=page.data.graph) }}{% endif %}
 {% for section in page.data.sections %}<section><h2>{{ section.heading }}</h2>{% for paragraph in section.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}</section>{% endfor %}
-<details><summary>Sources and rendering details</summary><p>This document uses the explicitly declared project files. Run <code>regen run --json</code> for the inventory of delivered files.</p></details></main>
-<footer><p>{{ shared.footer }}</p><nav aria-label="Licenses"><a href="{{ assets['LICENSE'] }}">Apache-2.0 license</a> <a href="{{ assets['artwork-notice.txt'] }}">Artwork and source terms</a> <a href="{{ assets['font-notices.txt'] }}">Font licenses</a></nav></footer><script>{% include "presentation.js.html" %}</script><script>{% include "reader.js" %}</script></body></html>
+<details><summary>Sources and rendering details</summary><p>Run <code>regen run --json</code> in the project directory to list the output files and their SHA-256 digests.</p></details>
+</main>
+<footer>
+  <p>{{ shared.footer }}</p>
+  <nav aria-label="Template terms"><a href="{{ assets['LICENSE'] }}">Apache-2.0 license</a><a href="{{ assets['NOTICE'] }}">Source notice</a></nav>
+</footer>
+<script>{% include "reader.js" %}</script>
+</body></html>

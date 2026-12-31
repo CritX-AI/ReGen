@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Opt in on the document or a wrapper. Keep the reader's layout, hit areas,
    native palette assignments and separate text view. */
-:is([data-diagram-style="cobalt-oxide"], :root[data-identity="regen"]) {
+:is([data-diagram-style="cobalt-oxide"], :root[data-identity="regen"]:not([data-diagram-style="argent"])) {
   /* A custom shell can load this component without the ReGen page theme.
      Keep its colors local to the instrument, including the detached key. */
-  &:not(:root.cx-brand[data-identity="regen"]) :is(.rgd-slot, .rgd-book, .rgv-workspace,
+  &:not(:root.cx-brand[data-identity="regen"]) :is(.rgd-slot, .rgd-book, .rgd-static, .rgv-workspace,
     .regen-showcase, .regen-matrix, .rge-exploration) {
     --cx-code: "Terminess Nerd Font Mono", ui-monospace, monospace;
     --cx-content: "IBM Plex Sans", system-ui, sans-serif;
@@ -25,7 +25,7 @@
     }
   }
 
-  :is(.rgd-slot, .rgd-book, .rgv-workspace, .regen-showcase) {
+  :is(.rgd-slot, .rgd-book, .rgd-static, .rgv-workspace, .regen-showcase) {
     --rgd-name-font: var(--cx-content);
     --rgd-prose-font: var(--cx-content);
     --rgd-mono-font: var(--cx-code);
@@ -49,8 +49,9 @@
     color: var(--ink);
   }
   .regen-showcase {
-    --rgs-held: var(--cobalt);
-    --rgs-refused: var(--oxide);
+    --rgs-held: light-dark(#2e8b62, #67cfa7);
+    --rgs-partial: var(--cobalt);
+    --rgs-refused: light-dark(#aa4400, #f0944d);
     --rgs-failed: light-dark(#b42318, #ff6b6b);
     --rgs-caution: var(--oxide);
     --rgs-unchecked: var(--cx-muted-ink);
@@ -131,11 +132,28 @@
   .rgd-book .rgv-workspace[data-rgv-frame] > .rg-full-control,
   .rgd-book .rgv-workspace[data-rgv-frame] > .rgd-more > summary,
   .rgv-workspace .rgv-tools :is(button, select, .rgv-icon, .rgd-about),
-  .rgd-focus-actions button, .rgd-source-records > button, .rgd-case-branches > button,
-  .rgd-map-bar select, .rgd-map-find input, .rgd-map-bar .rgd-map-up, .rgv-minimap {
+  .rgd-focus-actions button,
+  .rgd-map-bar select, .rgd-map-find input, .rgv-minimap {
     border: 1px solid var(--rgd-rule-solid);
-    border-radius: 0;
-    &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) { border-color: var(--rgd-accent); }
+    border-radius: 4px;
+    &:is(button, summary, .rgd-about, .rgv-icon) {
+      border-color: transparent; background-color: transparent; background-clip: content-box;
+      &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) {
+        color: var(--rgd-accent);
+        background-color: color-mix(in srgb, var(--rgd-accent) 16%, var(--rgd-accent-tint));
+      }
+    }
+  }
+  .rgd-source-records > button, .rgd-case-branches > button, .rgd-map-bar .rgd-map-up {
+    border: 1px solid var(--rgd-rule-solid);
+    border-radius: 2px;
+    background: var(--rgd-paper);
+    color: var(--rgd-ink);
+    &:is(:hover, :focus-visible):not(:disabled, [aria-disabled="true"]) {
+      border-color: var(--rgd-accent);
+      background: var(--rgd-accent-tint);
+      color: var(--rgd-ink);
+    }
   }
 
   /* Keep tabular counts in prose and reserve monospace for pointers, digests and code. */
@@ -262,7 +280,7 @@
     .rgd-role-key svg { stroke: var(--rgd-signal-stroke); }
     .rgd-role-key svg { border-color: var(--rgd-signal-stroke); }
     .rgd-color-sample { background: var(--rgd-signal-stroke); }
-    .rgd-svg [data-edge-label][data-rgd-paint] text { fill: var(--rgd-signal-stroke); }
+    .rgd-svg [data-edge-label][data-rgd-paint] text { fill: var(--rgd-paint-label); }
     /* The reader increases stroke width on hover and selection. Case nodes
        keep the stroke assigned to their GSN kind. */
     .rgd-svg:not(.rgd-case-frame *) {
@@ -287,7 +305,7 @@
       --cobalt: #1d4b9e; --oxide: #8f3d27; --on-bright: #fff;
       background: var(--void);
     }
-    :is(.rgd-slot, .rgd-book, .rgv-workspace) {
+    :is(.rgd-slot, .rgd-book, .rgd-static, .rgv-workspace) {
       color-scheme: light;
       --rgd-paper: #fff;
       --rgd-paper-2: #f5f7fa;
@@ -317,7 +335,7 @@
     .rgm-scroll td:is(:hover, [data-detail], :focus-visible),
     .regen-showcase :focus-visible { outline-color: Highlight; }
     .regen-showcase .rgx-dialog button[aria-pressed="true"] { border-color: Highlight; }
-    :is(.rgd-slot, .rgd-book, .rgv-workspace) {
+    :is(.rgd-slot, .rgd-book, .rgd-static, .rgv-workspace) {
       --rgd-paper: Canvas;
       --rgd-paper-2: Canvas;
       --rgd-surface: Canvas;

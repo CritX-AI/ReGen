@@ -1,13 +1,16 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Check round trip, coverage and reversibility
 
-Did every value reach TOML, and can you recover the original JSON? Check [coverage](glossary.md#coverage) on the forward step and [reversibility](glossary.md#reversibility) on the way back.
+Measure [coverage](glossary.md#coverage) on the forward conversion to see which values reached TOML, and check [reversibility](glossary.md#reversibility) on the return step to confirm whether the original values or bytes come back intact.
 
 ```regen-showcase
 {"producer":"document-engine","layout":"auto"}
 ```
 
-Select [Compare](#doc-showcase-1~level-compare) after the [round trip](glossary.md#round-trip) through TOML. The [reconstruction](glossary.md#reconstruction) matches the formatted JSON byte for byte. The original has the same values with different spacing. Check the result in the receiving application too ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)).
+Select [Compare](#doc-showcase-1~level-compare) after the [round trip](glossary.md#round-trip) through TOML. The [reconstruction](glossary.md#reconstruction) matches the formatted JSON byte for byte. The original has the same values with different spacing.
+
+> [!IMPORTANT]
+> Check the result in the receiving application too ([RG-AoU-1](assumptions.md#ID-RG-AoU-1)).
 
 ## Measure your file
 
@@ -27,12 +30,12 @@ In the larger example above, select **Convert** for forward counts, **Reconstruc
 
 | View | What to check |
 | --- | --- |
-| **Measures** | Hover, tap or focus the three symbols for basis, scope and checker. **Producer only** means the measuring host did not recheck the result. |
-| **Step coverage** | Each row measures its own source on a common count scale. Select a segment for elements or scope. Counts to the right cover units outside the source and units the step wrote. |
-| **Exclusions and omissions** | Compare bars only within one step and unit. A dash means no matching end in the listing, not a guarantee of no loss. |
-| **Differences** | Compare text and kind at both ends of a rule. A changed spelling can preserve the value. A missing comparison is not a mismatch; a total cannot identify which value changed. |
+| **Chain overview** | Select a step and open its metrics. Each measure identifies its basis, scope and checker. |
+| **Element trace** | Find a value by name, address or text and follow its recorded links. |
+| **Coverage & exclusions** | Compare each carried count with its measured source. Filter by **Exclusions and omissions** to inspect declared reasons and affected elements. |
+| **Differences** | Compare text and kind at both ends of a rule. A changed spelling can preserve the value. |
 
-Use [Element trace or Chain overview](trace.md) to follow one value. In a short frame, **More tools** opens the steps, key and selection.
+Use [the keyboard controls](trace.md#change-the-view) to move between adjacent files.
 
 ### Restored to the byte
 
@@ -67,7 +70,7 @@ refused: json_toml_float
 refused: json_toml_root
 ```
 
-This file has no nested object, array, decimal number or value TOML refuses. To check a rule you depend on, measure a file that exercises it. For example, use the [null example](convert.md#read-a-refusal) to check `json_toml_null`.
+This file has no nested object, array, decimal number or value TOML refuses. To check a rule you depend on, measure a file that exercises it. Select [Refuse null](#doc-showcase-1~level-refuse-null) in the showcase to inspect the separate input that triggers `json_toml_null`. TOML has no null value, so [the conversion stops](convert.md#read-a-refusal) before the comparison.
 
 ## Keep a verdict
 
@@ -90,6 +93,7 @@ Check the [round-trip routes and relations](agents/cli.md#roundtrip) and use `re
 ```regen-diagram
 {
   "format": "regen.diagram/1",
+  "interactive": false,
   "id": "round-trip",
   "title": "How a round trip is checked",
   "description": "The way back reads the TOML that the way there wrote.",
@@ -121,7 +125,7 @@ Check the [round-trip routes and relations](agents/cli.md#roundtrip) and use `re
 }
 ```
 
-The [round-trip diagram](../examples/documentation/round-trip.svg) shows the file order. Its [diagram source](../examples/documentation/round-trip.json) names the forward and inverse formats.
+The [diagram source](../examples/documentation/round-trip.json) names the forward and inverse formats.
 
 ## Leave values out on purpose
 
@@ -155,4 +159,4 @@ In PowerShell, `$m = Get-Content -Raw measured/regen-metrics.json | ConvertFrom-
 
 Resolve any file mismatch before checking the [metrics](agents/metrics.md). Compare values, including the integer digit for digit. Keep the judgment with the files. An [offline review page](../crates/regen-render/README.md#review-pages) can show notes beside the lines they address.
 
-For the expected JSON-to-TOML counts, see [Sn3 in the assurance case](qualification.md#doc-diagram-1-view-regen-v4-node-Sn3). To use a separate inverse or a domain-specific comparator in your application, see [assurance experiments](agents/assurance.md#when-an-experiment-is-needed).
+Compare the [expected JSON-to-TOML counts](../examples/transformations/expected/measure-json-to-toml.json) with your measurement of the same input. For a separate inverse or a domain-specific comparator, see [assurance experiments](agents/assurance.md#when-an-experiment-is-needed).

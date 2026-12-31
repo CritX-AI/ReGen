@@ -4,7 +4,7 @@ ReGen is published as several crates; this is the library for template rendering
 
 > ReGen fork of Tera 1.20.1 (MIT): bounds parsing and rendering and observes
 > the expressions and source positions used to produce output.
-> See `source-provenance/instrumentation.patch` in regen-render 2.1.1.
+> See `source-provenance/instrumentation.patch` in regen-render 2.2.0.
 
 [![Actions Status](https://github.com/Keats/tera/workflows/ci/badge.svg)](https://github.com/Keats/tera/actions)
 [![Crates.io](https://img.shields.io/crates/v/tera.svg)](https://crates.io/crates/tera)

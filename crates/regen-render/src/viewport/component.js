@@ -55,6 +55,7 @@
     let zoom = 1, fit = 1, maxZoom = 8, center = [wx + width / 2, wy + height / 2], selected = [], pointer = null, suppressClick = false, printing = false;
     // The opening camera stays responsive until the reader moves it.
     let pristine = !!read, homeZoom = 1, expected = [0, 0], landmarks = null, complete = false;
+    const isScrollable = () => host.scrollHeight > host.clientHeight + 1 || host.scrollWidth > host.clientWidth + 1;
     const touches = new Map(); let pinch = null;
     const prefs = {...options};
     if (Object.keys(prefs).length !== 6 || !['compact','full'].includes(prefs.labels) || !['overview','focus'].includes(prefs.framing) || !['relations','minimap','inspector','expanded'].every(name=>typeof prefs[name]==='boolean')) throw new Error('Incomplete native presentation options.');
@@ -106,7 +107,7 @@
     function resetView() { const before = snapshot(); reset(); onReset(before); }
     const resetButton = readerIcons ? iconButton('Back to the opening view', resetView, 'reset')
       : actionButton('Reset', resetView, icon('0 0 32 32', {d:'M18,28A12,12,0,1,0,6,16v6.2L2.4,18.6,1,20l6,6,6-6-1.4-1.4L8,22.2V16H8A10,10,0,1,1,18,26Z',fill:'currentColor'}));
-    if (!readerIcons) into.title = 'Zoom in. Press the drawing to zoom with the wheel.';
+    if (!readerIcons) into.title = 'Zoom in. Press the drawing, then use Alt and the wheel to zoom.';
     const settings = document.createElement('details'); settings.className = 'rgv-options';
     const summary = document.createElement('summary'); summary.textContent = 'Display options'; settings.append(summary);
     summary.title = summary.textContent; summary.setAttribute('aria-label', summary.title);
@@ -156,10 +157,8 @@
     const sizes=dockSizes.get(owner) || {}; dockSizes.set(owner,sizes);
     let separator, drag=null, lastPress=null, dismiss=()=>{}, toggleDock;
     const narrow = () => workspace.dataset.rgvNarrow === 'true';
-    // The dock is a panel over one corner of the drawing's pane and never divides it (see place()): a column
-    // (its width chosen, its height its content's) or a row (its height its content's, up to its share). Its grip
-    // resizes it toward the drawing: a column at the left or a row at the top grows with the pointer, the others
-    // against it.
+    // Diagram inspectors always use the bottom track. Other hosts can
+    // place a row or column beside the selection and resize it inward.
     let dock = null, opening = null, nearby = [], otherBoxes = [], resized = false, replace = true, explicit = false, measureMinimum;
     // Set while the article scrolls to reveal a control that Tab or Shift+Tab reached (Firefox scrolls it into view).
     let tabFocusScroll = false, tabFocusFrame = 0;
@@ -173,7 +172,7 @@
       }
       replace = true; place(); footer.querySelector('.rgv-close')?.focus({preventScroll:true});
     }, {signal});
-    const rowShape = () => (dock?.shape ?? (narrow() ? 'row' : 'column')) === 'row';
+    const rowShape = () => frameControls || (dock?.shape ?? (narrow() ? 'row' : 'column')) === 'row';
     const sign = () => (rowShape() ? dock?.y === 'top' : dock?.x === 'left') ? -1 : 1;
     // Keep room for the drawing where the pane can hold both it and the readable card.
     const USABLE_DRAWING = 120;
@@ -181,18 +180,15 @@
       const rows = shape === 'row', extent=rows?workspace.clientHeight:workspace.clientWidth;
       const declared=parseFloat(workspace.style.getPropertyValue('--rgv-dock-min'))||0;
       let max=rows? Math.max(0,Math.min(extent-96,extent*(workspace.clientWidth<560?.48:.68))) : Math.max(0,extent-240);
-      // A column beside the drawing (from 880px) has the drawing's height; a reader's column (and the Studio's,
-      // which shows the same Open action) keeps 16rem of the page's root font size, so that its heading, Open
-      // and a neighbour row do not wrap into a column taller than the frame.
+      // Other hosts can request a column with a readable minimum width.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       if (!rows) return {axis:'width',min:Math.min(max,readerIcons?16*rem:152),max};
-      if (!frameControls || !declared) return {axis:'height',min:Math.min(max,Math.max(80,declared)),max};
-      // The drawing keeps 120px above the dock at every size the separator allows, End included.
-      // When both cannot fit, placement decides whether to offer details explicitly.
-      const room = extent - tools.offsetHeight - USABLE_DRAWING, crowded = declared > room;
-      // Whole pixels, so that the size the dock takes at End is the maximum the separator reports.
-      const available = Math.max(0, host.clientHeight);
-      return {axis:'height',min:Math.min(declared, available),max:Math.min(available, crowded ? declared : Math.max(declared, Math.floor(Math.min(max, room))))};
+      if (!frameControls) return {axis:'height',min:Math.min(max,Math.max(80,declared)),max};
+      // The inspector owns a separate row. Its limit cannot depend on the
+      // drawing's height, which changes as the reader moves the separator.
+      const room = Math.max(0, extent - tools.offsetHeight);
+      max = Math.floor(Math.min(room, Math.max(68, Math.min(max, room - USABLE_DRAWING))));
+      return {axis:'height',min:Math.min(108, max),max};
     }
     function syncSeparator() {
       if (!separator || (!toggleDock && workspace.dataset.rgvContext!=='true') || workspace.closest('[hidden]')) return;
@@ -319,7 +315,7 @@
         if (map.hasAttribute('data-rgv-idle') && document.activeElement === map) host.focus({preventScroll:true});
       }
       if (embedded) {
-        fields.get('inspector').parentElement.hidden = !selected.length;
+        fields.get('inspector').parentElement.hidden = controls?.inspector === false || !selected.length;
         fields.get('framing').parentElement.hidden = !selected.length;
         fields.get('relations').parentElement.hidden = !selected.length || !(surface.querySelector('[data-relation-focus]') || routes.childElementCount && !map.hasAttribute('hidden'));
       }
@@ -391,7 +387,8 @@
         fields.get('minimap').parentElement.hidden = mapless;
         if (mapless && document.activeElement === map) host.focus({preventScroll:true});
       }
-      syncSeparator();
+      if (frameControls) place();
+      else syncSeparator();
       if (!host.clientWidth || !host.clientHeight) return;
       // Keep the button row intact even in a column too narrow for the map.
       if (embedded && !frameControls) workspace.toggleAttribute('data-rgv-map-shelf', prefs.minimap &&
@@ -407,23 +404,24 @@
       maxZoom = embedded ? Math.max(2*frameFit,1.5)/fit : Math.max(8,(read ? 2*read.scale : 1)/fit);
       if (target !== null) homeZoom = zoom = Math.max(1, target/fit);
       if (embedded && pristine) {
-        homeZoom = zoom = Math.max(1, read.scale / fit); complete = zoom <= 1;
+        const autoFit = read.traverse || (width > Math.max(1, host.clientWidth - 2*inset) && fit >= 0.72 * read.scale);
+        homeZoom = zoom = autoFit ? 1 : Math.max(1, read.scale / fit); complete = zoom <= 1;
         const anchor = !complete && read.anchor();
         center = anchor ? [anchor[0]+anchor[2]/2,anchor[1]+anchor[3]/2] : [wx+width/2,wy+height/2];
       }
+      if (read?.traverse) maxZoom = Math.max(maxZoom, 3);
       zoom = clamp(zoom,1,maxZoom);
       const sw = width * fit * zoom, sh = height * fit * zoom, [ox,oy] = offset();
       stage.style.width = `${Math.max(host.clientWidth,sw + 2*inset)}px`; stage.style.height = `${Math.max(host.clientHeight,sh + 2*inset)}px`;
       surface.style.setProperty('width', `${sw}px`); surface.style.setProperty('height', `${sh}px`);
       surface.style.position = 'absolute'; surface.style.left = `${ox}px`; surface.style.top = `${oy}px`;
+      host.dataset.rgvPannable = String(isScrollable());
       host.scrollLeft = (center[0]-wx)*fit*zoom+ox-host.clientWidth/2; host.scrollTop = (center[1]-wy)*fit*zoom+oy-host.clientHeight/2;
       expected = [host.scrollLeft, host.scrollTop];
-      updateMap(); place();
+      updateMap(); if (!frameControls) place();
+      host.dataset.rgvPannable = String(isScrollable());
     }
-    // The dock (an inspector or a host's context) is a panel over one corner of the drawing's pane: opening,
-    // closing or resizing it never changes the drawing's size or place. It is as large as its content, within
-    // the room the frame gives it, and scrolls inside beyond that. Its place is chosen when it opens, when the
-    // selection changes and when the frame is resized, never while the reader zooms or pans (see place()).
+    // Position and resize the context panel within its frame.
     const DOCK_VARS = ['--rgv-dock-w','--rgv-dock-h','--rgv-dock-hmax','--rgv-dock-cap'];
     function applyDock() {
       if (!dock) return;
@@ -452,7 +450,7 @@
       for (const [el, top, left] of scrolled) { el.scrollTop = top; el.scrollLeft = left; }
       return measure;
     }
-    // Candidates: a column (16rem to 22rem, 30% of the pane between) at either side, top or bottom, where it
+    // Diagram frames reserve a row. Other hosts consider a column (16rem to 22rem, 30% of the pane between) at either side, top or bottom, where it
     // leaves 120px of drawing beside it; a row (the pane's width in a narrow frame, at most 40rem in a wide
     // one) at the top or bottom, left or right; and either one shortened to the room beside the selection, or
     // beside the selection and its neighbours. Each is scored, in this order: whether it covers the selected
@@ -465,9 +463,31 @@
       const shown = workspace.dataset.rgvContext === 'true' && !!separator;
       if (!shown) { clearDock(); replace = true; return; }
       if (workspace.querySelector(':scope > .rgd-more[open]')) return;
+      if (frameControls) {
+        if (scrolling || drag || !workspace.clientHeight) return;
+        const {min, max} = limits('row');
+        let hmax, fits = false;
+        if (sizes.height !== undefined) {
+          hmax = clamp(sizes.height, min, max);
+        } else {
+          const cap = Math.min(max, Math.max(min, Math.min(196, Math.round((workspace.clientHeight - tools.offsetHeight) / 3))));
+          const measured = Math.ceil(natural(workspace.clientWidth).height);
+          const floor = Math.min(68, cap);
+          if (measured > 0) {
+            fits = measured <= cap;
+            hmax = clamp(measured, floor, cap);
+          } else {
+            hmax = clamp(cap, min, max);
+          }
+        }
+        dock = {shape:'row', x:'left', y:'bottom', w:workspace.clientWidth, hmax, fixed:true, fits, capped:sizes.height === undefined && hmax < min};
+        replace = false;
+        applyDock();
+        return;
+      }
       if (!scrolling && !replace) { syncSeparator(); return; }
       // A host whose pane does not fill the dock's grid cell (its own bar above or below the drawing) keeps that bar clear.
-      const p = pane.getBoundingClientRect(), cell = frameControls ? p : canvas.getBoundingClientRect();
+      const p = pane.getBoundingClientRect(), cell = canvas.getBoundingClientRect();
       // Anchor to the part of a tall inline pane on screen, without scrolling the article.
       const pageTop = workspace.closest('[data-rg-full]') ? 0 : parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
       const visibleH = Math.min(innerHeight,p.bottom) - Math.max(pageTop,p.top);
@@ -519,7 +539,7 @@
       // 120px of drawing beside it.
       const colW = sizes.width !== undefined ? clamp(sizes.width, colLim.min, Math.max(colLim.min, colLim.max)) : clamp(.3*W, 16*rem, 22*rem);
       const columns = colLim.max >= 16*rem && colW <= colLim.max + .5 && W - colW >= USABLE_DRAWING;
-      const rowMax = Math.min(H, frameControls ? rowLim.max : Math.max(share*canvas.clientHeight, rowLim.min)), rowFloor = Math.min(rowLim.min, rowMax);
+      const rowMax = Math.min(H, Math.max(share*canvas.clientHeight, rowLim.min)), rowFloor = Math.min(rowLim.min, rowMax);
       const rowHeight = () => Math.min(H,clamp(sizes.height, rowLim.min, rowLim.max));
       // The least a shortened panel keeps: a column 10rem, a row its heading and two lines of what follows.
       const least = {column:10*rem, row:Math.min(rowFloor, 124)};
@@ -658,7 +678,6 @@
         if (selected.some(b=>b[0]<x-.5 || b[1]<y-.5 || b[0]+b[2]>x+w+.5 || b[1]+b[3]>y+h+.5)) frame(selected, nearby);
       }
       if (embedded) updateMap();
-      // The dock takes the edge that leaves the new selection in view; the drawing stays where it is.
       place();
     }
     function applyOptions() {
@@ -684,9 +703,33 @@
       pristine = false; expected = [host.scrollLeft, host.scrollTop]; updateMap(); onCamera(snapshot());
     }, {passive:true,signal});
     const input = window.RegenViewInput(host, signal);
-    host.addEventListener('wheel', event => { if (!input.active() || event.defaultPrevented) return; event.preventDefault(); const area=host.getBoundingClientRect(); scale(zoom*Math.exp(-event.deltaY*.002),[event.clientX-area.left,event.clientY-area.top]); }, {passive:false,signal});
+    for (const control of [into, out, fitButton]) control.addEventListener('click', input.engage, {signal});
+    let underZoom = 1, lastWheel = -Infinity;
+    host.addEventListener('wheel', event => {
+      // Over a bubble an inward wheel gesture can start traversal directly.
+      // Gaps in an untouched inline drawing still scroll the article.
+      if (read?.traverse && !event.defaultPrevented) {
+        const modified = event.ctrlKey || event.metaKey || event.altKey;
+        if (event.deltaY > 0 && zoom <= 1 && !read.canGoUp() && !modified) return;
+        if (!input.active() && (modified || event.target.closest('[data-node]') || read.canGoUp())) input.engage();
+      }
+      input.wheel(event, factor => {
+        if (read?.traverse) {
+          // The camera itself stops at Fit. Accumulate smaller trackpad
+          // deltas below Fit only for the duration of this outward gesture.
+          if (factor >= 1 || event.timeStamp - lastWheel > 240) underZoom = 1;
+          lastWheel = event.timeStamp;
+          const requested = zoom * factor * underZoom;
+          underZoom = Math.min(1, requested);
+          if (read.traverse(requested, event)) { underZoom = 1; return; }
+        }
+        const area = host.getBoundingClientRect();
+        scale(zoom * factor, [event.clientX - area.left, event.clientY - area.top]);
+      }, !!read?.traverse);
+    }, {passive:false,signal});
     host.addEventListener('keydown', event => {
       if (event.target !== host) return;
+      if (['0','+','=','-'].includes(event.key)) input.engage();
       if (event.key==='0') whole(); else if (event.key==='+' || event.key==='=') scale(zoom*1.25); else if (event.key==='-') scale(zoom/1.25);
       else if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) { host.scrollLeft+=event.key==='ArrowLeft'?-64:event.key==='ArrowRight'?64:0; host.scrollTop+=event.key==='ArrowUp'?-64:event.key==='ArrowDown'?64:0; }
       else return; event.preventDefault();
@@ -735,7 +778,7 @@
         const area=host.getBoundingClientRect(),[ox,oy]=offset();
         if (onPick([wx+(host.scrollLeft+event.clientX-area.left-ox)/(fit*zoom),wy+(host.scrollTop+event.clientY-area.top-oy)/(fit*zoom)],12/(fit*zoom),'canvas')) return;
       }
-      if (workspace.dataset.rgvContext==='true') dismiss();
+      if (workspace.dataset.rgvContext==='true' || (frameControls && selected.length)) dismiss();
     }, {signal});
     const locate = event => {
       event.preventDefault(); event.stopPropagation();
@@ -798,27 +841,38 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
   const active = () => view.hasAttribute('data-rg-engaged') || view.hasAttribute('data-rgv-direct') || !!full();
   let contact;
   const release = () => {
-    contact=null;view.removeAttribute('data-rg-engaged'); size.disconnect(); visibility.disconnect();intersection.disconnect();
+    contact=null;view.removeAttribute('data-rg-chain');view.removeAttribute('data-rg-engaged'); size.disconnect(); visibility.disconnect();intersection.disconnect();
     window.removeEventListener('keydown',escape,true);window.removeEventListener('pointerup',outside,true);window.removeEventListener('pointerdown',pressOutside,true);
   };
   // Capture can be lost when a drawing replaces the pressed node during a drag.
   const outside = e => {const r=boundary.getBoundingClientRect();if(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom)release()};
   const pressOutside=e=>{if(!boundary.contains(e.target))release()};
   const escape = e => {
-    if (e.key === 'Escape' && view.contains(e.target) && !full()) {
+    if (e.key === 'Escape' && !full()) {
       release();
-      if (!view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+      if (view.contains(e.target) && !view.querySelector('svg.rgd-svg [data-selected]') && !view.closest('.rgv-workspace[data-rgv-context="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
     }
   };
-  const size = new ResizeObserver(() => { if (!view.clientWidth || !view.clientHeight) release(); });
+  // Chromium chooses the overscroll policy before it delivers the wheel.
+  // Expose an edge as soon as the preceding scroll reaches it.
+  const updateEdge = () => {
+    if (view.hasAttribute('data-rg-engaged')) {
+      view.toggleAttribute('data-rg-chain', view.scrollTop <= 0 || view.scrollTop + view.clientHeight >= view.scrollHeight - .5);
+    }
+  };
+  const size = new ResizeObserver(() => {
+    if (!view.clientWidth || !view.clientHeight) release();
+    else updateEdge();
+  });
   const visibility = new MutationObserver(() => { if (!view.isConnected || !view.checkVisibility({visibilityProperty:true})) release(); });
   const intersection=new IntersectionObserver(entries=>{if(!entries.at(-1).isIntersecting)release()});
   const engage = () => {
     if (view.hasAttribute('data-rg-engaged') || full()) return;
     for(let n=view;n;n=n.parentElement)visibility.observe(n,{childList:true,attributes:true,attributeFilter:['hidden','open','class','style']});
-    view.setAttribute('data-rg-engaged',''); size.observe(view);intersection.observe(view);window.addEventListener('pointerdown',pressOutside,true);window.addEventListener('keydown',escape,true);window.addEventListener('pointerup',outside,true);
+    view.setAttribute('data-rg-engaged',''); updateEdge(); size.observe(view);intersection.observe(view);window.addEventListener('pointerdown',pressOutside,true);window.addEventListener('keydown',escape,true);window.addEventListener('pointerup',outside,true);
   };
   const on = (type, fn) => view.addEventListener(type, fn, {signal});
+  view.addEventListener('scroll', updateEdge, {passive:true,signal});
   on('pointerdown', e => {
     if (e.pointerType === 'touch' && !active()) { contact = e.pointerId; return; }
     engage();
@@ -843,6 +897,31 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
     if (['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' ','PageUp','PageDown','Home','End'].includes(e.key)
         && !e.target.closest('input,select,textarea') && !(e.key === ' ' && e.target.closest('button'))) e.preventDefault();
   });
+  // The wheel belongs to the article until the reader engages the drawing.
+  // Leave outward deltas uncancelled so the browser can chain to the page.
+  const isScrollable = () => view.scrollHeight > view.clientHeight + 1 || view.scrollWidth > view.clientWidth + 1;
+  function wheel(e, zoomBy, continuous = false) {
+    if (e.defaultPrevented || !active()) return;
+    const mode = e.deltaMode;
+    const unit = mode === 1 ? 16 : mode === 2 ? view.clientHeight : 1;
+    const dy = e.deltaY * unit;
+    if (continuous || e.ctrlKey || e.metaKey || e.altKey || !isScrollable()) {
+      if (!dy) return;
+      e.preventDefault();
+      zoomBy(Math.exp(-dy * .002));
+      return;
+    }
+    const sideways = e.shiftKey && !e.deltaX;
+    const x = sideways ? dy : e.deltaX * (mode === 2 ? view.clientWidth : unit);
+    const y = sideways ? 0 : dy;
+    const travels = (delta, position, extent) => delta < 0 ? position > 0 : delta > 0 && position < extent - .5;
+    const moves = y ? travels(y, view.scrollTop, view.scrollHeight - view.clientHeight)
+                    : travels(x, view.scrollLeft, view.scrollWidth - view.clientWidth);
+    if (!moves) return;
+    e.preventDefault();
+    view.scrollBy(x, y);
+    updateEdge();
+  }
   if (scrollZoom) {
     const points=new Map();
     let moved;
@@ -864,12 +943,7 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
     });
     for (const type of ['pointercancel','pointerup']) on(type, e=>points.delete(e.pointerId));
     view.addEventListener('click', e => { if (moved && e.detail) { moved = false; e.preventDefault(); e.stopImmediatePropagation(); } }, {capture:true,signal});
-    boundary.addEventListener('wheel', e => {
-      if(!active())return;e.preventDefault();
-      const scale=e.deltaMode===1?16:e.deltaMode===2?view.clientHeight:1;
-      if(e.deltaX)view.scrollBy(e.deltaX*scale,0);
-      if(e.deltaY){if(e.shiftKey)view.scrollBy(e.deltaY*scale,0);else scrollZoom(Math.exp(-e.deltaY*scale*.002))}
-    }, {passive:false,signal});
+    boundary.addEventListener('wheel', e => wheel(e, scrollZoom), {passive:false,signal});
     on('keydown', e => {
       if (e.target !== view) return;
       if (['+','=','-','0'].includes(e.key)) { e.preventDefault(); scrollZoom(e.key==='0'?0:e.key==='-'?.8:1.25); }
@@ -877,17 +951,42 @@ if (typeof window !== 'undefined') window.RegenViewInput ??= (view, signal, scro
     });
   }
   signal?.addEventListener('abort', release, {once:true});
-  return {active,release};
+  return {active, engage, release, wheel};
 };
 // Some wheel devices chain a new gesture at the boundary even with CSS containment.
 if (typeof window !== 'undefined') window.RegenContainScroll ??= (pane,signal) => {
+  // A fitted inline pane leaves the gesture to the page.
+  const isolated = () => pane.matches?.(':modal') || pane.closest?.('[data-rg-full]');
   pane.addEventListener('wheel', e => {
-    if (e.defaultPrevented || !e.deltaY || e.ctrlKey || e.target.closest('.rg-input-view')) return;
-    for (let n=e.target; pane.contains(n); n=n.parentElement) {
-      if (n.scrollHeight>n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)
-          && (e.deltaY<0 ? n.scrollTop>0 : n.scrollTop+n.clientHeight<n.scrollHeight-1)) return;
+    const start = e.target?.nodeType === 1 ? e.target : e.target?.parentElement;
+    if (e.defaultPrevented || e.ctrlKey || !start || start.closest('.rg-input-view')) return;
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+      if (!dx) return;
+      let blockedHoriz = false;
+      for (let n=start; pane.contains(n); n=n.parentElement) {
+        if (n.scrollWidth>n.clientWidth && /auto|scroll/.test(getComputedStyle(n).overflowX)) {
+          if (dx<0 ? n.scrollLeft>0 : n.scrollLeft+n.clientWidth<n.scrollWidth-1) return;
+          blockedHoriz = true;
+        }
+      }
+      if (blockedHoriz || isolated()) e.preventDefault();
+      return;
     }
-    e.preventDefault();
+    if (!e.deltaY) return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? pane.clientHeight : 1;
+    const dy = e.deltaY * unit;
+    let blockedInner = false;
+    for (let n=start; pane.contains(n); n=n.parentElement) {
+      if (n.scrollHeight>n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY)) {
+        if (dy<0 ? n.scrollTop>0 : n.scrollTop+n.clientHeight<n.scrollHeight-1) {
+          if (blockedInner) { e.preventDefault(); n.scrollBy(0, dy); }
+          return;
+        }
+        blockedInner = true;
+      }
+    }
+    if (blockedInner || isolated()) e.preventDefault();
   },{passive:false,signal});
 };
 if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, signal) => {

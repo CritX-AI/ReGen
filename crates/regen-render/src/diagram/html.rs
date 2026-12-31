@@ -52,11 +52,133 @@ fn json_detail(out: &mut Text, value: &impl Serialize) -> Result<()> {
     out.content(std::str::from_utf8(&bytes).map_err(|_| invalid("detail UTF-8"))?)?;
     out.raw("</code></pre>")
 }
+fn description(out: &mut Text, text: &str, notes: &[String]) -> Result<()> {
+    if text.is_empty() && notes.is_empty() {
+        return Ok(());
+    }
+    out.raw("<p data-rgd-description>")?;
+    out.escaped(text)?;
+    for (i, note) in notes.iter().enumerate() {
+        if i > 0 || !text.is_empty() {
+            out.raw(" ")?;
+        }
+        note_text(out, note)?;
+    }
+    out.raw("</p>")
+}
+
+fn line_key(out: &mut Text, view: &View) -> Result<()> {
+    let styles = graph_layout::line_styles(view)?;
+    if !styles.is_empty() {
+        out.raw("<ul class=\"rgd-line-key\" aria-label=\"Line styles\">")?;
+        for style in styles {
+            out.raw("<li>")?;
+            out.raw(style)?;
+            out.raw("</li>")?;
+        }
+        out.raw("</ul>")?;
+    }
+    Ok(())
+}
+
+/// Keep the text equivalent and element bookmarks even without an inspector.
+fn transcript(out: &mut Text, view: &View, prefix: &str, drawing: &mut Drawing) -> Result<()> {
+    out.raw("<div class=\"rgd-transcript\">")?;
+    let details = layout_details(out, view, drawing.readings.take())?;
+    for (i, node) in view.nodes.iter().enumerate() {
+        out.raw(&format!(
+            "<p id=\"{prefix}-node-{}\" data-detail-node=\"{}\">",
+            node.id, node.id
+        ))?;
+        out.escaped(node_type(node))?;
+        out.raw(" ")?;
+        if node.id != node.label {
+            out.escaped(&node.id)?;
+            out.raw(" ")?;
+        }
+        out.escaped(&node.label)?;
+        for text in [
+            Some(&node.technical),
+            details.nodes.get(i),
+            Some(&node.description),
+        ]
+        .into_iter()
+        .flatten()
+        .chain(&node.notes)
+        .filter(|s| !s.is_empty())
+        {
+            out.raw(" ")?;
+            out.escaped(text)?;
+        }
+        out.raw("</p>")?;
+    }
+    for (i, edge) in view.edges.iter().enumerate() {
+        out.raw(&format!(
+            "<p id=\"{prefix}-edge-{}\" data-detail-edge=\"{}\">",
+            edge.id, edge.id
+        ))?;
+        let verb = if edge.relation == Relation::Blocked {
+            "stops before"
+        } else {
+            "to"
+        };
+        out.escaped(&format!("{} {verb} {}. {}", edge.from, edge.to, edge.label))?;
+        for text in details
+            .edges
+            .get(i)
+            .into_iter()
+            .chain([&edge.description])
+            .chain(&edge.notes)
+            .filter(|s| !s.is_empty())
+        {
+            out.raw(" ")?;
+            out.escaped(text)?;
+        }
+        out.raw("</p>")?;
+    }
+    out.raw("</div>")
+}
+
+fn view_frame<'a>(
+    colors: &'a palette::CompiledPalette,
+    view: &View,
+    selection: Option<&palette::Selection>,
+) -> Result<(&'a palette::ViewColors, &'a palette::Frame)> {
+    let entries = colors
+        .views
+        .iter()
+        .find(|v| v.id == view.id)
+        .ok_or_else(|| invalid("palette view closure"))?;
+    let frame = entries
+        .frames
+        .iter()
+        .find(|f| f.selection.as_ref() == selection)
+        .ok_or_else(|| invalid("palette selection closure"))?;
+    Ok((entries, frame))
+}
+
+/// Keep all responsive arrangements for embeds and standalone pages. A
+/// preview captures just the widest one, matching the geometry receipt.
+fn drawings(
+    view: &View,
+    prefix: &str,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+    mode: canvas::DrawMode<'_>,
+    responsive: bool,
+) -> Result<Vec<Drawing>> {
+    if responsive && graph_layout::supports(&view.layout) {
+        graph_layout::draw_all(view, prefix, limits, cancel, mode)
+    } else {
+        Ok(vec![draw(view, prefix, limits, cancel, mode)?])
+    }
+}
+
 /// A rendered fragment: its bytes, its views and the optional preview bytes.
 type Fragment = (Vec<u8>, Vec<Value>, Option<Vec<u8>>);
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "the independent inputs of one rendered fragment"
+    reason = "J-INTERFACE: the independent inputs of one rendered fragment"
 )]
 pub(super) fn fragment(
     book: &Book,
@@ -77,6 +199,9 @@ pub(super) fn fragment(
     let (title, section) = (format!("h{level}"), format!("h{}", (level + 1).min(6)));
     if !book.views.iter().any(|v| v.id == selected) {
         return Err(invalid("selected diagram view does not exist"));
+    }
+    if embedded && preview.is_none() && !book.is_interactive() {
+        return static_fragment(book, scope, colors, limits, cancel);
     }
     let mut out = Text::new(limits.output_bytes.min(limits.memory_bytes / 32));
     let mut observations = Vec::new();
@@ -146,7 +271,13 @@ pub(super) fn fragment(
     if preview.is_none() {
         out.raw("<p class=\"rgd-status\" role=\"status\" aria-live=\"polite\"></p>")?;
     }
-    palette_markup(&mut out, scope, colors, preview.is_none())?;
+    palette_markup(
+        &mut out,
+        scope,
+        colors,
+        preview.is_none(),
+        product_maximum(limits),
+    )?;
     if preview.is_none() {
         out.raw("<template data-rgv-context>")?;
         out.content(&serde_json::to_string(presentation).map_err(|e| invalid(e.to_string()))?)?;
@@ -160,32 +291,18 @@ pub(super) fn fragment(
         }
         crate::check(cancel)?;
         let prefix = format!("{scope}-view-{}", view.id);
-        let view_colors = colors
-            .views
-            .iter()
-            .find(|v| v.id == view.id)
-            .ok_or_else(|| invalid("palette view closure"))?;
         let selection = preview.and_then(|(context, _)| context.selection.as_ref());
-        let frame = view_colors
-            .frames
-            .iter()
-            .find(|f| f.selection.as_ref() == selection)
-            .ok_or_else(|| invalid("palette selection closure"))?;
+        let (view_colors, frame) = view_frame(colors, view, selection)?;
         let mode = canvas::DrawMode {
+            views: &book.views,
             preview: preview.is_some(),
             colors: Some((view_colors, frame)),
             arrangement: 0,
             fitted: false,
         };
-        // Every interactive book can occupy a narrow column, including a standalone
-        // document on a phone. Its widest drawing still matches the receipt.
-        let mut drawings = if preview.is_none() && graph_layout::supports(&view.layout) {
-            graph_layout::draw_all(view, &prefix, limits, cancel, mode)?
-        } else {
-            vec![super::draw(view, &prefix, limits, cancel, mode)?]
-        };
+        let mut drawings = drawings(view, &prefix, limits, cancel, mode, preview.is_none())?;
         let alternates = drawings.split_off(1);
-        let drawing = drawings.remove(0);
+        let mut drawing = drawings.remove(0);
         out.raw("<section class=\"rgd-view\" data-rgd-view=\"")?;
         out.escaped(&view.id)?;
         out.raw("\" data-rgv-options=\"")?;
@@ -235,9 +352,9 @@ pub(super) fn fragment(
         out.raw("<figure><div class=\"rgd-scroll\" tabindex=\"0\" role=\"region\" aria-label=\"")?;
         out.escaped(&view.title)?;
         out.raw(" canvas\">")?;
-        out.raw(std::str::from_utf8(&drawing.svg).map_err(|_| invalid("SVG UTF-8"))?)?;
+        out.raw(svg_text(&drawing.svg)?)?;
         for alternate in &alternates {
-            out.raw(std::str::from_utf8(&alternate.svg).map_err(|_| invalid("SVG UTF-8"))?)?;
+            out.raw(svg_text(&alternate.svg)?)?;
         }
         out.raw("</div>")?;
         if preview.is_none() {
@@ -281,16 +398,7 @@ pub(super) fn fragment(
         }
         out.raw("</figure>")?;
         // A line style other than the plain arrow is explained once, in words.
-        let styles = graph_layout::line_styles(view)?;
-        if !styles.is_empty() {
-            out.raw("<ul class=\"rgd-line-key\" aria-label=\"Line styles\">")?;
-            for style in styles {
-                out.raw("<li>")?;
-                out.raw(style)?;
-                out.raw("</li>")?;
-            }
-            out.raw("</ul>")?;
-        }
+        line_key(&mut out, view)?;
         color_key(
             &mut out,
             view,
@@ -347,7 +455,8 @@ pub(super) fn fragment(
             out.raw("</section>")?;
         }
         out.raw(&format!("<section class=\"rgd-details\" aria-label=\"Components and full records\"><{section}>Components and details</{section}>"))?;
-        for node in &view.nodes {
+        let details = layout_details(&mut out, view, drawing.readings.take())?;
+        for (i, node) in view.nodes.iter().enumerate() {
             out.raw("<details class=\"rgd-node-detail\" id=\"")?;
             out.escaped(&format!("{prefix}-node-{}", node.id))?;
             out.raw("\" data-detail-node=\"")?;
@@ -357,15 +466,16 @@ pub(super) fn fragment(
             out.raw("\"><summary>")?;
             out.escaped(&node.label)?;
             out.raw("</summary>")?;
-            if !node.description.is_empty() {
-                out.raw("<p data-rgd-description>")?;
-                out.escaped(&node.description)?;
-                out.raw("</p>")?;
-            }
+            description(&mut out, &node.description, &node.notes)?;
             if !node.technical.is_empty() && node.data.case().is_none() {
                 out.raw("<p data-rgd-technical><code>")?;
                 out.escaped(&node.technical)?;
                 out.raw("</code></p>")?;
+            }
+            if let Some(statement) = details.nodes.get(i) {
+                out.raw("<p data-rgd-statement>")?;
+                out.escaped(statement)?;
+                out.raw("</p>")?;
             }
             if let Some(element) = node.data.case() {
                 case_detail(&mut out, element, &sources)?;
@@ -392,7 +502,7 @@ pub(super) fn fragment(
         out.raw("</section>")?;
         if !view.edges.is_empty() {
             out.raw("<details class=\"rgd-relations\"><summary>Relationships and exact endpoints</summary><ol>")?;
-            for edge in &view.edges {
+            for (i, edge) in view.edges.iter().enumerate() {
                 out.raw("<li id=\"")?;
                 out.escaped(&format!("{prefix}-edge-{}", edge.id))?;
                 out.raw("\" data-detail-edge=\"")?;
@@ -406,11 +516,19 @@ pub(super) fn fragment(
                     out.raw(": ")?;
                     out.escaped(&edge.label)?;
                 }
-                if !edge.description.is_empty() {
-                    out.raw("<p data-rgd-description>")?;
-                    out.escaped(&edge.description)?;
+                if let Some(detail) = details.edges.get(i) {
+                    out.raw("<p data-rgd-statement>")?;
+                    out.escaped(&format!("{} to {}. {detail}", edge.from, edge.to))?;
+                    out.raw("</p>")?;
+                } else if edge.relation == Relation::Blocked {
+                    out.raw("<p data-rgd-statement>")?;
+                    out.escaped(&format!(
+                        "The route from {} stops before {}.",
+                        edge.from, edge.to
+                    ))?;
                     out.raw("</p>")?;
                 }
+                description(&mut out, &edge.description, &edge.notes)?;
                 if edge.relation == Relation::Challenges
                     || edge.defeated
                     || edge.claim_point.is_some()
@@ -489,6 +607,85 @@ pub(super) fn fragment(
     }
     Ok((out.finish(), observations, image))
 }
+fn svg_text(svg: &[u8]) -> Result<&str> {
+    let Ok(text) = std::str::from_utf8(svg) else {
+        return Err(invalid("SVG UTF-8"));
+    };
+    Ok(text)
+}
+
+/// A static embed has no viewport, selectable links or reader state. When an
+/// author disables interaction on a book, keep all views in source order.
+fn static_fragment(
+    book: &Book,
+    scope: &str,
+    colors: &palette::CompiledPalette,
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Fragment> {
+    let mut out = Text::new(limits.output_bytes.min(limits.memory_bytes / 32));
+    out.raw(&format!(
+        "<figure class=\"rgd-static\" id=\"{scope}\"><figcaption><strong>"
+    ))?;
+    out.escaped(&book.title)?;
+    out.raw("</strong>")?;
+    if adds(&book.description, &[&book.title]) {
+        out.raw("<p>")?;
+        out.escaped(&book.description)?;
+        out.raw("</p>")?;
+    }
+    out.raw("</figcaption>")?;
+    palette_markup(&mut out, scope, colors, false, product_maximum(limits))?;
+    for view in &book.views {
+        crate::check(cancel)?;
+        let prefix = format!("{scope}-view-{}", view.id);
+        let (entries, frame) = view_frame(colors, view, None)?;
+        let mode = canvas::DrawMode {
+            views: &book.views,
+            preview: true,
+            colors: Some((entries, frame)),
+            arrangement: 0,
+            fitted: false,
+        };
+        let mut drawings = drawings(view, &prefix, limits, cancel, mode, true)?;
+        out.raw(&format!("<div class=\"rgd-static-view\" id=\"{prefix}\">"))?;
+        if book.views.len() > 1 && adds(&view.title, &[&book.title]) {
+            out.raw("<strong>")?;
+            out.escaped(&view.title)?;
+            out.raw("</strong>")?;
+        }
+        if adds(
+            &view.description,
+            &[&book.title, &book.description, &view.title],
+        ) {
+            out.raw("<p>")?;
+            out.escaped(&view.description)?;
+            out.raw("</p>")?;
+        }
+        for drawing in &drawings {
+            out.raw(svg_text(&drawing.svg)?)?;
+        }
+        let (drawing, alternates) = drawings
+            .split_first_mut()
+            .ok_or_else(|| invalid("missing drawing"))?;
+        arrangement_rules(&mut out, &prefix, drawing, alternates)?;
+        if let Some(key) = role_key(view, colors.by, entries, frame) {
+            out.raw(&key)?;
+        }
+        line_key(&mut out, view)?;
+        for note in &view.notes {
+            out.raw("<p>")?;
+            note_text(&mut out, note)?;
+            out.raw("</p>")?;
+        }
+        transcript(&mut out, view, &prefix, drawing)?;
+        out.raw("</div>")?;
+    }
+    out.raw("</figure>")?;
+    // Only standalone documents publish a geometry receipt.
+    Ok((out.finish(), Vec::new(), None))
+}
+
 /// Scoped rules that show one arrangement of a view: the widest whose native
 /// width fits the figure, else the narrowest. They are plain container
 /// queries, so the choice also holds without script and in print. A drawing is
@@ -496,10 +693,10 @@ pub(super) fn fragment(
 fn arrangement_rules(
     out: &mut Text,
     prefix: &str,
-    primary: &canvas::Drawing,
-    alternates: &[canvas::Drawing],
+    primary: &Drawing,
+    alternates: &[Drawing],
 ) -> Result<()> {
-    let width = |drawing: &canvas::Drawing| {
+    let width = |drawing: &Drawing| {
         drawing.geometry["width"]
             .as_u64()
             .ok_or_else(|| invalid("arrangement width"))
@@ -625,6 +822,16 @@ pub(super) fn node_type(node: &Node) -> &'static str {
         NodeData::Card { .. } => "Card",
         NodeData::Part { .. } => "Part",
         NodeData::Delta { .. } => "Changed component",
+        NodeData::Participant { actor: true } => "Actor",
+        NodeData::Participant { actor: false } => "Service",
+        NodeData::StageStep { .. } => "Numbered step",
+        NodeData::LayerBand { .. } => "Layer",
+        NodeData::BitField { .. } => "Bit field",
+        NodeData::TraceRow { .. } => "Requirement",
+        NodeData::ScheduleTask { .. } => "Schedule task",
+        NodeData::SankeyNode { .. } => "Flow quantity",
+        NodeData::TimingTrack { .. } => "Timing track",
+        NodeData::FaultEvent { .. } => "Fault event",
         data => data
             .case()
             .map_or("Component", |element| element.kind.label()),
@@ -651,6 +858,7 @@ pub(super) fn relation_type(edge: &Edge) -> &'static str {
         Relation::SupportedBy => "Supported by",
         Relation::InContextOf => "In context of",
         Relation::Challenges => "Challenges",
+        Relation::Blocked => "Blocked",
     }
 }
 pub(super) fn base64(out: &mut Text, bytes: &[u8]) -> Result<()> {
@@ -778,7 +986,7 @@ pub(super) fn preview_image(
     book: &Book,
     standalone: Option<(&PreviewContext, Background)>,
     colors: &palette::CompiledPalette,
-    drawing: &canvas::Drawing,
+    drawing: &Drawing,
     options: &crate::viewport::Presentation,
     limits: &Limits,
 ) -> Result<Vec<u8>> {
@@ -827,7 +1035,7 @@ pub(super) fn preview_image(
         "true"
     })?;
     out.raw("\">")?;
-    palette_markup(&mut out, &book.id, colors, false)?;
+    palette_markup(&mut out, &book.id, colors, false, product_maximum(limits))?;
     out.raw(std::str::from_utf8(&drawing.svg).map_err(|_| invalid("preview SVG UTF-8"))?)?;
     out.raw("</g></svg>")?;
     Ok(out.finish())
@@ -955,7 +1163,7 @@ fn color_key(
 }
 
 // Stream the presentation table without copying the machine record.
-fn reader_colors(colors: &palette::CompiledPalette) -> Result<Vec<u8>> {
+fn reader_colors(colors: &palette::CompiledPalette, maximum: u64) -> Result<Vec<u8>> {
     #[derive(serde::Serialize)]
     struct ReaderFrame<'a> {
         selection: &'a Option<palette::Selection>,
@@ -1002,7 +1210,7 @@ fn reader_colors(colors: &palette::CompiledPalette) -> Result<Vec<u8>> {
             styles: &colors.styles,
             views: &colors.views,
         },
-        4_194_304,
+        maximum,
     )
 }
 
@@ -1011,10 +1219,11 @@ fn palette_markup(
     scope: &str,
     colors: &palette::CompiledPalette,
     table: bool,
+    maximum: u64,
 ) -> Result<()> {
     if table {
         out.raw("<template data-rgd-colors>")?;
-        let bytes = reader_colors(colors)?;
+        let bytes = reader_colors(colors, maximum)?;
         out.content(std::str::from_utf8(&bytes).map_err(|_| invalid("palette table UTF-8"))?)?;
         out.raw("</template>")?;
     }
@@ -1057,4 +1266,290 @@ fn palette_markup(
         "{root}[data-rgd-preview] [data-node]{{cursor:default}}"
     ))?;
     out.raw("</style>")
+}
+
+#[derive(Default)]
+struct LayoutDetails {
+    nodes: Vec<String>,
+    edges: Vec<String>,
+}
+
+fn sequence_details(
+    view: &View,
+    fragments: &[SequenceFragment],
+    lines: &mut Vec<String>,
+    edges: &mut Vec<String>,
+) {
+    lines.push("Messages run from top to bottom. Dashed vertical lines mark lifelines. A dashed message with a filled arrow is a return, and an open arrow marks an asynchronous message.".into());
+    for f in fragments {
+        for r in &f.regions {
+            lines.push(format!(
+                "{} [{}] covers messages {} through {}.",
+                systems_layout::operator(f.operator),
+                r.guard,
+                r.start_message,
+                r.end_message
+            ));
+        }
+    }
+    for (i, e) in view.edges.iter().enumerate() {
+        let kind = match e.message_kind.unwrap_or_default() {
+            MessageKind::Sync => "Synchronous call",
+            MessageKind::Return => "Return",
+            MessageKind::Async => "Asynchronous message",
+        };
+        let mut summary = format!("Message {}. {kind}.", i + 1);
+        if e.deactivate {
+            summary.push_str(" Closes the sender activation.");
+        }
+        if e.activate {
+            summary.push_str(" Activates the receiver.");
+        }
+        edges.push(summary);
+    }
+}
+
+fn step_details(
+    view: &View,
+    direction: Direction,
+    lines: &mut Vec<String>,
+    edges: &mut Vec<String>,
+) -> Result<()> {
+    lines.push(
+        if direction == Direction::Down {
+            "Steps run from top to bottom."
+        } else {
+            "Steps run from left to right."
+        }
+        .into(),
+    );
+    let first = view
+        .nodes
+        .first()
+        .ok_or_else(|| invalid("missing first step"))?;
+    for e in &view.edges {
+        edges.push(
+            if e.to == first.id {
+                "Return to the first step."
+            } else {
+                "Next step."
+            }
+            .into(),
+        );
+    }
+    Ok(())
+}
+
+fn layout_details(
+    out: &mut Text,
+    view: &View,
+    readings: Option<analysis_layout::Readings>,
+) -> Result<LayoutDetails> {
+    let mut details = LayoutDetails::default();
+    let mut lines = Vec::new();
+    match &view.layout {
+        Layout::BubbleGraph { metric } => {
+            let unit = if metric.is_empty() {
+                "Weight"
+            } else {
+                metric.as_str()
+            };
+            details.nodes = view
+                .nodes
+                .iter()
+                .map(|node| format!("{unit}: {}", bubble_layout::weight(node)))
+                .collect();
+        }
+        Layout::Sequence { fragments } => {
+            sequence_details(view, fragments, &mut lines, &mut details.edges);
+        }
+        Layout::Steps { direction } => {
+            step_details(view, *direction, &mut lines, &mut details.edges)?;
+        }
+        Layout::LayerStack {
+            axis_label,
+            axis_direction,
+        } => {
+            if !axis_label.is_empty() {
+                lines.push(format!(
+                    "The {} arrow points {}.",
+                    axis_label,
+                    if *axis_direction == LayerAxisDirection::Down {
+                        "downward"
+                    } else {
+                        "upward"
+                    }
+                ));
+            }
+        }
+        Layout::PacketStructure {
+            bits_per_row,
+            source,
+        } => {
+            lines.push(format!(
+                "{bits_per_row} bits per row. Field ranges include both endpoints. {source}"
+            ));
+        }
+        Layout::RequirementTraceability {} => {
+            lines.push(
+                "Each requirement lists its source, design element and verification link.".into(),
+            );
+        }
+        Layout::ScheduleNetwork { .. } | Layout::Sankey { .. } => {
+            let metrics = readings.ok_or_else(|| invalid("missing computed readings"))?;
+            lines.push(metrics.heading);
+            details.nodes = metrics.nodes;
+            details.edges = metrics.edges;
+            if matches!(view.layout, Layout::ScheduleNetwork { .. }) {
+                lines.push("Solid lines connect critical tasks when the predecessor finishes as the successor starts. Dashed lines show the other dependencies.".into());
+            }
+        }
+        Layout::TimingDiagram {
+            duration,
+            unit,
+            markers,
+        } => {
+            lines.push(format!("Time runs from 0 to {duration} {unit}."));
+            lines.extend(markers.iter().map(|m| analysis_layout::marker_tag(m, unit)));
+        }
+        Layout::FaultTree { top_event } => {
+            lines.push(format!(
+                "Top event {top_event}. Each gate combines the child events below it."
+            ));
+            details.edges = view
+                .edges
+                .iter()
+                .map(|_| "The child is an input to the parent gate.".to_string())
+                .collect();
+        }
+        _ => return Ok(details),
+    }
+    for line in lines {
+        out.raw("<p>")?;
+        out.escaped(&line)?;
+        out.raw("</p>")?;
+    }
+    if !details.nodes.is_empty() {
+        return Ok(details);
+    }
+    for node in &view.nodes {
+        details.nodes.push(node_summary(view, node)?);
+    }
+    Ok(details)
+}
+
+fn node_summary(view: &View, node: &Node) -> Result<String> {
+    use std::fmt::Write as _;
+    let summary = match &node.data {
+        NodeData::Participant { .. } => format!(
+            "{} lifeline {}. Sends {} messages and receives {}.",
+            node_type(node),
+            node.id,
+            view.edges.iter().filter(|e| e.from == node.id).count(),
+            view.edges.iter().filter(|e| e.to == node.id).count()
+        ),
+        NodeData::StageStep { number } => format!("Step {number} of {}.", view.nodes.len()),
+        NodeData::LayerBand { index, note } => format!("Layer {index}. {note}"),
+        NodeData::BitField {
+            bit_offset,
+            bit_width,
+        } => format!(
+            "Bits {}",
+            systems_layout::bit_range(*bit_offset, *bit_width)
+        ),
+        NodeData::TraceRow { .. } => {
+            let mut fields = Vec::new();
+            for (((id, name), heading), missing) in systems_layout::cells(node)?
+                .into_iter()
+                .zip(systems_layout::HEADINGS)
+                .zip(systems_layout::MISSING)
+            {
+                let text = if let Some(id) = id {
+                    format!("{id} {name}")
+                } else {
+                    missing.to_owned()
+                };
+                fields.push(format!("{} {}", heading, text.trim_end()));
+            }
+            fields.join(". ")
+        }
+        NodeData::TimingTrack { segments } => {
+            let Layout::TimingDiagram { unit, .. } = &view.layout else {
+                return Err(invalid("missing time unit"));
+            };
+            let mut previous = 0;
+            let mut intervals = Vec::new();
+            for s in segments {
+                let extra = if s.label.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", s.label)
+                };
+                intervals.push(format!(
+                    "{previous}–{} {unit} {:?}{extra}",
+                    s.until, s.state
+                ));
+                previous = s.until;
+            }
+            intervals.join(", ")
+        }
+        NodeData::FaultEvent { event_kind, gate } => {
+            let mut summary = format!("{event_kind:?} event {}.", node.id);
+            if let Some(gate) = gate {
+                let children = view
+                    .edges
+                    .iter()
+                    .filter(|e| e.from == node.id)
+                    .map(|e| e.to.as_str())
+                    .collect::<Vec<_>>();
+                let gate = match gate {
+                    FaultGate::Voting { at_least, of } => {
+                        format!("Voting gate, at least {at_least} of {of}")
+                    }
+                    _ => format!("{} gate", analysis_layout::gate_label(*gate)),
+                };
+                let _ = write!(summary, " {gate} with inputs {}.", children.join(", "));
+            }
+            summary
+        }
+        _ => return Err(invalid("missing layout detail")),
+    };
+    Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use regen_core::{NeverCancel, capacity::SiteCapacity, contracts::Disposition};
+
+    #[test]
+    fn reader_colors_obeys_the_selected_product_limit() -> Result<(), Box<dyn std::error::Error>> {
+        let limits = SiteCapacity::LargeV2.limits();
+        let nodes: Vec<_> = (0..28)
+            .map(|n| json!({"id":format!("n{n}"),"label":"File"}))
+            .collect();
+        let views: Vec<_> = (0..160)
+            .map(|i| {
+                json!({
+                    "id":format!("v{i}"),"title":"Files","description":"Files by size.",
+                    "layout":{"kind":"bubble_graph"},"nodes":nodes
+                })
+            })
+            .collect();
+        let book: Book = serde_json::from_value(json!({
+            "format":"regen.diagram/1","id":"repo","root":"v0",
+            "title":"Repository","description":"File sizes.","views":views
+        }))?;
+        let colors = compile(&book, default_palette(), &limits, &NeverCancel)?;
+        let size = u64::try_from(reader_colors(&colors, product_maximum(&limits))?.len())?;
+        assert!(size > 4 << 20);
+        assert!(reader_colors(&colors, size).is_ok());
+        assert_eq!(
+            reader_colors(&colors, size - 1)
+                .err()
+                .map(|e| e.disposition),
+            Some(Disposition::LimitExceeded)
+        );
+        Ok(())
+    }
 }

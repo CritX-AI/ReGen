@@ -1,0 +1,44 @@
+{
+  "format": "regen.diagram/1",
+  "interactive": true,
+  "id": "sankey",
+  "title": "Telemetry records after filtering",
+  "description": "The decoder separates pressure and temperature samples. A freshness filter removes eight pressure records before storage.",
+  "root": "sankey",
+  "views": [{
+    "id": "sankey",
+    "title": "Telemetry records after filtering",
+    "description": "The decoder separates pressure and temperature samples. A freshness filter removes eight pressure records before storage.",
+    "size": "fit",
+    "layout": {
+      "kind": "sankey",
+      "stages": [
+        {
+          "id": "input",
+          "label": "Capture"
+        },
+        {
+          "id": "filter",
+          "label": "Freshness filter"
+        },
+        {
+          "id": "output",
+          "label": "Storage"
+        }
+      ],
+      "unit": "records"
+    },
+    "nodes": [
+      {"id": "frames", "label": "Decoded samples", "stage": "input", "data": {"kind": "sankey_node"}},
+      {"id": "pressure", "label": "Pressure", "stage": "filter", "focal": true, "data": {"kind": "sankey_node"}},
+      {"id": "temperature", "label": "Temperature", "stage": "filter", "data": {"kind": "sankey_node"}},
+      {"id": "store", "label": "Archived samples", "stage": "output", "data": {"kind": "sankey_node"}}
+    ],
+    "edges": [
+      {"id": "p-in", "from": "frames", "to": "pressure", "quantity": "8e1"},
+      {"id": "t-in", "from": "frames", "to": "temperature", "quantity": "48"},
+      {"id": "p-out", "from": "pressure", "to": "store", "quantity": "72"},
+      {"id": "t-out", "from": "temperature", "to": "store", "quantity": "48.0"}
+    ]
+  }]
+}

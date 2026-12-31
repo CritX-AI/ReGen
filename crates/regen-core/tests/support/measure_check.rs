@@ -30,7 +30,7 @@ fn resolve<'a>(root: &'a Value, reference: &str) -> Result<&'a Value, String> {
     }
     Ok(node)
 }
-const KEYWORDS: [&str; 24] = [
+const KEYWORDS: [&str; 27] = [
     "$schema",
     "$id",
     "$defs",
@@ -39,6 +39,9 @@ const KEYWORDS: [&str; 24] = [
     "description",
     "oneOf",
     "anyOf",
+    "if",
+    "then",
+    "else",
     "const",
     "enum",
     "type",
@@ -85,7 +88,9 @@ pub fn schema_loads(schema: &Value) -> Check {
                         walk(root, child, &format!("{at}/{key}[{index}]"))?;
                     }
                 }
-                "items" | "not" => walk(root, value, &format!("{at}/items"))?,
+                "items" | "not" | "if" | "then" | "else" => {
+                    walk(root, value, &format!("{at}/{key}"))?
+                }
                 "pattern" => {
                     pattern_matches(value.as_str().ok_or_else(|| format!("{at}: pattern"))?, "")?;
                 }
@@ -124,6 +129,15 @@ fn check(root: &Value, node: &Value, value: &Value, at: &str) -> Check {
         && check(root, excluded, value, at).is_ok()
     {
         return fail(at, "matches an excluded value");
+    }
+    if let Some(condition) = node.get("if") {
+        if check(root, condition, value, at).is_ok() {
+            if let Some(then_branch) = node.get("then") {
+                check(root, then_branch, value, at)?;
+            }
+        } else if let Some(else_branch) = node.get("else") {
+            check(root, else_branch, value, at)?;
+        }
     }
     for key in ["oneOf", "anyOf"] {
         if let Some(options) = node.get(key).and_then(Value::as_array) {

@@ -124,7 +124,7 @@ pub(super) struct Stage<'a> {
     pub json_is_source: bool,
     pub rules_view: &'a str,
     /// The step's metrics record; the view's unit counts must be the record's.
-    pub record: &'a regen_formats::measure::Record,
+    pub record: &'a Record,
 }
 /// One carried typed value: where it sits and which table rule carried it.
 struct Unit {
@@ -454,7 +454,7 @@ pub(super) fn refusal_view(
     names: [&str; 2],
     rejection: &Value,
     adapter: &'static Adapter,
-    record: &regen_formats::measure::Record,
+    record: &Record,
     limits: &Limits,
 ) -> Result<Value> {
     let bad = |message: &str| Error::invalid("docs_showcase", format!("{id}: {message}"));
@@ -529,31 +529,25 @@ fn pointer_name(pointer: &str) -> String {
         text
     }
 }
-/// The report as a view, from this run's coverage record and template observations:
-/// each context value with the template expression that wrote it and the report
-/// bytes it wrote, each absent value with its recorded reason, and the bytes the
-/// templates wrote themselves.
-pub(super) fn render_view(
-    [id, verb, rules_view]: [&str; 3],
-    names: [&str; 2],
+struct RenderGroup {
+    name: String,
+    kind: String,
+    rule: String,
+    carried: bool,
+    count: u64,
+    ranges: Vec<String>,
+    places: Vec<String>,
+    exact: bool,
+    reason: String,
+}
+
+fn collect_render_groups(
+    id: &str,
     coverage: &Value,
     templates: &[(&str, &str, &[u8])],
-    rendered: &regen_render::template::Rendered,
-) -> Result<Value> {
-    use regen_render::template::Observation;
+) -> Result<Vec<RenderGroup>> {
     let bad = |message: &str| Error::invalid("docs_showcase", format!("{id}: {message}"));
-    struct Group {
-        name: String,
-        kind: String,
-        rule: String,
-        carried: bool,
-        count: u64,
-        ranges: Vec<String>,
-        places: Vec<String>,
-        exact: bool,
-        reason: String,
-    }
-    let mut groups: Vec<Group> = Vec::new();
+    let mut groups: Vec<RenderGroup> = Vec::new();
     for value in coverage["values"]
         .as_array()
         .ok_or_else(|| bad("the coverage record lists no values"))?
@@ -623,7 +617,7 @@ pub(super) fn render_view(
                     }
                 }
             }
-            None => groups.push(Group {
+            None => groups.push(RenderGroup {
                 name,
                 kind: kind.to_owned(),
                 rule,
@@ -639,24 +633,43 @@ pub(super) fn render_view(
             }),
         }
     }
-    let method = coverage["read_back"]["method"]
-        .as_str()
-        .unwrap_or("text")
-        .replace('_', " ");
-    let mut rules = Vec::new();
-    for group in groups.iter().filter(|group| group.carried) {
-        let mut ranges = group.ranges.clone();
-        if let Some(first) = ranges.first_mut() {
-            *first = format!("bytes {first}");
+    Ok(groups)
+}
+
+fn render_group_rule(group: &RenderGroup, method: &str) -> Value {
+    if !group.carried {
+        return json!({
+            "label": group.rule,
+            "state": "omitted",
+            "count": group.count,
+            "source": {"label": clip(&group.name, 48), "kind": group.kind},
+            "detail": clip(&group.reason, 200)
+        });
+    }
+    let mut ranges = group.ranges.clone();
+    if let Some(first) = ranges.first_mut() {
+        *first = format!("bytes {first}");
+    }
+    let place_kind = match group.places.as_slice() {
+        [only] => clip(only, 32),
+        many => format!("{} templates", many.len()),
+    };
+    json!({
+        "label": group.rule,
+        "state": "mapped",
+        "count": group.count,
+        "source": {"label": clip(&group.name, 48), "kind": group.kind},
+        "target": {"label": listed(&ranges), "kind": place_kind},
+        "detail": if group.exact {
+            format!("Each range reads back as the value's own text ({method}).")
+        } else {
+            "A written range does not read back as the value's own text.".to_owned()
         }
-        rules.push(json!({"label":group.rule,"state":"mapped","count":group.count,"source":{"label":clip(&group.name, 48),"kind":group.kind},
-            "target":{"label":listed(&ranges),"kind":if group.places.len() == 1 { clip(&group.places[0], 32) } else { format!("{} templates", group.places.len()) }},
-            "detail":if group.exact { format!("Each range reads back as the value's own text ({method}).") } else { "A written range does not read back as the value's own text.".to_owned() }}));
-    }
-    for group in groups.iter().filter(|group| !group.carried) {
-        rules.push(json!({"label":group.rule,"state":"omitted","count":group.count,"source":{"label":clip(&group.name, 48),"kind":group.kind},"detail":clip(&group.reason, 200)}));
-    }
-    // Bytes whose innermost writer is template text carry no context value.
+    })
+}
+
+fn template_text_totals(rendered: &regen_render::template::Rendered) -> (u64, u64) {
+    use regen_render::template::Observation;
     let kind = |enter: usize| match rendered.observations.get(enter) {
         Some(Observation::Enter { kind, .. }) => Some(*kind),
         _ => None,
@@ -675,6 +688,38 @@ pub(super) fn render_view(
             bytes += (end - start) as u64;
         }
     }
+    (runs, bytes)
+}
+
+/// The report as a view, from this run's coverage record and template observations:
+/// each context value with the template expression that wrote it and the report
+/// bytes it wrote, each absent value with its recorded reason, and the bytes the
+/// templates wrote themselves.
+pub(super) fn render_view(
+    [id, verb, rules_view]: [&str; 3],
+    names: [&str; 2],
+    coverage: &Value,
+    templates: &[(&str, &str, &[u8])],
+    rendered: &regen_render::template::Rendered,
+) -> Result<Value> {
+    let bad = |message: &str| Error::invalid("docs_showcase", format!("{id}: {message}"));
+    let groups = collect_render_groups(id, coverage, templates)?;
+    let method = coverage["read_back"]["method"]
+        .as_str()
+        .unwrap_or("text")
+        .replace('_', " ");
+    let mut rules: Vec<Value> = groups
+        .iter()
+        .filter(|group| group.carried)
+        .map(|group| render_group_rule(group, &method))
+        .collect();
+    rules.extend(
+        groups
+            .iter()
+            .filter(|group| !group.carried)
+            .map(|group| render_group_rule(group, &method)),
+    );
+    let (runs, bytes) = template_text_totals(rendered);
     if runs > 0 {
         rules.push(json!({"label":"template text","state":"mapped","count":runs,"target":{"label":"Markup and labels","kind":format!("{bytes} bytes")},
             "detail":"Report bytes the templates write themselves; no context value contributes to them."}));
@@ -694,6 +739,7 @@ pub(super) fn render_view(
             names[0], names[1], rendered.bytes.len()), 280)}),
     )
 }
+
 /// The template engine's node rules as a view, with the escaping this run's policy selected.
 pub(super) fn template_rules_view(
     id: &str,
@@ -802,6 +848,162 @@ pub(super) fn compare_view(
         "summary":clip(&format!("{} and {} are compared member by member, in order, with the function that decides the round trip; as whole documents they are {whole}.", names[0], names[1]), 280)}),
     )
 }
+/// The launch branch has its own four-field observation contract. In
+/// particular it must never inherit the report's scalar coverage or grade.
+pub(super) fn launch_reviews(
+    launch: &launch::Launch,
+    views: &mut Vec<Value>,
+    source: &str,
+) -> Result<[Value; 3]> {
+    let deployment = source == "design";
+    let mapped = |source: &str, label: &str, target: &str| json!({"source":{"label":source},"label":label,"target":{"label":target},"state":"mapped"});
+    let projection = &launch.nixos.receipt["projection"];
+    let args = projection["args"]
+        .as_array()
+        .ok_or_else(|| Error::missing("launch arguments"))?;
+    let argument = |index: usize| {
+        args.get(index)
+            .and_then(Value::as_str)
+            .ok_or_else(|| Error::missing("release check argument"))
+    };
+    let mut rules = vec![
+        mapped("service.name", "Workload name", "metadata.name"),
+        mapped("service.port", "Check argument", argument(1)?),
+        mapped("revision", "Exact integer", argument(2)?),
+        mapped("regions[0]", "First region", "PUBLIC_REGION"),
+    ];
+    let name = if deployment {
+        rules.extend([
+            mapped("image + launch-settings", "Match launch pin", "image"),
+            json!({"label":"Template guard","state":"mapped","count":7,"target":{"label":"v1, Pod, main, Never, +3","kind":"passive guards"},
+                "detail":"Supplied by launch-pod.json.tera: v1, Pod, main, check-release-routing, --no-activate, PUBLIC_REGION and restartPolicy Never."}),
+            json!({"source":{"label":"title, description","kind":"launch-settings"},"label":"Outside Pod JSON","state":"excluded","count":2,
+                "detail":"Used by the HTML index branch of launch-pod.json.tera; omitted from ledger.pod.json."}),
+        ]);
+        "Launch design"
+    } else {
+        rules.extend([
+            mapped("Launch settings","Pinned image","image"),
+            json!({"source":{"label":"enabled, owner, title"},"label":"Outside launch","state":"excluded","detail":"Release metadata grants no authority to activate a service."}),
+            json!({"source":{"label":"Other regions and routes"},"label":"Outside launch","state":"excluded","detail":"The check selects one region and publishes no network routes."}),
+        ]);
+        "Rebuilt JSON"
+    };
+    let mut prepare_view = json!({
+        "id":"prepare-pod","level":"transformation","title":"Prepare Pod",
+        "source":name,"target":"Pod JSON","unit":"fields","rules":rules,
+        "summary":"Render a one-shot release check, not the service. The template supplies the command and disables activation. The image pin comes from the launch settings."
+    });
+    if deployment {
+        prepare_view["adapter"] = json!("rules-pod-template");
+    }
+    views.push(prepare_view);
+    let mut prepare_check = json!({
+        "view":"prepare-pod","outcome":"held","title":"Pod matches the routing check",
+        "summary":"The Pod carries the service name, port, exact revision and first region into a non-activating check.",
+        "facts":[
+            {"label":"Workload","value":projection["workload_id"]},
+            {"label":"Port argument","value":argument(1)?},
+            {"label":"Revision argument","value":argument(2)?},
+            {"label":"PUBLIC_REGION","value":projection["env"]["PUBLIC_REGION"]},
+            {"label":"Activation guard","value":argument(3)?}
+        ]
+    });
+    if deployment {
+        prepare_check["measure"] = json!({"covered":5,"total":5,"unit":"fields"});
+        prepare_check["reversible"] = json!("none");
+    }
+    let prepare =
+        json!({"from":source,"to":"launch-pod","label":"Prepare Pod","check":prepare_check});
+    let mut branch = |candidate: &regen_formats::workload::Projection,
+                      id: &str,
+                      target: &str,
+                      label: &str,
+                      fields: [&str; 4],
+                      boundary: &str,
+                      adapter: &str,
+                      extra_rules: Vec<Value>| {
+        let receipt = &candidate.receipt;
+        let mut rules = ["metadata.name", "image", "args", "env"]
+            .into_iter()
+            .zip([
+                "Logical name",
+                "Image pin",
+                "Ordered arguments",
+                "Public environment",
+            ])
+            .zip(fields)
+            .map(|((source, rule), output)| mapped(source, rule, output))
+            .collect::<Vec<_>>();
+        if deployment {
+            rules.extend(extra_rules);
+        }
+        let mut view = json!({"id":id,"level":"transformation","title":label,
+            "source":"Pod JSON","target":target,"unit":"launch fields","rules":rules,"summary":boundary});
+        if deployment {
+            view["adapter"] = json!(adapter);
+        }
+        views.push(view);
+        let exact_reverse = receipt["checks"]["exact_reverse_bytes"] == true;
+        let equal_projection = receipt["checks"]["equal_projection"] == true;
+        let mut check = json!({
+            "view":id,"title":format!("{label} launch fields match"),
+            "summary":boundary,
+            "outcome":if equal_projection && exact_reverse { "held" } else { "failed" },
+            "facts":[
+                {"label":"Candidate","value":candidate.candidate_name},
+                {"label":"Review","value":receipt["decision"]},
+                {"label":"Pod SHA-256","value":receipt["source"]["sha256"]},
+                {"label":"Candidate SHA-256","value":receipt["candidate"]["sha256"]},
+                {"label":"Reverse Pod SHA-256","value":receipt["checks"]["reverse"]["sha256"]}
+            ]
+        });
+        if candidate.supplement.is_some() {
+            check["evidence"] = json!("nixos-module");
+        } else if deployment {
+            check["evidence"] = json!("quadlet-receipt");
+        }
+        if deployment {
+            check["measure"] = json!({"covered":4,"total":4,"unit":"launch fields"});
+            check["reversible"] = json!(if exact_reverse { "bytes" } else { "none" });
+        }
+        json!({"from":"launch-pod","to":id,"label":label,"check":check})
+    };
+    let nixos = branch(
+        &launch.nixos,
+        "nixos-options",
+        "NixOS options",
+        "NixOS",
+        ["containers key", "image", "cmd", "environment"],
+        "NixOS OCI options reproduce the Pod bytes; candidate.nix is an unevaluated module fragment with autoStart disabled.",
+        "rules-workload-nixos",
+        vec![
+            json!({"source":{"label":"restartPolicy: Never"},"label":"Passive guard","state":"mapped","target":{"label":"autoStart: false"},
+                "detail":"Both profiles disable activation; candidate.nix stays unevaluated."}),
+            json!({"source":{"label":"apiVersion, kind, name"},"label":"Fixed Pod guards","state":"excluded","count":3,
+                "detail":"Checked as v1, Pod and main; replaced by the NixOS OCI envelope."}),
+            json!({"label":"NixOS envelope","state":"mapped","count":2,"target":{"label":"backend, entrypoint"},
+                "detail":"Fixed passive NixOS OCI fields: backend = podman and entrypoint = null."}),
+        ],
+    );
+    let quadlet = branch(
+        &launch.quadlet,
+        "podman-quadlet",
+        "Podman Quadlet",
+        "Quadlet",
+        ["Label", "Image", "Exec", "Environment"],
+        "The passive Quadlet reproduces the Pod bytes; the generator and service manager have not run.",
+        "rules-workload-quadlet",
+        vec![
+            json!({"source":{"label":"apiVersion, kind, name, restart"},"label":"Fixed Pod guards","state":"excluded","count":4,
+                "detail":"Checked as v1, Pod, main and restartPolicy Never; Quadlet omits [Install] so no unit is enabled."}),
+            json!({"label":"Passive section","state":"mapped","count":1,"target":{"label":"[Container]"},
+                "detail":"Container-only section header without an [Install] section."}),
+        ],
+    );
+    Ok([prepare, nixos, quadlet])
+}
+
 /// What the selected relation tells apart, found by running the comparison on one
 /// pair of documents per property: the same value spelled two ways.
 pub(super) fn relation_rules_view(id: &str, limits: &Limits) -> Result<Value> {

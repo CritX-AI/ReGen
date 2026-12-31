@@ -345,6 +345,75 @@ where
         let maximum = self.maximum;
         let mut siblings = Siblings::default();
         match tag {
+            Tag::Table(_) => {
+                block_start(output, context, maximum)?;
+                self.events_from(output, context)?;
+                output.gap(1, maximum)?;
+            }
+            Tag::TableHead | Tag::TableRow => {
+                append(output, b"|", maximum)?;
+                let mut count = 0;
+                while matches!(self.peek(), Some(Event::Start(Tag::TableCell))) {
+                    self.events.next();
+                    append(output, b" ", maximum)?;
+                    while let Some(part) = self.events.next() {
+                        check_cancel(self.cancel)?;
+                        match &part.borrow().event {
+                            Event::End(TagEnd::TableCell) => break,
+                            Event::Text(s) => {
+                                for c in s.chars() {
+                                    if matches!(
+                                        c,
+                                        '|' | '\\'
+                                            | '&'
+                                            | '<'
+                                            | '>'
+                                            | '*'
+                                            | '_'
+                                            | '['
+                                            | ']'
+                                            | '\u{60}'
+                                    ) || c.is_whitespace()
+                                    {
+                                        reference(output, c, maximum)?;
+                                    } else {
+                                        append(
+                                            output,
+                                            c.encode_utf8(&mut [0; 4]).as_bytes(),
+                                            maximum,
+                                        )?;
+                                    }
+                                }
+                            }
+                            _ => {
+                                return Err(unsupported(
+                                    "markdown_table_cell",
+                                    "use plain text cells",
+                                    offset,
+                                ));
+                            }
+                        }
+                    }
+                    append(output, b" |", maximum)?;
+                    count += 1;
+                }
+                if !matches!(self.events.next(), Some(item) if item.borrow().event == Event::End(tag.to_end()))
+                {
+                    return Err(unsupported(
+                        "markdown_table_row",
+                        "supply a row of text cells",
+                        offset,
+                    ));
+                }
+                append(output, b"\n", maximum)?;
+                if matches!(tag, Tag::TableHead) {
+                    append(output, b"|", maximum)?;
+                    for _ in 0..count {
+                        append(output, b" --- |", maximum)?;
+                    }
+                    append(output, b"\n", maximum)?;
+                }
+            }
             Tag::Paragraph => {
                 block_start(output, context, maximum)?;
                 self.events_from(output, context)?;

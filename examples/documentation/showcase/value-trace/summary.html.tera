@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Catalog counts</title>
+<table>
+<thead><tr><th>Code</th><th>Label</th><th>Count</th></tr></thead>
+<tbody>
+{% for item in catalog %}<tr><td>{{ item.code }}</td><td>{{ item.label }}</td><td>{{ item.count }}</td></tr>
+{% endfor %}</tbody>
+</table>

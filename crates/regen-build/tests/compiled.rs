@@ -9,7 +9,7 @@ use regen_core::{
     ArtifactStorage, BindingStorage, BorrowedReader, InvocationContext, NeverCancel,
     OperationProvider, OutputSink, Result, contracts::*, sha256, with_artifact_views,
 };
-use std::{cell::Cell, mem::size_of};
+use std::cell::Cell;
 
 const COMMON_REPORT: &[u8] = include_bytes!("fixtures/ordinary-common-report.json");
 const CUSTOM_REPORT: &[u8] = include_bytes!("fixtures/ordinary-custom-report.json");
@@ -1022,7 +1022,7 @@ fn supplied_compiled_provider_transforms_real_opaque_bytes() {
             .generation
             .get("middle")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         b"\x00\xffnot-json\r\nA"
@@ -1037,7 +1037,7 @@ fn distinct_compiled_providers_pipeline_non_json_without_a_value_ir() {
             .generation
             .get("final")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         b"A\n\rnosj-ton\xff\x00"
@@ -1131,7 +1131,7 @@ fn policy_byte_binding_preserves_valid_noncanonical_metadata_encoding() {
             .generation
             .get("final")
             .unwrap()
-            .read_bytes(16_777_216, &regen_core::NeverCancel)
+            .read_bytes(16_777_216, &NeverCancel)
             .unwrap()
             .as_ref(),
         b"A\n\rnosj-ton\xff\x00"
@@ -1159,7 +1159,7 @@ fn ordinary_reports_use_selected_schema_without_a_metadata_data_parser() {
         let report = evaluation.generation.get("middle").unwrap();
         assert_eq!(
             report
-                .read_bytes(16_777_216, &regen_core::NeverCancel)
+                .read_bytes(16_777_216, &NeverCancel)
                 .unwrap()
                 .as_ref(),
             body

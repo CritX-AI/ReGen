@@ -2,6 +2,7 @@
 """Exercise the two-command starters outside the checkout with only the built CLI."""
 import argparse
 import hashlib
+import html
 import json
 import os
 from pathlib import Path
@@ -18,9 +19,13 @@ from documentation import LinkAuditFailure, check_links
 
 REPORT_FILES = {'index.html', 'regen-render.json'}
 SITE_FILES = {
-    'index.html', 'editing/index.html', 'sitemap.xml', 'assets/site.css',
-    'assets/fonts.css', 'assets/font-notices.txt', 'assets/artwork-notice.txt', 'assets/LICENSE',
-    'assets/brand/logo.svg', 'assets/brand/mono.svg', 'assets/brand/motion.svg'}
+    'index.html', 'editing/index.html', 'sitemap.xml', 'assets/site.css', 'assets/LICENSE', 'assets/NOTICE'}
+SHARED_INPUTS = {'regen.project.json', 'components.html', 'reader.js'}
+STARTER_INPUTS = {
+    'site': SHARED_INPUTS | {'site.json', 'home.json', 'guide.json', 'language.json', 'shared.json',
+                             'page.html', 'site.css', 'LICENSE', 'NOTICE'},
+    'report': SHARED_INPUTS | {'report.html', 'report.json', 'report.css.html', 'licenses.html'},
+}
 RUN_DIR = Path('.regen/runs/public')
 ARCHIVE = RUN_DIR / 'regen-evidence.zip'
 SUMMARY = RUN_DIR / 'regen-summary.json'
@@ -32,6 +37,28 @@ def snapshot(root):
 
 def binding(data):
     return {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+
+
+def check_starter(kind, inputs, public):
+    # Cover unused files left in the editable project as well as assets inlined in HTML.
+    assert inputs.keys() == STARTER_INPUTS[kind], inputs.keys() ^ STARTER_INPUTS[kind]
+    for files in (inputs, public):
+        for name, data in files.items():
+            text = data.lower()
+            for marker in (b'@font-face', b'data:font', b'data:image', b'base64,', b'ibm plex',
+                           b'<picture', b'<img', b'data-regen-motion', b'regen-v3-', b'brand/'):
+                assert marker not in text, (name, marker)
+    styles = public['assets/site.css' if kind == 'site' else 'index.html']
+    assert b'system-ui' in styles
+    # Compare against the packaged originals, including the full Apache terms.
+    crate = ROOT / 'crates/regen-cli'
+    if kind == 'site':
+        for name in ('LICENSE', 'NOTICE'):
+            assert public[f'assets/{name}'] == inputs[name] == (crate / name).read_bytes(), name
+    else:
+        report = html.unescape(public['index.html'].decode('utf-8')).replace('\r\n', '\n')
+        for name in ('LICENSE', 'NOTICE'):
+            assert (crate / name).read_text(encoding='utf-8').rstrip() in report, name
 
 
 def site_outputs(files):
@@ -153,6 +180,7 @@ def exercise(binary, work, kind):
 
     project = work / kind
     run('init', '--kind', kind, '--output', kind)
+    inputs = snapshot(project)
     build = ('run', '--root', kind)
     source = project / ('home.json' if kind == 'site' else 'report.json')
     original = source.read_bytes()
@@ -167,6 +195,7 @@ def exercise(binary, work, kind):
     baseline = snapshot(public)
     expected = SITE_FILES if kind == 'site' else REPORT_FILES
     assert baseline.keys() == expected, baseline.keys() ^ expected
+    check_starter(kind, inputs, baseline)
     assert not (project / '.regen/runs').exists()
     copy_and_read(public, work / f'copied-{kind}', kind, baseline)
     result = json.loads(run(*build, '--json'))

@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Record all eight kept guide showcase cases with the supplied executable.
+"""Record all ten kept guide showcase cases with the supplied executable.
 
-Replays the seven project figures in temporary directories to bind their inputs
+Replays the eight project figures in temporary directories to bind their inputs
 into `examples/documentation/showcase/projects.json`, and runs
-`regen documentation --record-showcase SOURCE_ROOT` to record the `document-engine`
-case into `examples/documentation/showcase/document-engine.json` and
-`examples/documentation/showcase/document-engine/`.
+`regen documentation --record-showcase SOURCE_ROOT` to record `document-engine`
+and `deployment-review` with their captures in `examples/documentation/showcase/`.
 
 The transformation examples supply the figure downloads. Check their bytes here.
 """
@@ -24,6 +23,7 @@ EXAMPLES = ROOT / 'examples'
 LIBRARY = EXAMPLES / 'transformations'
 sys.path.insert(0, str(LIBRARY))
 from inputs.requirements.projects import produce, showcase
+from showcases import value_trace
 
 RECORD = EXAMPLES / 'documentation/showcase/projects.json'
 
@@ -56,7 +56,7 @@ def record(binary, work):
     source = produce.HERE
     produce.HERE = work / 'inputs'
     try:
-        for project in ('satellite', 'medical'):
+        for project in ('set-d', 'set-c'):
             pins = snapshot(source / project, produce.HERE / project, ['records.json', 'records-mapping.json', *produce.RESOURCES])
             produce.produce(binary, work / 'runs', project, produce.PROJECTS[project], None, work / 'projects')
             compare(source / project, work / 'projects' / project, pins)
@@ -70,6 +70,12 @@ def record(binary, work):
         pins.update(snapshot(LIBRARY / 'expected', work / 'library/expected', expected))
         showcase.format_chain(work / 'library', project, binary, work / project, output=work / 'formats')
         compare(LIBRARY / 'showcases' / project, work / 'formats/showcases' / project, pins)
+
+    catalog = EXAMPLES / 'documentation/showcase/value-trace'
+    fresh = work / 'value-trace'
+    pins = snapshot(catalog, fresh, ['catalog.yaml', 'summary.html.tera'])
+    value_trace.record(binary, fresh, work / 'catalog')
+    compare(catalog, fresh, pins)
 
     imports = runpy.run_path(str(LIBRARY / 'showcases/imports.py'))
     for project in ('specification', 'report-mapping'):
@@ -100,8 +106,9 @@ def record_document_engine(binary, root=ROOT):
         timeout=300,
     )
     recorded = json.loads(raw)
-    if recorded.get('format') != 'regen.documentation-showcase-recorded/1':
-        raise ValueError(f'unexpected document-engine showcase response: {recorded!r}')
+    if (recorded.get('format') != 'regen.documentation-showcase-recorded/1'
+            or recorded.get('deployment', {}).get('record') != 'examples/documentation/showcase/deployment-review.json'):
+        raise ValueError('record both native guide cases with the ReGen 2.2 checkout binary')
     return recorded
 
 

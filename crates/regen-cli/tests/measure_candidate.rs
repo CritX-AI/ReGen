@@ -965,6 +965,87 @@ fn a_set_of_candidate_cases_freezes_each_supplied_list() -> serde_json::Result<(
 }
 
 #[test]
+fn a_table_requires_matching_models_and_explicit_sources() -> serde_json::Result<()> {
+    let directory = Directory::new();
+    directory.write(
+        "other.model",
+        br#"{"format":"regen.format-model/2","profile":"other","kinds":[{"kind":"document","class":"document","universe":"typed_values"}]}"#,
+    );
+    for flag in ["--source-model", "--target-model"] {
+        let diagnostic = failure(
+            directory.run(
+                "rules",
+                &["--check", "ini-to-json.rules.json", flag, "other.model"],
+            ),
+            2,
+            "format_model",
+        );
+        assert!(diagnostic.contains(flag));
+    }
+    let check = |first: Value| -> serde_json::Result<Output> {
+        let table = json!({"format":"regen.adapter-rules/2","id":"partial",
+        "source":"ini","target":"json-rfc8259-unique-utf8","rules":[
+            first,
+            {"universe":"typed_values","source":["ini","key"],"effect":{"kind":"mapped","target":["json","string"]}},
+            {"universe":"syntax","source":["quote"],"effect":{"kind":"mapped","target":["json","string"]}},
+            {"universe":"syntax","source":["separator"],"effect":{"kind":"mapped","target":["json","null"]}}
+        ]});
+        directory.write("partial.rules", &serde_json::to_vec(&table)?);
+        Ok(directory.run(
+            "rules",
+            &[
+                "--check",
+                "partial.rules",
+                "--source-model",
+                "ini.model.json",
+            ],
+        ))
+    };
+    let effect = json!({"kind":"mapped","target":["json","boolean"]});
+    failure(
+        check(json!({"universe":"typed_values","effect":effect}))?,
+        2,
+        "rule_table",
+    );
+    failure(
+        check(json!({"universe":"typed_values","source":null,
+            "effect":{"kind":"mapped","target":["json","boolean"],"value":null}}))?,
+        2,
+        "rule_table",
+    );
+    for alias in [json!(["ini/key"]), json!(["document"])] {
+        failure(
+            check(json!({"universe":"typed_values","source":alias,"effect":effect}))?,
+            2,
+            "rule_table",
+        );
+    }
+    // A wildcard writes a typed target but names no source kind. Syntax writes neither.
+    let result = success(check(
+        json!({"universe":"typed_values","source":null,"effect":effect}),
+    )?);
+    let table = result.pointer("/tables/0").unwrap_or(&Value::Null);
+    assert_eq!(share(table, "table.source_kinds"), (1, 10));
+    assert_eq!(share(table, "table.target_kinds"), (2, 8));
+    let metrics = table.get("metrics").unwrap_or(&Value::Null);
+    let targets = named(metrics, "id", "table.target_kinds");
+    let parts = targets.get("parts").unwrap_or(&Value::Null);
+    assert_eq!(
+        named(parts, "key", "json/boolean").get("note"),
+        Some(&json!("carried"))
+    );
+    assert_eq!(
+        named(parts, "key", "json/null").get("note"),
+        Some(&json!("unreachable"))
+    );
+    assert_eq!(
+        named(metrics, "id", "table.kind_collapses").get("value"),
+        Some(&json!(0))
+    );
+    Ok(())
+}
+
+#[test]
 fn a_supplied_model_and_table_are_read_as_data() {
     let directory = Directory::new();
     // The model alone, then with a list held to it: every kind but the float is witnessed.
@@ -1015,6 +1096,7 @@ fn a_supplied_model_and_table_are_read_as_data() {
         "other.elements.json",
         String::from_utf8(directory.read("service.elements.json"))
             .unwrap()
+            .replace("ini/key", "ini/z")
             .replace("ini/integer", "ini/count")
             .replace(
                 "\"kind\": \"ini/boolean\",\n   \"class\": \"boolean\"",
@@ -1038,10 +1120,17 @@ fn a_supplied_model_and_table_are_read_as_data() {
     assert_eq!(
         (
             other["accepted"].as_bool(),
-            other["elements"]["undeclared"][0]["kind"].as_str(),
+            other.pointer("/elements/undeclared"),
             other["elements"]["class_differs"][0]["kind"].as_str()
         ),
-        (Some(false), Some("ini/count"), Some("ini/boolean"))
+        (
+            Some(false),
+            Some(&json!([
+                {"kind":"ini/z","class":"name","elements":5},
+                {"kind":"ini/count","class":"number","elements":1}
+            ])),
+            Some("ini/boolean")
+        )
     );
     failure(
         directory.run("model", &["--check", "ini.model.json", "--format", "json"]),

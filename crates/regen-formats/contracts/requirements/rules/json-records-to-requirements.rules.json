@@ -242,7 +242,7 @@
   "inverse": "requirements-to-json-records",
   "preformatted": "bytes",
   "otherwise": "json-values",
-  "except": "a link member written as one string returns as an array of one, and the ends of a link member return in the order of the items they name"
+  "except": "A single link returns as a one-item array. Link targets return in item order."
  },
  "held_by": [
   {

@@ -840,7 +840,11 @@ fn guide_steps_and_groups_reach_the_reader() -> Result<(), Box<dyn std::error::E
     p.write("site/site.json", selection.to_string())?;
     p.check(&["--evidence", "summary"], None)?;
     let html = fs::read_to_string(p.output("index.html"))?;
-    assert!(html.contains("Order processing") && html.contains("checkout.svg"));
+    assert!(
+        html.contains("Order processing")
+            && html.contains(r#"class="guide-svg-embed""#)
+            && html.contains(r#"aria-label="Checkout""#)
+    );
     assert!(!p.0.join("site/figures").exists());
     selection["groups"][0]["pages"] = json!(["absent"]);
     p.write("site/site.json", selection.to_string())?;

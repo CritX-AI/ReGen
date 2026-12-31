@@ -42,6 +42,15 @@ fn a_late_stream_refusal_never_installs_a_prefix() -> Test {
     fs::create_dir(&root.0)?;
     for (from, to, start, row, last, exit, diagnostic) in [
         (
+            "tsv",
+            "csv",
+            "a\tb\n",
+            "one,two\tthree\n",
+            "one,two\n",
+            2,
+            "csv_width",
+        ),
+        (
             "csv",
             "jsonl",
             "a,b\n",

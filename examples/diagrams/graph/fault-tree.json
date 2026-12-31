@@ -1,0 +1,37 @@
+{
+  "format": "regen.diagram/1",
+  "interactive": true,
+  "id": "fault-tree",
+  "title": "Loss of the pressure alarm",
+  "description": "In this illustrative model, an alarm is absent on demand if two of three sensing channels are unavailable or both annunciators fail.",
+  "root": "fault-tree",
+  "views": [{
+    "id": "fault-tree",
+    "title": "Loss of the pressure alarm",
+    "description": "In this illustrative model, an alarm is absent on demand if two of three sensing channels are unavailable or both annunciators fail.",
+    "size": "fit",
+    "layout": {
+      "kind": "fault_tree",
+      "top_event": "miss"
+    },
+    "nodes": [
+      {"id": "miss", "label": "Alarm absent", "data": {"kind": "fault_event", "event_kind": "intermediate", "gate": {"kind": "or"}}},
+      {"id": "vote", "label": "Too few readings", "data": {"kind": "fault_event", "event_kind": "intermediate", "gate": {"kind": "voting", "at_least": 2, "of": 3}}},
+      {"id": "outputs", "label": "Both outputs lost", "data": {"kind": "fault_event", "event_kind": "intermediate", "gate": {"kind": "and"}}},
+      {"id": "ch1", "label": "Channel 1 fails", "data": {"kind": "fault_event", "event_kind": "basic"}},
+      {"id": "ch2", "label": "Channel 2 fails", "data": {"kind": "fault_event", "event_kind": "basic"}},
+      {"id": "ch3", "label": "Channel 3 unavailable", "data": {"kind": "fault_event", "event_kind": "undeveloped"}},
+      {"id": "power", "label": "Buzzer supply lost", "data": {"kind": "fault_event", "event_kind": "external"}},
+      {"id": "light", "label": "Lamp fails", "data": {"kind": "fault_event", "event_kind": "basic"}}
+    ],
+    "edges": [
+      {"id": "miss-vote", "from": "miss", "to": "vote", "relation": "supported_by"},
+      {"id": "miss-outputs", "from": "miss", "to": "outputs", "relation": "supported_by"},
+      {"id": "vote-ch1", "from": "vote", "to": "ch1", "relation": "supported_by"},
+      {"id": "vote-ch2", "from": "vote", "to": "ch2", "relation": "supported_by"},
+      {"id": "vote-ch3", "from": "vote", "to": "ch3", "relation": "supported_by"},
+      {"id": "outputs-power", "from": "outputs", "to": "power", "relation": "supported_by"},
+      {"id": "outputs-light", "from": "outputs", "to": "light", "relation": "supported_by"}
+    ]
+  }]
+}

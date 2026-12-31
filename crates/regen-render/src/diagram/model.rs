@@ -11,8 +11,92 @@ pub struct Book {
     pub description: String,
     pub root: String,
     pub views: Vec<View>,
+    /// Override automatic viewer selection for embedded figures.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "interactive_flag")]
+    pub interactive: Option<bool>,
     #[serde(default)]
     pub palette: Option<super::palette::Palette>,
+}
+
+// A missing flag selects automatic mode. A supplied value must be a boolean.
+fn interactive_flag<'de, D: serde::Deserializer<'de>>(input: D) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(input).map(Some)
+}
+
+impl Book {
+    /// Show controls only when navigation or inspection adds to the drawing.
+    #[must_use]
+    pub fn is_interactive(&self) -> bool {
+        self.interactive.unwrap_or_else(|| {
+            let [view] = self.views.as_slice() else {
+                return self.views.len() > 1;
+            };
+            if matches!(
+                view.layout,
+                Layout::BubbleGraph { .. }
+                    | Layout::ExplodedAxonometric { .. }
+                    | Layout::AssuranceCase {}
+            ) {
+                return true;
+            }
+            let edge_details = view.edges.iter().any(|edge| {
+                !edge.notes.is_empty()
+                    || edge.before.is_some()
+                    || edge.after.is_some()
+                    || edge.metadata != super::palette::Metadata::default()
+            });
+            if edge_details || view.nodes.iter().any(Node::has_structural_details) {
+                return true;
+            }
+            // Short node/edge descriptions on concise figures stay in the static transcript.
+            view.nodes.len() > 8
+                && (view
+                    .nodes
+                    .iter()
+                    .any(|node| !node.description.trim().is_empty())
+                    || view
+                        .edges
+                        .iter()
+                        .any(|edge| !edge.description.trim().is_empty()))
+        })
+    }
+}
+
+impl Node {
+    fn has_structural_details(&self) -> bool {
+        if self.child.is_some()
+            || !self.notes.is_empty()
+            || self.metadata != super::palette::Metadata::default()
+            || self.data.case().is_some()
+        {
+            return true;
+        }
+        // Roles, step numbers, bit ranges and trace cells already appear in the
+        // drawing. Class compartments and table projections can hide rows.
+        match &self.data {
+            NodeData::Class {
+                attributes,
+                operations,
+                ..
+            } => attributes.len() > 5 || operations.len() > 5,
+            NodeData::Table {
+                columns,
+                visible,
+                indexes,
+                ..
+            } => !indexes.is_empty() || (!visible.is_empty() && visible.len() < columns.len()),
+            NodeData::Host { artifacts, .. } => !artifacts.is_empty(),
+            NodeData::Delta { before, after } => before.is_some() || after.is_some(),
+            NodeData::LayerBand { note, .. } => !note.trim().is_empty() && note != &self.technical,
+            // Physical dimensions, exact time intervals and calculated schedules
+            // have readings beyond the visible labels.
+            NodeData::Part { .. }
+            | NodeData::TimingTrack { .. }
+            | NodeData::ScheduleTask { .. } => true,
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -98,6 +182,11 @@ pub enum Layout {
         zones: Vec<Group>,
     },
     DependencyGraph {},
+    #[serde(rename = "bubble_graph")]
+    BubbleGraph {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        metric: String,
+    },
     UmlClass {},
     DatabaseSchema {},
     ArchitectureDelta {
@@ -116,7 +205,144 @@ pub enum Layout {
     /// Supported-by relations rank elements downward; in-context-of elements
     /// stand beside the element they qualify.
     AssuranceCase {},
+    /// Time-ordered interactions across actor/service lifelines with optional activations and combined fragments.
+    Sequence {
+        #[serde(default)]
+        fragments: Vec<SequenceFragment>,
+    },
+    /// Ordered numbered stages (`01`..`07`), with a separate number and content box in either direction.
+    Steps {
+        #[serde(default)]
+        direction: Direction,
+    },
+    /// Vertically stacked abstraction, governance-control, or compensating-security bands.
+    LayerStack {
+        #[serde(default)]
+        axis_label: String,
+        #[serde(default)]
+        axis_direction: LayerAxisDirection,
+    },
+    /// Fixed-width bit-offset header or register layout with a shared top bit-boundary ruler.
+    PacketStructure {
+        bits_per_row: u32,
+        #[serde(default)]
+        source: String,
+    },
+    /// Fixed four-column traceability matrix (`Source`, `Requirement`, `Satisfied by`, `Verified by`) surfacing missing links explicitly.
+    RequirementTraceability {},
+    /// Activity-on-node finish-to-start precedence DAG with computed ES, EF, LS, LF, total float, and critical path.
+    ScheduleNetwork {
+        unit: String,
+    },
+    /// Conserved or loss-tracked flow-quantity bars and horizontal-tangent ribbons across 2..=4 stage columns.
+    Sankey {
+        stages: Vec<Group>,
+        #[serde(default)]
+        unit: String,
+    },
+    /// Multi-track digital, bus/value, and execution-window waveforms over `[0, duration]` with deadline/budget markers.
+    TimingDiagram {
+        duration: u64,
+        unit: String,
+        #[serde(default)]
+        markers: Vec<TimingMarker>,
+    },
+    /// Deductive Boolean Fault Tree Analysis (`AND`, `OR`, `Voting` gates and basic/undeveloped/conditioning/external events).
+    FaultTree {
+        top_event: String,
+    },
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerAxisDirection {
+    #[default]
+    Down,
+    Up,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FragmentOperator {
+    Opt,
+    Alt,
+    Loop,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FragmentRegion {
+    pub guard: String,
+    /// 1-based inclusive start index into `view.edges`.
+    pub start_message: u32,
+    /// 1-based inclusive end index into `view.edges`.
+    pub end_message: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SequenceFragment {
+    pub id: String,
+    pub operator: FragmentOperator,
+    pub regions: Vec<FragmentRegion>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageKind {
+    #[default]
+    Sync,
+    Return,
+    Async,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimingSegment {
+    pub until: u64,
+    pub state: WaveformState,
+    #[serde(default)]
+    pub label: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaveformState {
+    Low,
+    High,
+    Value,
+    Idle,
+    Executing,
+    Blocked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimingMarker {
+    pub id: String,
+    pub at: u64,
+    pub label: String,
+    #[serde(default)]
+    pub deadline: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaultEventKind {
+    Intermediate,
+    Basic,
+    Undeveloped,
+    Conditioning,
+    External,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum FaultGate {
+    And {},
+    Or {},
+    Voting { at_least: u32, of: u32 },
+}
+
 impl Layout {
     pub fn kind(&self) -> &'static str {
         match self {
@@ -129,12 +355,22 @@ impl Layout {
             Self::Kanban { .. } => "kanban",
             Self::Deployment { .. } => "deployment",
             Self::DependencyGraph {} => "dependency_graph",
+            Self::BubbleGraph { .. } => "bubble_graph",
             Self::UmlClass {} => "uml_class",
             Self::DatabaseSchema {} => "database_schema",
             Self::ArchitectureDelta { .. } => "architecture_delta",
             Self::Loop { .. } => "loop",
             Self::ExplodedAxonometric { .. } => "exploded_axonometric",
             Self::AssuranceCase {} => "assurance_case",
+            Self::Sequence { .. } => "sequence",
+            Self::Steps { .. } => "steps",
+            Self::LayerStack { .. } => "layer_stack",
+            Self::PacketStructure { .. } => "packet_structure",
+            Self::RequirementTraceability {} => "requirement_traceability",
+            Self::ScheduleNetwork { .. } => "schedule_network",
+            Self::Sankey { .. } => "sankey",
+            Self::TimingDiagram { .. } => "timing_diagram",
+            Self::FaultTree { .. } => "fault_tree",
         }
     }
 }
@@ -171,10 +407,14 @@ pub struct Node {
     pub label: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     #[serde(default)]
     pub technical: String,
     #[serde(default)]
     pub focal: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<f64>,
     #[serde(default)]
     pub child: Option<String>,
     #[serde(default)]
@@ -348,7 +588,61 @@ pub enum NodeData {
         #[serde(default)]
         defeated: bool,
     },
+    /// Sequence diagram actor or service lifeline (`sequence` views).
+    Participant {
+        #[serde(default)]
+        actor: bool,
+    },
+    /// Numbered method stage (`steps` views).
+    StageStep {
+        number: String,
+    },
+    /// Horizontal abstraction, control, or compensating-defense band (`layer_stack` views).
+    LayerBand {
+        index: String,
+        #[serde(default)]
+        note: String,
+    },
+    /// Fixed-width bit-offset header or register field (`packet_structure` views).
+    BitField {
+        bit_offset: u32,
+        bit_width: u32,
+    },
+    /// Requirement traceability row (`requirement_traceability` views).
+    TraceRow {
+        source_id: String,
+        #[serde(default)]
+        source_label: String,
+        #[serde(default)]
+        satisfied_by_id: Option<String>,
+        #[serde(default)]
+        satisfied_by_label: String,
+        #[serde(default)]
+        verified_by_id: Option<String>,
+        #[serde(default)]
+        verified_by_label: String,
+    },
+    /// Activity-on-node schedule task with positive fixed-point/decimal duration (`schedule_network` views).
+    ScheduleTask {
+        duration: String,
+    },
+    /// Flow-quantity stage bar (`sankey` views; node `stage` names the `Sankey.stages` column ID).
+    SankeyNode {
+        #[serde(default)]
+        value_text: String,
+    },
+    /// Waveform or execution track (`timing_diagram` views).
+    TimingTrack {
+        segments: Vec<TimingSegment>,
+    },
+    /// Fault-tree event with an optional logic gate decomposing into child events (`fault_tree` views).
+    FaultEvent {
+        event_kind: FaultEventKind,
+        #[serde(default)]
+        gate: Option<FaultGate>,
+    },
 }
+
 /// The eight GSN element kinds of an assurance case.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CaseKind {
@@ -408,6 +702,14 @@ pub struct CaseElement<'a> {
     pub goal: Option<&'a str>,
     /// A claim point's identifier on a Solution or Context (GSN 1:5.2.2).
     pub claim_point: Option<&'a str>,
+}
+impl std::fmt::Debug for CaseElement<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaseElement")
+            .field("kind", &self.kind)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
 }
 impl NodeData {
     /// The GSN element this node is, if it is one.
@@ -701,6 +1003,10 @@ pub struct Position {
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "J-INTERFACE: regen.diagram/1 exposes independent optional, defeated, activate and deactivate flags on the same public edge"
+)]
 pub struct Edge {
     pub id: String,
     #[serde(default)]
@@ -711,6 +1017,8 @@ pub struct Edge {
     pub label: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
     #[serde(default)]
     pub relation: Relation,
     #[serde(default)]
@@ -737,6 +1045,14 @@ pub struct Edge {
     pub after: Option<EdgeState>,
     #[serde(default)]
     pub metadata: super::palette::Metadata,
+    #[serde(default)]
+    pub message_kind: Option<MessageKind>,
+    #[serde(default)]
+    pub activate: bool,
+    #[serde(default)]
+    pub deactivate: bool,
+    #[serde(default)]
+    pub quantity: Option<String>,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -763,6 +1079,7 @@ pub enum Relation {
     /// Solution to the element or relationship it challenges. `to` names a
     /// node or, for a challenge to a relationship, an edge of the same view.
     Challenges,
+    Blocked,
 }
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

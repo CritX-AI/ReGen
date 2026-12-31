@@ -23,7 +23,7 @@ pub fn binding(id: &str, bytes: &[u8]) -> Result<BindingStorage> {
     BindingStorage::new(id, "1.0.0", sha256(bytes))
 }
 pub fn profile() -> Result<BindingStorage> {
-    binding(Profile::Json.id(), regen_core::PROFILES_BYTES)
+    binding(Profile::Json.id(), PROFILES_BYTES)
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -64,7 +64,7 @@ pub fn make(w: &mut Writer, case: &Case, identity: &Identities<'_>) -> Result<(E
     let profile = profile()?;
     let mut schemas = Vec::new();
     for (id, p, data) in [
-        ("common-schema", &common, regen_core::COMMON_SCHEMA_BYTES),
+        ("common-schema", &common, COMMON_SCHEMA_BYTES),
         (
             "format-config-schema",
             &config,
@@ -81,7 +81,7 @@ pub fn make(w: &mut Writer, case: &Case, identity: &Identities<'_>) -> Result<(E
             regen_formats::CONVERSION_SCHEMA_BYTES,
         ),
         ("loss-schema", &loss, regen_formats::LOSS_SCHEMA_BYTES),
-        ("profiles", &profile, regen_core::PROFILES_BYTES),
+        ("profiles", &profile, PROFILES_BYTES),
         ("challenge-schema", &adversary::schema()?, adversary::SCHEMA),
     ] {
         schemas.push(w.add(id, "schema", "application/json", p.clone(), data)?);

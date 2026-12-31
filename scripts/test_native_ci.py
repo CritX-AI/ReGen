@@ -245,7 +245,8 @@ class UpstreamConformance(unittest.TestCase):
             self.assertNotIn("--include-ignored", command)
         formats = self.steps[2][1]
         self.assertIn("upstream_xml", [formats[i + 1] for i, arg in enumerate(formats) if arg == "--test"])
-        self.assertNotIn("--skip", formats)
+        self.assertIn("--skip", formats)
+        self.assertEqual(formats[formats.index("--skip") + 1], "yaml_held_upstream_oracles_strict_upstream_equality")
         receipt = json.loads((self.root / "evidence/CHECKS.json").read_text())
         self.assertEqual((receipt["status"], receipt["profile"]), ("passed", "upstream-conformance"))
         self.assertTrue(receipt["qualification_boundary"]["network"].startswith("not_used"))

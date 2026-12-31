@@ -1,10 +1,10 @@
-# Rebuild ReGen Dev Inspector 2.1.3 for Firefox
+# Rebuild ReGen Dev Inspector 2.2.0 for Firefox
 
 Use this source archive to reproduce the **unsigned** Firefox ZIP for self-distribution. Extract it into an empty directory and run the commands below from the directory containing `Cargo.toml`.
 
 ## Prepare the build environment
 
-Use x86-64 Linux, rather than the default ARM64 review host. The build host runs CachyOS. The following setup commands target Ubuntu 24.04 LTS on x86-64. Use Python 3.11 or newer with its standard library, the official Rust 1.100.1 toolchain and wasm-bindgen CLI 0.2.127. Node.js and npm are unnecessary.
+Build on x86-64 Linux rather than an ARM64 host. The following setup commands target Ubuntu 24.04 LTS on x86-64 and adapt directly to other x86-64 Linux distributions. Use Python 3.11 or newer with its standard library, the official Rust 1.100.1 toolchain and wasm-bindgen CLI 0.2.127. Node.js and npm are unnecessary.
 
 Install the system prerequisites if missing:
 
@@ -36,7 +36,7 @@ The script generates `inspector.js` and `inspector_bg.wasm` with wasm-bindgen an
 To compare all bytes with the original submission, place the unsigned ZIP one directory above the extracted sources and run:
 
 ```sh
-cmp dist/regen-dev-inspector-firefox-2.1.3.zip ../regen-dev-inspector-firefox-2.1.3.zip
+cmp dist/regen-dev-inspector-firefox-2.2.0.zip ../regen-dev-inspector-firefox-2.2.0.zip
 ```
 
 A successful comparison prints nothing. A signed XPI contains additional signature files and will not match this ZIP.

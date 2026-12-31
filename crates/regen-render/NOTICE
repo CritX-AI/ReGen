@@ -1,4 +1,4 @@
-ReGen 2.1
+ReGen 2.2
 ReGen code and documentation are licensed under Apache-2.0.
 The licensor and sole copyright owner of the first-party work is Jan Toennemann <jt@critx.ai>.
 Bundled fonts retain their respective licences and notices under src/fonts/.
@@ -36,7 +36,7 @@ characters missing from that face. These OFL 1.1 Modified Versions use no
 Reserved Font Name. src/fonts/diagram-fonts.json records the inputs, weights,
 tool, name changes, coverage and output digests.
 
-The lineage component and the diagram reader of regen-render draw twenty-one
+The lineage component and the diagram reader of regen-render draw twenty-three
 icons from the Carbon Design System (https://github.com/carbon-design-system/carbon),
 fourteen of them for the diagram reader's controls, Copyright IBM Corp.
 2016, 2023, licensed under Apache-2.0: release v11.119.0, commit

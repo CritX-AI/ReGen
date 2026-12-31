@@ -178,7 +178,8 @@ impl Compiler<'_> {
                 "selection needs :string, :integer or :boolean",
             )
         })?;
-        let collection = root.is_none() && matches!(kind, "strings" | "suppressions");
+        let collection =
+            root.is_none() && matches!(kind, "strings" | "suppressions" | "fingerprints");
         if !(matches!(kind, "string" | "integer" | "boolean") || collection)
             || (translate.is_some() && kind != "string")
         {
@@ -318,6 +319,7 @@ pub(super) fn compile(
                     "rule" | "kind" | "level" | "baselineState" | "text" => Some("string"),
                     "arguments" => Some("strings"),
                     "suppressions" => Some("suppressions"),
+                    "partialFingerprints" => Some("fingerprints"),
                     _ => None,
                 };
                 if let Some(kind) = required.filter(|&kind| slot.kind != kind) {

@@ -7,11 +7,17 @@ Install `regen`, convert a JSON configuration to TOML and check that a large int
 regen convert --from json --to toml --input input.json --output out
 ```
 
+## Role in the CritX suite
+
+Use ReGen to give Workflow a shared `regen.requirement-set/1`, deterministic multi-target deployment files, GSN `/2` projections, and offline manuals. Compare requirement IDs, fields, and verification targets across ReqIF, SysML v2, and Sphinx-Needs before updating a baseline, or follow the [stepwise adoption sequence](integration.md#adopt-regen-step-by-step) from standalone Day-1 conversions to full CI policy gates.
+
+For CERT, ReGen validates and exchanges `policy`, `test-discovery`, `assurance-case`, and `examination` profiles alongside `regen.transformation-metrics/2`, `regen.element-trace/2`, and `regen.roundtrip/2`. Derive `critx-cert-policy/1` rules directly from pinned deployments, structured requirements, plans, or assurance cases, reconcile JUnit and SARIF rows with expected populations, and include [deployment transformations](deployment.md), [projection audits](deployment-audit.md), and [rollout observations](orchestration.md) when comparing Kubernetes, NixOS, and Quadlet stacks.
+
 ## Install
 
 Install a [prebuilt executable](#install-a-prebuilt-executable), unpack a [release archive](#install-from-an-archive) or run the [Linux container](#run-the-container). To select individual features, [build `regen-cli` with Cargo](#build-with-cargo).
 
-Choose the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) for your system. Run `regen --version` to check which executable your shell finds. This guide describes ReGen 2.1.
+Choose the [latest release](https://github.com/CritX-AI/ReGen/releases/latest) for your system. Run `regen --version` to check which executable your shell finds. The default 2.2 build includes [deployment](deployment.md) and [orchestration](orchestration.md) review alongside all document formats.
 
 | System | Archive target | Release check |
 | --- | --- | --- |
@@ -29,7 +35,7 @@ Install [rustup](https://rustup.rs) and a native linker for your system:
 - macOS: the Xcode command-line tools (`xcode-select --install`).
 - Linux: a C toolchain such as GCC or Clang.
 
-`cargo install --locked regen-cli` installs the latest crates.io version with its tested dependencies. Archives and images can appear before crates; check `regen --version`. The 2.1.1 default build includes XML, XHTML, ReqIF, Sphinx-Needs and SysML v2 text and API arrays.
+`cargo install --locked regen-cli` installs the latest crates.io version with its tested dependencies. Archives and images can appear before crates; check `regen --version`. The 2.2 default build includes XML, XHTML, ReqIF, Sphinx-Needs, SysML v2 text and API arrays, and offline deployment and rollout review (`workload`).
 
 To build from a checkout instead, run `git clone https://github.com/CritX-AI/ReGen` and `cd ReGen` in either shell. The first release build can take several minutes while Cargo downloads and compiles the dependencies. Add `--offline` when the locked dependencies are already on your machine.
 
@@ -49,13 +55,13 @@ $env:Path = "$PWD\target\release;$env:Path"
 regen --version
 ```
 
-Either shell prints:
+On the 2.2 development branch, either shell prints:
 
 ```text
-regen 2.1.1
+regen 2.2.0
 ```
 
-Check `regen capabilities` in the same shell. The 2.1.1 default build supports every [format profile](formats.md) as well as sites, reports, preview, diagrams and the documentation tools. For a smaller build, see [Feature sets: choose a build](features.md).
+Check `regen capabilities` in the same shell. The default build supports every [format profile](formats.md) as well as sites, reports, preview, diagrams and the documentation tools. For a smaller build, see [Feature sets: choose a build](features.md).
 
 Once `target/release` leads `PATH`, `cargo install` will not replace the executable you run. To add features, repeat the build command with the flags you need, such as `--features executable` for local adapters.
 
@@ -75,8 +81,8 @@ Install [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), then run
 The `linux/amd64` image contains the full build on Debian 13. For a conversion in a directory containing `input.json`, run either command:
 
 ```sh
-docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.1 convert --from json --to toml --input input.json --output out
-podman run --rm --network=none --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.1 convert --from json --to toml --input input.json --output out
+docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.2.0 convert --from json --to toml --input input.json --output out
+podman run --rm --network=none --userns=keep-id --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.2.0 convert --from json --to toml --input input.json --output out
 ```
 
 `--user` runs ReGen with your user and group IDs so it can write to the mounted directory; `--userns=keep-id` preserves those IDs in Podman. See [container mounts and users](agents/cli.md#container-mounts-and-users).
@@ -85,7 +91,7 @@ In a workflow with the input in the current directory:
 
 ```yaml
 - name: Convert input to TOML
-  run: docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.1.1 convert --from json --to toml --input input.json --output out
+  run: docker run --rm --network=none --user "$(id -u):$(id -g)" -v "$PWD:/work:Z" ghcr.io/critx-ai/regen:v2.2.0 convert --from json --to toml --input input.json --output out
 ```
 
 ## Convert a file
@@ -163,7 +169,9 @@ Both files share the same SHA-256 digest, confirming that repeated conversion pr
 
 ## See a transformation
 
-Follow a larger JSON file through TOML and back. Select [Format](#doc-showcase-1~level-format) for the first output or **Render** for the value the report omits. A separate input with `null` shows a refusal. Choose **Explore** to follow a value or compare counts, and **Trace raw bytes** to inspect the files.
+In the [deployment example](deployment.md#from-local-storage-to-postgresql), follow the SQLite schema into PostgreSQL and compare the Compose, Kubernetes and Podman Quadlet manifests. Choose **Explore** and search for `REQ-01` to trace a TLS requirement to ReqIF, CERT policy and regulated HTML. **Differences** identifies the seven additions to the standard guide.
+
+Follow the ledger service’s release plan through TOML and back to JSON. Select [Prepare Pod](#doc-showcase-1~level-prepare-pod) to see how the port and release revision reach a check job. Compare the [NixOS](#doc-showcase-1~level-nixos-options) and [Podman Quadlet](#doc-showcase-1~level-podman-quadlet) outputs or [replay the commands](deployment.md#from-release-json-to-a-routing-check). Select **Render** to find the value missing from the HTML report. **Explore** follows the document values, and **Trace raw bytes** opens the retained files.
 
 ```regen-showcase
 {"producer":"document-engine","layout":"stack"}

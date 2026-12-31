@@ -8,16 +8,26 @@ Select a format profile to read, write or compare structured data and markup.
 Each reader retains its own value model, including exact JSON numbers. To
 locate values in the original bytes, use the profile's source-unit extractor.
 
-Start with the features for your inputs and outputs:
+The library enables no features by default. Select the features for both
+ends of a conversion and any intermediate formats.
 
 | Feature | Selected route |
 | --- | --- |
 | `json` | Unique-key UTF-8 JSON with exact numeric tokens and borrowed source views |
+| `foundation` | [Foundation 0.4.0 projections](../../docs/formats.md#critx-foundation) for `record`, `inventory`, `packet`, `plan`, `policy`, `test-discovery`, `assurance-case` (GSN `/2`) and `examination`. The `add-bundle` reader accepts `critx.add-bundle/2` and `critx.add-bundle/1` using [Apache-2.0 constraints](NOTICE) without linking Foundation. |
 | `jsonl` | Ordered physical-line JSON records; selects JSON |
-| `yaml` | Selected YAML core/string-key profile; selects JSON and explicit pinned YAML dependencies |
+| `csv`, `tsv` | Ordered string fields in CSV and TSV. Exchange rows with JSON Lines, JSON arrays, TOML `[[records]]` or SQL dumps. The `tsv` feature selects `csv`, which supplies both readers. |
+| `yaml` | YAML core values with string keys. Use `yaml::DocumentStream` for up to 256 documents, each with its own anchors. |
 | `toml` | Selected TOML 1.1 operations; selects JSON and pinned TOML dependencies |
-| `markdown` | CommonMark without implicit frontmatter or GFM; selects JSON and pinned pulldown-cmark |
+| `markdown`, `html-convert` | CommonMark with rectangular pipe tables and bounded AsciiDoc (`asciidoc`). Add `html-convert` for HTML fragment exchange. |
 | `frontmatter` | Explicitly selected YAML/TOML metadata framing with a CommonMark body |
+| `xml`, `xhtml` | Ordered XML trees in JSON. The `xhtml` feature includes `xml` and checks the XHTML profile. |
+| `sql` | PostgreSQL and SQLite dump profiles. [Ordered table exchange](../../docs/formats.md#exchange-one-ordered-table) uses CSV directly and routes TSV through CSV. |
+| `reqif`, `rst` | ReqIF and Sphinx-Needs (`rst-needs`, `needs-json`). Combine `rst` and `markdown` for plain reStructuredText (`rst`) conversions with CommonMark and AsciiDoc. |
+| `sysml`, `sysml-json` | SysML v2 text and API element arrays |
+| `requirement-set` | Extract requirements from Markdown tables into `regen.requirement-set/1`. |
+| `workload` | Ten bidirectional deployment profiles share `critx.workload-spec/2`. The four-tier `critx.workload-review/2` records field dispositions. Rollout analysis checks `OrchestratorRollout` availability bounds. Combine with `foundation` to [derive `critx-cert-policy/1`](../../docs/deployment-audit.md#derive-deterministic-critx-cert-policies) from pinned deployments. |
+| `report-map` | [Offline report readers](../../docs/report-mapping.md) for LCOV, Cobertura, LLVM-cov, GCC JSON, Open Test Reporting, CycloneDX 1.6, Kani and CBMC, plus mappings for Clippy, SARIF 2.1.0 and JUnit XML. XML readers also need `xml`. |
 
 All crate features and what they enable: [Feature sets and builds](https://regen.critx.ai/guide/agent-features/).
 
@@ -57,9 +67,11 @@ readers and tools; the converter does not consult them.
 
 `model` lists the typed-value kinds a profile's extractor emits and assigns
 each a format-neutral class (`regen.format-model/2`, `model::SCHEMA_BYTES`).
-The corresponding features provide models for JSON, JSON Lines, YAML, TOML,
-CSV, HTML, XML, XHTML and the six requirements profiles. CommonMark has markup
-kinds only beside HTML.
+`model::declared_beside` selects the model for a profile and its conversion
+peer. Models cover JSON, JSON Lines, YAML, TOML, CSV, TSV, SQL dumps (`sql-pg`
+and `sql-sqlite`), CritX Foundation and CERT records, deployment profiles and
+requirements formats. Markup models cover HTML, XML, XHTML, AsciiDoc and plain
+reStructuredText. CommonMark has markup kinds beside HTML, AsciiDoc or plain RST.
 
 Choose a `measure` operation according to the artifacts you have:
 
@@ -95,6 +107,14 @@ real consumer invocations. The documentation site's `regen-docs-markdown/1`
 adapter separately enables tables, strikethrough and task lists; it does **not**
 change or qualify this crate's generic CommonMark profile.
 
+Five [bounded Kani harnesses](../../docs/agents/qualification.md#bounded-rust-checks)
+check the table and route implementations. Three in `src/csv_record/grammar/proofs.rs`
+cover TSV cell and table admission and rectangular round trips. Two in
+`src/route/formal.rs` check route composition and intermediate path capacity.
+The [Lean 4.33.0 correspondence replay](../../docs/agents/qualification.md#lean-agreement)
+compares CLI results with model predictions for selected inputs, including
+accepted tables and refusals.
+
 ## Upstream conformance suites
 
 The crate is tested against JSONTestSuite, yaml-test-suite, toml-test and the
@@ -110,7 +130,7 @@ Materialize once, then run offline, from the repository root:
 ```sh
 python3 scripts/materialize_upstream.py
 cargo test --locked --offline -p regen-formats --all-features --test upstream -- \
-  --ignored --skip yaml_held_upstream_oracles_strict
+  --ignored --skip yaml_held_upstream_oracles_strict_upstream_equality
 ```
 
 The first command downloads and verifies the archives, then writes the files

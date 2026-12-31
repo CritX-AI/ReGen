@@ -622,7 +622,10 @@ impl Parser<'_> {
         }
         Err(self.unterminated(start, "interpreted text or phrase reference"))
     }
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "J-INTERFACE: independent source, target and execution controls on the existing conversion interface"
+    )]
     fn interpreted_node(
         &self,
         start: usize,

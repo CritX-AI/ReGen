@@ -21,10 +21,7 @@ Run `regen init --kind report --output my-report` and `regen run --root my-repor
 regen render --input data.json --template my-report/report.html \
   --source components.html=my-report/components.html \
   --source report.css.html=my-report/report.css.html \
-  --source fonts.css.html=my-report/fonts.css.html \
-  --source brand.html=my-report/brand.html \
   --source licenses.html=my-report/licenses.html \
-  --source presentation.js.html=my-report/presentation.js.html \
   --source reader.js=my-report/reader.js --output build-report
 ```
 

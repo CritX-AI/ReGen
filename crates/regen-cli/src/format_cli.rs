@@ -49,24 +49,46 @@ macro_rules! optional_formats {
         ];
         pub(super) const FEATURE_FORMATS: &[(&str, &str)] = &[$(($name, $feature)),+];
         fn large_format(name: &str) -> bool {
-            let profile = match name { $($name => Profile::$profile,)+ _ => return false };
+            let profile = match canonical_format_name(name) { $($name => Profile::$profile,)+ _ => return false };
             regen_formats::REQUIREMENTS_CONVERSIONS.iter().any(|(_, from, to)| *from == profile || *to == profile)
         }
     }
 }
 optional_formats!(
     ("csv", "csv", Csv),
+    ("tsv", "csv", Tsv),
+    ("asciidoc", "markdown", AsciiDoc),
+    ("rst", "rst", Rst),
     ("html", "html-convert", Html),
     ("xml", "xml", Xml),
     ("sql-pg", "sql", SqlPg),
     ("sql-sqlite", "sql", SqlSqlite),
     ("xhtml", "xhtml", Xhtml),
     ("reqif", "reqif", Reqif),
-    ("rst", "rst", Rst),
     ("rst-needs", "rst", RstNeeds),
     ("needs-json", "rst", NeedsJson),
     ("sysml", "sysml", Sysml),
     ("sysml-json", "sysml-json", SysmlJson),
+    ("compose", "workload", Compose),
+    ("quadlet", "workload", Quadlet),
+    ("k8s", "workload", K8s),
+    ("pod", "workload", Pod),
+    ("nixos", "workload", Nixos),
+    ("ansible", "workload", Ansible),
+    ("terraform", "workload", Terraform),
+    ("puppet", "workload", Puppet),
+    ("chef", "workload", Chef),
+    ("salt", "workload", Salt),
+    ("inventory", "foundation", CritxInventory),
+    ("packet", "foundation", CritxPacket),
+    ("binder", "foundation", CritxBinder),
+    ("plan", "foundation", CritxPlan),
+    ("add-bundle", "foundation", CritxAddBundle),
+    ("record", "foundation", CritxRecord),
+    ("policy", "foundation", CertPolicy),
+    ("test-discovery", "foundation", CertTestDiscovery),
+    ("assurance-case", "foundation", CertAssuranceCase),
+    ("examination", "foundation", CertExamination),
 );
 /// The name the commands give a profile's format.
 pub(super) fn format_name(profile: Profile) -> Option<&'static str> {
@@ -212,16 +234,34 @@ fn stated_capacity(args: &Args, limits: &Limits) -> Option<&'static str> {
         || capacity != regen_core::capacity::SiteCapacity::BoundedV1)
         .then(|| capacity.id())
 }
+/// Backward-compatible legacy `critx-*` format aliases map to their canonical CLI format names.
+pub(super) fn canonical_format_name(name: &str) -> &str {
+    match name {
+        "markdown" => "commonmark",
+        "critx-inventory" => "inventory",
+        "critx-packet" => "packet",
+        "critx-binder" => "binder",
+        "critx-plan" => "plan",
+        "cert-policy" | "critx-cert-policy" => "policy",
+        "critx-add-bundle" => "add-bundle",
+        "critx-record" => "record",
+        _ => name,
+    }
+}
 pub(super) fn profile(name: &str) -> Result<Profile> {
-    let Some((_, profile)) = FORMATS.iter().find(|(listed, _)| *listed == name) else {
+    let canonical = canonical_format_name(name);
+    let Some((_, profile)) = FORMATS.iter().find(|(listed, _)| *listed == canonical) else {
         return Err(
-            match FEATURE_FORMATS.iter().find(|(format, _)| *format == name) {
+            match FEATURE_FORMATS
+                .iter()
+                .find(|(format, _)| *format == canonical)
+            {
                 Some((_, feature)) => Error::new(
                     Disposition::Unsupported,
                     "format_feature",
                     if *feature == "sql" {
                         format!("{name} is available with feature sql")
-                    } else if name == "html" {
+                    } else if canonical == "html" {
                         format!("{name} needs the {feature} feature")
                     } else {
                         format!("{name} is not enabled in this build")
@@ -314,17 +354,56 @@ impl BoundResources {
         let mapping = self.0[1].as_deref();
         // `--mapping` of a dump conversion is its table mapping, not a requirements mapping.
         #[cfg(feature = "sql")]
-        let (mapping, tables) = if profiles
+        let (mapping, tables) = if !profiles
             .clone()
             .into_iter()
             .flatten()
-            .any(regen_formats::sql::is_dump)
+            .any(regen_formats::is_requirements)
+            && profiles
+                .clone()
+                .into_iter()
+                .flatten()
+                .any(regen_formats::sql::is_dump)
         {
             (None, mapping)
         } else {
             (mapping, None)
         };
+        let mut peers = profiles.clone().into_iter().flatten();
+        let rst_markup = peers
+            .next()
+            .zip(peers.next())
+            .is_some_and(|(a, b)| regen_formats::rst_markup_pair(a, b));
+        let needs_cert_default = self.0[0].is_none()
+            && profiles
+                .clone()
+                .into_iter()
+                .any(|p| p == Some(Profile::CertPolicy))
+            && profiles
+                .clone()
+                .into_iter()
+                .any(|p| matches!(p, Some(Profile::RstNeeds | Profile::NeedsJson)));
+        let needs_default = self.0[0].is_none()
+            && !needs_cert_default
+            && profiles
+                .clone()
+                .into_iter()
+                .any(|p| p == Some(Profile::RstNeeds))
+            && profiles.clone().into_iter().any(|p| {
+                matches!(
+                    p,
+                    Some(
+                        Profile::Csv
+                            | Profile::Tsv
+                            | Profile::Jsonl
+                            | Profile::CritxPlan
+                            | Profile::CertAssuranceCase
+                            | Profile::CertExamination
+                    )
+                )
+            });
         regen_formats::Context {
+            rst_markup,
             #[cfg(feature = "sql")]
             sql: regen_formats::sql::Context {
                 codec: None,
@@ -336,9 +415,12 @@ impl BoundResources {
             #[cfg(feature = "html-convert")]
             html: profiles
                 .into_iter()
-                .any(|p| p == Some(Profile::Html))
+                .any(|p| matches!(p, Some(Profile::Html | Profile::AsciiDoc)))
                 .then_some(&regen_render::html::conversion::READER),
-            needs_configuration: self.0[0].as_deref(),
+            needs_configuration: self.0[0]
+                .as_deref()
+                .or_else(|| needs_cert_default.then_some(regen_formats::DEFAULT_CERT_NEEDS_CONFIG))
+                .or_else(|| needs_default.then_some(regen_formats::DEFAULT_NEEDS_CONFIG)),
             mapping,
             loss: self.0[2].as_deref(),
             ..Default::default()
@@ -347,12 +429,24 @@ impl BoundResources {
 }
 pub(super) fn destination(profile: Profile) -> &'static str {
     match profile {
-        Profile::Json => "result.json",
+        Profile::CritxInventory
+        | Profile::CritxPacket
+        | Profile::CritxBinder
+        | Profile::CritxPlan
+        | Profile::CritxAddBundle
+        | Profile::CritxRecord
+        | Profile::CertPolicy
+        | Profile::CertTestDiscovery
+        | Profile::CertAssuranceCase
+        | Profile::CertExamination
+        | Profile::Json => "result.json",
         Profile::Jsonl => "result.jsonl",
         Profile::Csv => "result.csv",
+        Profile::Tsv => "result.tsv",
         Profile::SqlPg | Profile::SqlSqlite => "result.sql",
         Profile::Yaml => "result.yaml",
         Profile::Toml => "result.toml",
+        Profile::AsciiDoc => "result.adoc",
         Profile::Xml => "result.xml",
         Profile::Xhtml => "result.xhtml",
         Profile::Reqif => "result.reqif",
@@ -361,6 +455,16 @@ pub(super) fn destination(profile: Profile) -> &'static str {
         Profile::NeedsJson => "needs.json",
         Profile::SysmlJson => "result.sysml.json",
         Profile::Sysml => "result.sysml",
+        Profile::Compose => "result.compose.yaml",
+        Profile::Quadlet => "result.container",
+        Profile::K8s => "result.k8s.yaml",
+        Profile::Pod => "result.pod.json",
+        Profile::Nixos => "result.nixos.json",
+        Profile::Ansible => "result.ansible.yaml",
+        Profile::Terraform => "result.tf",
+        Profile::Puppet => "result.pp",
+        Profile::Chef => "result.rb",
+        Profile::Salt => "result.sls",
         _ => "result.md",
     }
 }
@@ -888,8 +992,9 @@ fn prepare<'a>(
     }
     // A conversion with a requirements format may exclude a typed value under one of its named policies.
     let mut allowed = vec!["normalization-loss"];
-    if regen_formats::is_requirements(selection.source)
-        || regen_formats::is_requirements(selection.target)
+    if !regen_formats::rst_markup_pair(selection.source, selection.target)
+        && (regen_formats::has_document_view(selection.source)
+            || regen_formats::has_document_view(selection.target))
     {
         allowed.extend(regen_formats::REQUIREMENTS_POLICIES);
     }
@@ -2335,6 +2440,7 @@ fn evaluate(
                     provider.refusal = Some(&charge);
                     provider.path = path;
                     provider.handoff = Some(&handoff);
+                    provider.rst_markup = regen_formats::rst_markup_pair(source, target);
                     #[cfg(test)]
                     {
                         provider.audit = Some(&audit);
@@ -2470,15 +2576,116 @@ fn evaluate(
 }
 
 fn roundtrip_modes(source: Profile, via: Profile) -> Option<(&'static str, &'static str)> {
-    let forward = regen_formats::conversion_mode(source, via)?;
-    let inverse = regen_formats::conversion_mode(via, source)?;
-    (regen_formats::is_requirements(source)
-        || regen_formats::is_requirements(via)
-        || regen_formats::rules::adapter(forward, source, via)?
+    if let (Some(forward), Some(inverse)) = (
+        regen_formats::conversion_mode(source, via),
+        regen_formats::conversion_mode(via, source),
+    ) && (regen_formats::has_document_view(source)
+        || regen_formats::has_document_view(via)
+        || regen_formats::rules::adapter(forward, source, via)
+            .and_then(|table| table.round_trip)
+            .is_some_and(|trip| trip.inverse == inverse))
+    {
+        return Some((forward, inverse));
+    }
+    Route::checked().find_map(|route| {
+        let (forward, s, v) = route.key();
+        if (s, v) != (source, via) {
+            return None;
+        }
+        let inverse = regen_formats::rules::adapter(forward, source, via)?
             .round_trip?
-            .inverse
-            == inverse)
-        .then_some((forward, inverse))
+            .inverse;
+        Route::select(Some(inverse), via, source)?;
+        Some((forward, inverse))
+    })
+}
+
+const TOML_JSON_RELATION: &str = "toml-values";
+
+#[cfg(any(feature = "toml", feature = "frontmatter", feature = "rst"))]
+fn toml_json_failure(
+    args: &Args,
+    mut error: Error,
+    path: Option<&str>,
+    reason: &str,
+    verdict: &str,
+) -> Result<(Value, u8)> {
+    use std::fmt::Write as _;
+    if let Some(path) = path {
+        let _ = write!(error.message, " at TOML path {path:?}");
+    }
+    error.message.push_str("; prior output retained");
+    if !args.json {
+        return Err(error);
+    }
+    let mut document = error_value(&error);
+    document["relation"] = json!({"selected":TOML_JSON_RELATION,"verdict":verdict});
+    document["location"] = json!({"path":path,"reason":reason});
+    Ok((document, error_code(&error)))
+}
+
+#[cfg(any(feature = "toml", feature = "frontmatter", feature = "rst"))]
+fn toml_json_refusal(
+    args: &Args,
+    failure: &build::EvaluationFailure,
+    input: &[u8],
+    limits: &Limits,
+) -> Option<Result<(Value, u8)>> {
+    if !matches!(
+        failure.error.disposition,
+        Disposition::InvalidInput | Disposition::Unsupported
+    ) {
+        return None;
+    }
+    // A native source refusal identifies its input by span. Do not copy parser
+    // text (which may describe user-supplied tokens) into this route's diagnostic.
+    let (code, message, offset) = failure.provider_diagnostics.with_records(|records| {
+        records
+            .iter()
+            .flat_map(|record| &record.diagnostics)
+            .find_map(|raw| {
+                let diagnostic: Value = serde_json::from_str(raw.get()).ok()?;
+                let (code, message) = match diagnostic["code"].as_str()? {
+                    "toml_json_datetime" => (
+                        "toml_json_datetime",
+                        "TOML date or time has no native JSON encoding",
+                    ),
+                    "toml_json_nonfinite" => (
+                        "toml_json_nonfinite",
+                        "TOML nonfinite float has no JSON encoding",
+                    ),
+                    "toml_syntax" => (
+                        "toml_syntax",
+                        "TOML input does not match the supported grammar",
+                    ),
+                    "toml_inline_pair_layout" => (
+                        "toml_inline_pair_layout",
+                        "TOML inline table key, equals sign and value must start on one line",
+                    ),
+                    "utf8" => ("utf8", "TOML input is not valid UTF-8"),
+                    _ => return None,
+                };
+                let offset = diagnostic
+                    .pointer("/spans/0/start")
+                    .and_then(Value::as_u64)
+                    .and_then(|offset| usize::try_from(offset).ok());
+                Some((code, message, offset))
+            })
+    })?;
+    let mut error = Error::new(failure.error.disposition, code, message);
+    let path = if let Some(offset) = offset {
+        error = error.at(offset);
+        regen_formats::toml::diagnostic_pointer(input, offset, limits, &NeverCancel)
+    } else {
+        None
+    };
+    Some(toml_json_failure(
+        args,
+        error,
+        path.as_deref(),
+        code,
+        "not_run",
+    ))
 }
 
 /// The comparison a round trip delivers beside its forward and reconstructed outputs.
@@ -2522,6 +2729,31 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
     args.protect_inputs(args.get("--output")?, Some(args.root_path()))?;
     let (from, through) = (args.get("--from")?, args.get("--via")?);
     let (source, via) = (profile(from)?, profile(through)?);
+    let requested_relation = args.values.get("--relation").map(String::as_str);
+    let toml_json_pair = (source, via) == (Profile::Toml, Profile::Json);
+    let checked_toml_json = toml_json_pair && requested_relation == Some(TOML_JSON_RELATION);
+    // `frontmatter` and `rst` also link the native TOML reader. Never admit
+    // this check in a CLI build that does not link its comparison.
+    #[cfg(not(any(feature = "toml", feature = "frontmatter", feature = "rst")))]
+    if checked_toml_json {
+        return Err(Error::new(
+            Disposition::Unsupported,
+            "format_feature",
+            "the TOML via JSON comparison needs the toml feature",
+        ));
+    }
+    // This is a check of one selected projection, not a declaration that the
+    // forward adapter is invertible. Run the existing conversion providers.
+    let selected_modes = || {
+        if checked_toml_json {
+            Some((
+                regen_formats::conversion_mode(source, via)?,
+                regen_formats::conversion_mode(via, source)?,
+            ))
+        } else {
+            roundtrip_modes(source, via)
+        }
+    };
     let (forward_mode, inverse_mode) = if let Some(named) = args.values.get("--conversion") {
         let mode = named_conversion(named, source, via)?;
         let inverse = regen_formats::rules::adapter(mode, source, via)
@@ -2529,7 +2761,7 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             .and_then(|trip| regen_formats::rules::adapter(trip.inverse, via, source))
             .map(|table| table.id)
             .or_else(|| {
-                let (forward, inverse) = roundtrip_modes(source, via)?;
+                let (forward, inverse) = selected_modes()?;
                 (forward == mode).then_some(inverse)
             });
         let Some(inverse) = inverse else {
@@ -2569,24 +2801,27 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         };
         (mode, inverse)
     } else {
-        roundtrip_modes(source, via).ok_or_else(|| {
-            let pairs = available_conversions()
-                .filter_map(|(route, _, from, through)| {
-                    let (_, source, via) = route.key();
-                    roundtrip_modes(source, via)?;
-                    Some(format!("{from} via {through}"))
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            Error::new(
-                Disposition::Unsupported,
-                "roundtrip_profile",
-                format!("choose a declared round trip: {pairs}"),
-            )
+        selected_modes().ok_or_else(|| {
+            let message = if toml_json_pair && !checked_toml_json {
+                format!("select --relation {TOML_JSON_RELATION} to check TOML via JSON")
+            } else {
+                let pairs = available_conversions()
+                    .filter_map(|(route, _, from, through)| {
+                        let (mode, source, via) = route.key();
+                        let (forward, _) = roundtrip_modes(source, via)?;
+                        (mode == forward).then(|| format!("{from} via {through}"))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("choose a declared round trip: {pairs}")
+            };
+            Error::new(Disposition::Unsupported, "roundtrip_profile", message)
         })?
     };
     let values = regen_formats::measure::laws::value_relation(source);
-    let relation = args.values.get("--relation").map_or(values, String::as_str);
+    let relation = requested_relation
+        .filter(|s| *s != "values")
+        .unwrap_or(values);
     if relation != values && relation != "bytes" {
         return Err(Error::invalid(
             "roundtrip_relation",
@@ -2624,7 +2859,15 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
     let original_digest = sha256(&original);
     let resources =
         BoundResources::capture(args, limits, |path, maximum| root.capture(path, maximum))?;
+    #[cfg(feature = "sql")]
+    let sql_codec = sql::Codec::default();
     let bound = resources.context([Some(source), Some(via)]);
+    #[cfg(feature = "sql")]
+    let bound = {
+        let mut bound = bound;
+        bound.sql.codec = Some(&sql_codec);
+        bound
+    };
     let renderer = Renderer::new(limits)?;
     // One evaluation per stage, in the compact form wherever rows are needed: the forward and inverse
     // conversions write records only where the run keeps them, and the comparison reads their outputs alone;
@@ -2657,7 +2900,14 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             None,
         )
     };
-    let failed = |failure: build::EvaluationFailure| {
+    let failed = |failure: build::EvaluationFailure, _toml_input: Option<&[u8]>| {
+        #[cfg(any(feature = "toml", feature = "frontmatter", feature = "rst"))]
+        if checked_toml_json
+            && let Some(input) = _toml_input
+            && let Some(result) = toml_json_refusal(args, &failure, input, limits)
+        {
+            return result;
+        }
         provider_failure_result(
             failure.error,
             &failure.provider_diagnostics,
@@ -2710,13 +2960,6 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
     // same-profile stage. The original bytes stay captured and identified; the round trip then starts from,
     // and is compared with, the formatted bytes.
     let formatting = if preformat {
-        if Route::normalization(source).is_none() {
-            return Err(Error::new(
-                Disposition::Unsupported,
-                "roundtrip_preformat",
-                "HTML has no native preformatter; omit --preformat native",
-            ));
-        }
         match stage(
             &original,
             source,
@@ -2727,7 +2970,7 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             true,
         ) {
             Ok((evaluation, receipt)) => Some(retained(&evaluation, receipt)?),
-            Err(failure) => return failed(failure),
+            Err(failure) => return failed(failure, Some(&original)),
         }
     } else {
         None
@@ -2745,7 +2988,7 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         !preformat,
     ) {
         Ok((evaluation, receipt)) => retained(&evaluation, receipt)?,
-        Err(failure) => return failed(failure),
+        Err(failure) => return failed(failure, Some(compared)),
     };
     let inverse = match stage(
         &forward.result,
@@ -2757,10 +3000,33 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
         false,
     ) {
         Ok((evaluation, receipt)) => retained(&evaluation, receipt)?,
-        Err(failure) => return failed(failure),
+        Err(failure) => return failed(failure, None),
     };
-    let equal = relation_holds(source, &bound, compared, &inverse.result, relation, limits)?;
-    if !equal {
+    #[cfg(any(feature = "toml", feature = "frontmatter", feature = "rst"))]
+    if checked_toml_json
+        && let Some(difference) = regen_formats::measure::laws::toml_value_difference(
+            compared,
+            &inverse.result,
+            limits,
+            &NeverCancel,
+        )?
+    {
+        let message = if difference.reason == "number_spelling" {
+            "TOML via JSON reconstruction changed the exact numeric spelling required by toml-values"
+        } else {
+            "TOML via JSON reconstruction changed the typed values or member order required by toml-values"
+        };
+        return toml_json_failure(
+            args,
+            Error::invalid("roundtrip_relation_failed", message).at(difference.offset),
+            difference.path.as_deref(),
+            difference.reason,
+            "fail",
+        );
+    }
+    if !checked_toml_json
+        && !relation_holds(source, &bound, compared, &inverse.result, relation, limits)?
+    {
         return Err(Error::invalid(
             "roundtrip_relation_failed",
             format!(
@@ -2784,6 +3050,11 @@ pub(super) fn roundtrip(args: &Args, limits: &Limits) -> Result<(Value, u8)> {
             "forward_domain_validation":"not_run","independent_implementation_equivalence":"not_run"},
         "qualification":"not_claimed"
     });
+    #[cfg(any(feature = "toml", feature = "frontmatter", feature = "rst"))]
+    if checked_toml_json {
+        let hazards = regen_formats::toml::receiver_hazards(&forward.result, limits, &NeverCancel)?;
+        kept_cli::put(&mut comparison, "receiver_hazards", json!(hazards));
+    }
     if let Some(formatted) = &formatting {
         let (kept_values, total, excluded) = value_coverage_of(
             &formatted.dispositions,
@@ -3045,7 +3316,7 @@ pub(super) fn selected_route(
     Route::select(named, source, target).ok_or_else(|| {
         let Some(named) = named else {
             return Error::new(Disposition::Unsupported, "conversion_profile",
-                if regen_formats::is_requirements(source) || regen_formats::is_requirements(target) { "this build declares no conversion between these two formats" }
+                if regen_formats::has_document_view(source) || regen_formats::has_document_view(target) { "this build declares no conversion between these two formats" }
                 else { "no checked conversion for this pair; see regen capabilities for available conversions" });
         };
         // A dump conversion in a build without the dump formats names the feature.
@@ -3091,7 +3362,7 @@ impl MeasureProducer {
     pub(super) fn new(limits: &Limits) -> Result<Self> {
         Ok(Self(Renderer::new(limits)?))
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "site"))]
     pub(super) fn transform(
         &self,
         args: &Args,
@@ -3117,7 +3388,10 @@ impl MeasureProducer {
     /// retains, so a product computed from them is the same whatever the run keeps. `kept` also declares the
     /// output inventory, which only a record retains. Without a named mode the pair selects its declared
     /// conversion.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "J-INTERFACE: independent source, target and execution controls on the existing conversion interface"
+    )]
     pub(super) fn transform_as(
         &self,
         args: &Args,
@@ -3192,6 +3466,7 @@ impl MeasureProducer {
 /// Count what one native dispositions record states: typed-value units kept in
 /// the output (mapped, or passed through byte for byte), all typed-value units,
 /// and other units the declared normalization excludes.
+#[cfg(feature = "documentation")]
 pub(super) fn value_coverage(bytes: &[u8]) -> Option<(u64, u64, u64)> {
     value_coverage_of(
         bytes,
@@ -3456,12 +3731,9 @@ mod tests {
                 "toml-frontmatter"
             ]
         );
-        assert!(
-            crate::EXPERT_HELP.contains(HELP_FORMATS)
-                && help(crate::EXPERT_HELP).contains(&help_formats())
-        );
+        assert!(EXPERT_HELP.contains(HELP_FORMATS) && help(EXPERT_HELP).contains(&help_formats()));
         if FORMATS.len() == 7 {
-            assert_eq!(help(crate::EXPERT_HELP), crate::EXPERT_HELP);
+            assert_eq!(help(EXPERT_HELP), EXPERT_HELP);
         }
         for (name, listed) in FORMATS {
             assert_eq!(format_name(*listed), Some(*name));
@@ -3480,11 +3752,24 @@ mod tests {
             );
         }
         assert!(profile("no-such-format").is_err_and(|error| error.code == "usage"));
+        for (alias, canonical) in [
+            ("critx-inventory", "inventory"),
+            ("critx-packet", "packet"),
+            ("critx-binder", "binder"),
+            ("critx-plan", "plan"),
+            ("cert-policy", "policy"),
+            ("critx-cert-policy", "policy"),
+            ("critx-add-bundle", "add-bundle"),
+            ("critx-record", "record"),
+        ] {
+            assert_eq!(
+                profile(alias).map_err(|error| error.code),
+                profile(canonical).map_err(|error| error.code),
+                "{alias}"
+            );
+        }
         let all: Vec<_> = conversions().collect();
-        let normalized = FORMATS
-            .iter()
-            .filter(|(_, profile)| *profile != Profile::Html)
-            .count();
+        let normalized = FORMATS.len();
         assert_eq!(
             all.iter()
                 .take(normalized)
@@ -5235,6 +5520,7 @@ mod evidence_tests {
             fixture("toml-compatible.json", read("toml-compatible.json")?, "json", "toml"),
             fixture("aliases.yaml", read("aliases.yaml")?, "yaml", "json"),
             fixture("test-records.csv", read("test-records.csv")?, "csv", "jsonl"),
+            fixture("test-records.tsv", read("test-records.tsv")?, "tsv", "jsonl"),
             fixture("records.jsonl", read("records.jsonl")?, "jsonl", "json"),
             fixture("datetime.toml", read("datetime.toml")?, "toml", "toml"),
             fixture("article.md", read("article.md")?, "commonmark", "html"),
@@ -5492,7 +5778,7 @@ mod evidence_tests {
     }
     #[test]
     fn a_plain_conversion_of_a_data_format_begins_no_evidence_collector() -> Fallible<()> {
-        let fixtures = group(&["json", "yaml", "toml", "jsonl", "csv"])?;
+        let fixtures = group(&["json", "yaml", "toml", "jsonl", "csv", "tsv"])?;
         assert!(plain_begins_no_collector(&fixtures, "data")? >= 2 * 6);
         Ok(())
     }
@@ -5845,8 +6131,8 @@ mod evidence_tests {
             // The whole output-unit population: the expanded table, object for object, against the units the
             // result's own reading enumerates (grouped as the record groups them), independently of the edges.
             let result = sidecar("result")?;
-            let grouped = regen_formats::is_requirements(source)
-                || regen_formats::is_requirements(target)
+            let grouped = regen_formats::has_document_view(source)
+                || regen_formats::has_document_view(target)
                 || input.len() > regen_formats::records::PER_UNIT_SOURCE_BYTES;
             let context = regen_formats::Context {
                 needs_configuration: needs.as_deref(),

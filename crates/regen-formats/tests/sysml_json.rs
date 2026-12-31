@@ -102,10 +102,10 @@ fn project_requirements_return_in_textual_notation() -> Test {
     let paths = [
         "sysml-json/relationships.sysml",
         "sysml-json/qualified-names.sysml",
-        "projects/amr/motion-gate.sysml",
-        "projects/medical/acquisition-gate.sysml",
-        "projects/satellite/satellite.sysml",
-        "projects/automotive/supervisor.sysml",
+        "projects/set-a/batch.sysml",
+        "projects/set-c/acquisition-gate.sysml",
+        "projects/set-d/set-d.sysml",
+        "projects/set-b/supervisor.sysml",
     ];
     let l = Limits::bounded();
     let c = Context::default();
@@ -162,18 +162,35 @@ fn stale_projection_is_not_silently_replaced() -> Test {
 
 #[test]
 fn ownership_depth_is_bounded_even_with_flat_json() -> Test {
-    let chain:Vec<_>=(0..12).map(|i|if i==0 {serde_json::json!({"@id":"0","@type":"Other"})}else{serde_json::json!({"@id":i.to_string(),"@type":"Other","owningRelationship":{"@id":(i-1).to_string()}})}).collect();
-    let mut limits = Limits::bounded();
-    limits.depth = 6;
-    let Err(err) = SysmlJson::to_view(
-        &serde_json::to_vec(&chain)?,
-        &Context::default(),
-        &limits,
-        &NeverCancel,
-    ) else {
-        return Err("ownership depth was not bounded".into());
+    let mut chain = vec![serde_json::json!({"@id":"0","@type":"Other"})];
+    let limits = Limits {
+        depth: 6,
+        ..Limits::bounded()
     };
-    assert_eq!(err.code, "limit_exceeded");
+    for i in 1..=limits.depth {
+        chain.push(serde_json::json!({
+            "@id":i.to_string(), "@type":"Other",
+            "owningRelationship":{"@id":(i-1).to_string()}
+        }));
+        let result = SysmlJson::to_view(
+            &serde_json::to_vec(&chain)?,
+            &Context::default(),
+            &limits,
+            &NeverCancel,
+        );
+        if i < limits.depth {
+            result?;
+        } else {
+            let err = result.err().ok_or("unbounded ownership depth")?;
+            let refusal = err.refusal.as_deref().ok_or("missing depth limit")?;
+            assert_eq!(err.code, "limit_exceeded");
+            assert_eq!(
+                (refusal.budget, refusal.what),
+                ("depth", "SysML JSON ownership depth")
+            );
+            assert_eq!((refusal.ceiling, refusal.observed), (6, 7));
+        }
+    }
     Ok(())
 }
 
@@ -566,7 +583,7 @@ fn item_identity_uses_the_key_not_the_title() -> Test {
 #[cfg(all(feature = "reqif", feature = "rst"))]
 #[test]
 fn mapped_sysml_json_project_conversions() -> Test {
-    let project = Path::new(ROOT).join("projects/medical");
+    let project = Path::new(ROOT).join("projects/set-c");
     let config = fs::read(project.join("ubproject.toml"))?;
     let mapping = fs::read(project.join("mapping.json"))?;
     let loss = fs::read(project.join("loss.json"))?;

@@ -1,4 +1,5 @@
 /target/
+/proofs/lean/.lake/
 /release-artifacts/
 /RELEASING.md
 /.dd-12/
@@ -33,3 +34,22 @@ node_modules/
 **/.regen-recovery-*.json
 /public/
 /.regen/
+
+# Local settings, assistant state and profiling output
+**/.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.critx/
+.omp/
+/.claude/
+/.codex/
+/.gemini/
+/.vibe/
+.local.*
+*.local.*
+*.local.toml
+*.local.json
+*.profraw
+*.lcov

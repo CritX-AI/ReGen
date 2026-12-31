@@ -45,10 +45,7 @@ impl Effect {
 }
 /// The serialization of a table row's effect: a rewriting rule is a mapped one with `"value": "rewritten"`.
 impl serde::Serialize for Effect {
-    fn serialize<S: serde::Serializer>(
-        &self,
-        serializer: S,
-    ) -> std::result::Result<S::Ok, S::Error> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
         let mut map = serializer.serialize_map(None)?;
         match self {
@@ -118,10 +115,7 @@ pub struct Adapter {
     pub round_trip: Option<RoundTrip>,
     pub held_by: &'static [HeldBy],
 }
-fn profile<S: serde::Serializer>(
-    profile: &Profile,
-    serializer: S,
-) -> std::result::Result<S::Ok, S::Error> {
+fn profile<S: serde::Serializer>(profile: &Profile, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(profile.id())
 }
 impl Adapter {
@@ -238,22 +232,101 @@ pub(crate) const CORPUS_TEST: &str =
     "rules::tests::tables_agree_with_the_conversions_on_the_example_corpus";
 #[cfg(feature = "toml")]
 pub(crate) const ROUND_TRIP_TEST: &str = "rules::tests::round_trip_relations_hold_as_declared";
+#[cfg(feature = "foundation")]
+fn foundation_tables(base: &[&'static Adapter]) -> &'static [Adapter] {
+    static TABLES: std::sync::OnceLock<Vec<Adapter>> = std::sync::OnceLock::new();
+    TABLES.get_or_init(||{
+        let proxy=|p|if crate::is_foundation(p){Profile::Json}else{p};
+        crate::FOUNDATION_PROFILES.iter().map(|&p|("same-profile",p,p)).chain(crate::FOUNDATION_CONVERSIONS.iter().copied())
+            .filter(|&(_,a,b)|a.available()&&b.available()).map(|(id,source,target)|{
+                let rules=base.iter().find(|table|table.source==proxy(source)&&table.target==proxy(target))
+                    .map_or(JSON_FORMAT.rules,|t|t.rules);
+                let rules=crate::foundation::projection::rules(source,target).unwrap_or(rules);
+                let round_trip=crate::conversion_mode(target,source).map(|inverse|RoundTrip{
+                    inverse,preformatted:"bytes",otherwise:crate::measure::laws::value_relation(source),
+                    except:"only canonical bindings survive packet and row projections; narrowing checks the format"
+                });
+                Adapter{id,source,target,rules,round_trip,held_by:&[HeldBy{test:"foundation_records",file:"crates/regen-formats/tests/foundation.rs",corpus:"Foundation 0.4.0 and historical records and projections"}]}
+            }).collect()
+    })
+}
+#[cfg(feature = "foundation")]
+fn cert_tables(base: &[&'static Adapter]) -> &'static [Adapter] {
+    static TABLES: std::sync::OnceLock<Vec<Adapter>> = std::sync::OnceLock::new();
+    TABLES.get_or_init(|| {
+        let proxy = |p| {
+            if crate::is_foundation(p) || crate::is_cert(p) {
+                Profile::Json
+            } else {
+                p
+            }
+        };
+        crate::CERT_PROFILES
+            .iter()
+            .map(|&p| ("same-profile", p, p))
+            .chain(crate::CERT_CONVERSIONS.iter().copied())
+            .filter(|&(_, a, b)| a.available() && b.available())
+            .map(|(id, source, target)| {
+                let rules = base
+                    .iter()
+                    .find(|table| table.source == proxy(source) && table.target == proxy(target))
+                    .map_or(JSON_FORMAT.rules, |t| t.rules);
+                let rules = crate::cert::projection::rules(source, target).unwrap_or(rules);
+                let round_trip = crate::conversion_mode(target, source).map(|inverse| RoundTrip {
+                    inverse,
+                    preformatted: "bytes",
+                    otherwise: crate::measure::laws::value_relation(source),
+                    except: "Tables keep flat non-metric criteria and canonical obligations; narrowing checks the format.",
+                });
+                Adapter {
+                    id,
+                    source,
+                    target,
+                    rules,
+                    round_trip,
+                    held_by: &[HeldBy {
+                        test: "cert_records",
+                        file: "crates/regen-formats/tests/cert.rs",
+                        corpus: "CritX CERT profiles, tabular bridges, and deterministic policy generators",
+                    }],
+                }
+            })
+            .collect()
+    })
+}
 /// Every rule table this build holds, in a fixed order.
 pub fn all() -> &'static [&'static Adapter] {
     static ALL: std::sync::OnceLock<Vec<&'static Adapter>> = std::sync::OnceLock::new();
     ALL.get_or_init(|| {
-        #[allow(unused_mut)]
-        let mut all: Vec<&'static Adapter> = vec![&JSON_FORMAT];
+        let mut all: Vec<&'static Adapter> = Vec::new();
+        all.push(&JSON_FORMAT);
         #[cfg(feature = "toml")]
         all.extend([&crate::toml::JSON_TO_TOML, &crate::toml::TOML_TO_JSON]);
         #[cfg(any(feature = "yaml", feature = "toml", feature = "jsonl"))]
         data::register(&mut all);
+        #[cfg(all(feature = "toml", feature = "jsonl"))]
+        all.extend(crate::toml_records::tables());
         #[cfg(feature = "csv")]
-        all.extend(crate::csv::tables::ALL.iter());
+        {
+            use crate::csv::tables::{CSV, EXCHANGE, TSV};
+            all.extend(CSV.iter().chain(&TSV).chain(&EXCHANGE));
+        }
+        #[cfg(feature = "markdown")]
+        all.extend(crate::asciidoc::tables());
+        #[cfg(all(feature = "rst", feature = "markdown"))]
+        all.extend(crate::asciidoc::rst_markup::tables());
+        #[cfg(feature = "markdown")]
+        all.extend(crate::frontmatter::tables());
         #[cfg(feature = "html-convert")]
         all.extend([
             &crate::html_conversion::tables::FORWARD,
             &crate::html_conversion::tables::REVERSE,
+            &crate::html_conversion::tables::NORMAL,
+        ]);
+        #[cfg(all(feature = "csv", feature = "html-convert"))]
+        all.extend([
+            &crate::html_conversion::tables::CSV_TO_HTML,
+            &crate::html_conversion::tables::HTML_TO_CSV,
         ]);
         #[cfg(all(feature = "html-convert", feature = "xhtml"))]
         all.extend([&crate::xml::body::FROM_HTML, &crate::xml::body::TO_HTML]);
@@ -271,9 +344,20 @@ pub fn all() -> &'static [&'static Adapter] {
         ]);
         #[cfg(feature = "sql")]
         all.extend(crate::sql::TABLES);
+        #[cfg(feature = "workload")]
+        all.extend(crate::workload_spec::profile::tables().iter().copied());
         // The requirements formats register a table beside each conversion they implement.
         #[cfg(feature = "requirements")]
         all.extend(crate::requirements::tables());
+        #[cfg(all(feature = "rst", feature = "csv"))]
+        all.extend([
+            &crate::rst_csv::RST_NEEDS_TO_CSV,
+            &crate::rst_csv::CSV_TO_RST_NEEDS,
+        ]);
+        #[cfg(feature = "foundation")]
+        all.extend(foundation_tables(&all));
+        #[cfg(feature = "foundation")]
+        all.extend(cert_tables(&all));
         all
     })
 }
@@ -325,11 +409,21 @@ pub enum TableEffect {
     Excluded,
     Refused { code: String },
 }
+/// An optional declaration may be absent, but if present must have its declared type, not null.
+pub(crate) fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
 /// A rule row as its bytes state it: the value member inside the mapped effect.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RuleForm {
     universe: String,
+    // Only an explicit null means every unit. An omitted source must not become a wildcard.
+    #[serde(deserialize_with = "serde::Deserialize::deserialize")]
     source: Option<Vec<String>>,
     #[serde(default)]
     when: String,
@@ -340,7 +434,11 @@ struct RuleForm {
 enum EffectForm {
     Mapped {
         target: Vec<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
         value: Option<RuleValue>,
     },
     // A struct variant, so that a member beside `kind` is refused as for the others (a unit variant of an internally
@@ -496,8 +594,36 @@ impl Table {
                 "a table names its id, source and target and holds 1 to 64 rules".to_owned(),
             ));
         }
+        if let Some(trip) = &table.round_trip
+            && (trip.inverse.chars().count() > 64
+                || trip.preformatted.chars().count() > 32
+                || trip.otherwise.chars().count() > 32
+                || trip.except.chars().count() > 96)
+        {
+            return Err(bad(
+                "round_trip limits: inverse 64, preformatted and otherwise 32, except 96 characters".into(),
+            ));
+        }
+        for (index, held) in table.held_by.iter().enumerate() {
+            if !short(&held.test, 96)
+                || !short(&held.file, 128)
+                || held.corpus.chars().count() > 128
+            {
+                return Err(bad(format!(
+                    "held_by {index} limits: test 1 to 96, file 1 to 128, corpus up to 128 characters"
+                )));
+            }
+        }
         for (index, rule) in table.rules.iter().enumerate() {
-            let path = |path: &[String]| path.len() <= 8 && path.iter().all(|part| short(part, 32));
+            // Paths must name the same kind for table coverage and for exact trace matching.
+            let path = |path: &[String]| {
+                path.len() <= 8
+                    && path.iter().all(|part| short(part, 32))
+                    && (rule.universe != "typed_values"
+                        || (!matches!(path, [part] if part == "document")
+                            && path.iter().all(|part| !part.contains('/'))
+                            && crate::model::type_path(path).len() == path.len()))
+            };
             let effect = match &rule.effect {
                 TableEffect::Mapped { target } => path(target),
                 TableEffect::Excluded => true,
@@ -509,7 +635,7 @@ impl Table {
                 || !effect
             {
                 return Err(bad(format!(
-                    "rule {index} needs a known universe, type paths of at most 8 short parts, a condition of at most 32 characters and a named refusal code"
+                    "rule {index} needs a known universe, paths of at most 8 parts of 1 to 32 characters ([] for document, separate parts at /, omit YAML ordinals), a condition of at most 32 characters and a named refusal code"
                 )));
             }
         }
@@ -1282,16 +1408,18 @@ mod tests {
             Profile::Yaml => "yaml",
             Profile::Toml => "toml",
             Profile::Csv => "csv",
+            Profile::Tsv => "tsv",
             _ => unreachable!(),
         };
         let mut inputs = corpus(extension);
         let witness: &[u8] = match source {
+            Profile::Json if matches!(target, Profile::Csv | Profile::Tsv) => br#" [{"id":"007"}]"#,
             Profile::Json => br#" [{"a":-0},null,[],[]]"#,
-            Profile::Jsonl if target == Profile::Csv => br#"{"id":"007"}"#,
+            Profile::Jsonl if matches!(target, Profile::Csv | Profile::Tsv) => br#"{"id":"007"}"#,
             Profile::Jsonl => b" -0\r\n[1]",
             Profile::Yaml => b"a: 1",
             Profile::Toml => b"a = 1",
-            Profile::Csv => b"id\r\n007",
+            Profile::Csv | Profile::Tsv => b"id\r\n007",
             _ => unreachable!(),
         };
         inputs.push(("accepted witness".to_owned(), witness.to_vec()));
@@ -1391,13 +1519,45 @@ mod tests {
         Ok(())
     }
     fn base_table_count() -> usize {
+        #[cfg(feature = "markdown")]
+        let extra_md = 1 + crate::frontmatter::tables().len();
+        #[cfg(not(feature = "markdown"))]
+        let extra_md = 0;
+        #[cfg(feature = "workload")]
+        let extra_wl = crate::workload_spec::profile::tables().len();
+        #[cfg(not(feature = "workload"))]
+        let extra_wl = 0;
         4 + 5 * usize::from(cfg!(feature = "yaml"))
             + 3 * usize::from(cfg!(feature = "jsonl"))
-            + 4 * usize::from(cfg!(feature = "csv"))
-            + 14 * usize::from(cfg!(feature = "sql"))
+            + (crate::CSV_CONVERSIONS.len() + 2) * usize::from(cfg!(feature = "csv"))
+            + 22 * usize::from(cfg!(feature = "sql"))
+            + usize::from(cfg!(feature = "html-convert"))
+            + crate::TOML_RECORD_CONVERSIONS
+                .iter()
+                .filter(|(_, a, b)| a.available() && b.available())
+                .count()
             + crate::MARKUP_CONVERSIONS
                 .iter()
-                .filter(|(_, from, to)| from.available() && to.available())
+                .filter(|(mode, from, to)| {
+                    from.available()
+                        && to.available()
+                        && (!matches!(
+                            *mode,
+                            "asciidoc-to-html-checked" | "html-to-asciidoc-checked"
+                        ) || cfg!(feature = "html-convert"))
+                })
+                .count()
+            + extra_md
+            + extra_wl
+            + 2 * usize::from(cfg!(all(feature = "rst", feature = "csv")))
+            + all()
+                .iter()
+                .filter(|t| {
+                    crate::is_foundation(t.source)
+                        || crate::is_foundation(t.target)
+                        || crate::is_cert(t.source)
+                        || crate::is_cert(t.target)
+                })
                 .count()
             + 3 * (usize::from(cfg!(feature = "xml")) + usize::from(cfg!(feature = "xhtml")))
     }

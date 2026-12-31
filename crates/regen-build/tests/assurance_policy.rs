@@ -32,10 +32,7 @@ fn normalization(source: &[u8], checked_report: bool, exact: bool) -> Result<()>
     let limits = Limits::bounded();
     let package = std::fs::read(std::env::current_exe().unwrap()).unwrap();
     let binding = |id: &str, bytes: &[u8]| BindingStorage::new(id, "1.0.0", sha256(bytes)).unwrap();
-    let common = binding(
-        "urn:regen:contract:common:1",
-        regen_core::COMMON_SCHEMA_BYTES,
-    );
+    let common = binding("urn:regen:contract:common:1", COMMON_SCHEMA_BYTES);
     let config = binding(
         "urn:regen:formats:config:1",
         regen_formats::CONFIG_SCHEMA_BYTES,
@@ -49,12 +46,9 @@ fn normalization(source: &[u8], checked_report: bool, exact: bool) -> Result<()>
         regen_formats::CONVERSION_SCHEMA_BYTES,
     );
     let loss = binding("urn:regen:formats:loss:1", regen_formats::LOSS_SCHEMA_BYTES);
-    let profile = binding(Profile::Json.id(), regen_core::PROFILES_BYTES);
-    let observed_package = build::PackageIdentity::from_bytes(
-        &package,
-        limits.stream_bytes,
-        &regen_core::NeverCancel,
-    )?;
+    let profile = binding(Profile::Json.id(), PROFILES_BYTES);
+    let observed_package =
+        build::PackageIdentity::from_bytes(&package, limits.stream_bytes, &NeverCancel)?;
     config.with_view(|config_view|results.with_view(|results_view|provider::with_descriptor(Profile::Json,observed_package.sha256(),config_view,results_view,&[],&[],|descriptor|->Result<()> {
         let descriptor_bytes=build::descriptor_json(descriptor,limits.control_bytes)?;
         let runtime=b"first-party policy consumer fixture; trusted-in-process, not native qualification";
@@ -66,7 +60,7 @@ fn normalization(source: &[u8], checked_report: bool, exact: bool) -> Result<()>
         let mut blobs=vec![(original.clone(),source.to_vec())];
         let mut add=|id:&str,role:&str,profile:&BindingStorage,bytes:Vec<u8>|->Result<Value>{let artifact=ArtifactStorage::capture(id,role,"application/json",profile.clone(),&bytes)?;let value=serde_json::to_value(&artifact).unwrap();blobs.push((artifact,bytes));Ok(value)};
         let mut schemas=Vec::new();
-        for (id,binding,bytes) in [("common-schema",&common,regen_core::COMMON_SCHEMA_BYTES),("config-schema",&config,regen_formats::CONFIG_SCHEMA_BYTES),("results-schema",&results,regen_formats::RESULT_SCHEMA_BYTES),("conversion-schema",&conversion,regen_formats::CONVERSION_SCHEMA_BYTES),("loss-schema",&loss,regen_formats::LOSS_SCHEMA_BYTES),("profiles",&profile,regen_core::PROFILES_BYTES)] {schemas.push(add(id,"schema",binding,bytes.to_vec())?);}
+        for (id,binding,bytes) in [("common-schema",&common,COMMON_SCHEMA_BYTES),("config-schema",&config,regen_formats::CONFIG_SCHEMA_BYTES),("results-schema",&results,regen_formats::RESULT_SCHEMA_BYTES),("conversion-schema",&conversion,regen_formats::CONVERSION_SCHEMA_BYTES),("loss-schema",&loss,regen_formats::LOSS_SCHEMA_BYTES),("profiles",&profile,PROFILES_BYTES)] {schemas.push(add(id,"schema",binding,bytes.to_vec())?);}
         let loss_artifact=add("normalization-loss","loss-policy",&loss,br#"{"format":"regen.format-loss/1","normalization":"syntax-and-trivia","aliases":"expand","references":"inline"}"#.to_vec())?;
         let conversion_artifact=add("same-profile","conversion-policy",&conversion,br#"{"format":"regen.format-conversion/1","mode":"same-profile"}"#.to_vec())?;
         let forward_config=add("serialize-config","config",&config,serde_json::to_vec(&json!({"format":"regen.serialize-config/1","profile":profile,"unsupported":"reject","conversion_policy":{"artifact":conversion_artifact,"schema":conversion},"loss_policy":{"artifact":loss_artifact,"schema":loss},"final_newline":false})).unwrap())?;

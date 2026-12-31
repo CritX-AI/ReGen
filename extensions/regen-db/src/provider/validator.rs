@@ -29,6 +29,14 @@ pub struct FormatValidator<'a> {
     descriptor: &'a AdapterDescriptor<'a>,
     limits: Limits,
 }
+impl std::fmt::Debug for FormatValidator<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FormatValidator")
+            .field("adapter", &self.descriptor.id)
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
+    }
+}
 impl<'a> FormatValidator<'a> {
     pub fn new(descriptor: &'a AdapterDescriptor<'a>, limits: Limits) -> Result<Self> {
         limits.validate()?;

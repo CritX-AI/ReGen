@@ -31,6 +31,7 @@ constant!(StateConflictKind, "conflict");
 constant!(StateCommitKind, "committed");
 constant!(StateUnresolvedKind, "unresolved");
 constant!(MutationReceiptFormat, "regen.mutation-receipt/1");
+#[derive(Debug)]
 pub struct StateEnvelope<'a> {
     pub format: StateEnvelopeFormat,
     pub head: &'a Head<'a>,
@@ -40,12 +41,14 @@ pub struct StateEnvelope<'a> {
     pub sync_profile: &'a Binding<'a>,
     pub receipt_floor: &'a Timestamp<'a>,
 }
+#[derive(Debug)]
 pub struct RequestWindow<'a> {
     pub issued_at: &'a Timestamp<'a>,
     pub not_after: &'a Timestamp<'a>,
     pub issuer_boot: &'a Id<'a>,
     pub issuer_generation: &'a Id<'a>,
 }
+#[derive(Debug)]
 pub struct Command<'a> {
     pub format: CommandFormat,
     pub request_id: &'a Id<'a>,
@@ -57,16 +60,19 @@ pub struct Command<'a> {
     pub actor_correlation: &'a Id<'a>,
     pub session_correlation: &'a Id<'a>,
 }
+#[derive(Debug)]
 pub struct StateRejection<'a> {
     pub kind: StateRejectionKind,
     pub code: StateRejectionCode,
     pub diagnostics: &'a [&'a Diagnostic<'a>],
 }
+#[derive(Debug)]
 pub struct StateConflict<'a> {
     pub kind: StateConflictKind,
     pub actual_head: &'a Head<'a>,
     pub reason: StateConflictReason,
 }
+#[derive(Debug)]
 pub struct CommittedState<'a> {
     pub workspace: &'a Id<'a>,
     pub epoch: &'a Id<'a>,
@@ -76,6 +82,7 @@ pub struct CommittedState<'a> {
     pub metadata_revision: &'a Count,
     pub model: &'a Binding<'a>,
 }
+#[derive(Debug)]
 pub struct StateCommit<'a> {
     pub kind: StateCommitKind,
     pub head: &'a CommittedState<'a>,
@@ -83,6 +90,7 @@ pub struct StateCommit<'a> {
     pub readback: StateCommitReadback,
     pub render: StateCommitRender,
 }
+#[derive(Debug)]
 pub struct StateUnresolved<'a> {
     pub kind: StateUnresolvedKind,
     pub prior_head: &'a Head<'a>,
@@ -90,12 +98,14 @@ pub struct StateUnresolved<'a> {
     pub phase: StateUnresolvedPhase,
     pub same_request_locator: &'a Id<'a>,
 }
+#[derive(Debug)]
 pub enum MutationDisposition<'a> {
     V0(&'a StateRejection<'a>),
     V1(&'a StateConflict<'a>),
     V2(&'a StateCommit<'a>),
     V3(&'a StateUnresolved<'a>),
 }
+#[derive(Debug)]
 pub struct MutationReceipt<'a> {
     pub format: MutationReceiptFormat,
     pub request_id: &'a Id<'a>,
@@ -210,9 +220,9 @@ struct DiagnosticAtoms<'a> {
 }
 fn with_diagnostics<T>(
     source: &[crate::store::Diagnostic],
-    f: impl FnOnce(&[&crate::contracts::Diagnostic<'_>]) -> T,
+    f: impl FnOnce(&[&Diagnostic<'_>]) -> T,
 ) -> T {
-    use crate::contracts::{Diagnostic, DiagnosticSeverity, Text, UnitRef, Version};
+    use crate::contracts::{DiagnosticSeverity, Text, UnitRef, Version};
     let atoms: Vec<_> = source
         .iter()
         .map(|d| DiagnosticAtoms {

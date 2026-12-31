@@ -297,3 +297,33 @@ fn a_caveat_is_one_the_contract_names() {
         );
     }
 }
+
+#[test]
+fn version_two_schemas_forbid_v1_run_metadata() {
+    let (metrics, trace) = (parse(METRICS), parse(TRACE));
+    let mut record = fixture("example.convert.metrics.json");
+    record["format"] = Value::from("regen.transformation-metrics/2");
+    // Retaining v1 implementation or backing evidence must fail /2 schema validation.
+    assert!(check::conforms(&metrics, &record).is_err());
+    record.as_object_mut().unwrap().remove("implementation");
+    record["evidence"] = serde_json::json!([]);
+    check::conforms(&metrics, &record).unwrap();
+    record["timing"] = serde_json::json!({
+        "clock": "monotonic",
+        "span": "evaluation",
+        "repeats": 1,
+        "nanos_min": 1,
+        "nanos_median": 1,
+        "nanos_max": 1
+    });
+    assert!(check::conforms(&metrics, &record).is_err());
+
+    let mut tr = fixture("example.landing.element-trace.json");
+    tr["format"] = Value::from("regen.element-trace/2");
+    // Backing dispositions/provenance evidence must fail /2 schema validation.
+    assert!(check::conforms(&trace, &tr).is_err());
+    for step in tr["steps"].as_array_mut().unwrap() {
+        step["evidence"] = serde_json::json!([]);
+    }
+    check::conforms(&trace, &tr).unwrap();
+}

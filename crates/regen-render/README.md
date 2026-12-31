@@ -58,19 +58,18 @@ Supply at most one producer-computed `check`: an `outcome` (`held`, `refused`,
 a one-sentence `summary`, an optional `evidence` artifact ID and up to six
 `facts`. The renderer neither computes the check nor treats it as acceptance.
 
-Three optional assessments describe what the transformation carried:
+Three optional fields describe the step and the units it carried.
 
 | Field | Meaning |
 | --- | --- |
 | `measure` | Input units carried (`covered`) out of `total`, with a `unit` |
-| `reversible` | `bytes`, `values` or `none` |
+| `reversible` | Conversion grade (`bytes`, `values`, `none`), manual contribution (`manual`) or comparison (`compare`) |
 | `parts` | Up to 64 entries, each `carried` or `omitted` with a `detail` |
 
 The heading describes the figure. One row per checked transformation shows
-its outcome icon, claim, `covered/total` and a mark for
-assessed reversibility. The outcome word, the measure and the reversibility in
-words are part of the row's name, out of sight on screen and printed in place
-of the compact cells; no tip shows them. A `failed` outcome reads "Not held".
+its outcome icon, claim, `covered/total` and step mark. The row's accessible
+name states the outcome, measure and step mode in words. These words replace
+the compact cells in print. A `failed` outcome reads "Not held".
 One quiet line names the unchecked transformations. A tally with a meter
 counts each outcome.
 
@@ -82,8 +81,9 @@ with no content may be absent. The drawing holds the lineage or its selected
 detail; the key and tools stay with it in full screen.
 
 The default `auto` layout puts the header beside the results when the showcase
-is at least 46rem wide. The tally follows the results, and the drawing spans
-both columns. At smaller widths the tally stays with the header, and the
+is at least 46rem wide. The drawing spans both columns. The tally follows
+the results unless the host places reading notes after it in the header.
+At smaller widths the tally stays with the header, and the
 drawing, key and tools precede the results. Set `data-rgs-layout="stack"` on
 the host to keep this order at every width. Without script the reader gets
 the stack with static levels. Layout is not part of the retained manifest.
@@ -91,7 +91,7 @@ Preserve document order: it is also the reading and keyboard order.
 
 Every related artifact is a name chip. Every
 transformation is an orthogonal run that carries its verb, outcome icon,
-`covered/total` and reversibility mark at one place, just before its target.
+`covered/total` and step mark just before its target.
 The figure is placed natively in up to three arrangements, and the frame width
 picks one without script:
 
@@ -112,8 +112,10 @@ merge into one run just before the target. A run that reaches back over other
 ranks takes a lane of its own instead of a rail around the figure. Runs leave
 and enter a chip at distinct ports, ordered so they do not cross. A name wider
 than about fourteen characters takes two lines in a chip of the common height.
-Where the chips of one figure differ in kind, each carries a kind icon: data,
-document, template, evidence or refusal record.
+Each chip shows the icon for its artifact type. When a media type has several
+uses, set `kind` to `data`, `deployment`, `document`, `requirements` or `template`.
+For example, a Compose manifest and a data table can both use YAML.
+Evidence and refusal records keep their own marks.
 
 ### Inspect a step or its original bytes
 
@@ -140,12 +142,14 @@ and an artifact index with SHA-256 digests.
 
 ### Bind marks and records to the host page
 
-Outcome colors come from `--rgs-held`, `--rgs-refused`, `--rgs-failed` and
-`--rgs-unchecked`. Each outcome also has its own icon and word, so color is
-never the only cue. Reversibility and kind marks stay in ink.
+Held checks use `--rgs-held` unless the step carried fewer units than it
+measured (`covered < total`). These steps use `--rgs-partial` and retain the
+Held checkmark and the `covered/total` count. The other outcomes use
+`--rgs-refused`, `--rgs-failed` and `--rgs-unchecked`. Each outcome has its
+own icon and word. Step and artifact marks stay in ink.
 
-`regen_render::icons` holds the marks: twenty-one unchanged Carbon Design System
-icons, ten of them for the diagram reader's controls, with `Icon::svg` for inline markup and `Icon::placed` for use inside
+`regen_render::icons` supplies the Carbon Design System marks for the lineage
+and diagram controls. Use `Icon::svg` for inline markup and `Icon::placed` inside
 another SVG. `icons::PROVENANCE` records the upstream path, commit and SHA-256
 of each icon.
 
@@ -175,15 +179,11 @@ article. If browser full screen is unavailable, the figure fills the viewport.
 ## Coverage explorer
 
 `regen_render::explorer` (feature `diagram`) opens on **Chain overview**.
-Choose **Step coverage** for counts and outcomes at each step, or **Element
-trace** to follow recorded links across artifacts. The trace groups elements by
-container, including its members, and shows rules on the links. Read step
-verdicts at the step heads, not in the link key. **Text view** lists the drawing.
+**Chain overview** places artifacts by rank and lane. Left and Right follow connected steps. Up and Down change lanes. Press Enter on a file to browse its elements or on a joint to compare adjacent representations. The inspector shows the selected step’s metrics and rules. Left and Right on a selected element follow its counterparts. Choose a branch with Up or Down and Enter.
 
-An article shows up to 16 individual elements and 12 link bundles before
-folding. [Full screen](#full-screen) shows up to 32 of each, with at most six
-bundles per step. Select a fold to follow the remaining links. **Details**
-opens the selected path below a narrow board.
+**Element trace** follows recorded links across files. **Find…** matches names, addresses, text and identifiers. **Coverage & exclusions** groups measured units and declared ends by step. **Differences** compares paired values and classes and lists structural additions and endings. Escape or Backspace leaves one level. Home returns to the graph.
+
+The comparison displays up to 60 elements per file at once. Following a link brings both endpoints into view. An optional `span` on a cell gives the byte offsets `start` (inclusive) and `end` (exclusive) in the artifact.
 
 ### Build a scene from trace and metrics records
 
@@ -221,30 +221,9 @@ Hover, tap or focus a group for the explanation; use Up and Down to move
 between rows and Escape to dismiss it. **Producer only** identifies a result
 the host did not recheck. **Declared** identifies supplied data.
 
-Choose a step below the board to filter the views. The trace keeps the path
-and marks that step. Select **All** or press the step again to clear the filter.
-Press an outcome in the key to highlight it. **More tools** holds controls
-that do not fit beside the tabs. In a short frame it also holds the step row,
-key and selection; pressed icons in the bar clear each active choice.
+Select **All steps** to clear a filter in **Coverage & exclusions** or **Differences**. Select a reason to see the affected elements. An element can end in one projection and continue into another. The inspector lists its endings and links to every recorded counterpart.
 
-Select an item for its card and **Details** for the recorded path, conditions
-or measures. Open a joint to compare the step on facing pages or a file to
-browse its containers. The scene identifies sampled or grouped listings. In
-a large container the index shows the current window among its direct members.
-
-| To navigate | Action |
-| --- | --- |
-| Page through members | Brackets [ and ], or comma and period |
-| Visit and open entries | Up and Down, then Enter |
-| Follow recorded links | Left and Right, select a highlighted counterpart or choose a branch |
-| Return to a parent | **Up**, Escape or Backspace |
-| Return to a specific level | Select its frame or path name; **Enclosing levels** lists folded names and Escape closes that list first |
-| Return to the opening overview | Home |
-
-Press the overview before using the wheel or a pinch to enter and leave.
-An element carried into the last file stays there without a forward control
-or end plate. If the record says an element ended at a step, a plate gives
-the outcome, step and recorded rule or reason. Other branches remain available.
+Press the overview to engage the drawing. Drag to pan, pinch or use Alt with the wheel to zoom, and choose **Fit diagram** to restore the full view.
 
 ### Hosting the explorer
 
@@ -275,19 +254,10 @@ A part is stable within its scene. Store it as an opaque string and pass it
 back unchanged. `''` opens the unfiltered overview. An unknown part also
 shows the overview. The last `rgx-change` reports the part actually shown.
 
-- `step:<id>` selects a step, `step:<id>:<rule index>` its rule, and
-  `step:<id>:outcome:<section>:<state>` a spine outcome with Details open.
-- `file:<id>` opens a file and `container:<id>` opens a container.
-  `element:<id>` selects a member there with its recorded ending, if any.
-  A bare element ID opens its trace instead; `view ` distinguishes a place
-  that matches a bare ID.
-- `question:<key>` opens `account`, `omitted`, `difference`, `rules`, `trace`
-  or `find`. Trace and find require element records. Append `|<place>` to
-  restore a recorded selection. An inspection without its own address reopens
-  the question, including the element on a trace.
-- `card:<selection>|<page>` keeps a page open with another card or no card.
-- `filter:<id>` restores a step filter. Append `|` and the place within it
-  to restore both. An empty filter ID means all steps.
+- `step:<id>` opens a comparison. `step:<id>:<rule index>` opens its rule in the inspector.
+- `file:<id>` opens a file. `element:<id>` selects an element there. A bare element ID opens its trace. The prefix `view ` distinguishes a place that matches a bare ID.
+- `question:trace`, `question:account` and `question:difference` open the other three views. `question:omitted` opens the accounting view with **Exclusions and omissions** selected. The earlier keys `find` and `rules` lead to the trace and step inspector.
+- `filter:<step id>|question:<key>` limits the accounting or difference view to a step.
 
 Listen on the root for three bubbling events. Each carries `{part}` in
 `event.detail`, in the same form `open` accepts. `rgx-open` fires after
@@ -306,16 +276,9 @@ By default the component replaces the fragment with
 `#<root id>~explore[~<encoded part>]`. A mounted root follows that address on
 arrival, Back, Forward and reload, and closes when the page moves to another fragment. On a page where the host routes any explorer, give every root `data-rgx-address="host"`. With `data-rgx-address="host"` it neither
 reads nor writes the address: the host calls `open(part)` or `close()` from
-its own route. Escape exits full screen first, then steps out of the current
-tool, container, pose or question drill-down; at the top it closes. Do not
-capture Escape. An unused Escape bubbles to the page.
+its own route. Escape steps out of the selected element, the open file or comparison and finally the explorer. An unused Escape bubbles to the page.
 
-When the frame covers the viewport the explorer contains focus and makes
-the surroundings inert until it returns. Size the root, not the dialog.
-**Explore** opens the comparison for a single step, or resumes the reader’s place in a longer chain. The top level reports `part: ''` in either case. Opening a part or returning home keeps the reader’s choice of Text view.
-Apart from the documented entry, do not query, style or observe controls inside the root.
-`root.rgxExplorer.camera.homed` remains available to read: it is false during
-a held look-around and true again when the view recentres.
+When the frame covers the viewport the explorer contains focus and makes the surroundings inert until it returns. Size the root. `open('')` restores the overview. `root.rgxExplorer.camera.homed` reports whether the drawing is fitted to the frame.
 
 ### Inspect a generated scene
 
@@ -489,9 +452,23 @@ qualification or acceptance.
 Use [Full screen](#full-screen) to inspect a view without leaving the diagram.
 
 Enable `regen-render/diagram` for the separate authored `regen.diagram/1` model.
-Fifteen layout kinds cover architecture, decisions, states, trees, high-level
-platforms, data flow, Kanban, deployment, dependencies, UML, database schemas,
-architecture deltas, loops, exploded physical assemblies and assurance cases.
+The [layout gallery](../../docs/diagram-layouts.md) covers 24 native layouts,
+including architecture and its deltas, flowcharts, states, trees, high-level
+platforms, data flow, Kanban, deployment, dependency graphs, UML classes,
+database schemas, loops, exploded assemblies and assurance cases.
+
+Use `sequence` and `steps` for interactions and order, `layer_stack` and
+`packet_structure` for interfaces, and `requirement_traceability` for design
+and test links. Choose `schedule_network` for task dependencies, `sankey`
+for quantities, `timing_diagram` for intervals and `fault_tree` for failure logic.
+
+`diagram::transformation` builds books from element traces, workload reviews,
+rollouts, requirement sets, ADD bundles (`critx.add-bundle/2` or `/1`),
+measurements and repository graphs. Choose `summary` for an overview,
+`steps` for operations, `structure` for artifact details or `full` for both
+and any available field mappings. For [repository books](../../docs/diagrams.md#generate-repository-overview-books),
+`bubble_graph` nests modules within their parent components and sizes
+the bubbles by the bytes each component owns.
 
 `diagram::render_fragment` produces a bounded SVG/semantic-HTML component from
 captured bytes. Use `diagram::render_fragment_at` with the enclosing heading level to
@@ -600,10 +577,19 @@ in both scripting modes. It covers HTML, SVG and MathML contexts, attributes,
 template contents, tables, adoption-agency formatting, doctypes, entities and
 script-data parsing. The test formats the real normalized DOM into upstream
 tree notation and compares every tree, while also checking original-byte
-preservation. The committed divergence list identifies every expected
-html5ever feature gap by file, one-based case and scripting mode; any run
-entering or leaving that list fails the test. It does **not** assert tokenizer
-diagnostic wording/coordinates, script execution, layout or browser behavior.
+preservation. The test requires 3,549 matching trees and [four differences](tests/upstream/html5lib/divergences.json)
+by file, one-based case and scripting mode. Two expected trees depend on scripts
+changing attributes; two depend on `document.write`. The parser executes none
+of them. Any run entering or leaving the list fails the test. The comparison
+does not cover diagnostic wording or coordinates, layout or browser behavior.
+
+`tests_innerHTML_1.dat` case 76 checks an ignored `input` start tag in a
+`select` fragment. The token stays in the source ledger. The in-body correction
+leaves table, template and foreign dispatch to the pinned builder. In
+`webkit02.dat` cases 45–48, the sink clones the selected option's children
+on implied closure or end of input. The builder does not notify the sink of
+[every stack truncation](https://github.com/servo/html5ever/issues/712);
+these cases do not establish all malformed-tree or live form behavior.
 
 ### Check Tera expressions and CommonMark output
 
@@ -677,7 +663,7 @@ SQL or CritX dependency and performs no ambient resource discovery.
 | `site` | Locale and route assembly with URL handling |
 | `graph` | [Read-only graph renderer and ordinary consumer](GRAPH.md) with HTML but without site routing |
 
-The Cargo packages are `regen-vendor-tera` 1.20.1-regen.4, `regen-vendor-html5ever` 0.40.1-regen.2, `regen-vendor-markup5ever` 0.40.0-regen.2, and the coherent `regen-vendor-pest` runtime/derive/generator/meta closure 2.9.4-regen.2. Rust dependency aliases remain unchanged. These are not stock upstream bytes. Exact source deltas and reconstruction recipes are retained under `source-provenance/`, with each unmodified registry archive pinned by download URL, size and SHA-256; the archives themselves are not in the repository (`python3 scripts/materialize_upstream.py --suite crates` fetches and verifies them). Tera's original `tera.pest` and enabled builtin registry remain the language; there is no Tera2 lowering, substitute evaluator, minify-html or Oxc fallback.
+The Cargo packages are `regen-vendor-tera` 1.20.1-regen.5, `regen-vendor-html5ever` 0.40.1-regen.2, `regen-vendor-markup5ever` 0.40.0-regen.2, and the coherent `regen-vendor-pest` runtime/derive/generator/meta closure 2.9.4-regen.2. Rust dependency aliases remain unchanged. These are not stock upstream bytes. Exact source deltas and reconstruction recipes are retained under `source-provenance/`, with each unmodified registry archive pinned by download URL, size and SHA-256; the archives themselves are not in the repository (`python3 scripts/materialize_upstream.py --suite crates` fetches and verifies them). The native Tera grammar also accepts negated groups, integer test subjects and decimal exponents. The enabled builtin registry remains intact; there is no Tera2 lowering, substitute evaluator, minify-html or Oxc fallback.
 
 ## Direct APIs
 
@@ -1539,7 +1525,7 @@ missing resources, native templates, cancellation, limits, source correspondence
 offline behavior, complete inventories and last-good retention by the ordinary
 host. `regen-cli/tests/site.rs` checks feature availability and byte-bound
 descriptor output. These tests alone do not qualify the full grammar, runtime,
-browser or editor, establish a Claim or Domain Acceptance, or authorize an
+browser or editor, establish a claim or domain acceptance, or authorize an
 external action.
 
 ## Workspace dependencies

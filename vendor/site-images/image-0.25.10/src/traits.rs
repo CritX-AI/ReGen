@@ -247,7 +247,7 @@ pub(crate) mod private {
         }
     }
 
-    #[derive(Clone, Copy)]
+    #[derive(Clone, Copy, Debug)]
     pub struct PrivateToken;
 
     pub trait SealedPixelWithColorType {

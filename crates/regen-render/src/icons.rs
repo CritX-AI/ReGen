@@ -81,10 +81,22 @@ pub const ARROW_RIGHT: Icon = Icon {
     body: r#"<path d="M18 6 16.57 7.393 24.15 15 4 15 4 17 24.15 17 16.57 24.573 18 26 28 16 18 6z"/>"#,
 };
 
+/// `settings--adjust`. A manual step.
+pub const SETTINGS_ADJUST: Icon = Icon {
+    name: "settings--adjust",
+    body: r#"<path d="M30,8h-4.1c-0.5-2.3-2.5-4-4.9-4s-4.4,1.7-4.9,4H2v2h14.1c0.5,2.3,2.5,4,4.9,4s4.4-1.7,4.9-4H30V8z M21,12c-1.7,0-3-1.3-3-3&#9;s1.3-3,3-3s3,1.3,3,3S22.7,12,21,12z"/><path d="M2,24h4.1c0.5,2.3,2.5,4,4.9,4s4.4-1.7,4.9-4H30v-2H15.9c-0.5-2.3-2.5-4-4.9-4s-4.4,1.7-4.9,4H2V24z M11,20c1.7,0,3,1.3,3,3&#9;s-1.3,3-3,3s-3-1.3-3-3S9.3,20,11,20z"/>"#,
+};
+
 /// `data--base`. Structured data.
 pub const DATA_BASE: Icon = Icon {
     name: "data--base",
     body: r#"<path d="M24,3H8A2,2,0,0,0,6,5V27a2,2,0,0,0,2,2H24a2,2,0,0,0,2-2V5A2,2,0,0,0,24,3Zm0,2v6H8V5ZM8,19V13H24v6Zm0,8V21H24v6Z"/><circle cx="11" cy="8" r="1"/><circle cx="11" cy="16" r="1"/><circle cx="11" cy="24" r="1"/>"#,
+};
+
+/// `cube`. A deployment manifest.
+pub const CUBE: Icon = Icon {
+    name: "cube",
+    body: r#"<path d="M28.5039,8.1362l-12-7a1,1,0,0,0-1.0078,0l-12,7A1,1,0,0,0,3,9V23a1,1,0,0,0,.4961.8638l12,7a1,1,0,0,0,1.0078,0l12-7A1,1,0,0,0,29,23V9A1,1,0,0,0,28.5039,8.1362ZM16,3.1577,26.0156,9,16,14.8423,5.9844,9ZM5,10.7412l10,5.833V28.2588L5,22.4258ZM17,28.2588V16.5742l10-5.833V22.4258Z"/>"#,
 };
 
 /// `document`. A document or report.
@@ -166,7 +178,7 @@ pub const FIT_TO_SCREEN: Icon = Icon {
 };
 
 /// Every icon in this module, in declaration order.
-pub const ALL: [Icon; 21] = [
+pub const ALL: [Icon; 23] = [
     CHECKMARK,
     CLOSE,
     ERROR_OUTLINE,
@@ -174,7 +186,9 @@ pub const ALL: [Icon; 21] = [
     ARROWS_HORIZONTAL,
     UNDO,
     ARROW_RIGHT,
+    SETTINGS_ADJUST,
     DATA_BASE,
+    CUBE,
     DOCUMENT,
     TEMPLATE,
     LIST_CHECKED,

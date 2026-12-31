@@ -80,6 +80,8 @@ For a guide, set `"shell":"ui"` in the project. The shell replaces the built-in 
 
 To group the contents, add `groups` to the guide selection. Each group has a unique `id`, a `label` and an ordered `pages` array of selected page IDs. A page can belong to one group. Custom shells read `shared.groups` and can use the optional `track` and `icon` fields. The built-in shell lists ungrouped pages after the groups.
 
+The `regen-docs` page template renders a task map for page ID `map` when the shell sets `shared.enable_route_map` and supplies `groups`. The map is off by default. The map keeps group and page order. A page’s optional `description` appears below its link. A custom template can include `regen-docs/guide-map.html` in the same guide context.
+
 Use the resolved URLs in the page head. ReGen orders dependencies first and lists a shared stylesheet or script once.
 
 ```html
@@ -147,12 +149,12 @@ The project manifest has a 1 MiB bootstrap bound. For native byte limits, `units
 | `spool_bytes` | 2147483648 | 2147483648 |
 | `output_bytes`, `stream_bytes`, `input_resource_bytes` | 1073741824 | 1073741824 |
 | `control_bytes` | 1048576 | 1048576 |
-| `report_bytes` | 16777216 | 67108864 |
-| `markdown_bytes`, `attachment_bytes` | 1048576 | 4194304 |
-| `normalized_bytes` | 2097152 | 8388608 |
+| `report_bytes` | 16777216 | 268435456 |
+| `markdown_bytes`, `attachment_bytes` | 1048576 | 16777216 |
+| `normalized_bytes` | 2097152 | 33554432 |
 | `max_pages` | 16384 | 262144 |
 | `max_resources` | 4096 | 4096 |
 | `units` | 1000000 | 8388608 |
 | `depth` | 64 | 64 |
 
-For example, `regen run --limit markdown_bytes=8388608 --limit normalized_bytes=16777216` raises the source and normalized page bounds independently. It leaves the attachment limit unchanged. A source that fits its own limit must also fit the build's input and memory budgets.
+For example, `regen run --capacity bounded --limit markdown_bytes=8388608 --limit normalized_bytes=16777216` raises the source and normalized page bounds independently. It leaves the attachment limit unchanged. A source that fits its own limit must also fit the build's input and memory budgets.

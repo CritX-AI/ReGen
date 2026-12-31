@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
+#![cfg_attr(
+    test,
+    expect(
+        dead_code_pub_in_binary,
+        reason = "J-TEST: the unit test binary has no downstream callers of the library's public API"
+    )
+)]
 //! Store the current state of a registered model and reconcile an interrupted write against its previous head.
 //!
 //! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
@@ -148,6 +155,14 @@ pub struct NativeObservation {
     pub issuer: Issuer,
     pub not_after: u64,
 }
+impl std::fmt::Debug for NativeObservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NativeObservation")
+            .field("request_sha256", &self.request_sha256)
+            .field("not_after", &self.not_after)
+            .finish_non_exhaustive()
+    }
+}
 #[derive(Clone, Copy, Debug)]
 pub enum AdminOperation {
     Read,
@@ -201,6 +216,14 @@ pub struct Initialization<'a> {
     pub state: &'a [u8],
     pub sync_profile: BindingStorage,
 }
+impl std::fmt::Debug for Initialization<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Initialization")
+            .field("media_type", &self.media_type)
+            .field("state_bytes", &self.state.len())
+            .finish_non_exhaustive()
+    }
+}
 /// A retained independent anchor is input, not silently reconstructed from the file being checked.
 /// Success updates only this caller's continuity. Cold start with None makes no global rollback claim.
 pub struct Host<'a, B: Store> {
@@ -210,6 +233,13 @@ pub struct Host<'a, B: Store> {
     pub clock: &'a dyn Clock,
     pub issuer: Issuer,
     pub limits: Limits,
+}
+impl<B: Store> std::fmt::Debug for Host<'_, B> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Host")
+            .field("limits", &self.limits)
+            .finish_non_exhaustive()
+    }
 }
 impl<B: Store> Host<'_, B> {
     fn budget<'a>(&'a self, cancel: &'a dyn Cancellation) -> Result<Budget<'a>> {
@@ -634,9 +664,7 @@ impl<B: Store> Host<'_, B> {
                         }) => MutationDisposition::Rejected(rejection),
                         Err(e) => MutationDisposition::reject(match e.code {
                             "model_mismatch" => RejectionCode::ModelMismatch,
-                            _ if e.disposition
-                                == regen_core::contracts::Disposition::LimitExceeded =>
-                            {
+                            _ if e.disposition == Disposition::LimitExceeded => {
                                 RejectionCode::LimitExceeded
                             }
                             _ => RejectionCode::InvalidCommand,

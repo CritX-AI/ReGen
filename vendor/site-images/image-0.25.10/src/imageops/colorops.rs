@@ -396,7 +396,7 @@ pub trait ColorMap {
 /// });
 /// assert_eq!(mapped, bw);
 /// ```
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct BiLevel;
 
 impl ColorMap for BiLevel {

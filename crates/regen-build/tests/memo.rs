@@ -1066,7 +1066,7 @@ fn a_corrupt_entry_is_recreated_and_repaired_never_replayed() {
         &value,
         &calls,
     );
-    let digest = regen_core::sha256(&first.outputs["c-out"]);
+    let digest = sha256(&first.outputs["c-out"]);
     fs::write(store.join("objects").join(&digest), b"[4]").unwrap();
     let second = fixture.build(
         &Inputs::default(),

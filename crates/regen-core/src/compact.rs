@@ -34,6 +34,32 @@ const UNITS_HEADER: usize = 3;
 const DISPOSITIONS_HEADER: usize = 5;
 const PROVENANCE_HEADER: usize = 7;
 
+fn within_artifact(start: u64, end: u64, bytes: u64) -> bool {
+    start <= end && end <= bytes
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(1)]
+fn admitted_span_has_a_bounded_length() {
+    let (start, end, bytes) = (kani::any(), kani::any(), kani::any());
+    let admitted = within_artifact(start, end, bytes);
+    assert!(
+        admitted
+            == end
+                .checked_sub(start)
+                .is_some_and(|len| { bytes.checked_sub(start).is_some_and(|room| len <= room) })
+    );
+    if admitted {
+        assert!(start + (end - start) == end);
+        kani::cover!(
+            end == u64::MAX && start == end,
+            "empty span at the boundary"
+        );
+    }
+    kani::cover!(bytes < u64::MAX && end == bytes + 1, "first byte outside");
+}
+
 fn bad(message: impl Into<String>) -> Error {
     Error::invalid("compact_record", message)
 }
@@ -279,7 +305,7 @@ impl<'a> UnitTable<'a> {
             if unit_identity::universe_from_code(code).is_none() {
                 return Err(bad("unknown universe code"));
             }
-            if span.is_some_and(|[start, end]| start > end || end > owner.len())
+            if span.is_some_and(|[start, end]| !within_artifact(start, end, owner.len()))
                 || occurrence > 9_007_199_254_740_991
                 || !path_ok
             {
@@ -402,6 +428,7 @@ impl<'a> UnitTable<'a> {
     }
 }
 /// The unit tables of the two artifacts of one conversion.
+#[derive(Debug)]
 pub struct Tables<'a> {
     pub source: UnitTable<'a>,
     pub output: UnitTable<'a>,
@@ -776,7 +803,7 @@ fn write_place(
         }
         Place::Span(at, start, end, pointer) => {
             let table = owner(at)?;
-            if start > end || end > table.owner.len() {
+            if !within_artifact(start, end, table.owner.len()) {
                 return Err(bad("a location lies outside its artifact"));
             }
             write(out, b"{\"kind\":\"known\",\"selector\":{\"span\":")?;
@@ -950,7 +977,7 @@ fn validate_provenance(tables: &Tables<'_>, ps: &[&RawValue]) -> Result<String> 
                 Place::Span(owner, start, end, pointer) => {
                     if owners
                         .get(*owner)
-                        .is_none_or(|t| start > end || *end > t.owner.len())
+                        .is_none_or(|t| !within_artifact(*start, *end, t.owner.len()))
                         || pointer.as_ref().is_some_and(|s| s.chars().count() > 4096)
                     {
                         return Err(bad("edge span"));

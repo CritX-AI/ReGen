@@ -165,7 +165,10 @@ fn mapped(names: &super::super::mapping::Names, own: &str) -> bool {
 /// A ReqIF document as the shared view. A spec object that holds only a chapter name (guide 2.4: `ReqIF.ChapterName`) and is
 /// placed once is the heading of its place, labelled with its identifier.
 #[cfg(feature = "reqif")]
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "J-INTERFACE: independent source, target and execution controls on the existing conversion interface"
+)]
 pub(super) fn reqif(
     bytes: &[u8],
     context: &Context<'_>,

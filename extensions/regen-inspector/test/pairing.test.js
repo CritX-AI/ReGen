@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { join } = require('node:path');
 const { listen } = require(join(process.env.REGEN_VSIX_ROOT, 'bridge.js'));
+const POSIX_PAIRING = process.platform === 'linux' || process.platform === 'darwin';
 const origin = 'http://127.0.0.1:8522';
 
 function redeem(url, extra = {}) {
@@ -209,7 +210,7 @@ function desktop(t, folders) {
     async session() { await commands['regen.copyPairing'](); return JSON.parse(clipboard); }};
 }
 
-test('mixed workspaces skip discovery quietly and refuse explicit attachment', {skip:process.platform !== 'linux'}, async t => {
+test('mixed workspaces skip discovery quietly and refuse explicit attachment', {skip:!POSIX_PAIRING}, async t => {
   const host = desktop(t, [__dirname]);
   host.workspace.workspaceFolders.push({uri:{scheme:'virtual'}});
   host.activate(host.context);
@@ -222,29 +223,32 @@ test('mixed workspaces skip discovery quietly and refuse explicit attachment', {
 });
 
 async function workspace(t) {
-  const parent = await fs.mkdtemp('/tmp/regen-workspace-');
+  const tmpBase = await fs.realpath(require('node:os').tmpdir());
+  const parent = await fs.mkdtemp(join(tmpBase, 'regen-workspace-'));
   t.after(() => fs.rm(parent, {recursive:true, force:true}));
   const folders = ['regen', 'foundation', 'cert'].map(name => join(parent, name));
   for (const folder of folders) await fs.mkdir(folder);
   return {parent, folders};
 }
 
-async function marker(t, host, folder, origin) {
-  const work = '/tmp/regen-2.1.' + randomBytes(4).toString('hex');
+async function marker(t, host, folder, origin, alias = false) {
+  const name = 'regen-2.1.' + randomBytes(4).toString('hex');
+  const work = join(await fs.realpath('/tmp'), name);
+  const recorded = alias ? join('/tmp', name) : work;
   await fs.mkdir(work);
   t.after(() => fs.rm(work, {recursive:true, force:true}));
   const path = host.markerPath(folder);
-  await fs.writeFile(join(work, 'attach'), `${work}\n${origin}\n${process.pid}\n`, {mode:0o600});
+  await fs.writeFile(join(work, 'attach'), `${recorded}\n${origin}\n${process.pid}\n`, {mode:0o600});
   await fs.link(join(work, 'attach'), path);
   t.after(() => fs.rm(path, {force:true}));
   const reportRoot = join(work, 'guide');
   return {path, origin, reportRoot, catalog:join(reportRoot, 'editor-session.json')};
 }
 
-test('parent and multiple roots find the same unique live markers and skip excluded children', {skip:process.platform !== 'linux'}, async t => {
+test('parent and multiple roots find the same unique live markers and skip excluded children', {skip:!POSIX_PAIRING}, async t => {
   const {parent, folders} = await workspace(t);
   const host = desktop(t, folders);
-  const first = await marker(t, host, folders[0], second);
+  const first = await marker(t, host, folders[0], second, true);
   await marker(t, host, folders[1], origin);
   await marker(t, host, folders[2], origin);
   for (const name of ['.hidden', 'node_modules', 'target']) await fs.mkdir(join(parent, name));
@@ -255,6 +259,13 @@ test('parent and multiple roots find the same unique live markers and skip exclu
     assert.deepEqual(guides.map(guide => guide.origin), [origin, second]);
     assert.equal(guides[1].catalog, first.catalog);
   }
+  assert.equal(first.path, await fs.realpath(first.path));
+  const original = join(first.reportRoot, '..', 'attach');
+  await fs.unlink(first.path);
+  await fs.symlink(original, first.path);
+  assert.equal((await host.runningGuides(folders)).length, 1);
+  await fs.unlink(first.path);
+  await fs.link(original, first.path);
   await fs.chmod(first.path, 0o644);
   assert.equal((await host.runningGuides(folders)).length, 1);
   await fs.unlink(first.path);
@@ -287,7 +298,7 @@ async function liveGuide(t, host, folder, resource, session_id) {
   return preview;
 }
 
-test('custom live sessions require every resource root under some workspace folder', {skip:process.platform !== 'linux'}, async t => {
+test('custom live sessions require every resource root under some workspace folder', {skip:!POSIX_PAIRING}, async t => {
   const {parent, folders} = await workspace(t);
   const guide = await liveGuide(t, desktop(t, folders), folders[1], folders[0], 'foundation');
   const kernel = require(join(root, 'kernel/inspector.js'));
@@ -298,7 +309,7 @@ test('custom live sessions require every resource root under some workspace fold
 });
 
 test('watcher pairs once, follows launches and stops, and retains manual attachments', {
-  skip:process.platform !== 'linux', timeout:10000
+  skip:!POSIX_PAIRING, timeout:10000
 }, async t => {
   const {folders} = await workspace(t);
   const host = desktop(t, folders);

@@ -151,6 +151,7 @@ pub struct In {
 pub enum ExprVal {
     String(String),
     Int(i64),
+    UInt(u64),
     Float(f64),
     Bool(bool),
     Ident(String),
@@ -223,6 +224,7 @@ impl Expr {
             self.val,
             ExprVal::String(_)
                 | ExprVal::Int(_)
+                | ExprVal::UInt(_)
                 | ExprVal::Float(_)
                 | ExprVal::Bool(_)
                 | ExprVal::Ident(_)

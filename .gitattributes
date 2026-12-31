@@ -1,8 +1,19 @@
 *.js text eol=lf
 extensions/regen-inspector/** text eol=lf
+extensions/regen-inspector/**/*.png binary
 extensions/regen-db/tests/dumps/*.sql -text
+# An empty context line in a generated unified diff consists of a single space.
+crates/*/source-provenance/*.patch text eol=lf whitespace=-blank-at-eol
+providers/site-images/source-provenance/*.patch whitespace=-blank-at-eol
 .github/workflows/release.yml text eol=lf
+# Model inventory digests must survive checkouts with automatic CRLF conversion.
+proofs/lean/** text eol=lf
+# The parser fixtures include significant line endings and empty records.
+fuzz/corpus/tsv/*.tsv -text -whitespace
+examples/deployment/** text eol=lf
+examples/documentation/showcase/** text eol=lf
 # Preserve original license texts, exported artwork and generated diagrams byte for byte.
+assets/readme/*.svg -text -whitespace
 libraries/regen-docs/**/*-OFL.txt -text -whitespace
 libraries/regen-docs/font-notices.txt -text -whitespace
 libraries/regen-docs/newbrand/*.svg -text -whitespace

@@ -13,14 +13,14 @@ import tempfile
 from zipfile import ZipFile
 
 SOURCE = Path(__file__).resolve().parents[1] / 'extensions/regen-inspector'
-VSIX = 'critx.regen-2.1.3.vsix'
-CHROMIUM = 'regen-dev-inspector-chromium-2.1.3.zip'
-XPI = 'regen-dev-inspector-firefox-2.1.3.xpi'
+VSIX = 'critx.regen-2.2.0.vsix'
+CHROMIUM = 'regen-dev-inspector-chromium-2.2.0.zip'
+XPI = 'regen-dev-inspector-firefox-2.2.0.xpi'
 ASSETS = (VSIX, CHROMIUM, XPI)
 UNSIGNED = Path(XPI).with_suffix('.zip').name
 # The submission and the exact signed return are independent, immutable inputs.
-UNSIGNED_SHA256 = 'a3b90681a9c1df1ef1fd3879cc862ac6668cf3d39206d48f1c9bcff30af62152'
-XPI_SHA256 = '4b3e1d4eefac21f6be76cd32cdf44e91ae22be0ddde22cb92256d8bab0e4915e'
+UNSIGNED_SHA256 = '948277d384fe27f2be802bc8496098afb8490ebb7e43dcdba48dc42e20abae56'
+XPI_SHA256 = '66a0318c6d3615246042329d8c5e724666f5e4ccebeb60449d38511b95725817'
 
 
 def require_file(path, digest=None):

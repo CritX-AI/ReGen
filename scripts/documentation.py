@@ -33,12 +33,24 @@ from documentation_notices import TOOLCHAIN, collect_licenses
 from documentation_sources import BRAND_FILES, FORBIDDEN, is_name_link, link_free_tree, public_path, reject_link_components
 
 ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_GUIDE_OUTPUT = ROOT / "target/guide"
 MAX_FILES = 65536
 MAX_FILE = 64 * 1024 * 1024
 MAX_TOTAL = 1024 * 1024 * 1024
 MAX_SOURCE = 256 * 1024 * 1024
-SOURCE_DIRS = ("assets/readme", "libraries", "crates", "extensions", "providers/site-images", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github")
+SOURCE_DIRS = ("assets/readme", "assets/screenshots", "libraries", "crates", "extensions", "providers/site-images", "tests/regen-allocation-tests", "docs", "examples", "vendor", "licenses", "skills", "scripts", ".github", "proofs/lean/assessment")
 SOURCE_FILES = ("regen.project.json", "assurance-case.json", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE", "SECURITY.md", "CONTRIBUTING.md", ".gitignore") + tuple(f"assets/brand/{name}" for name in BRAND_FILES)
+# Sn62 cites the public starter exercise, not the rest of the CI workspace.
+SOURCE_FILES += ("ci/starters.py",)
+# Retain the cited TSV campaign inputs without copying builds or run output.
+SOURCE_FILES += ("proof-tools.toml", "fuzz/Cargo.toml", "fuzz/Cargo.lock", "fuzz/run.py",
+                 "fuzz/src/lib.rs", "fuzz/src/bin/tsv.rs")
+SOURCE_DIRS += ("fuzz/corpus/tsv",)
+# Include the replay inputs, never the local Lake cache or run receipts.
+SOURCE_FILES += tuple(f"proofs/lean/{name}" for name in (
+    "Release22.lean", "Observe.lean", "check.py", "replay.py", "lean-toolchain",
+    "assessment.sha256", "lakefile.toml", "lake-manifest.json", "stack.json",
+))
 EXCLUDED = FORBIDDEN
 CASE_SENSITIVE_OUTPUT = ContextVar("case_sensitive_documentation_output", default=False)
 CASE_SOURCE = "assurance-case.json"
@@ -281,47 +293,55 @@ def retain_sources(stage):
 
 
 def check_case_evidence(case, sources):
-    """Match the original solutions against the same source closure that readers receive."""
+    """Match solution evidence and context citations against the same source closure that readers receive."""
     if case.get("format") != "critx.assurance-case/2":
         raise RuntimeError(f"{CASE_SOURCE}: expected critx.assurance-case/2")
     problems = []
     copies = []
-    for node in case["nodes"]:
-        if node["kind"] != "solution":
-            continue
-        solution = node["id"]
-        evidence = node.get("evidence")
+
+    def check(identifier, evidence):
         if evidence is None:
-            problems.append(f"{solution}: no evidence; cite a retained source file and its SHA-256")
-            continue
+            problems.append(f"{identifier}: no evidence; cite a retained source file and its SHA-256")
+            return
         missing = [key for key in ("path", "sha256") if not isinstance(evidence, dict)
                    or not isinstance(evidence.get(key), str) or not evidence[key]]
         if missing:
-            problems.append(f"{solution}: supply the missing evidence {', '.join(missing)}")
-            continue
+            problems.append(f"{identifier}: supply the missing evidence {', '.join(missing)}")
+            return
         path, digest = evidence["path"], evidence["sha256"]
         cited = digest.removeprefix("sha256:")
         if path not in sources:
-            problems.append(f"{solution}: {path}: cited {cited}; not in the retained sources")
+            problems.append(f"{identifier}: {path}: cited {cited}; not in the retained sources")
         elif digest != "sha256:" + (retained := sources[path]["sha256"]):
-            problems.append(f"{solution}: {path}: cited {cited}; retained {retained}")
+            problems.append(f"{identifier}: {path}: cited {cited}; retained {retained}")
         else:
-            copies.append((solution, path, cited))
+            copies.append((identifier, path, cited))
+
+    for node in case["nodes"]:
+        if node["kind"] == "solution":
+            check(node["id"], node.get("evidence"))
+        elif node["kind"] == "context":
+            citations = node.get("cites", [])
+            if not isinstance(citations, list):
+                problems.append(f"{node['id']}: expected a list of citations")
+                continue
+            for citation in citations:
+                check(node["id"], citation)
     if problems:
         raise RuntimeError("Check the assurance case citations:\n" + "\n".join(problems))
-    if not copies:
+    if not any(node["kind"] == "solution" for node in case["nodes"]):
         raise RuntimeError(f"{CASE_SOURCE}: cite retained evidence for the assurance case")
     return copies
 
 
 def check_case_copies(root, copies):
-    for solution, path, cited in copies:
+    for identifier, path, cited in copies:
         # Markdown and program sources are delivered as plain text.
         copy = root / path
         if not copy.is_file():
             copy = root / (path + ".txt")
         if not copy.resolve().is_relative_to(root.resolve()) or not copy.is_file() or binding(copy)["sha256"] != cited:
-            raise RuntimeError(f"{solution}: {path}: retain the cited bytes at assets/source/{path}")
+            raise RuntimeError(f"{identifier}: {path}: retain the cited bytes at assets/source/{path}")
 
 
 def pages():
@@ -680,17 +700,37 @@ class _LandingEntries(HTMLParser):
             raise RuntimeError("index.html: supply complete exploration links to the guide")
 
 
+def page_tools_match(page, claims=None):
+    """Check the reader toolbar and, when selected, the ordered assurance links."""
+    tools = re.search(r'<nav\s+class="page-tools"[^>]*>(.*?)</nav>', page, re.S)
+    if (not tools or 'group-place' in tools[1] or 'class="badge"' in tools[1]
+            or 'class="doc-assurance-links"' in page):
+        return False
+    source = tools[1].partition('<span class="source-tools">')[2].partition('</a></span>')[0]
+    links = re.findall(r'<a\b[^>]*\bhref="[^"]+"[^>]*>\s*<span>([^<]+)</span>', source)
+    if links != ['Source file', 'Source path']:
+        return False
+    menu = re.search(r'<details class="doc-assurance-menu"[^>]*>(.*?)</details>', tools[1], re.S)
+    if claims == []:
+        return not menu and 'data-assurance-claim=' not in page
+    if not menu or '>Assurance</span>' not in menu[1] or 'class="doc-assurance-menu__list"' not in menu[1]:
+        return False
+    tags = re.findall(r'<a class="doc-assurance-chip" data-assurance-claim="([^"]+)" href="[^"]+"', menu[1])
+    return bool(tags) and (claims is None or tags == [c if ':' in c else 'regen:' + c for c in claims])
+
+
 def check_reading_order(stage, page_rows):
-    """Match the selected reader pages, sidebar, reading table and destination badges."""
+    """Match the selected reader pages, sidebar, reading table and page tools."""
     home = "guide/index.html"
     html = (stage / home).read_text(encoding="utf-8")
-    readers, agents = {}, []
+    readers, agents, claims = {}, [], {}
     for row in page_rows:
         route = posixpath.join("guide", row["slug"], "index.html")
         if row["id"] == "agent" or row["id"].startswith(("agent-", "crate-", "source-")):
             agents.append(route)
         else:
             readers[route] = row["title"]
+            claims[route] = row.get("assurance", [])
 
     navigation = html.partition('<nav aria-label="Documentation">')[2].partition("</nav>")[0]
     guide, _, contracts = navigation.partition('<details class="guide-agents"')
@@ -732,10 +772,8 @@ def check_reading_order(stage, page_rows):
         root = re.search(r"<html\b[^>]*>", page)
         if not root or re.findall(r'\sdata-guide-group="([^"]*)"', root[0]) != [groups[route]]:
             raise RuntimeError(f"{route}: set the page's guide group to {groups[route]!r}, as listed in the sidebar")
-        badge = re.search(r'<a\s+class="badge group-place"\s+[^>]*href="([^"]+)"[^>]*>([^<]+)</a\s*>', page)
-        if (not badge or _guide_text(badge[2]) != label or urlsplit(unescape(badge[1])).fragment != "map-" + groups[route]
-                or _guide_links(badge[0], route) != ["guide/map/index.html"]):
-            raise RuntimeError(f"{route}: link the {label} badge to its map station")
+        if not page_tools_match(page, claims[route]):
+            raise RuntimeError(f"{route}: keep the source links and selected Assurance menu in page tools")
         if '<nav class="page-pager"' in page or '<h2 id="next">Next</h2>' in page:
             raise RuntimeError(f"{route}: remove the redundant pager or Next section")
     return rows
@@ -1165,13 +1203,29 @@ def binary_only(names, api_targets):
 EVIDENCE = ("none", "complete")
 
 
-def published_shell(work, sources):
-    """Adapt the declared reader to the flat file names and Tera context of 2.1.0."""
+def stage_reader(work, sources, reader=None):
+    """Stage selected originals with the explicitly chosen presentation library."""
     root = work / "sources"
     for name in sources:
+        if reader is not None and name.startswith("libraries/regen-docs/"):
+            continue
         destination = root / name
         destination.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / name, destination)
+    if reader is not None:
+        # Keep the presentation inputs out of the product's public source archive.
+        # inventory() rejects links, non-files, excessive size and path collisions.
+        shell = root / "libraries/regen-docs"
+        for name in inventory(reader):
+            destination = shell / public_path(name)
+            destination.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copyfile(reader / name, destination)
+    return root
+
+
+def published_shell(work, sources):
+    """Adapt the declared reader to the flat file names and Tera context of 2.1.0."""
+    root = stage_reader(work, sources)
     library = root / "libraries/regen-docs"
     legacy = root / "examples/documentation"
     shutil.copyfile(library / "transformation-field.webp", legacy / "transformation-field.webp")
@@ -1202,18 +1256,22 @@ def published_shell(work, sources):
             variables.append(key)
         lines.append("{% set " + variable + " = [" + ", ".join(variables) + "] %}")
         strings("labels" if track == "guide" else "agent_labels", [group["label"] for group in selected])
+        strings("icons" if track == "guide" else "agent_icons", [group["icon"] for group in selected])
         if track == "guide":
-            strings("icons", [group["icon"] for group in selected])
             strings("keys", [group["id"] for group in selected])
     for track in ("package", "note"):
         strings(track + "_ids", [page for group in groups if group["track"] == track for page in group["pages"]])
+        strings(track + "_icons", [group["icon"] for group in groups if group["track"] == track])
     template = (library / "templates/page.html").read_text(encoding="utf-8")
     page = template.split("{# Navigation data #}")[0] + "\n".join(lines) + template.split("{# End navigation data #}")[1]
+    # The published flat reader loads only page.html.
+    partial = (library / "templates/guide-map.html").read_text(encoding="utf-8")
+    page = page.replace('{% include "regen-docs/guide-map.html" %}', partial)
     (legacy / "page.html").write_text(page.replace("map_opening", "studio_opening"), encoding="utf-8")
     return root
 
 
-def build(output, case_sensitive_output=False, profile="full", regen_binary=None, cache=None, api_scope="private", evidence="none"):
+def build(output, case_sensitive_output=False, profile="full", regen_binary=None, cache=None, api_scope="private", evidence="none", guide_library=None):
     if profile not in {"guide", "full"}:
         raise RuntimeError("unknown documentation profile")
     if evidence not in EVIDENCE:
@@ -1308,14 +1366,21 @@ def build(output, case_sensitive_output=False, profile="full", regen_binary=None
         if binding(projection / "diagram-data.json") != source_inventory["docs/data/diagram-data.json"]:
             raise RuntimeError("Regenerate docs/data/diagram-data.json from docs/assurance-set.json with regen gsn")
         version = subprocess.check_output([binary, "--version"], env=environment, timeout=30, text=True).strip()
-        guide_root = published_shell(work, source_inventory) if version == "regen 2.1.0" else ROOT
+        if guide_library is not None:
+            if version == "regen 2.1.0":
+                raise RuntimeError("an explicit guide library needs ReGen 2.1.1 or later")
+            guide_root = stage_reader(work, source_inventory, guide_library)
+        else:
+            guide_root = published_shell(work, source_inventory) if version == "regen 2.1.0" else ROOT
         guide = subprocess.run([binary, "documentation", "--capacity", "large", "--evidence", evidence,
                                 *guide_memo, *glossary_options(), str(guide_root), str(inputs), str(stage)],
                                cwd=ROOT, check=True, timeout=1800, env=environment, stdout=subprocess.PIPE)
         if cache is not None:
             outcomes.append(json.loads(guide.stdout))
         check_case_copies(stage / "guide/assets/source", case_copies)
-        check_map_order(stage, check_reading_order(stage, page_rows))
+        reading_order = check_reading_order(stage, page_rows)
+        if any(page["id"] == "map" for page in page_rows):
+            check_map_order(stage, reading_order)
         shutil.copyfile(stage / "guide/assets/newbrand/favicon.ico", stage / "favicon.ico")
         for name in ("LICENSE", "NOTICE"):
             shutil.copyfile(ROOT / name, stage / name)
@@ -1349,6 +1414,8 @@ def build(output, case_sensitive_output=False, profile="full", regen_binary=None
                             "api_scope": scope["description"] if metadata else "not selected; use --profile full",
                             "route_mount": "guide/", "evidence": evidence,
                             "rendered_documentation": "external generated output only; never source or release payload"}
+        if guide_library is not None:
+            assembly_profile["reader_library"] = inventory(guide_root / "libraries/regen-docs")
         json_new(stage / "ASSEMBLY.json", {**assembly_profile, "format": "regen.documentation-assembly/1", "entrypoint": "index.html", "toolchain": TOOLCHAIN, "rustc_observation": target, "package_population": names, "api_targets": api_targets if metadata else {}, "filesystem_requirement": "case_sensitive" if case_sensitive_output else "portable_casefold", "rustdoc_flags": environment["RUSTDOCFLAGS"] if metadata else None, "api_command": [part if part != str(target_dir) else "<fresh-build-directory>" for part in command], "api_postprocess": {"rule": "no-source scope: rustdoc Source anchors whose source page is absent are removed; any remaining source-page reference refuses the build", "source_anchors_removed": source_anchors_removed} if metadata else None, "native_report_scope": "guide/ only; rustdoc, notices and source archive are separately copied products where selected", "source_inventory": binding(stage / "SOURCE.json"), "files": files, "self_exclusion": "ASSEMBLY.json inventories every other regular file. Its exact digest is emitted to stdout; no recursive self-digest is asserted.", "limits": {"files": MAX_FILES, "per_file_bytes": MAX_FILE, "assembly_bytes": MAX_TOTAL, "uncompressed_source_bytes": MAX_SOURCE}, "qualification": "not_claimed", "domain_acceptance": "not_recorded", "publication": "not_authorized"})
         expected = inventory(stage)
         if {name: item for name, item in expected.items() if name != "ASSEMBLY.json"} != files:
@@ -1367,11 +1434,13 @@ def build(output, case_sensitive_output=False, profile="full", regen_binary=None
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", required=True, type=Path, help="NEW dedicated output; never replaces prior documentation")
+    parser.add_argument("--output", type=Path, help="NEW dedicated output (guide default: target/guide); never replaces prior documentation")
     parser.add_argument("--profile", choices=("guide", "full"), default="full",
                         help="guide: native manuals and exact sources only; full (default): also build all workspace/dependency APIs and notices")
     parser.add_argument("--regen-binary", type=Path,
                         help="Use this regen executable, then REGEN_BIN, then the workspace build")
+    parser.add_argument("--guide-library", type=Path,
+                        help="Render with this trusted regen-docs library; retain the product's original sources separately")
     parser.add_argument("--api-scope", choices=tuple(API_SCOPES), default="private",
                         help="full profile only. private (default): every workspace and dependency API with private items and source pages; "
                              "public: the deployed scope, public items of the workspace packages without dependencies or source pages")
@@ -1383,7 +1452,11 @@ def main():
                         help="none (default): the guide's pages and downloads only; complete: also keep the guide's records "
                              "(index, page reports, adapter record and native inputs) in the assembly for source inspection")
     args = parser.parse_args()
-    build(args.output, args.case_sensitive_output, args.profile, args.regen_binary, args.cache, args.api_scope, args.evidence)
+    if args.output is None:
+        if args.profile != "guide":
+            parser.error("--output is required for a full build")
+        args.output = DEFAULT_GUIDE_OUTPUT
+    build(args.output, args.case_sensitive_output, args.profile, args.regen_binary, args.cache, args.api_scope, args.evidence, args.guide_library)
 
 
 if __name__ == "__main__":

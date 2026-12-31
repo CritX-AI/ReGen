@@ -16,8 +16,10 @@ description = "ReGen's library for structured data and markup formats; install `
 [features]
 default = []
 json = []
+foundation = ["json"]
 jsonl = ["json"]
 csv = ["jsonl"]
+tsv = ["csv"]
 yaml = ["json", "dep:granit-parser", "dep:serde-saphyr"]
 toml = ["json", "dep:toml", "dep:toml_edit", "dep:toml_parser"]
 markdown = ["json", "dep:pulldown-cmark"]
@@ -33,10 +35,12 @@ rst = ["requirements", "toml"]
 sysml = ["requirements"]
 sysml-json = ["sysml"]
 requirement-set = ["requirements", "markdown"]
-report-map = ["toml", "yaml", "jsonl"]
+report-map = ["toml", "yaml", "jsonl", "dep:regex"]
+workload = ["json", "yaml", "dep:regex"]
 
 [dependencies]
 regen-core.workspace = true
+regex = { workspace = true, optional = true }
 serde_json.workspace = true
 serde.workspace = true
 granit-parser = { workspace = true, optional = true }

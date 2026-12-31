@@ -198,7 +198,7 @@ fn export(receipt: receipt::Receipt<'_>, output: &Path) -> Result<()> {
     write_new(&output.join("source-index.json"), &index)?;
     println!("{}", serde_json::to_string(&json!({"source_index":output.join("source-index.json"),
         "native_report_disposition":disposition,"provider_calls":receipt.calls.get(),
-        "meaning":"actual finite Boolean native SDK experiment only; supplied receipt validation is not independent assurance or Domain Acceptance"})).unwrap());
+        "meaning":"actual finite Boolean native SDK experiment only; supplied receipt validation is not independent assurance or domain acceptance"})).unwrap());
     Ok(())
 }
 fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {

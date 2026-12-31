@@ -267,7 +267,7 @@ fn copy_from_checkout(root: &Path, relative: &str) {
 }
 /// A source root that is also the renderer root (the ReGen brand): the
 /// renderer resources and showcase producer sources copied from this
-/// checkout, a home page carrying the document-engine showcase, and the
+/// checkout, a home page carrying the deployment showcase, and the
 /// guide pages the landing template links, so the landing is rendered.
 fn landing_fixture() -> Directory {
     let directory = Directory::new();
@@ -278,20 +278,19 @@ fn landing_fixture() -> Directory {
         "libraries/regen-docs",
         "regen.project.json",
         "docs/guide-navigation.json",
-        "examples/transformations/inputs/null.json",
         "assets/brand",
         "crates/regen-render/src",
         "crates/regen-render/contracts",
         "crates/regen-cli/starters/shared",
-        "crates/regen-cli/src/documentation_showcase.rs",
-        "crates/regen-cli/src/format_cli.rs",
+        "crates/regen-cli/src/documentation_deployment.rs",
+        "crates/regen-cli/src/documentation_requirements.rs",
         "crates/regen-cli/src/documentation_landing.rs",
     ] {
         copy_from_checkout(&source, relative);
     }
     directory.write(
         "source/README.md",
-        b"# ReGen\n\nThe engine:\n\n```regen-showcase\n{\"producer\":\"document-engine\"}\n```\n",
+        b"# ReGen\n\nThe review:\n\n```regen-showcase\n{\"producer\":\"deployment-review\"}\n```\n",
     );
     let mut pages = vec![json!({"source":"README.md","title":"ReGen","slug":"","id":"home"})];
     for slug in [

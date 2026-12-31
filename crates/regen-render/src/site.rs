@@ -333,7 +333,14 @@ pub struct Resource<'a> {
     pub artifact: &'a ArtifactStorage,
     pub bytes: &'a [u8],
 }
-#[derive(Serialize)]
+impl std::fmt::Debug for Resource<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Resource")
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug, Serialize)]
 pub struct ResourceRecord {
     pub logical_name: String,
     pub kind: ResourceKind,
@@ -364,7 +371,7 @@ pub struct Origin {
     pub adapter: Option<BindingStorage>,
     pub value_kind: &'static str,
 }
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct PageRecord {
     pub id: String,
     pub translation_id: String,
@@ -399,7 +406,7 @@ pub struct Element {
     pub origin: Origin,
     pub counterparts: Vec<Counterpart>,
 }
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct Report {
     pub format: &'static str,
     pub site_id: String,
@@ -420,7 +427,7 @@ pub struct Report {
     /// supplies the final inventory including reports, before installation.
     pub payloads: Vec<InventoryEntry>,
 }
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct PageReportEntry {
     pub id: String,
     pub translation_id: String,
@@ -431,12 +438,12 @@ pub struct PageReportEntry {
     pub source_ids: Vec<String>,
     pub report: InventoryEntry,
 }
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct InventoryEntry {
     pub destination: String,
     pub artifact: ArtifactStorage,
 }
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct CopyRecord {
     pub resource: String,
     pub source: ArtifactStorage,
@@ -987,7 +994,7 @@ pub fn data_json(
         DataFormat::Yaml => regen_formats::yaml::Document::parse_with_cancel(bytes, limits, cancel)
             .and_then(|document| document.to_json_checked(limits, cancel))
             .map_err(named),
-        #[allow(unreachable_patterns)]
+        #[cfg(not(all(feature = "yaml", feature = "toml")))]
         _ => Err(Error::new(
             regen_core::contracts::Disposition::Unsupported,
             "format_feature",

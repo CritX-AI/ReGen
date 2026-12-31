@@ -43,6 +43,14 @@ pub struct Reading {
     /// Syntax units: a span and its kind.
     pub syntax: Vec<(Range<usize>, &'static str)>,
 }
+impl std::fmt::Debug for Reading {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Reading")
+            .field("computed", &self.computed.len())
+            .field("syntax", &self.syntax.len())
+            .finish_non_exhaustive()
+    }
+}
 /// Directives that change or create needs when a build runs (design 4.2).
 const COMPUTING_DIRECTIVES: [&str; 3] = ["needextend", "needimport", "list2need"];
 /// The built-in directive table: name, takes arguments, takes options, content model. Docutils 0.23

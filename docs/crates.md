@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Crates: purpose, design and use
 
-To embed a converter, start with `regen-formats`. To run providers and install their results, use `regen-build`. If you only need the `regen` program, run `cargo install --locked regen-cli` or choose a [prebuilt executable](start.md#install).
+To embed a converter, start with `regen-formats`. To run providers and install their results, use `regen-build`; see [Integrate ReGen into third-party tooling](integration.md) for choosing between embedded Rust crates, a pinned CLI worker, or MCP in your product. If you only need the `regen` program, run `cargo install --locked regen-cli` or choose a [prebuilt executable](start.md#install).
 
 ## Choose a crate
 
@@ -58,7 +58,7 @@ Select a crate for its role, then open **Use** for a quickstart and examples. Th
         {"id":"cli-design","label":"Design","technical":"parse, compose, print","description":"Selects an operation and its inputs, then presents the result as text or structured data. The same tables name commands, help text and MCP tools."},
         {"id":"cli-limits","label":"Limits","technical":"rebuild to add","description":"A missing feature stops the command with exit 3 and names the feature to add. Give each installing command a dedicated output directory."},
         {"id":"cli-use","label":"Use","technical":"start, small, large","description":"How to start, and how the crate serves a small and a large project."},
-        {"id":"cli-quick","label":"Quickstart","technical":"cargo install --locked regen-cli","description":"Run cargo install --locked regen-cli to use the tested dependency versions, then regen --help. The 2.1.1 default build includes all format profiles, requirements adapters, graphs, diagrams, sites, reports, and regen mcp."},
+        {"id":"cli-quick","label":"Quickstart","technical":"cargo install --locked regen-cli","description":"Run cargo install --locked regen-cli to use the tested dependency versions, then regen --help. The 2.2 default build includes all format profiles, requirements adapters, graphs, diagrams, sites, reports, and regen mcp."},
         {"id":"cli-small","label":"In a small project","technical":"one command","description":"Run regen convert or regen run from a shell or a Makefile; nothing else to install."},
         {"id":"cli-large","label":"In a large project","technical":"pinned binary per pipeline","description":"Pin one build per pipeline and record its regen capabilities digest; give agents the same build through regen mcp and the skills."}
       ],
@@ -292,7 +292,7 @@ Each of the eight libraries is available as a registry dependency. Set `default-
 
 ```toml
 [dependencies]
-regen-formats = { version = "2.1.1", default-features = false, features = ["json", "toml"] }
+regen-formats = { version = "2.2.0", default-features = false, features = ["json", "toml"] }
 ```
 
 For a model that runs in the browser, see how the [Logo Studio example](../examples/logo-studio/README.md) uses `regen-state`. Build it locally and use its [`regen-logo-studio` skill](../examples/logo-studio/skills/regen-logo-studio/SKILL.md) to operate it.

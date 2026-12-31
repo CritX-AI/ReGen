@@ -10,11 +10,13 @@ import re
 import platform
 import subprocess
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD = ROOT / "ci/lint-sites.tsv"
+TOOLCHAIN = tomllib.loads((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))["toolchain"]["channel"]
 PROFILES = [[], ["--no-default-features"], ["--features", "regen-cli/reqif,regen-cli/rst,regen-cli/sysml"], ["--all-features"]]
-HEADER = '# profiles: ' + '; '.join(' '.join(profile) or 'default' for profile in PROFILES)
+HEADER = f'# toolchain: {TOOLCHAIN}; profiles: ' + '; '.join(' '.join(profile) or 'default' for profile in PROFILES)
 ITEM = re.compile(r"^( *)(?:(?:pub(?:\([^)]*\))?|unsafe|async|default|const|extern \"[^\"]*\") )*(?:(?:fn|struct|enum|union|trait|mod|type|static|const|macro_rules!)\s*([\w]+)|impl(?:<[^>]*>)?\s+([^{}]+))")
 
 
@@ -108,7 +110,6 @@ COMMIT = re.compile(r'[0-9a-f]{7,40}')
 
 def workspace_crates():
     """The package names of the workspace members."""
-    import tomllib
     members = tomllib.loads((ROOT / 'Cargo.toml').read_text(encoding='utf-8'))['workspace']['members']
     return {tomllib.loads((ROOT / member / 'Cargo.toml').read_text(encoding='utf-8'))['package']['name']
             for member in members}
@@ -194,7 +195,7 @@ def main():
     else:
         recorded = RECORD.read_text(encoding='utf-8').splitlines()
         if recorded[:1] != [HEADER]:
-            sys.exit('lint record does not start with the current profiles')
+            sys.exit('lint record does not start with the current toolchain and profiles')
         previous = set(recorded[1:])
         current = set(lines[1:])
         for sign, changes in [('+', current - previous), ('-', previous - current)]:

@@ -19,7 +19,8 @@
       "role": "output",
       "media_type": "application/json",
       "bytes": 562,
-      "sha256": "85a4ef01a276c60b2dce1d4fe3ce60d9500588d0317028eb2849c228e26d4d46"
+      "sha256": "85a4ef01a276c60b2dce1d4fe3ce60d9500588d0317028eb2849c228e26d4d46",
+      "kind": "requirements"
     },
     {
       "id": "record",

@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg_attr(regen_api_no_source, doc(html_no_source))]
+#![cfg_attr(
+    test,
+    expect(
+        dead_code_pub_in_binary,
+        reason = "J-TEST: the unit test binary has no downstream callers of the library's public API"
+    )
+)]
 //! Evaluate a graph of supplied providers and install its outputs as one generation.
 //!
 //! For the `regen` command, install [`regen-cli`](https://crates.io/crates/regen-cli)
@@ -1072,7 +1079,15 @@ pub struct ExecutionIdentity<'a> {
     pub descriptor: &'a [u8],
     pub runtime_closure: &'a [u8],
 }
-#[derive(Clone, Serialize)]
+impl std::fmt::Debug for ExecutionIdentity<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExecutionIdentity")
+            .field("adapter_id", &self.adapter_id)
+            .field("version", &self.version)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Clone, Debug, Serialize)]
 pub struct ExecutionObservation {
     pub adapter_id: String,
     pub version: String,
@@ -1107,6 +1122,16 @@ pub struct NodeObservation {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memo: Option<memo::NodeOutcome>,
 }
+impl std::fmt::Debug for NodeObservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NodeObservation")
+            .field("node_id", &self.node_id)
+            .field("implementation", &self.implementation)
+            .field("inputs", &self.inputs.len())
+            .field("output_declarations", &self.output_declarations.len())
+            .finish_non_exhaustive()
+    }
+}
 pub struct Evaluation {
     pub generation: AcceptedGeneration,
     pub nodes: Vec<NodeObservation>,
@@ -1114,6 +1139,15 @@ pub struct Evaluation {
     pub closure: Vec<ArtifactStorage>,
     pub provider_diagnostics: ProviderDiagnostics,
     plan: Option<Box<serde_json::value::RawValue>>,
+}
+impl std::fmt::Debug for Evaluation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Evaluation")
+            .field("nodes", &self.nodes.len())
+            .field("destinations", &self.destinations.len())
+            .field("closure", &self.closure.len())
+            .finish_non_exhaustive()
+    }
 }
 #[derive(Serialize)]
 struct EvaluationReport<'a> {

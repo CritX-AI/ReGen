@@ -2,7 +2,7 @@
  "$schema":"https://json-schema.org/draft/2020-12/schema",
  "$id":"urn:regen:formats:records-mapping:2",
  "title":"Map a requirements table by column",
- "description":"Map a CSV, JSON Lines or JSON table with the corresponding SOURCE-table-to-requirements conversion. Headers, identifiers and prefixes match exactly. An empty header is refused at its column. No identifier or link is inferred.",
+ "description":"Map a CSV, TSV, JSON Lines or JSON table with the corresponding SOURCE-table-to-requirements conversion. Headers, identifiers and prefixes match exactly. An empty header is refused at its column. No identifier or link is inferred.",
  "type":"object","additionalProperties":false,"required":["format","sets"],
  "properties":{
   "format":{"const":"regen.records-mapping/2"},

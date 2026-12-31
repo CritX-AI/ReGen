@@ -280,6 +280,7 @@ pub fn opaque_requirements(view: &View) -> Vec<&crate::requirements::view::Spann
     found
 }
 /// The SysML v2 profile.
+#[derive(Debug)]
 pub struct Sysml;
 impl Format for Sysml {
     const NAME: &'static str = "sysml";

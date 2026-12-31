@@ -28,6 +28,15 @@ pub struct CatalogRequest<'a> {
     pub source_roots: &'a BTreeMap<String, PathBuf>,
     pub sources: &'a BTreeMap<String, SourceLocator>,
 }
+impl std::fmt::Debug for CatalogRequest<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CatalogRequest")
+            .field("live", &self.live)
+            .field("source_roots", &self.source_roots.len())
+            .field("sources", &self.sources.len())
+            .finish_non_exhaustive()
+    }
+}
 
 /// Capture the exact installed native index and explicitly selected real originals.
 /// Call only after generation acceptance; atomically publish outside HTTP custody.
@@ -684,7 +693,7 @@ mod tests {
             Disposition::LimitExceeded
         );
         // Nothing above the largest capacity is a valid selection at all.
-        let mut beyond = large;
+        let mut beyond = SiteCapacity::LARGEST.limits();
         beyond.report_bytes += 1;
         assert!(beyond.validate().is_err());
         // One report is bound by the in-memory product share of the selection.

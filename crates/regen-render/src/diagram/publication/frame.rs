@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::{Context, Scene, Styles, Target, geometry, name, number, translation};
 use crate::{
-    diagram::NodeData,
+    diagram::{Layout, NodeData},
     html::{DomNode, NodeValue},
 };
 use regen_core::Result;
@@ -90,7 +90,9 @@ impl Scene<'_> {
         b.bottom = number(attr(last, "y"))? + ctx.origin.1 + 4.;
         let x = number(attr(first, "x"))? + ctx.origin.0;
         let centered = attr(first, "text-anchor") == "middle";
-        let width = if centered {
+        let width = if !attr(first, "data-title-width").is_empty() {
+            number(attr(first, "data-title-width"))?
+        } else if centered {
             b.width
                 * if matches!(node.data, NodeData::Decision {} | NodeData::Merge {}) {
                     0.5
@@ -112,7 +114,11 @@ impl Scene<'_> {
             b.width
         };
         b.title_width = width.max(12.);
-        b.left = if centered { x - width / 2. } else { x };
+        b.left = match attr(first, "text-anchor") {
+            "middle" => x - width / 2.,
+            "end" => x - width,
+            _ => x,
+        };
         let label = match &node.data {
             NodeData::Delta { before, after } => Cow::Borrowed(
                 (if ctx.snapshot == "before" {
@@ -125,6 +131,21 @@ impl Scene<'_> {
                 .label
                 .as_str(),
             ),
+            // Preserve the short name that fits the flag or disk.
+            _ if matches!(node.data, NodeData::BitField { .. })
+                || matches!(self.view.layout, Layout::BubbleGraph { .. }) =>
+            {
+                Cow::Borrowed(
+                    first
+                        .children
+                        .iter()
+                        .find_map(|child| match &child.value {
+                            NodeValue::Text { text } => Some(text.as_str()),
+                            _ => None,
+                        })
+                        .ok_or_else(geometry)?,
+                )
+            }
             NodeData::Table { schema, .. } => Cow::Owned(format!("{schema}.{}", node.label)),
             _ => Cow::Borrowed(
                 node.data
@@ -137,7 +158,7 @@ impl Scene<'_> {
         self.writer.frame(
             &n,
             b,
-            centered,
+            attr(first, "text-anchor"),
             &label,
             styles.get(&(Target::Node, id)).ok_or_else(geometry)?,
         )

@@ -34,16 +34,20 @@ impl Text {
             label: title,
             data,
             description,
+            notes,
             technical,
             focal,
+            weight,
             child,
             group,
             stage,
             metadata,
         } = node;
         if !description.is_empty()
+            || !notes.is_empty()
             || !technical.is_empty()
             || *focal
+            || weight.is_some()
             || child.is_some()
             || group.is_some()
             || stage.is_some()
@@ -122,23 +126,33 @@ impl Text {
             multiplicity,
             relation,
             description,
+            notes,
             optional,
             defeated,
             claim_point,
             from_field,
             to_field,
             on_delete,
+            message_kind,
+            activate,
+            deactivate,
+            quantity,
             before,
             after,
             metadata,
         } = edge;
         if !description.is_empty()
+            || !notes.is_empty()
             || *optional
             || *defeated
             || claim_point.is_some()
             || from_field.is_some()
             || to_field.is_some()
             || on_delete.is_some()
+            || message_kind.is_some()
+            || *activate
+            || *deactivate
+            || quantity.is_some()
             || before.is_some()
             || after.is_some()
             || *metadata != Metadata::default()

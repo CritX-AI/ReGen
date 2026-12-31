@@ -7,6 +7,14 @@ pub struct NativeActivitySelection<'a> {
     pub observer: &'a ArtifactRef<'a>,
     pub observe: &'a dyn NativeObserver,
 }
+impl std::fmt::Debug for NativeActivitySelection<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NativeActivitySelection")
+            .field("activity_id", &self.activity_id)
+            .field("observer", &self.observer)
+            .finish_non_exhaustive()
+    }
+}
 /// Explicit caller code, invoked on the current thread. No metadata resolution.
 pub trait NativeObserver {
     fn observe(
@@ -24,6 +32,16 @@ pub struct NativeRequest<'a> {
     pub inputs: &'a [ArtifactStorage],
     pub reader: &'a dyn ArtifactReader,
 }
+impl std::fmt::Debug for NativeRequest<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NativeRequest")
+            .field("request_id", &self.request_id)
+            .field("subjects", &self.subjects.len())
+            .field("inputs", &self.inputs.len())
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug)]
 pub struct NativeAttempt {
     pub request: ArtifactStorage,
     pub request_id: String,
@@ -39,6 +57,14 @@ pub struct NativeEvidence {
     pub stage: String,
     pub occurrence: String,
     pub artifact: AcceptedArtifact,
+}
+impl std::fmt::Debug for NativeEvidence {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NativeEvidence")
+            .field("stage", &self.stage)
+            .field("occurrence", &self.occurrence)
+            .finish_non_exhaustive()
+    }
 }
 impl Serialize for NativeEvidence {
     fn serialize<S: serde::Serializer>(
@@ -93,14 +119,14 @@ impl NativeEvidence {
         })
     }
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeEvidenceRef {
     pub stage: String,
     pub occurrence: String,
     pub artifact: ArtifactStorage,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeFact {
     pub id: String,
@@ -165,7 +191,16 @@ pub enum NativeScalar {
     Text(String),
     Integer(NativeInteger),
 }
-#[derive(Serialize, Deserialize)]
+impl std::fmt::Debug for NativeScalar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Boolean(_) => "Boolean(..)",
+            Self::Text(_) => "Text(..)",
+            Self::Integer(_) => "Integer(..)",
+        })
+    }
+}
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum NativeValue {
     Scalar {
@@ -193,13 +228,13 @@ pub enum NativeValue {
         effects: Vec<NativeEffect>,
     },
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NativeEvent {
     pub id: String,
     pub tick: u64,
 }
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NativeEffect {
     Read,
@@ -212,7 +247,7 @@ pub enum NativeEffect {
     Register,
     Download,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum NativeAssertion {
     ValueEquals {

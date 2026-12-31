@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Explicit package preparation, external review gate, and bounded streamed custody.
 use super::{adversary, cases, plan};
-use regen_build::{self as build, assurance::*, host::HostRoot, *};
+use regen_build::{assurance::*, host::HostRoot, *};
 use regen_core::{contracts::*, *};
 use regen_formats::{
     Profile,
@@ -403,7 +403,7 @@ struct Package {
     entries: Vec<Entry>,
     boundary: String,
 }
-const BOUNDARY: &str = "Complete 26-activity TA01/TA02/TA03 finite expansion; unchanged original35/384 denominator. Successful F/I/C/extraction use actual first-party JSON FormatProvider. Explicit source-bound adversarial F implements only frozen deletion, rounding, lexical-normalization and root-omission challenges; no mock verdict/report, oracle-from-output or original-fed inverse. Identity roots are exact-byte fixed points of the real serializer; parse/serialize uses the same strict first-party parser/serializer path. All pure stages share the running consumer and parser: correlated, trusted-in-process, API-only input separation, not OS isolation. Explicit member hashes observe files, not every loaded byte or compiler provenance. Native forbidden-effect absence is not measured or fabricated. No self-review/admission, qualification, Domain Acceptance or authority.";
+const BOUNDARY: &str = "Complete 26-activity TA01/TA02/TA03 finite expansion; unchanged original35/384 denominator. Successful F/I/C/extraction use actual first-party JSON FormatProvider. Explicit source-bound adversarial F implements only frozen deletion, rounding, lexical-normalization and root-omission challenges; no mock verdict/report, oracle-from-output or original-fed inverse. Identity roots are exact-byte fixed points of the real serializer; parse/serialize uses the same strict first-party parser/serializer path. All pure stages share the running consumer and parser: correlated, trusted-in-process, API-only input separation, not OS isolation. Explicit member hashes observe files, not every loaded byte or compiler provenance. Native forbidden-effect absence is not measured or fabricated. No self-review/admission, qualification, domain acceptance or authority.";
 
 pub fn prepare(args: &[String]) -> Result<()> {
     let root_path = fs::canonicalize(&args[0]).map_err(io)?;
@@ -797,7 +797,7 @@ pub fn prepare(args: &[String]) -> Result<()> {
         members.push(json!({"registration":member,"artifact":artifact}));
     }
     let runtime_bytes = encode(
-        &json!({"format":"regen.example.format-runtime/1","consumer":consumer,"registered_members":members,"platform_observation":platform_observation,"toolchain_observation":toolchain_observation,"environment_observation":environment,"native_bindings":native_binding,"isolation":"trusted_in_process","actual":"input_isolation_not_enforced","limitations":native.limitations,"capture_limitation":build::host::CAPTURE_LIMITATION,"loaded_byte_custody":"not_independently_qualified"}),
+        &json!({"format":"regen.example.format-runtime/1","consumer":consumer,"registered_members":members,"platform_observation":platform_observation,"toolchain_observation":toolchain_observation,"environment_observation":environment,"native_bindings":native_binding,"isolation":"trusted_in_process","actual":"input_isolation_not_enforced","limitations":native.limitations,"capture_limitation":host::CAPTURE_LIMITATION,"loaded_byte_custody":"not_independently_qualified"}),
         limits.control_bytes,
     )?;
     let runtime = w.add(
@@ -822,7 +822,7 @@ pub fn prepare(args: &[String]) -> Result<()> {
         regen_formats::RESULT_SCHEMA_BYTES,
     )?;
     let (first_party_descriptor,challenge_descriptor,selections)=config.with_view(|config|results.with_view(|results|provider::with_descriptor(Profile::Json,observed.sha256(),config,results,&[],&[],|descriptor|->Result<_> {
-        let first_bytes=build::descriptor_json(descriptor,limits.control_bytes)?;
+        let first_bytes=descriptor_json(descriptor,limits.control_bytes)?;
         let challenge_bytes=adversary::descriptor_bytes(&first_bytes,&limits)?;
         let first=w.add("format-provider-descriptor","adapter-descriptor","application/json",plan::common()?,&first_bytes)?;
         let challenge=w.add("challenge-descriptor","adapter-descriptor","application/json",plan::common()?,&challenge_bytes)?;
@@ -998,7 +998,7 @@ fn with_plans<T>(
     if documents.is_empty() {
         return callback(earlier);
     }
-    build::wire::with_plan(&documents[0], |plan| {
+    wire::with_plan(&documents[0], |plan| {
         let mut selected = Vec::with_capacity(earlier.len() + 1);
         selected.extend_from_slice(earlier);
         selected.push(plan);
@@ -1155,7 +1155,7 @@ pub fn run(args: &[String]) -> Result<()> {
             &NeverCancel,
         )?;
         let challenge_descriptor =
-            build::executable::DescriptorStorage::from_json(&challenge_bytes, limits)?;
+            executable::DescriptorStorage::from_json(&challenge_bytes, limits)?;
         let mut admission_ids = BTreeSet::new();
         let mut retained_reviews = Vec::new();
         for admitted in &review.admissions {
@@ -1251,12 +1251,12 @@ pub fn run(args: &[String]) -> Result<()> {
             regen_formats::RESULT_SCHEMA_BYTES,
         )?;
         config.with_view(|config|results.with_view(|results|provider::with_descriptor(Profile::Json,observed.sha256(),config,results,&[],&[],|descriptor|->Result<()> {
-            if build::descriptor_json(descriptor,limits.control_bytes)?!=first_bytes||adversary::descriptor_bytes(&first_bytes,limits)?!=challenge_bytes {return Err(Error::invalid("format_provider_identity","prepared descriptor differs from actual compiled composition"));}
+            if descriptor_json(descriptor,limits.control_bytes)?!=first_bytes||adversary::descriptor_bytes(&first_bytes,limits)?!=challenge_bytes {return Err(Error::invalid("format_provider_identity","prepared descriptor differs from actual compiled composition"));}
             let first_party=FormatProvider::new(descriptor,Profile::Json)?;
-            let first_identity=build::ExecutionIdentity {adapter_id:descriptor.id.0,version:descriptor.version.0,package:&observed,descriptor:&first_bytes,runtime_closure:&runtime_bytes};
+            let first_identity=ExecutionIdentity {adapter_id:descriptor.id.0,version:descriptor.version.0,package:&observed,descriptor:&first_bytes,runtime_closure:&runtime_bytes};
             challenge_descriptor.with_view(|challenge_descriptor| {
                 let challenge=adversary::Producer{descriptor:challenge_descriptor};
-                let challenge_identity=build::ExecutionIdentity {adapter_id:challenge_descriptor.id.0,version:challenge_descriptor.version.0,package:&observed,descriptor:&challenge_bytes,runtime_closure:&runtime_bytes};
+                let challenge_identity=ExecutionIdentity {adapter_id:challenge_descriptor.id.0,version:challenge_descriptor.version.0,package:&observed,descriptor:&challenge_bytes,runtime_closure:&runtime_bytes};
                 let ledger=ByteLedger::new(limits.spool_bytes);
                 let store=PayloadStore::memory_shared(limits,ledger.clone());
                 let mut registries=Vec::with_capacity(experiments.len());

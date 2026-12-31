@@ -7,7 +7,9 @@ To convert the JSON configuration from [your first conversion](start.md#convert-
 regen convert --from json --to toml --input input.json --output out
 ```
 
-Open `out/result.toml` to check the file. For another pair, look up the [supported conversions](#supported-conversions). In the larger example below, select [Convert](#doc-showcase-1~level-convert) to inspect the result or **Refuse null** to locate a value TOML cannot represent.
+Open `out/result.toml` to check the file. For another pair, look up the [supported conversions](#supported-conversions).
+
+In the larger example below, a platform team keeps the ledger service's routing plan in JSON and reviews it in TOML. Select [Reconstruct](#doc-showcase-1~level-reconstruct) to inspect the rebuilt JSON. [Prepare Pod](#doc-showcase-1~level-prepare-pod) turns that same output into a one-shot check. Compare the [NixOS options](#doc-showcase-1~level-nixos-options) with the [Podman Quadlet](#doc-showcase-1~level-podman-quadlet), or [run the example](deployment.md#from-release-json-to-a-routing-check).
 
 ```regen-showcase
 {"producer":"document-engine","layout":"stack"}
@@ -17,21 +19,38 @@ Keep `input.json` and `out/result.toml` for the examples below. A ReGen round tr
 
 ## Supported conversions
 
-Find the source row and target column. Hover over a cell, tap it or move to it with the arrow keys to see the required features and any intermediate formats.
+Find the source row and target column in the table. Hover over a cell, tap it, or move to it with the arrow keys to inspect the required features and any intermediate `--via` formats. Check the inverse listed by `regen capabilities` before selecting a round trip.
 
-For [Mermaid and PlantUML](diagrams.md#support-matrix), use `regen diagram`. For Markdown headers, see [front matter](#markdown-with-front-matter).
+For [Mermaid, PlantUML, and repository graphs](diagrams.md#support-matrix), use `regen diagram`. The table omits the two [front-matter profiles](#markdown-with-front-matter) and the `binder` reader.
 
 ```regen-include
 format-matrix
 ```
 
-Check which routes your build offers with `regen capabilities --select conversions --select chains`. Choose the command for the cell:
+Download the [conversion table](data/format-matrix.json) to inspect the route for each pair. Check which routes your build offers with `regen capabilities --select conversions --select chains`. Choose the command for the cell:
 
 - Direct: `regen convert --from SOURCE --to TARGET --input FILE --output DIR`.
-- Chain: add `--via auto` or the [listed intermediates](#convert-through-an-intermediate-format).
-- Normalize: `regen normalize --format FORMAT --input FILE --output DIR`. HTML has no normalizer.
+- Chain: add `--via auto` or the [listed intermediates](#convert-through-an-intermediate-format), such as `--from compose --via k8s --to nixos`.
+- Normalize: `regen normalize --format FORMAT --input FILE --output DIR`. HTML normalization checks the body fragment after writing it.
+- Disposition, policy, and rollout audit: `regen workload` adds a four-tier disposition ledger (`critx.workload-review/2`) and static `--rollout` wave analysis across the ten deployment profiles; see [Transform and rebuild deployments](deployment.md) and [Compare projections and derive policies](deployment-audit.md).
 
 A listed route can still refuse values the target cannot represent. See the [format profiles](agents/formats.md) for exact rules.
+
+### Exchange CritX Foundation records
+
+Use `regen convert --from inventory --to csv --input inventory.json --output rows` to review file bindings in a table. To exchange the same rows with a markup format or SQL dump, select the target and add `--via auto`. Use `packet` for disclosure binders and `add-bundle` for ADD bundles. The [Foundation profiles](formats.md#critx-foundation) describe what each projection preserves and when an inventory mapping is required.
+
+### Edit and restore a file
+
+Change a value while keeping the surrounding spelling and comments. Save the original under a different name when you reverse the edit.
+
+```sh
+regen edit --format json --input input.json --output edited --set '/name="Public"' --pii /name --openings private.json --hide-original-digest
+regen edit verify --trace edited/edit-trace.json --edited edited/input.json --original input.json
+regen edit reverse --input edited/input.json --trace edited/edit-trace.json --openings private.json --output restored
+```
+
+Use a document with an existing `name` field. Keep the private file separate. Public verification counts withheld hunks and checks untouched spans against the supplied files. Use `--redact /name` to insert a commitment marker, or [redact an existing trace](agents/cli.md#surgical-edits) before sharing it. Check the product separately for sensitive values outside the selected spans.
 
 ### Markdown with front matter
 
@@ -39,24 +58,27 @@ Choose `yaml-frontmatter` for metadata between `---` lines or `toml-frontmatter`
 
 ```sh
 regen normalize --format yaml-frontmatter --input post.md --output tidy
+regen convert --from yaml-frontmatter --to toml-frontmatter --input post.md --output toml-post
+regen convert --from yaml-frontmatter --to json --input post.md --output json-post
 regen source-index --format yaml-frontmatter < post.md
 ```
 
-`normalize` checks the metadata and rewrites both header and body. `source-index` reports original byte ranges for delimiters, metadata and Markdown elements. Both profiles ship by default. Neither converts to other formats. See [framing and encodings](agents/formats.md#yaml-and-toml-frontmatter).
+`normalize` checks the metadata and rewrites both header and body. Converting between YAML and TOML front matter transforms the header mapping under YAML and TOML value rules while preserving the CommonMark body byte for byte; converting to or from JSON exchanges `{"frontmatter": ..., "body": "..."}` and chains via JSON to YAML, TOML, and XML. `source-index` reports original byte ranges for delimiters, metadata, and Markdown elements. See [framing and encodings](agents/formats.md#yaml-and-toml-frontmatter).
 
 ### Features and named conversions
 
-The default CLI includes every route in the matrix. For a smaller build, select the [CLI features](agents/features.md#the-regen-executable) for the entire route. For example, `sysml-json` includes textual SysML support, but `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
+The default CLI includes the profiles in the table plus `yaml-frontmatter`, `toml-frontmatter` and `binder`. For a smaller build starting from `--no-default-features`, select the [CLI features](agents/features.md#the-regen-executable) for the entire route (including `--features workload` for deployment profiles). For example, `sysml-json` includes textual SysML support, while `sysml` alone cannot read Systems Modeling API arrays. The [markup routes](#convert-markup-through-xhtml) can require both `html-convert` and `xhtml` even when the source and target work in the default build.
 
 Some pairs have several modes. Add `--conversion MODE` to select one:
 
-- SQL dumps and JSON use typed data by default. For plain rows, use `sql-to-json-rows` or `json-rows-to-sql` with `--mapping tables.toml` on the way back. A dump converted to TOML supplies the mapping.
-- With `reqif` and `rst`, `--from reqif --to toml --conversion reqif-to-needs-config` writes the Sphinx-Needs configuration. Check the [requirements resources](agents/formats.md#resources) for configurations, mappings and loss selections.
-- With `reqif`, `rst` or `sysml`, JSON to JSON also supports `json-records-to-requirements`, `json-table-to-requirements` and `requirements-to-json-records`. These are named conversions, not normalization. For CSV or JSON Lines to JSON, `csv-table-to-requirements` or `jsonl-table-to-requirements` selects the requirements mapping instead of the ordinary array.
+- SQL dumps exchange `regen.db.typed-dump/1` bidirectionally with both JSON (`sql-to-json-typed` / `json-typed-to-sql`, the default) and TOML (`sql-to-toml-typed` / `toml-to-sql-typed`). By default, SQL dump to TOML uses `sql-to-toml-mapping` for the plain-rows table mapping; pass `--conversion sql-to-toml-typed` (or `regen roundtrip --from sql-pg --via toml`) for lossless typed TOML round trips.
+- CSV and TSV exchange rows directly with each other, JSON arrays, JSON Lines and TOML `[[records]]` tables. Every row must have the same ordered names and string values. For TSV, use `--via auto` to reach formats that exchange tables through CSV. CSV exchanges rows directly with single-table HTML fragments (`csv-to-html-checked` / `html-to-csv-checked`), Compose service tables (`compose-to-csv-checked` / `csv-to-compose-checked`), and Sphinx-Needs requirement tables (`rst-needs-to-csv-checked` / `csv-to-rst-needs-checked`).
+- With ReqIF and Sphinx-Needs, `--from reqif --to toml --conversion reqif-to-needs-config` writes the Sphinx-Needs configuration, while `--via json` exchanges the requirements view bidirectionally between ReqIF and TOML. Check the [requirements resources](agents/formats.md#resources) for configurations, mappings, and loss selections.
+- With `reqif`, `rst` or `sysml`, JSON to JSON also supports `json-records-to-requirements`, `json-table-to-requirements` and `requirements-to-json-records`. These are named conversions, not normalization. For CSV, TSV or JSON Lines to JSON, select `csv-table-to-requirements`, `tsv-table-to-requirements` or `jsonl-table-to-requirements` to apply the requirements mapping.
 
 ## Convert through an intermediate format
 
-Use `--via` to pass one writer’s output to another reader. List the intermediate formats in order, separated by commas, or use `--via auto` to select an [advertised chain](intermediate-representations.md). Without `--via`, `convert` uses only a direct operation. It never retries a refused value through another format.
+Use `--via` to pass one writer’s output to another reader. List the intermediate formats in order, separated by commas, or use `--via auto` to select an [advertised chain](decisions.md#connect-adapters-through-an-encoded-format). Without `--via`, `convert` uses only a direct operation. It never retries a refused value through another format.
 
 ReGen installs only the final product. Chains require `--evidence none`. Specify it explicitly if `REGEN_EVIDENCE` selects `summary` or `complete`, or ReGen stops with `chain_evidence`.
 
@@ -67,7 +89,7 @@ regen convert --from jsonl --via json --to yaml --input rows.jsonl --output rows
 regen convert --from yaml --via json --to jsonl --input rows/result.yaml --output lines
 ```
 
-The return trip requires a YAML sequence at the root. A mapping cannot become JSON Lines by this route. TOML requires a root table, so the array cannot carry JSON Lines to TOML.
+The return trip requires a YAML sequence at the root. A mapping cannot become JSON Lines by this route. For TOML, omit `--via`. The direct adapter wraps the objects in a `[[records]]` array and rejects other root fields on import.
 
 For SysML v2, the same intermediate format must carry a different structure. Start with [lock.sysml](../examples/transformations/inputs/requirements/lock.sysml) and run:
 
@@ -100,7 +122,7 @@ The second step reads the first step’s output. Inspect [the trace](trace.md#fi
 
 ### Convert markup through XHTML
 
-The default build includes `html-convert` and `xhtml`, so you can convert a Markdown note to an XML document directly. Save this as `note.md`:
+The default build includes `markdown` (`commonmark` and `asciidoc`), `html-convert`, and `xhtml`, so CommonMark and AsciiDoc convert directly to one another, exchange body fragments with HTML, and chain through XHTML and XML. Save this as `note.md`:
 
 ```markdown
 # Clock
@@ -109,6 +131,7 @@ Read *time*.
 ```
 
 ```sh
+regen convert --from commonmark --to asciidoc --input note.md --output adoc
 regen convert --from commonmark --via html,xhtml --to xml --input note.md --output page
 regen convert --from xml --via auto --to commonmark --input page/result.xml --output restored
 ```
@@ -146,6 +169,7 @@ Add `--evidence complete` to the opening command to write `regen-evidence.zip` b
 
 ```regen-diagram
 {
+  "interactive": false,
   "format": "regen.diagram/1",
   "id": "conversion",
   "title": "What a conversion writes",
@@ -243,7 +267,7 @@ Installed from-yaml/result.json. Evidence none from the default: no record kept.
 
 JSON Lines to JSON collects the records in order. In the other direction each element of the root array becomes one compact line, even when the element is itself an array or object. Repeated records stay repeated; `[]` becomes an empty file. A non-array stops with `json_jsonl_root`.
 
-With `--output` and no evidence record, CSV and JSON Lines inputs stream to CSV, JSON Lines or a JSON array. The command keeps the current record and any header in memory and writes to a private file on the output filesystem. A malformed final row or a full disk leaves the previous result untouched. Named conversions from a table to requirements still need the table in memory.
+With `--output` and no evidence record, CSV, TSV and JSON Lines inputs stream to CSV, TSV, JSON Lines or a JSON array. The command keeps the current record and any header in memory and writes to a private file on the output filesystem. A malformed final row or a full disk leaves the previous result untouched. Named conversions from a table to requirements still need the table in memory.
 
 If a file exceeds a size, nesting or record limit, see [Tuning size limits](agents/workload-size.md) to identify the bound and decide whether to raise it or split the input.
 

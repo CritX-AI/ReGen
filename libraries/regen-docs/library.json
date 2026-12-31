@@ -1,7 +1,7 @@
 {
   "format": "regen.component-library/1",
   "id": "regen-docs",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "license": "Apache-2.0 AND OFL-1.1 AND LicenseRef-CritX-Artwork",
   "notices": [
     "newbrand/NOTICE.txt",
@@ -39,6 +39,7 @@
       "requires": ["terminess"],
       "templates": {
         "page.html": "templates/page.html",
+        "guide-map.html": "templates/guide-map.html",
         "skill.html": "templates/skill.html",
         "landing.html": "templates/landing.html"
       },

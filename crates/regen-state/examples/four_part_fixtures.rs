@@ -74,9 +74,9 @@ mod corpus {
                 PROFILE,
             )
         }
-        #[allow(
+        #[expect(
             clippy::too_many_arguments,
-            reason = "fixture writer; each argument is one recorded expectation"
+            reason = "J-TEST: fixture writer; each argument is one recorded expectation"
         )]
         fn save(
             &mut self,

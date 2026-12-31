@@ -21,31 +21,7 @@ pub fn input(
         CapacityProfile::BoundedV1,
     )
 }
-#[cfg(feature = "four-part")]
-#[allow(
-    dead_code,
-    reason = "used by four_part_prepare in model_native; the tests that include this module do not"
-)]
-pub fn input_with_inventory(
-    identity: &wire::Identity,
-    operation: ModelCallOperation,
-    state: &[u8],
-    command: Option<&[u8]>,
-    prior: Option<&[u8]>,
-    inventory: &Path,
-    capacity: CapacityProfile,
-) -> regen_core::Result<Vec<u8>> {
-    input_inner(
-        identity,
-        operation,
-        state,
-        command,
-        prior,
-        Some(inventory),
-        capacity,
-    )
-}
-fn input_inner(
+pub(super) fn input_inner(
     identity: &wire::Identity,
     operation: ModelCallOperation,
     state: &[u8],

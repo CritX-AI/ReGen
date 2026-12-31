@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:regen:cli:mcp:regen-edit:1",
+  "title": "Surgical edit",
+  "description": "UTF-8 input. Supply patch, trace and openings as JSON text. Set return_openings only on private channels.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": [
+        "apply",
+        "verify",
+        "reverse",
+        "redact-trace"
+      ]
+    },
+    "format": {
+      "type": "string"
+    },
+    "input": {
+      "type": "string"
+    },
+    "patch": {
+      "type": "string"
+    },
+    "trace": {
+      "type": "string"
+    },
+    "original": {
+      "type": "string"
+    },
+    "edited": {
+      "type": "string"
+    },
+    "openings": {
+      "type": "string"
+    },
+    "disclosure": {
+      "type": "string"
+    },
+    "predecessor_trace": {
+      "type": "string"
+    },
+    "salt_seed": {
+      "type": "string"
+    },
+    "allow_withheld": {
+      "type": "boolean"
+    },
+    "canonical": {
+      "type": "boolean"
+    },
+    "hide_original_digest": {
+      "type": "boolean"
+    },
+    "return_openings": {
+      "type": "boolean"
+    },
+    "all_hunks": {
+      "type": "boolean"
+    },
+    "pointers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 1024
+    },
+    "max_result_bytes": {
+      "type": "integer",
+      "minimum": 1024,
+      "maximum": 8388608
+    }
+  },
+  "examples": [
+    {
+      "format": "json",
+      "input": "[1]",
+      "patch": "{\"format\":\"regen.edit-patch/1\",\"ops\":[{\"op\":\"set\",\"pointer\":\"/0\",\"value\":2}]}"
+    }
+  ]
+}

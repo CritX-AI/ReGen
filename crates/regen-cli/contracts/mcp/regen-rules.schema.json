@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-rules:2",
   "title": "Rule tables of a conversion",
-  "description": "Read all rule tables, one format pair, or analyse a candidate. Conflicting rules return accepted false and isError.",
+  "description": "Read or check conversion rules.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -16,7 +16,7 @@
     },
     "candidate": {
       "$ref": "#/$defs/artifact",
-      "description": "A table to analyse (regen.adapter-rules/2), without from and to."
+      "description": "Supplied output."
     },
     "source_model": {
       "$ref": "#/$defs/artifact",

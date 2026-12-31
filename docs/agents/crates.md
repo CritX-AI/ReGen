@@ -315,7 +315,7 @@ These forks sit outside the workspace. The nine publishable crates use the versi
 | `regen-vendor-pest-derive` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
 | `regen-vendor-pest-generator` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
 | `regen-vendor-pest-meta` | `2.9.4-regen.2` | `regen-render/tera` via Tera |
-| `regen-vendor-tera` | `1.20.1-regen.4` | `regen-render/tera` via Tera |
+| `regen-vendor-tera` | `1.20.1-regen.5` | `regen-render/tera` via Tera |
 
 `regen-site-images` and its two forks, `regen-vendor-image` and `regen-vendor-zune-jpeg`, are built from the checkout only. See the [site image helper](../../providers/site-images/README.md).
 
@@ -358,7 +358,7 @@ The tables pair the entry points in each crate's `src/lib.rs` or executable with
 | --- | --- |
 | Role | Source-bound parsers, writers, extractors and comparators, the checked conversions, and the metrics over them |
 | Call | `Profile::{id, available}`; `source_units`, `serialize`, `compare`, `render_markdown`; `json::Document`; `provider::{FormatProvider, with_descriptor}`; `rules::{all, adapter, Table}`; `model::{declared, Model}`; `measure::{conversion, pair, refusal, set, agreement}`, `measure::trace`, `measure::laws`; `source_index` |
-| Owns | `crates/regen-formats/contracts/`: `config`, `results`, `conversion` and `loss` schemas, `commonmark-html-policy.json`, `csv-profile.json` (`csv-rfc4180-header-utf8`), `html-profile.json` (`whatwg-html-body-fragment-utf8-noscript`), `xml-profiles.json` (`xml10-ns10-utf8` and `xhtml10-entities-utf8`), `requirements/sysml-api-profile.json` (`sysml20-api-20250201-elements`), and the measuring inputs `adapter-rules`, `format-model`, `measure-cases`, `element-list`, `rule-trace`; `requirements/` holds the requirements contracts |
+| Owns | `crates/regen-formats/contracts/`: `config`, `results`, `conversion` and `loss` schemas, `commonmark-html-policy.json`, `csv-profile.json` (`csv-rfc4180-header-utf8`), `tsv-profile.json` (`tsv-header-utf8`), `html-profile.json` (`whatwg-html-body-fragment-utf8-noscript`), `xml-profiles.json` (`xml10-ns10-utf8` and `xhtml10-entities-utf8`), `requirements/sysml-api-profile.json` (`sysml20-api-20250201-elements`), and the measuring inputs `adapter-rules`, `format-model`, `measure-cases`, `element-list`, `rule-trace`; `requirements/` holds the requirements contracts |
 | Features | One per format: [format features](features.md#regen-formats) |
 | Tests | `crates/regen-formats/tests/`: per-format regressions, `profiles.rs`, `measure.rs`, `measure_pairs.rs`, `upstream.rs` against the pinned suites, `upstream_pins.rs`; unit tests beside `rules.rs` and `model.rs` hold tables and models to the code |
 | Page | [`regen-formats`](../../crates/regen-formats/README.md); profiles and conversions: [Format profiles and providers](formats.md) |

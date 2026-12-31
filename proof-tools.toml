@@ -1,0 +1,14 @@
+[kani]
+version = "0.68.0"
+toolchain = "nightly-2026-08-21"
+rustc = "1.100.0-nightly (8925ea358 2026-08-20)"
+
+[cbmc]
+version = "6.11.0"
+
+[solvers]
+kissat = "4.0.1"
+cadical = "bundled"
+
+[lean]
+toolchain = "leanprover/lean4:v4.33.0"

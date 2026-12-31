@@ -33,6 +33,12 @@ strings. The SQLite writer uses a UTF-8 hex cast for text containing NUL.
 SQLite 3.54.1 `.dump` truncates such text; a reader cannot restore the suffix.
 The writer refuses cells whose type or decimal scale would change on load.
 
+With `sql` enabled, `regen-cli` pairs these readers and writers with
+`regen-formats` for [ordered table exchange](../../docs/formats.md#exchange-one-ordered-table)
+between dumps and CSV, TSV, JSON, TOML or YAML, using checked chains where needed.
+[Migration traces](../../docs/deployment.md#from-local-storage-to-postgresql)
+link schema elements and cell values across SQLite and PostgreSQL dumps.
+
 The adapters do not execute SQL, recover information a dumping tool omitted,
 or create capture receipts. See the [statement subset and reference
 versions](tests/dumps/subset.md) for the supported tool output.
@@ -530,7 +536,7 @@ selfconsistent per-side receipts, and noncanonical source-schema compatibility.
 Check formatting, run Clippy and workspace tests, then exercise the ordinary and native cases with the selected inputs.
 
 The pure codec and comparator and native capture/import/Git evidence are separate.
-No native DBC case, platform/RSS capacity, source qualification, Domain Acceptance
+No native DBC case, platform/RSS capacity, source qualification, domain acceptance
 or external action is established by these source files. Original receipts and
 independently frozen expected-case bytes must not be rewritten to force a pass.
 

@@ -21,6 +21,10 @@ python3 examples/transformations/run.py --binary "$REGEN" --work-dir "$scratch"
 
 ### Choose groups for your binary
 
+The default `regen` build includes every feature needed for all 12 groups.
+The `--features` notes below apply only to CLI builds with `--no-default-features`.
+The runner selects only `core` unless you specify groups.
+
 The library has **108 cases**: 35 `core`, 24 `formats`, one `csv`, two `xml`, two `html-convert`, four `measure`, six
 `candidate`, one `candidate-mcp`, three `site`, six `graph`, two `sysml-json` (element array to view and back) and 22 `requirements-projects`
 (for a binary with `reqif,rst,sysml`: the conversion chains under
@@ -32,7 +36,7 @@ Each group includes its own intermediates and runs in manifest order. Selecting
 an unavailable feature fails with the CLI diagnostic; the runner never skips a
 case based on feature detection.
 
-The synthetic requirements files supply fixed inputs and measurements for the conversion checks. Follow the [satellite round trip](../../docs/requirements.md) to compare a ReqIF export with the reconstructed document.
+The synthetic conformance fixtures `set-a` through `set-d` exercise different structural mappings, round trips and loss policies. Follow the [`set-d` round trip](../../docs/requirements.md) to compare a ReqIF export with the reconstructed document.
 
 With `--features html-convert`, add `--group html-convert`. The group renders [a short article](inputs/article.md), checks its [HTML bytes](expected/article.html), and reconstructs the article through HTML under the CommonMark value relation.
 
@@ -69,9 +73,9 @@ read. [`candidate/ini_to_json.py`](candidate/ini_to_json.py) is that candidate: 
 script outside the product that converts INI to JSON and writes its own element
 list (`regen.element-list/1`) and rule trace (`regen.rule-trace/2`). Its outputs
 are kept under [`inputs/ini/`](inputs/ini/) beside the authored model, rule table
-and reference, and the first two cases run the script again and compare. The
-default binary is enough; `candidate-mcp` repeats one measurement through
-`regen mcp` and needs a binary built with `--features mcp`:
+and reference, and the first two cases run the script again and compare.
+The `candidate-mcp` group repeats one measurement through `regen mcp`
+(`--features mcp` on a minimal build).
 
 ```sh
 python3 examples/transformations/run.py --binary "$REGEN" \

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use super::{Format, FrameBox, XY};
+use super::{Format, FrameBox, Path, Vertex, XY, geometry};
 use crate::diagram::text::Text;
 use regen_core::Result;
 use std::collections::BTreeMap;
@@ -125,13 +125,17 @@ impl Writer {
         self.colors.insert(value.into(), name.into());
         Ok(())
     }
-    pub fn style(&mut self, name: &str, palette: &str, edge: bool) -> Result<()> {
+    pub fn style(&mut self, name: &str, palette: &str, edge: bool, ribbon: bool) -> Result<()> {
         let fill = if edge {
             "none".into()
         } else {
             format!("{palette}-fill")
         };
         let stroke = format!("{palette}-stroke");
+        if edge && ribbon && self.format == Format::Tikz {
+            self.out
+                .raw(&format!("\\colorlet{{{name}-ribbon}}{{{stroke}}}\n"))?;
+        }
         let ink = format!("{palette}-ink");
         self.out.raw(&match self.format {
             Format::Tikz=>format!("\\tikzset{{{name}/.style={{draw={stroke},fill={fill}}},{name}-text/.style={{text={ink}}}}}\n"),
@@ -175,17 +179,17 @@ impl Writer {
         &mut self,
         n: &str,
         b: &FrameBox,
-        centered: bool,
+        anchor: &str,
         label: &str,
         style: &str,
     ) -> Result<()> {
         let pos = self.coord((b.cx, b.cy), None);
         let (w, height, available) = (b.width, b.height, b.bottom - b.top);
         let inset = w - b.title_width;
-        let (tex, typ) = if centered {
-            ("\\centering", "center")
-        } else {
-            ("\\raggedright", "left")
+        let (tex, typ) = match anchor {
+            "middle" => ("\\centering", "center"),
+            "end" => ("\\raggedleft", "right"),
+            _ => ("\\raggedright", "left"),
         };
         self.out.raw(&match self.format {
             Format::Tikz=>format!("\\rgFrame{{{n}}}{{{pos}}}{{{w:.2}}}{{{height:.2}}}{{{inset:.2}}}{{{available:.2}}}{{{tex}}}{{{}}}\n",latex(label)),
@@ -276,6 +280,13 @@ impl Writer {
             Format::Cetz => format!("  rect({a}, {b}, ..{style}{cetz}{pattern}, radius: {radius:.3})\n"),
         })
     }
+    pub fn preview_circle(&mut self, center: &str, radius: f64, style: &str) -> Result<()> {
+        self.out.raw(&match self.format {
+            Format::Tikz => format!("\\path[{style},opacity=.2] {center} circle [radius={radius:.3}\\rgUnit];\n"),
+            Format::Cetz => format!("  circle({center}, radius: {radius:.3}, fill: none, stroke: {style}.stroke.paint.transparentize(75%) + 0.35pt)\n"),
+        })
+    }
+
     pub fn ellipse(
         &mut self,
         c: &str,
@@ -318,6 +329,31 @@ impl Writer {
         end: &str,
         dashed: bool,
     ) -> Result<()> {
+        let path = Path {
+            closed,
+            vertices: points
+                .iter()
+                .map(|p| Vertex {
+                    point: p.clone(),
+                    controls: None,
+                })
+                .collect(),
+        };
+        self.path(&path, style, start, end, dashed, false)
+    }
+
+    pub(super) fn path(
+        &mut self,
+        path: &Path<String>,
+        style: &str,
+        start: &str,
+        end: &str,
+        dashed: bool,
+        ribbon: bool,
+    ) -> Result<()> {
+        use std::fmt::Write as _;
+        let (first, rest) = path.vertices.split_first().ok_or_else(geometry)?;
+        let closed = path.closed;
         let (a, b) = (marker(start, self.format), marker(end, self.format));
         let line = match self.format {
             Format::Tikz => {
@@ -327,15 +363,25 @@ impl Writer {
                     format!(",arrows={{{a}-{b}}}")
                 };
                 let pattern = if dashed { ",dashed" } else { "" };
-                let (fill, close) = if closed {
-                    ("", " -- cycle")
+                let fill = if ribbon {
+                    format!(",draw=none,fill={style}-ribbon,fill opacity=.32")
+                } else if closed {
+                    String::new()
                 } else {
-                    (",fill=none", "")
+                    ",fill=none".into()
                 };
-                format!(
-                    "\\path[{style}{arrows}{pattern}{fill}] {}{close};\n",
-                    points.join(" -- ")
-                )
+                let mut shape = first.point.clone();
+                for v in rest {
+                    if let Some([a, b]) = &v.controls {
+                        let _ = write!(shape, " .. controls {a} and {b} .. {}", v.point);
+                    } else {
+                        let _ = write!(shape, " -- {}", v.point);
+                    }
+                }
+                if closed {
+                    shape.push_str(" -- cycle");
+                }
+                format!("\\path[{style}{arrows}{pattern}{fill}] {shape};\n")
             }
             Format::Cetz => {
                 let mut options = String::new();
@@ -367,12 +413,38 @@ impl Writer {
                     options.push_str(style);
                     options.push_str(".stroke.paint, thickness: 0.35pt, dash: \"dashed\")");
                 }
-                let close = if closed {
-                    ", close: true"
+                if closed {
+                    options.push_str(", close: true");
                 } else {
-                    ", fill: none"
-                };
-                format!("  line({}, ..{style}{options}{close})\n", points.join(", "))
+                    options.push_str(", fill: none");
+                }
+                if path.vertices.iter().any(|v| v.controls.is_some()) {
+                    let mut body = String::new();
+                    let mut from = first.point.as_str();
+                    for v in rest {
+                        if let Some([a, b]) = &v.controls {
+                            let _ = write!(body, "bezier({from}, {}, {a}, {b}); ", v.point);
+                        } else {
+                            let _ = write!(body, "line({from}, {}); ", v.point);
+                        }
+                        from = "()";
+                    }
+                    if ribbon {
+                        format!(
+                            "  merge-path({{ {body}}}, stroke: none, fill: {style}.stroke.paint.transparentize(68%){options})\n"
+                        )
+                    } else {
+                        format!("  merge-path({{ {body}}}, ..{style}{options})\n")
+                    }
+                } else {
+                    let points = path
+                        .vertices
+                        .iter()
+                        .map(|v| v.point.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("  line({points}, ..{style}{options})\n")
+                }
             }
         };
         self.out.raw(&line)

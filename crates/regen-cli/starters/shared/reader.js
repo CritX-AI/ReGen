@@ -1,4 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+// Opening a step URL directly should expose the same text as the diagram.
+function revealStep() {
+  if (!location.hash) return;
+  let id;
+  try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
+  const ledger = document.getElementById(id)?.closest('details.ledger');
+  if (ledger) ledger.open = true;
+}
+addEventListener('hashchange', revealStep);
+revealStep();
+
 // The native links remain the text-only route. With script, read the same
 // ledger entry in the figure without following its fragment through the page.
 for (const figure of document.querySelectorAll('[data-ledger-figure]')) {
@@ -16,15 +27,11 @@ for (const figure of document.querySelectorAll('[data-ledger-figure]')) {
   figure.addEventListener('click', event => {
     const link = event.target.closest('a'); if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const id = link.getAttribute('href').split('#')[1], record = document.getElementById(id);
-    if (!record?.matches('.occurrences > li,.edges > li,.packet')) return;
+    if (!record?.matches('.packet')) return;
     event.preventDefault();
     if (!panel.contains(link)) { origin?.removeAttribute('aria-current'); origin = link; origin.setAttribute('aria-current','true'); }
     body.replaceChildren(...Array.from(record.children, child => child.cloneNode(true)));
     for (const item of body.querySelectorAll('[id]')) item.removeAttribute('id');
     panel.hidden = false; panel.scrollTop = 0; close.focus({preventScroll:true});
   });
-  // Supply the accessible name without a browser tooltip over the drawing.
-  for (const title of figure.querySelectorAll('svg a > title,svg path > title,svg g > title')) {
-    title.parentElement.setAttribute('aria-label',title.textContent); title.remove();
-  }
 }

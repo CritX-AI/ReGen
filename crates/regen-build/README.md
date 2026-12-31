@@ -44,6 +44,11 @@ runtime closure and uses bounded framed transport. It never searches PATH,
 installs, retries or registers a worker implicitly. Read the full
 [executable adapter guide](../../docs/agents/adapters.md) before enabling it.
 
+On `linux-x86_64` and `linux-aarch64`, `linux-process-group-trusted/1`
+supervises trusted workers as a process group. Windows uses a job object
+(`windows-job-trusted/1`) for trusted workers. On macOS, `macos-seatbelt/5`
+confines the worker to the registered resources and system dependencies.
+
 See [the offline API example](examples/offline.rs),
 [baseline declarations and recovery](../../docs/agents/operations.md),
 [integration assumptions](../../docs/agents/architecture.md) and the generated local
@@ -86,4 +91,4 @@ and reports no completion; there is no blanket cleanup or durability claim.
 The grammar and comparator cover this finite fixture only. Keep the native
 unknown, unsupported and not-run dispositions distinct. Admitting the supplied
 receipt neither repeats the experiment nor establishes independent assurance,
-Domain Acceptance or external-action authority.
+domain acceptance or external-action authority.

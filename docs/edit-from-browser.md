@@ -5,26 +5,26 @@
 
 Install both extensions, then choose how to start:
 
-- For the ReGen checkout on Linux, [launch the paired preview](#launch-the-regen-checkout-on-linux) with `./serve.sh --open`.
+- For the ReGen checkout, [launch the paired preview](#launch-the-regen-checkout) with `./serve.sh --open`.
 - For a [static site](#prepare-a-static-site) or a [live guide](#prepare-a-live-guide) that rebuilds on save, prepare the output and [attach the editor manually](#attach-and-pair).
 
 Both site and guide inspection need complete evidence and a private catalog. Ordinary `regen preview` and published pages have no editor attachment.
 
 ## Install the extensions
 
-Use the default ReGen 2.1 CLI. Use a [ReGen release](https://github.com/CritX-AI/ReGen/releases) that includes the packages below. Compare the SHA-256 of each download with its entry in that release’s `SHA256SUMS` before installing.
+Use the default ReGen 2.2 CLI. Use a [ReGen release](https://github.com/CritX-AI/ReGen/releases) that includes the packages below. Compare the SHA-256 of each download with its entry in that release’s `SHA256SUMS` before installing.
 
-1. In desktop VSCodium, run **Extensions: Install from VSIX…** and select `critx.regen-2.1.3.vsix`. **ReGen Source Navigation** (`critx.regen`) stays installed in that profile. It needs VS Code API `^1.101.0` and a trusted local workspace. Installation starts no listener.
+1. In desktop VSCodium, run **Extensions: Install from VSIX…** and select `critx.regen-2.2.0.vsix`. **ReGen Source Navigation** (`critx.regen`) stays installed in that profile. It needs VS Code API `^1.101.0` and a trusted local workspace. Installation starts no listener.
 2. Install **ReGen Dev Inspector**:
-   - **Chromium** (120 to below 160): extract `regen-dev-inspector-chromium-2.1.3.zip` to a directory you will keep. At `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Leave it there for subsequent starts.
-   - **Firefox** (128 to below 163): open `about:addons`. From the gear menu, choose **Install Add-on From File…** and select the Mozilla-signed `regen-dev-inspector-firefox-2.1.3.xpi` without extracting it. Confirm the installation. The inspector stays installed after a restart. For a temporary test of an unsigned build, use **Load Temporary Add-on** at `about:debugging#/runtime/this-firefox` instead.
+   - **Chromium** (120 to below 160): extract `regen-dev-inspector-chromium-2.2.0.zip` to a directory you will keep. At `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the directory containing `manifest.json`. Leave it there for subsequent starts.
+   - **Firefox** (128 to below 163): open `about:addons`. From the gear menu, choose **Install Add-on From File…** and select the Mozilla-signed `regen-dev-inspector-firefox-2.2.0.xpi` without extracting it. Confirm the installation. The inspector stays installed after a restart. For a temporary test of an unsigned build, use **Load Temporary Add-on** at `about:debugging#/runtime/this-firefox` instead.
 3. Allow access to `http://127.0.0.1` and pin the inspector to the browser toolbar. Its popup and extension options share the same controls.
 
-## Launch the ReGen checkout on Linux
+## Launch the ReGen checkout
 
-Open one or more project folders in a trusted desktop VSCodium workspace, or open their common parent. Include any checkout that provides shared templates through `--resource-root`. ReGen Source Navigation 2.1.3 checks each workspace folder and up to 64 immediate child directories for Linux launcher markers. It skips hidden children, symbolic links, `node_modules` and `target`. Add a deeper project directly to the workspace.
+Open one or more project folders in a trusted desktop VSCodium workspace, or open their common parent. Include any checkout that provides shared templates through `--resource-root`. ReGen Source Navigation 2.2.0 checks each workspace folder and up to 64 immediate child directories for launcher markers. It skips hidden children, symbolic links, `node_modules` and `target`. Add a deeper project directly to the workspace.
 
-Use the browser with ReGen Dev Inspector 2.1.3 as your default. If your checkout includes the launcher, run the following command from that checkout.
+Use the browser with ReGen Dev Inspector 2.2.0 as your default. If your checkout includes the launcher, run the following command from that checkout.
 
 ```sh
 ./serve.sh --open
@@ -34,7 +34,9 @@ The default preview port is 8522. Use `./serve.sh --open 8523` for a second proj
 
 Check the origins and private catalogs in the pairing dialog. **Pair Once** follows running guides for this session. Choose **Always Pair This Workspace** or **Always Pair This Folder** to remember the same set of folders across sessions. VSCodium saves the workspace choice locally and issues a single-use link for the browser.
 
-One link pairs up to 16 previews and opens the first one. Open the other preview addresses in separate tabs. If a guide starts or restarts, ReGen refreshes the attachments and opens the new preview. Existing tabs for other guides stay paired. **ReGen: Attach Running Guide** rescans immediately. **ReGen: Forget Automatic Pairing** clears the saved choice and ends the automatic session. **ReGen: Detach Preview** closes all current attachments and keeps the saved choice.
+One link pairs up to 16 previews and opens the first one. Open the other preview addresses in separate tabs. If a guide starts or restarts, ReGen refreshes the attachments and opens the new preview. Existing tabs for other guides stay paired.
+
+**ReGen: Attach Running Guide** rescans immediately. **ReGen: Forget Automatic Pairing** clears the saved choice and ends the automatic session. **ReGen: Detach Preview** closes all current attachments and keeps the saved choice.
 
 If no browser opens, check that the VSIX is enabled in the trusted workspace. The terminal’s reading address alone does not pair the inspector. Use **ReGen: Open Paired Preview** from an attached editor or **ReGen: Copy Pairing Link** for another browser.
 
@@ -50,7 +52,7 @@ Use only [trusted sources and templates](assumptions.md#ID-RG-AoU-2). Open the p
 ```sh
 regen editor-session --root . --report-root public --report regen-site.json \
   --config site.json --source components.html=components.html \
-  --source presentation.js.html=presentation.js --source reader.js=reader.js \
+  --source reader.js=reader.js \
   --json > editor-session.json
 ```
 
@@ -91,7 +93,7 @@ Open the ready line’s `url` and keep the preview frame. Never serve `guide-pre
 
 ### Compare the inspection and reading copies
 
-The inspection copy leaves code blocks and table cells intact to preserve element paths. Wide tables scroll. Use the reading copy for copy buttons and the responsive row layout.
+Both copies support line selection and copying. Select a line for **Copy line** or a continued shell command for **Copy command**. Press Escape to return to **Copy** for the whole block. On narrow screens, wide reference tables switch to labeled rows.
 
 **Animations** starts on. Change it in the guide’s **Reading options**. The setting applies to the landing page and stays with the tab across page changes and rebuilds. Reduced motion, forced colors and printing keep the presentation still. You can select the logo or title without pausing playback.
 
@@ -149,9 +151,12 @@ A live guide refreshes after a successful rebuild in the same session with uncha
 
 ## Edit the landing showcase
 
-The landing template owns its title, links and example cards. Use Alt+click or select **Open in VSCodium** after Ctrl+click to open the corresponding tag in `libraries/regen-docs/templates/landing.html`. For the generated **JSON to TOML, back to JSON, then a report** figure, Ctrl+click a box or label in the drawing, then choose **Open in VSCodium** to select `page.data.showcase` and choose a source. Alt+click selects the same expression without opening the picker. In VSCodium, click **ReGen: Trace showcase sources** above the expression or run **ReGen: Trace Showcase Sources** there. Use the drawing rather than a result button or an open panel: the reader creates or moves those controls after loading the page.
+The landing template supplies the page title, walkthrough link and example cards. Alt+click or select **Open in VSCodium** after Ctrl+click to open the corresponding tag in `libraries/regen-docs/templates/landing.html`.
 
-- To change the input or report, edit `deployment.json`, `report.html` or `summary.html`. The picker also lists the rendering policy and the input for the null refusal.
+To find the source of the deployment and guide showcase, Ctrl+click a box or label in the drawing. The reader creates or moves result buttons and panels after the page loads, so use the drawing for this step. Choose **Open in VSCodium** to select `page.data.showcase` and choose a source. Alt+click selects the same expression without opening the picker. In VSCodium, click **ReGen: Trace showcase sources** above the expression or run **ReGen: Trace Showcase Sources** there.
+
+- **Deployment requirements** opens the Sphinx-Needs directives in `regulated.rst`. **Design and readback** shows how ReGen derives the CERT checks and compares both HTML guides.
+- **Workload projections** opens the code for Kubernetes and Podman Quadlet. **Local workload**, **SQLite dump** and **Service guide** open the three local inputs.
 - To change the example’s title or stages, follow **Title and stages** to the Rust producer. For box layout, styling or interaction, choose the corresponding renderer source. These are entry points in your checkout, not a byte map from each drawn glyph. Rebuild the CLI after changing compiled code.
 - **Measured record** opens the generated model for inspection. After changing a measured input or the producer, run `regen documentation --record-showcase .` from the checkout using the matching executable. This rewrites the model and captures. Review the changes before committing. A normal preview rebuild checks the input digests and keeps the last good page until they match.
 

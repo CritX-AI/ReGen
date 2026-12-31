@@ -28,11 +28,11 @@ def output_directory(path):
 # The reconstructed export is byte-identical to the supplier export. The next step names
 # that input explicitly, so the trace command refuses a chain that does not join there.
 CHAINS = {
-    'satellite': ('From supplier export to document and model', 'satellite.reqif', 'Supplier export', [
+    'set-d': ('From supplier export to document and model', 'set-d.reqif', 'Supplier export', [
         ('Document', 'Team document', 'requirements.rst', 'measure/document'),
-        ('Reconstruct', 'Rebuilt export', 'satellite.reqif', 'production/reqif'),
-        ('Model', 'System model', 'satellite.sysml', 'measure/model')]),
-    'medical': ('From specification to model', 'software-requirements.rst', 'Specification', [
+        ('Reconstruct', 'Rebuilt export', 'set-d.reqif', 'production/reqif'),
+        ('Model', 'System model', 'set-d.sysml', 'measure/model')]),
+    'set-c': ('From specification to model', 'software-requirements.rst', 'Specification', [
         ('Export', 'Exchange file', 'delivery.reqif', 'measure/export'),
         ('Model', 'System model', 'acquisition-gate.sysml', 'measure/model')]),
     'csv': ('From CSV to JSON Lines and back', 'test-records.csv', 'CSV table', [
@@ -75,10 +75,13 @@ def documents(directory, binary, scratch, *, replay=False):
         raise ValueError('the guide requires the complete element trace')
     artifacts, relations, views = [], [], []
 
-    def artifact(key, label, path, role, media='text/plain', data=None):
+    def artifact(key, label, path, role, media='text/plain', data=None, *, kind=None):
         data = (directory / path).read_bytes() if data is None else data
         binding = dict(bytes=len(data), sha256=sha256(data).hexdigest())
-        artifacts.append(dict(id=key, label=label, href=path, role=role, media_type=media, **binding))
+        item = dict(id=key, label=label, href=path, role=role, media_type=media, **binding)
+        if kind:
+            item['kind'] = kind
+        artifacts.append(item)
         return binding['sha256']
 
     trace['title'] = title
@@ -86,12 +89,13 @@ def documents(directory, binary, scratch, *, replay=False):
     for layer, name, caption, role in matching_rows(trace['layers'], names, [label, *(s[1] for s in steps)],
             ['input', *('reconstruction' if s[0] == 'Reconstruct' else 'output' for s in steps)]):
         layer['label'] = caption
-        identity = artifact(layer['id'], caption, name, role, 'text/plain' if requirements else layer['artifact']['media_type'])
+        identity = artifact(layer['id'], caption, name, role, 'text/plain' if requirements else layer['artifact']['media_type'],
+                            kind='requirements' if requirements else None)
         if identity != layer['artifact']['sha256']:
             raise ValueError(f'{name}: trace names different bytes')
     if requirements:
         for key, caption, path in [('config', 'Configuration', 'ubproject.toml'), ('mapping', 'Mapping', 'mapping.json'), ('loss', 'Loss selection', 'loss.json')]:
-            artifact(key, caption, path, 'configuration')
+            artifact(key, caption, path, 'configuration', kind='data')
     for i, (step, (verb, caption, name, measured)) in enumerate(matching_rows(trace['steps'], steps)):
         step['label'] = verb
         path = measured + '/regen-metrics.json'

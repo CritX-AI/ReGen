@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The assembly's primary page is another native site product over the same computed case.
 use super::*;
-use regen_render::diagram;
 
 pub(super) struct Landing {
     pub products: Vec<site::Product>,
@@ -46,6 +45,7 @@ pub(super) const ASSEMBLY_LINKS: [(&str, &str); 5] = [
 ];
 /// Where the landing's own inputs are retained in the stage, one file each.
 pub(super) const INPUT_PREFIX: &str = "native-inputs/landing/";
+pub(super) const ASSETS: &str = "guide/assets/showcase/deployment-review";
 
 /// The assembly products already present in the stage, which the landing links.
 /// These are explicitly supplied assembly-stage paths, not source discovery.
@@ -62,13 +62,12 @@ pub(super) fn assembly_links(stage: &Path) -> Result<Vec<(&'static str, &'static
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "the independent inputs of the landing page"
+    reason = "J-INTERFACE: the independent inputs of the landing page"
 )]
 pub(super) fn render(
     template: &[u8],
     case: &documentation_showcase::Case,
     format_matrix: &str,
-    palette: &diagram::palette::Palette,
     pages: &[Page],
     guide: &[site::Product],
     evidence: Records,
@@ -79,15 +78,36 @@ pub(super) fn render(
     cancellation: &dyn Cancellation,
 ) -> Result<Landing> {
     let limits = &selection.limits;
-    let model = case.presentation("index.html", "guide/assets/showcase/document-engine")?;
-    let fragment = regen_render::showcase::render_fragment(
-        &encode(&model)?,
-        "landing-showcase",
-        limits,
-        cancellation,
-    )?;
+    let model = case.presentation("index.html", ASSETS)?;
+    let encoded_model = encode(&model)?;
+    let fragment = if let Some(id) = case.model.pointer("/explore/trace").and_then(Value::as_str) {
+        let target = format!("assets/showcase/deployment-review/{id}.txt");
+        let trace = case
+            .capture_bytes(id)
+            .or_else(|| {
+                guide
+                    .iter()
+                    .find(|product| product.destination == target)
+                    .map(|product| product.bytes.as_slice())
+            })
+            .ok_or_else(|| Error::missing("landing showcase element trace"))?;
+        regen_render::showcase::render_fragment_with_trace(
+            &encoded_model,
+            "landing-showcase",
+            trace,
+            limits,
+            cancellation,
+        )?
+    } else {
+        regen_render::showcase::render_fragment(
+            &encoded_model,
+            "landing-showcase",
+            limits,
+            cancellation,
+        )?
+    };
     let fragment = String::from_utf8(fragment)
-        .map_err(|_| Error::invalid("docs_landing", "non-UTF-8 fragment"))?;
+        .map_err(|error| Error::invalid("docs_landing", format!("non-UTF-8 fragment: {error}")))?;
     let mut links = Vec::new();
     let mut external = [
         "adapter.json",
@@ -107,11 +127,15 @@ pub(super) fn render(
         .filter(|page| {
             [
                 "home",
-                "map",
+                "start",
+                "deployment",
+                "deployment-audit",
+                "orchestration",
                 "diagrams",
                 "architecture",
                 "documentation",
                 "format-profiles",
+                "integration",
                 "license",
             ]
             .contains(&page.id.as_str())
@@ -120,29 +144,17 @@ pub(super) fn render(
         .collect::<Vec<_>>();
     let mut entries = Vec::with_capacity(guide.len());
     let mut mounts = Vec::with_capacity(guide.len());
-    let mut exchange = BTreeMap::new();
     for product in guide {
-        // Show the exact source available for download, never a second transcription.
-        if let Some(name) = product
-            .destination
-            .strip_prefix("assets/source/examples/documentation/exchange/")
-        {
-            let key = match name {
-                "review.mmd.txt" => Some("mermaid"),
-                "review.puml.txt" => Some("plantuml"),
-                "review.json" => Some("regen"),
-                _ => None,
-            };
-            if let Some(key) = key {
-                let text = std::str::from_utf8(&product.bytes)
-                    .map_err(|error| Error::invalid("docs_landing", format!("{name}: {error}")))?;
-                exchange.insert(key, text);
-            }
-        }
         let (destination, artifact) = mount_guide_product(product)?;
         let fragments = if matches!(
             product.destination.as_str(),
-            "map/index.html" | "verify/index.html" | "convert/index.html" | "diagrams/index.html"
+            "start/index.html"
+                | "verify/index.html"
+                | "convert/index.html"
+                | "diagrams/index.html"
+                | "deployment/index.html"
+                | "deployment-audit/index.html"
+                | "qualification/index.html"
         ) {
             regen_render::html::fragment_identifiers(
                 &product.bytes,
@@ -160,18 +172,6 @@ pub(super) fn render(
             "mounted":{"destination":destination,"artifact":artifact}}));
         entries.push(json!({"destination":destination,"artifact":artifact,"fragments":fragments}));
     }
-    // Partial guides omit the exchange panel along with the format matrix.
-    let preview;
-    if !format_matrix.is_empty() {
-        let source = exchange
-            .get("regen")
-            .ok_or_else(|| Error::missing("review.json"))?;
-        let book = diagram::decode(source.as_bytes(), limits, cancellation)?;
-        preview = diagram::render_inline_preview(&book, palette, limits, cancellation)?;
-        let preview = std::str::from_utf8(&preview)
-            .map_err(|error| Error::invalid("docs_landing", error.to_string()))?;
-        exchange.insert("preview", preview);
-    }
     // The mount bindings are kept with the landing's inputs, beside the
     // guide's records; the page itself links content only.
     external.push("native-inputs/landing/guide-mounts.json".to_owned());
@@ -187,7 +187,7 @@ pub(super) fn render(
         limits,
     )?;
     closure.add("landing.json", ResourceKind::Data, "application/json", encode(&json!({"title":"ReGen: document transformation engine",
-        "description":"Reproducible transformations between supported formats, with baked-in traceability, coverage, and reversibility assessment.","data":{"showcase":fragment,"format_matrix":format_matrix,"exchange":exchange,"guides":guides,"assembly_links":links,"records":evidence == Records::Complete && !live}}))?, limits)?;
+        "description":"Reproducible transformations between supported formats, with baked-in traceability, coverage, and reversibility assessment.","data":{"showcase":fragment,"showcase_assets":ASSETS,"format_matrix":format_matrix,"guides":guides,"assembly_links":links,"records":evidence == Records::Complete && !live}}))?, limits)?;
     closure.add(
         "language.json",
         ResourceKind::Data,

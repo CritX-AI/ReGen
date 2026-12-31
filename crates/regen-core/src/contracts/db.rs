@@ -11,7 +11,37 @@ use super::{
 /// independently of mutable invocation limits.
 pub const DB_JSONB_DEPTH_LIMIT: usize = 64;
 
-#[derive(serde::Serialize)]
+// Keep cell contents out of logs. In particular, Debug must not recursively
+// traverse an unvalidated JSONB tree before the serializer checks its depth.
+macro_rules! redacted_cell {
+    ($($name:ident),+ $(,)?) => {$(
+        impl std::fmt::Debug for $name<'_> {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.debug_struct(stringify!($name)).finish_non_exhaustive()
+            }
+        }
+    )+};
+}
+redacted_cell!(
+    DecimalInteger,
+    DbBool,
+    DbInt,
+    DbFloat32,
+    DbFloat64,
+    DbText,
+    DbBytes,
+    DbUuid,
+    DbDate,
+    DbTimestamp,
+    DbInstant,
+    DbJson,
+    JsonbBool,
+    JsonbString,
+    JsonbEntry,
+    JsonbNode,
+);
+
+#[derive(Debug, serde::Serialize)]
 pub struct Timestamp<'a>(pub &'a str);
 
 #[derive(serde::Serialize)]
@@ -30,14 +60,14 @@ pub enum DbProfile {
     RegenDbCommonRelational1,
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbName<'a>(pub &'a str);
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct TableId<'a>(pub &'a str);
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbNull {
     pub r#t: DbNullT,
 }
@@ -72,7 +102,7 @@ pub struct DbIntT;
 constant_wire_string!(DbIntT, "int");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbDecimal<'a> {
     pub r#t: DbDecimalT,
     pub r#c: &'a DecimalInteger<'a>,
@@ -213,7 +243,7 @@ pub struct DbJsonT;
 constant_wire_string!(DbJsonT, "json");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct JsonbNull {
     pub r#kind: JsonbNullKind,
 }
@@ -248,14 +278,14 @@ pub struct JsonbStringKind;
 constant_wire_string!(JsonbStringKind, "string");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct JsonbDecimalValue<'a> {
     pub r#c: &'a DecimalInteger<'a>,
     pub r#e: i64,
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct JsonbDecimal<'a> {
     pub r#kind: JsonbDecimalKind,
     pub r#value: &'a JsonbDecimalValue<'a>,
@@ -267,7 +297,7 @@ pub struct JsonbDecimalKind;
 constant_wire_string!(JsonbDecimalKind, "decimal");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct JsonbArray<'a> {
     pub r#kind: JsonbArrayKind,
     pub r#value: &'a [&'a JsonbNode<'a>],
@@ -286,7 +316,7 @@ pub struct JsonbEntry<'a> {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct JsonbObject<'a> {
     pub r#kind: JsonbObjectKind,
     pub r#value: &'a [&'a JsonbEntry<'a>],
@@ -493,7 +523,7 @@ mod jsonb_tests {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbJsonb<'a> {
     pub r#t: DbJsonbT,
     pub r#v: &'a JsonbNode<'a>,
@@ -504,7 +534,7 @@ pub struct DbJsonb<'a> {
 pub struct DbJsonbT;
 constant_wire_string!(DbJsonbT, "jsonb");
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(untagged)]
 pub enum DbCell<'a> {
     V0(&'a DbNull),
@@ -525,9 +555,16 @@ pub enum DbCell<'a> {
 
 #[derive(serde::Serialize)]
 pub struct DbRow<'a>(pub &'a [&'a DbCell<'a>]);
+impl std::fmt::Debug for DbRow<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DbRow")
+            .field("cells", &self.0.len())
+            .finish_non_exhaustive()
+    }
+}
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeBool {
     pub r#engine: PgTypeBoolEngine,
     pub r#namespace: PgTypeBoolNamespace,
@@ -550,7 +587,7 @@ pub struct PgTypeBoolName;
 constant_wire_string!(PgTypeBoolName, "bool");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeInt2 {
     pub r#engine: PgTypeInt2Engine,
     pub r#namespace: PgTypeInt2Namespace,
@@ -573,7 +610,7 @@ pub struct PgTypeInt2Name;
 constant_wire_string!(PgTypeInt2Name, "int2");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeInt4 {
     pub r#engine: PgTypeInt4Engine,
     pub r#namespace: PgTypeInt4Namespace,
@@ -596,7 +633,7 @@ pub struct PgTypeInt4Name;
 constant_wire_string!(PgTypeInt4Name, "int4");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeInt8 {
     pub r#engine: PgTypeInt8Engine,
     pub r#namespace: PgTypeInt8Namespace,
@@ -619,7 +656,7 @@ pub struct PgTypeInt8Name;
 constant_wire_string!(PgTypeInt8Name, "int8");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeFloat4 {
     pub r#engine: PgTypeFloat4Engine,
     pub r#namespace: PgTypeFloat4Namespace,
@@ -642,7 +679,7 @@ pub struct PgTypeFloat4Name;
 constant_wire_string!(PgTypeFloat4Name, "float4");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeFloat8 {
     pub r#engine: PgTypeFloat8Engine,
     pub r#namespace: PgTypeFloat8Namespace,
@@ -665,7 +702,7 @@ pub struct PgTypeFloat8Name;
 constant_wire_string!(PgTypeFloat8Name, "float8");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeText {
     pub r#engine: PgTypeTextEngine,
     pub r#namespace: PgTypeTextNamespace,
@@ -688,7 +725,7 @@ pub struct PgTypeTextName;
 constant_wire_string!(PgTypeTextName, "text");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeBytea {
     pub r#engine: PgTypeByteaEngine,
     pub r#namespace: PgTypeByteaNamespace,
@@ -711,7 +748,7 @@ pub struct PgTypeByteaName;
 constant_wire_string!(PgTypeByteaName, "bytea");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeUuid {
     pub r#engine: PgTypeUuidEngine,
     pub r#namespace: PgTypeUuidNamespace,
@@ -734,7 +771,7 @@ pub struct PgTypeUuidName;
 constant_wire_string!(PgTypeUuidName, "uuid");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeDate {
     pub r#engine: PgTypeDateEngine,
     pub r#namespace: PgTypeDateNamespace,
@@ -757,7 +794,7 @@ pub struct PgTypeDateName;
 constant_wire_string!(PgTypeDateName, "date");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeJson {
     pub r#engine: PgTypeJsonEngine,
     pub r#namespace: PgTypeJsonNamespace,
@@ -780,7 +817,7 @@ pub struct PgTypeJsonName;
 constant_wire_string!(PgTypeJsonName, "json");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeJsonb {
     pub r#engine: PgTypeJsonbEngine,
     pub r#namespace: PgTypeJsonbNamespace,
@@ -803,7 +840,7 @@ pub struct PgTypeJsonbName;
 constant_wire_string!(PgTypeJsonbName, "jsonb");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeNumeric {
     pub r#engine: PgTypeNumericEngine,
     pub r#namespace: PgTypeNumericNamespace,
@@ -828,7 +865,7 @@ pub struct PgTypeNumericName;
 constant_wire_string!(PgTypeNumericName, "numeric");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeVarchar {
     pub r#engine: PgTypeVarcharEngine,
     pub r#namespace: PgTypeVarcharNamespace,
@@ -852,7 +889,7 @@ pub struct PgTypeVarcharName;
 constant_wire_string!(PgTypeVarcharName, "varchar");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeTimestamp {
     pub r#engine: PgTypeTimestampEngine,
     pub r#namespace: PgTypeTimestampNamespace,
@@ -876,7 +913,7 @@ pub struct PgTypeTimestampName;
 constant_wire_string!(PgTypeTimestampName, "timestamp");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgTypeTimestamptz {
     pub r#engine: PgTypeTimestamptzEngine,
     pub r#namespace: PgTypeTimestamptzNamespace,
@@ -900,7 +937,7 @@ pub struct PgTypeTimestamptzName;
 constant_wire_string!(PgTypeTimestamptzName, "timestamptz");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct SqliteType<'a> {
     pub r#engine: SqliteTypeEngine,
     pub r#declared_type: &'a str,
@@ -955,7 +992,7 @@ pub enum SqliteTypeStrictType {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct CommonType {
     pub r#engine: CommonTypeEngine,
     pub r#name: CommonTypeName,
@@ -979,7 +1016,7 @@ pub enum CommonTypeName {
     Binary,
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(untagged)]
 pub enum DbType<'a> {
     V0(&'a PgTypeBool),
@@ -1003,7 +1040,7 @@ pub enum DbType<'a> {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbColumn<'a> {
     pub r#name: &'a DbName<'a>,
     pub r#ordinal: u64,
@@ -1012,7 +1049,7 @@ pub struct DbColumn<'a> {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbPrimaryKey<'a> {
     pub r#kind: DbPrimaryKeyKind,
     pub r#name: &'a DbName<'a>,
@@ -1025,7 +1062,7 @@ pub struct DbPrimaryKeyKind;
 constant_wire_string!(DbPrimaryKeyKind, "primary_key");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbUniqueKey<'a> {
     pub r#kind: DbUniqueKeyKind,
     pub r#name: &'a DbName<'a>,
@@ -1039,7 +1076,7 @@ pub struct DbUniqueKeyKind;
 constant_wire_string!(DbUniqueKeyKind, "unique");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbForeignKey<'a> {
     pub r#kind: DbForeignKeyKind,
     pub r#name: &'a DbName<'a>,
@@ -1107,7 +1144,7 @@ pub enum DbForeignKeyMatch {
     Full,
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(untagged)]
 pub enum DbConstraint<'a> {
     V0(&'a DbPrimaryKey<'a>),
@@ -1116,7 +1153,7 @@ pub enum DbConstraint<'a> {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PgFlags {
     pub r#engine: PgFlagsEngine,
     pub r#relation_kind: PgFlagsRelationKind,
@@ -1144,7 +1181,7 @@ pub enum PgFlagsPersistence {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct SqliteFlags<'a> {
     pub r#engine: SqliteFlagsEngine,
     pub r#strict: &'a Bool,
@@ -1163,7 +1200,7 @@ pub struct SqliteFlagsRowidBehavior;
 constant_wire_string!(SqliteFlagsRowidBehavior, "outside_reconstruction_scope");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct CommonFlags {
     pub r#engine: CommonFlagsEngine,
     pub r#ordinary_table: CommonFlagsOrdinaryTable,
@@ -1183,7 +1220,7 @@ impl serde::Serialize for CommonFlagsOrdinaryTable {
     }
 }
 
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(untagged)]
 pub enum DbFlags<'a> {
     V0(&'a PgFlags),
@@ -1192,7 +1229,7 @@ pub enum DbFlags<'a> {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbTableSchema<'a> {
     pub r#id: &'a TableId<'a>,
     pub r#schema_name: &'a DbName<'a>,
@@ -1203,7 +1240,7 @@ pub struct DbTableSchema<'a> {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbSchema<'a> {
     pub r#format: DbSchemaFormat,
     pub r#profile: &'a DbProfile,
@@ -1216,7 +1253,7 @@ pub struct DbSchemaFormat;
 constant_wire_string!(DbSchemaFormat, "regen.db.schema/1");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbLogicalTable<'a> {
     pub r#id: &'a TableId<'a>,
     pub r#rows: u64,
@@ -1225,7 +1262,7 @@ pub struct DbLogicalTable<'a> {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbLogicalInventory<'a> {
     pub r#format: DbLogicalInventoryFormat,
     pub r#profile: &'a DbProfile,
@@ -1239,7 +1276,7 @@ pub struct DbLogicalInventoryFormat;
 constant_wire_string!(DbLogicalInventoryFormat, "regen.db.logical-inventory/1");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbOmission<'a> {
     pub r#object: &'a str,
     pub r#kind: DbOmissionKind,
@@ -1266,7 +1303,7 @@ pub enum DbOmissionKind {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbTableArtifact<'a> {
     pub r#id: &'a TableId<'a>,
     pub r#schema_name: &'a DbName<'a>,
@@ -1276,7 +1313,7 @@ pub struct DbTableArtifact<'a> {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbSnapshot<'a> {
     pub r#format: DbSnapshotFormat,
     pub r#profile: &'a DbProfile,
@@ -1300,7 +1337,7 @@ pub struct DbSnapshotLayout;
 constant_wire_string!(DbSnapshotLayout, "regen.db.typed-text/1");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbLimits {
     pub r#control_bytes: u64,
     pub r#schema_bytes: u64,
@@ -1331,7 +1368,7 @@ pub struct DbLimits {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbCodecPolicy<'a> {
     pub r#format: DbCodecPolicyFormat,
     pub r#canonicalization: DbCodecPolicyCanonicalization,
@@ -1394,7 +1431,7 @@ pub enum DbCodecPolicyPermittedLossesItem {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbCaptureRequest<'a> {
     pub r#format: DbCaptureRequestFormat,
     pub r#request_id: &'a Id<'a>,
@@ -1424,7 +1461,7 @@ pub enum DbCaptureRequestConsistency {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbNativeIdentity<'a> {
     pub r#engine: DbNativeIdentityEngine,
     pub r#version: &'a Version<'a>,
@@ -1444,14 +1481,14 @@ pub enum DbNativeIdentityEngine {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbCapturedInventory<'a> {
     pub r#schema: &'a ArtifactRef<'a>,
     pub r#tables: &'a [&'a DbTableArtifact<'a>],
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbCaptureReceipt<'a> {
     pub r#format: DbCaptureReceiptFormat,
     pub r#request_id: &'a Id<'a>,
@@ -1492,7 +1529,7 @@ pub enum DbCaptureReceiptConsistencyMethod {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbImportOperation<'a> {
     pub r#kind: DbImportOperationKind,
     pub r#table_id: &'a TableId<'a>,
@@ -1524,7 +1561,7 @@ pub enum DbImportOperationKind {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbTarget<'a> {
     pub r#binding_id: &'a Id<'a>,
     pub r#target_class: DbTargetTargetClass,
@@ -1547,7 +1584,7 @@ pub enum DbTargetTargetClass {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbImportPlan<'a> {
     pub r#format: DbImportPlanFormat,
     pub r#request_id: &'a Id<'a>,
@@ -1569,7 +1606,7 @@ pub struct DbImportPlanFormat;
 constant_wire_string!(DbImportPlanFormat, "regen.db.import-plan/1");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbImportReceipt<'a> {
     pub r#format: DbImportReceiptFormat,
     pub r#plan: &'a ArtifactRef<'a>,
@@ -1606,7 +1643,7 @@ pub enum DbImportReceiptDisposition {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbVerification<'a> {
     pub r#format: DbVerificationFormat,
     pub r#profile: &'a DbProfile,
@@ -1622,7 +1659,7 @@ pub struct DbVerificationFormat;
 constant_wire_string!(DbVerificationFormat, "regen.db.verification/1");
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbGitBlob<'a> {
     pub r#path: &'a Path<'a>,
     pub r#git_oid: &'a str,
@@ -1645,14 +1682,14 @@ pub enum DbGitBlobChange {
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbGitExclusion<'a> {
     pub r#path: &'a Path<'a>,
     pub r#reason: &'a Text<'a>,
 }
 
 /// Closed object; schema and relational admission are mandatory.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DbGitCheck<'a> {
     pub r#format: DbGitCheckFormat,
     pub r#staged_blobs: &'a [&'a DbGitBlob<'a>],

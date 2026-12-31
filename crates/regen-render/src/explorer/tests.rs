@@ -554,6 +554,45 @@ fn metrics_alone_give_plain_layers_and_one_ribbon_per_fired_rule() {
 }
 
 #[test]
+fn terminal_unit_counts_must_fit_the_closed_row() -> Result<()> {
+    let with_count = |count: u64| {
+        let mut record = trace();
+        *record
+            .pointer_mut("/steps/0/ends/1/count")
+            .ok_or_else(|| refuse("missing unit count"))? = json!(count);
+        from_records(Some(&bytes(&record)), None, &[])?.ok_or_else(|| refuse("missing trace scene"))
+    };
+    let scene = with_count(u64::MAX - 5)?;
+    assert_eq!(cell(layer(&scene, "in"), "in/ends-render").count, u64::MAX);
+    assert_eq!(
+        with_count(u64::MAX).err().map(|e| e.message).as_deref(),
+        Some("terminal unit counts exceed u64")
+    );
+    Ok(())
+}
+
+#[test]
+fn trace_and_metrics_are_bounded_before_deserializing_their_fields() {
+    // Neither record type admits an array. A typed read first would report a schema error.
+    let check = |input: &[u8], budget| {
+        for (trace, metrics) in [(Some(input), None), (None, Some(input))] {
+            let refusal = from_records(trace, metrics, &[])
+                .err()
+                .and_then(|e| e.refusal);
+            assert_eq!(refusal.map(|r| r.budget), Some(budget));
+        }
+    };
+    let mut oversized = b"[]".to_vec();
+    oversized.resize((4 << 20) + 1, b' ');
+    check(&oversized, "input_resource_bytes");
+    check(
+        format!("{}0{}", "[".repeat(65), "]".repeat(65)).as_bytes(),
+        "depth",
+    );
+    check(format!("[{}0]", "0,".repeat(999_999)).as_bytes(), "units");
+}
+
+#[test]
 fn records_that_break_their_references_are_refused() {
     let attempt = |change: &dyn Fn(&mut Value)| {
         let mut bad = trace();
@@ -593,6 +632,11 @@ fn records_that_break_their_references_are_refused() {
         &|bad| bad["layers"][2]["groups"][1]["elements"] = json!(0)
     ));
     assert!(attempt(&|bad| bad["layers"][1]["id"] = json!("in")));
+    assert!(attempt(&|bad| {
+        if let Some(lane) = bad.pointer_mut("/layers/0/lane") {
+            *lane = json!(i32::MIN);
+        }
+    }));
     assert!(from_records(Some(b"{"), None, &[]).is_err());
     assert!(
         from_records(
@@ -897,7 +941,7 @@ fn native_validation_holds_what_the_schema_cannot_state() {
 #[test]
 fn a_showcase_that_names_its_records_offers_the_explorer_and_one_that_does_not_is_unchanged() {
     use crate::showcase::render_fragment;
-    use regen_core::{contracts::Limits, sha256};
+    use regen_core::sha256;
     let artifact = |id: &str, label: &str, role: &str, content: &str| json!({"id":id,"label":label,"role":role,"media_type":"application/json","content":content,"sha256":sha256(content.as_bytes())});
     let (trace, metrics) = (trace().to_string(), metrics().to_string());
     let plain = json!({"format":"regen.static-showcase/1","title":"Chain","summary":"A render and a refusal",
@@ -910,7 +954,7 @@ fn a_showcase_that_names_its_records_offers_the_explorer_and_one_that_does_not_i
             &serde_json::to_vec(case).unwrap(),
             "case-1",
             &Limits::bounded(),
-            &regen_core::NeverCancel,
+            &NeverCancel,
         )
         .map(|bytes| String::from_utf8(bytes).unwrap())
     };

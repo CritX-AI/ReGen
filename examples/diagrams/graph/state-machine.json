@@ -1,5 +1,6 @@
 {
   "format": "regen.diagram/1",
+  "interactive": true,
   "id": "heartbeat",
   "title": "Heartbeat timeout",
   "description": "When a component stops answering, count scheduler calls rather than seconds to find the warning and fatal thresholds.",

@@ -1,19 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Implemented closure of regen.contract-signatures/1. Field shapes and wire semantics
 //! are the frozen shared declarations; owning implementation storage is separate.
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Id<'a>(pub &'a str);
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Digest<'a>(pub &'a str);
 #[derive(serde::Serialize)]
 pub struct Text<'a>(pub &'a str);
-#[derive(serde::Serialize)]
+impl std::fmt::Debug for Text<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Text")
+            .field("bytes", &self.0.len())
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug, serde::Serialize)]
 pub struct Version<'a>(pub &'a str);
 #[derive(serde::Serialize)]
 pub struct Path<'a>(pub &'a str);
-#[derive(serde::Serialize)]
+impl std::fmt::Debug for Path<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Path")
+            .field("bytes", &self.0.len())
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug, serde::Serialize)]
 pub struct Count(pub u64);
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Bool(pub bool);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -38,18 +52,18 @@ pub enum Disposition {
     ProtocolError,
     ProviderError,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Binding<'a> {
     pub id: &'a Id<'a>,
     pub version: &'a Version<'a>,
     pub sha256: &'a Digest<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ByteBinding<'a> {
     pub sha256: &'a Digest<'a>,
     pub bytes: u64,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Span<'a> {
     pub artifact_id: &'a Id<'a>,
     pub sha256: &'a Digest<'a>,
@@ -60,6 +74,13 @@ pub struct Span<'a> {
 pub struct Selector<'a> {
     pub span: &'a Span<'a>,
     pub json_pointer: Option<&'a str>,
+}
+impl std::fmt::Debug for Selector<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Selector")
+            .field("span", &self.span)
+            .finish_non_exhaustive()
+    }
 }
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -73,7 +94,7 @@ pub enum Universe {
     DomainObligations,
     ProgramBranches,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct UnitRef<'a> {
     pub id: &'a Id<'a>,
     pub universe: &'a Universe,
@@ -92,7 +113,17 @@ pub struct ArtifactRef<'a> {
     pub sha256: &'a Digest<'a>,
     pub display_name: Option<&'a str>,
 }
-#[derive(serde::Serialize)]
+impl std::fmt::Debug for ArtifactRef<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ArtifactRef")
+            .field("id", &self.id)
+            .field("role", &self.role)
+            .field("bytes", &self.bytes)
+            .field("sha256", &self.sha256)
+            .finish_non_exhaustive()
+    }
+}
+#[derive(Debug, serde::Serialize)]
 pub struct BoundDocument<'a> {
     pub artifact: &'a ArtifactRef<'a>,
     pub schema: &'a Binding<'a>,
@@ -130,7 +161,7 @@ pub struct Limits {
     pub expansion_nodes: u64,
     pub alias_depth: u64,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Implementation<'a> {
     pub adapter_id: &'a Id<'a>,
     pub version: &'a Version<'a>,
@@ -138,19 +169,19 @@ pub struct Implementation<'a> {
     pub descriptor_sha256: &'a Digest<'a>,
     pub runtime_closure: &'a ByteBinding<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct OperationBinding<'a> {
     pub implementation: &'a Implementation<'a>,
     pub operation: &'a Operation,
     pub profile: &'a Binding<'a>,
     pub config: &'a BoundDocument<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct MediaProfile<'a> {
     pub media_type: &'a str,
     pub profile: &'a Binding<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Resource<'a> {
     pub logical_id: &'a Path<'a>,
     pub artifact: &'a ArtifactRef<'a>,
@@ -171,7 +202,7 @@ pub enum ResourceKind {
     Seed,
     Time,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ResourceSet<'a> {
     pub format: ResourceSetFormat,
     pub resolution: ResourceSetResolution,
@@ -182,7 +213,7 @@ pub struct ResourceSet<'a> {
 pub struct ResourceSetFormat;
 #[derive(Clone, Copy, Debug)]
 pub struct ResourceSetResolution;
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ExpectedOutput<'a> {
     pub role: &'a Id<'a>,
     pub kind: ExpectedOutputKind,
@@ -198,7 +229,7 @@ pub enum ExpectedOutputKind {
     InverseSupport,
     Report,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Diagnostic<'a> {
     pub code: &'a Id<'a>,
     pub severity: DiagnosticSeverity,
@@ -227,7 +258,7 @@ pub enum DiagnosticPhase {
     Installation,
     Recovery,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct OutputDeclaration<'a> {
     pub id: &'a Id<'a>,
     pub role: &'a Id<'a>,
@@ -244,12 +275,12 @@ pub enum OutputDeclarationKind {
     InverseSupport,
     Report,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ArtifactPort<'a> {
     pub artifact_id: &'a Id<'a>,
     pub role: &'a Id<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct BuildNode<'a> {
     pub id: &'a Id<'a>,
     pub kind: BuildNodeKind,
@@ -271,12 +302,12 @@ pub enum BuildNodeKind {
     Resolve,
     Adapter,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct InstallDestination<'a> {
     pub artifact_id: &'a Id<'a>,
     pub relative_path: &'a Path<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct BuildPlan<'a> {
     pub format: BuildPlanFormat,
     pub inputs: &'a [&'a ArtifactRef<'a>],
@@ -305,19 +336,30 @@ pub struct KeySegment<'a> {
     pub kind: KeySegmentKind,
     pub key: &'a str,
 }
+impl std::fmt::Debug for KeySegment<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KeySegment")
+            .field("kind", &self.kind)
+            .finish_non_exhaustive()
+    }
+}
 #[derive(Clone, Copy, Debug)]
 pub struct KeySegmentKind;
+#[derive(Debug)]
 pub struct IndexSegment {
     pub kind: IndexSegmentKind,
     pub index: u64,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct IndexSegmentKind;
+#[derive(Debug)]
 pub enum ValuePathSegment<'a> {
     V0(&'a KeySegment<'a>),
     V1(&'a IndexSegment),
 }
+#[derive(Debug)]
 pub struct ValuePath<'a>(pub &'a [&'a ValuePathSegment<'a>]);
+#[derive(Debug)]
 pub struct SelectConfig<'a> {
     pub format: SelectConfigFormat,
     pub paths: &'a [&'a ValuePath<'a>],
@@ -335,11 +377,19 @@ pub struct ProjectionField<'a> {
     pub source: &'a ValuePath<'a>,
     pub missing: ProjectionFieldMissing,
 }
+impl std::fmt::Debug for ProjectionField<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProjectionField")
+            .field("missing", &self.missing)
+            .finish_non_exhaustive()
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProjectionFieldMissing {
     Reject,
     OmitWithDisposition,
 }
+#[derive(Debug)]
 pub struct ProjectConfig<'a> {
     pub format: ProjectConfigFormat,
     pub fields: &'a [&'a ProjectionField<'a>],
@@ -353,6 +403,12 @@ pub struct RenameField<'a> {
     pub source: &'a str,
     pub destination: &'a str,
 }
+impl std::fmt::Debug for RenameField<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RenameField").finish_non_exhaustive()
+    }
+}
+#[derive(Debug)]
 pub struct RenameConfig<'a> {
     pub format: RenameConfigFormat,
     pub at: &'a ValuePath<'a>,
@@ -363,6 +419,7 @@ pub struct RenameConfig<'a> {
 pub struct RenameConfigFormat;
 #[derive(Clone, Copy, Debug)]
 pub struct RenameConfigCollision;
+#[derive(Debug)]
 pub struct CollectConfig<'a> {
     pub format: CollectConfigFormat,
     pub input_roles: &'a [&'a Id<'a>],
@@ -381,6 +438,7 @@ pub enum CollectConfigFlatten {
 }
 #[derive(Clone, Copy, Debug)]
 pub struct CollectConfigMissing;
+#[derive(Debug)]
 pub struct SortKey<'a> {
     pub path: &'a ValuePath<'a>,
     pub direction: SortKeyDirection,
@@ -404,6 +462,7 @@ pub enum SortKeyNulls {
     First,
     Last,
 }
+#[derive(Debug)]
 pub struct OrderConfig<'a> {
     pub format: OrderConfigFormat,
     pub keys: &'a [&'a SortKey<'a>],
@@ -413,6 +472,7 @@ pub struct OrderConfig<'a> {
 pub struct OrderConfigFormat;
 #[derive(Clone, Copy, Debug)]
 pub struct OrderConfigStable;
+#[derive(Debug)]
 pub struct IndexConfig<'a> {
     pub format: IndexConfigFormat,
     pub key: &'a ValuePath<'a>,
@@ -428,11 +488,13 @@ pub enum IndexConfigDuplicate {
 }
 #[derive(Clone, Copy, Debug)]
 pub struct IndexConfigMissing;
+#[derive(Debug)]
 pub struct ReferenceTarget<'a> {
     pub reference_id: &'a Id<'a>,
     pub artifact_id: &'a Id<'a>,
     pub path: &'a ValuePath<'a>,
 }
+#[derive(Debug)]
 pub struct ResolveConfig<'a> {
     pub format: ResolveConfigFormat,
     pub references: &'a [&'a ReferenceTarget<'a>],
@@ -452,7 +514,7 @@ pub enum InverseMode {
     PrimaryOutputOnly,
     PrimaryPlusDeclaredInverseSupport,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Disclosure<'a> {
     pub kind: DisclosureKind,
     pub source: &'a Span<'a>,
@@ -476,7 +538,7 @@ pub enum DisclosureExtent {
     Partial,
     Unknown,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct OutputEntry<'a> {
     pub artifact: &'a ArtifactRef<'a>,
     pub kind: OutputEntryKind,
@@ -489,7 +551,7 @@ pub enum OutputEntryKind {
     InverseSupport,
     Report,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct OutputInventory<'a> {
     pub format: OutputInventoryFormat,
     pub request_id: &'a Id<'a>,
@@ -510,7 +572,7 @@ pub enum OutputInventoryDisclosureState {
 }
 
 // Compiled operation facade declaration closure (regen.contract-signatures/1).
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct InverseRelation<'a> {
     pub forward: &'a Operation,
     pub inverse_adapter: &'a Binding<'a>,
@@ -518,7 +580,7 @@ pub struct InverseRelation<'a> {
     pub mode: &'a InverseMode,
     pub required_support_roles: &'a [&'a Id<'a>],
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct OperationDescriptor<'a> {
     pub operation: &'a Operation,
     pub inputs: &'a [&'a MediaProfile<'a>],
@@ -538,7 +600,7 @@ pub enum OperationDescriptorDeterminism {
     EnvironmentBound,
     NotClaimed,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Dependency<'a> {
     pub id: &'a Id<'a>,
     pub version: &'a Version<'a>,
@@ -556,7 +618,7 @@ pub enum DependencyKind {
     RuntimePackage,
     Asset,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct AdapterDescriptor<'a> {
     pub format: AdapterDescriptorFormat,
     pub id: &'a Id<'a>,
@@ -627,7 +689,7 @@ pub enum Dimension {
     InputIsolation,
     DeterminismObservation,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct EquivalencePolicy<'a> {
     pub id: &'a Binding<'a>,
     pub object_order: EquivalencePolicyObjectOrder,
@@ -692,7 +754,7 @@ pub enum EquivalencePolicyDatetime {
     TypedComponents,
     InstantEqual,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ImplementationOracle<'a> {
     pub kind: ImplementationOracleKind,
     pub operation: &'a OperationBinding<'a>,
@@ -700,7 +762,7 @@ pub struct ImplementationOracle<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct ImplementationOracleKind;
 constant_wire_string!(ImplementationOracleKind, "implementation");
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ExpectedArtifactsOracle<'a> {
     pub kind: ExpectedArtifactsOracleKind,
     pub manifest: &'a ArtifactRef<'a>,
@@ -709,13 +771,13 @@ pub struct ExpectedArtifactsOracle<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct ExpectedArtifactsOracleKind;
 constant_wire_string!(ExpectedArtifactsOracleKind, "expected_artifacts");
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(untagged)]
 pub enum Oracle<'a> {
     V0(&'a ImplementationOracle<'a>),
     V1(&'a ExpectedArtifactsOracle<'a>),
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ExpectedRelation<'a> {
     pub id: &'a Binding<'a>,
     pub specification: &'a ByteBinding<'a>,
@@ -723,7 +785,7 @@ pub struct ExpectedRelation<'a> {
     pub oracle: &'a Oracle<'a>,
     pub selection_manifest: &'a ArtifactRef<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct EvaluationPolicy<'a> {
     pub dimensions: &'a [&'a Dimension],
     pub equivalence: &'a EquivalencePolicy<'a>,
@@ -741,7 +803,7 @@ pub enum EvaluationPolicyIsolation {
     TrustedInProcess,
     ConfinedProcess,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Invocation<'a> {
     pub format: InvocationFormat,
     pub request_id: &'a Id<'a>,
@@ -821,7 +883,7 @@ pub enum Verdict {
     NotRun,
     NotApplicable,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DimensionResult<'a> {
     pub dimension: &'a Dimension,
     pub verdict: &'a Verdict,
@@ -840,7 +902,7 @@ pub enum DispositionRecordDisposition {
     Failed,
     Unknown,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct DispositionRecord<'a> {
     pub unit: &'a UnitRef<'a>,
     pub disposition: DispositionRecordDisposition,
@@ -848,7 +910,7 @@ pub struct DispositionRecord<'a> {
     pub policy: Option<&'a Binding<'a>>,
     pub reason: &'a Text<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Measurement<'a> {
     pub artifact: &'a ArtifactRef<'a>,
     pub universe: &'a Universe,
@@ -865,7 +927,7 @@ pub struct Measurement<'a> {
     pub empty_inventory: Option<&'a ArtifactRef<'a>>,
     pub dispositions: &'a ArtifactRef<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct KnownLocation<'a> {
     pub kind: KnownLocationKind,
     pub selector: &'a Selector<'a>,
@@ -874,7 +936,7 @@ pub struct KnownLocation<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct KnownLocationKind;
 constant_wire_string!(KnownLocationKind, "known");
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct UnknownLocation<'a> {
     pub kind: UnknownLocationKind,
     pub artifact_id: &'a Id<'a>,
@@ -883,7 +945,7 @@ pub struct UnknownLocation<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct UnknownLocationKind;
 constant_wire_string!(UnknownLocationKind, "unknown");
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(untagged)]
 pub enum Location<'a> {
     V0(&'a KnownLocation<'a>),
@@ -899,7 +961,7 @@ pub enum ProvenanceEdgeRelation {
     Normalization,
     Discard,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ProvenanceEdge<'a> {
     pub output: &'a Location<'a>,
     pub sources: &'a [&'a Location<'a>],
@@ -907,7 +969,7 @@ pub struct ProvenanceEdge<'a> {
     pub operation: &'a OperationBinding<'a>,
     pub reason: &'a Text<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ProvenanceMap<'a> {
     pub format: ProvenanceMapFormat,
     pub invocation_sha256: &'a Digest<'a>,
@@ -930,7 +992,7 @@ pub enum IsolationActual {
     KnownSourceLeakage,
     Unknown,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Isolation<'a> {
     pub requested: IsolationRequested,
     pub actual: IsolationActual,
@@ -938,7 +1000,7 @@ pub struct Isolation<'a> {
     pub ambient_capabilities: &'a [&'a Id<'a>],
     pub limitations: &'a [&'a Text<'a>],
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Platform<'a> {
     pub os: &'a Id<'a>,
     pub architecture: &'a Id<'a>,
@@ -948,7 +1010,7 @@ pub struct Platform<'a> {
     pub environment_sha256: &'a Digest<'a>,
     pub isolation: &'a Isolation<'a>,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct PerInputScope<'a> {
     pub kind: PerInputScopeKind,
     pub manifest: &'a ArtifactRef<'a>,
@@ -956,7 +1018,7 @@ pub struct PerInputScope<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct PerInputScopeKind;
 constant_wire_string!(PerInputScopeKind, "per_input");
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct CorpusScope<'a> {
     pub kind: CorpusScopeKind,
     pub manifest: &'a ArtifactRef<'a>,
@@ -968,7 +1030,7 @@ pub struct CorpusScope<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct CorpusScopeKind;
 constant_wire_string!(CorpusScopeKind, "corpus");
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct FormalScope<'a> {
     pub kind: FormalScopeKind,
     pub property: &'a BoundDocument<'a>,
@@ -982,7 +1044,7 @@ pub struct FormalScope<'a> {
 #[derive(Clone, Copy, Debug)]
 pub struct FormalScopeKind;
 constant_wire_string!(FormalScopeKind, "formal");
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 #[serde(untagged)]
 pub enum EvidenceScope<'a> {
     V0(&'a PerInputScope<'a>),
@@ -998,7 +1060,7 @@ pub enum HostObservationsTermination {
     GroupTerminated,
     ContainmentUnknown,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct HostObservations<'a> {
     pub inputs: &'a [&'a ArtifactRef<'a>],
     pub outputs: &'a OutputInventory<'a>,
@@ -1010,7 +1072,7 @@ pub struct HostObservations<'a> {
     pub cancel_requested: &'a Bool,
     pub termination: HostObservationsTermination,
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct ProviderAssertions<'a> {
     pub measurements: &'a [&'a Measurement<'a>],
     pub dimensions: &'a [&'a DimensionResult<'a>],
@@ -1019,7 +1081,7 @@ pub struct ProviderAssertions<'a> {
     pub assumptions: &'a [&'a Text<'a>],
     pub losses: &'a [&'a Id<'a>],
 }
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct AssuranceReport<'a> {
     pub format: AssuranceReportFormat,
     pub invocation: &'a ArtifactRef<'a>,

@@ -13,6 +13,7 @@ pub fn run(format: &str, input: impl Read, limits: &Limits) -> Result<Vec<u8>> {
         "toml" => Profile::Toml,
         "jsonl" => Profile::Jsonl,
         "csv" => Profile::Csv,
+        "tsv" => Profile::Tsv,
         "commonmark" => Profile::CommonMark,
         "yaml-frontmatter" => Profile::YamlFrontmatter,
         "toml-frontmatter" => Profile::TomlFrontmatter,

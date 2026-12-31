@@ -82,6 +82,29 @@ fn string<'n>(node: &'n Node<'_>, what: &str) -> Result<&'n str> {
         _ => refuse(VALUE_KIND, format!("{what} is a string"), node.span.start),
     }
 }
+/// Resolve by exact header, never by ordinal. Keep the declaration order in
+/// `Set` for writing records and the input order for diagnostics and traces.
+struct Columns<'m> {
+    set: &'m Set,
+    id: &'m str,
+    roles: BTreeMap<&'m str, &'m Role>,
+}
+impl<'m> Columns<'m> {
+    fn new(set: &'m Set) -> Self {
+        Self {
+            set,
+            id: set.id(),
+            roles: set
+                .members
+                .iter()
+                .map(|(name, role)| (name.as_str(), role))
+                .collect(),
+        }
+    }
+    fn role(&self, name: &str) -> Option<&'m Role> {
+        self.roles.get(name).copied()
+    }
+}
 /// A link the records state, before its other end is known to be a record.
 struct Pending<'m> {
     member: &'m LinkMember,
@@ -228,11 +251,11 @@ impl<'m> Builder<'m> {
         Ok(())
     }
 
-    fn record_id(&mut self, set: &Set, record: &Node<'_>) -> Result<Spanned<String>> {
-        let Some(node) = record.get(set.id()) else {
+    fn record_id(&mut self, key: &str, record: &Node<'_>) -> Result<Spanned<String>> {
+        let Some(node) = record.get(key) else {
             return refuse(
                 IDENTIFIER,
-                format!("a record has no member {:?}, its identifier", set.id()),
+                format!("a record has no member {key:?}, its identifier"),
                 record.span.start,
             );
         };
@@ -277,7 +300,7 @@ impl<'m> Builder<'m> {
 
     fn record(
         &mut self,
-        set: &'m Set,
+        columns: &Columns<'m>,
         slot: usize,
         record: &Node<'_>,
         address: &str,
@@ -288,7 +311,8 @@ impl<'m> Builder<'m> {
             Kind::Null => return refuse(NULL, "a record is null", record.span.start),
             _ => return refuse(VALUE_KIND, "a record is an object", record.span.start),
         };
-        let id = self.record_id(set, record)?;
+        let set = columns.set;
+        let id = self.record_id(columns.id, record)?;
         // The record is the item; each member stands where the view holds what it says, and the key of a member the item spells otherwise does not return.
         let at = losses
             .as_ref()
@@ -307,7 +331,7 @@ impl<'m> Builder<'m> {
         for member in members {
             let (name, node) = (member.key.as_ref(), &member.value);
             let here = || format!("{address}/{}", token(name));
-            match set.role(name) {
+            match columns.role(name) {
                 Some(Role::Id) => {
                     if let (Some(entries), Some(at)) = (&mut losses, &at) {
                         entries.moved(here(), at.clone(), KEYED);
@@ -523,15 +547,16 @@ fn read_sets<'m>(
                 );
             }
         };
+        let columns = Columns::new(set);
         if let Some(table) = &set.table {
             if losses.is_some() {
                 table::reserve_source_addresses(
-                    &address, records, set, &mut used, ceiling, cancel,
+                    &address, records, &columns, &mut used, ceiling, cancel,
                 )?;
             }
             table::rows(
                 &mut builder,
-                set,
+                &columns,
                 table,
                 slot,
                 (&address, records, profile),
@@ -542,7 +567,7 @@ fn read_sets<'m>(
             for (ordinal, record) in records.iter().enumerate() {
                 check_cancel(cancel)?;
                 builder.record(
-                    set,
+                    &columns,
                     slot,
                     record,
                     &losses

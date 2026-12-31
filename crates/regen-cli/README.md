@@ -12,11 +12,28 @@ regen --version
 `--locked` selects the dependency versions in the package lockfile.
 Without a compiler, [install the full executable with cargo-binstall or run the container](https://regen.critx.ai/guide/start/#install-a-prebuilt-executable).
 
-The 2.1.1 default installation includes every format profile (JSON, YAML, TOML,
-JSON Lines, CSV, CommonMark, HTML fragments, front matter, XML, XHTML, SQL dumps,
-ReqIF, Sphinx-Needs, and SysML v2 text and API arrays), sites, reports, guides,
-graphs, diagrams with SVG and PNG export, and `regen mcp`. Only `executable` sits
-outside the default build. XML readers never fetch or apply a DTD; see the
+The default ReGen 2.2 installation converts JSON, YAML, TOML, JSON
+Lines, CSV, TSV, SQL dumps, CommonMark, AsciiDoc, plain reStructuredText,
+HTML fragments, front matter, XML and XHTML. It exchanges requirements across
+ReqIF, Sphinx-Needs and SysML v2 text and API arrays.
+
+Use `regen project` to [export repository file bindings](../../docs/formats.md#export-repository-records)
+from Foundation 0.4.0 `critx.add-bundle/2` records. The reader also accepts
+`critx.add-bundle/1`. Use `regen edit` for surgical changes that preserve
+the bytes outside the selected spans.
+
+The `workload` feature reads and writes Compose, Kubernetes, Pod, NixOS OCI,
+Podman Quadlet, Ansible, Terraform/OpenTofu HCL, Puppet, Chef and Salt.
+The Kubernetes reader accepts YAML streams of up to 256 documents.
+Deployment review supports byte-range traces, stack obligations and rollout analysis from
+manifests or plans. [`regen map`](../../docs/report-mapping.md) reads compiler,
+test, coverage, verification and software inventory reports offline.
+
+The default build also includes sites, reports, guides, graphs and `regen mcp`.
+Use `regen diagram` for the [24 native layouts](../../docs/diagram-layouts.md),
+`bubble_graph` repository views and generated books at four depths.
+Local executable adapters require `--features executable`. XML readers never fetch
+or apply a DTD; see the
 [ReGen guide](https://regen.critx.ai/guide/start/) for worked conversions and reports.
 
 ## Start a local project
@@ -31,7 +48,21 @@ Choose a new directory under an existing parent for `init`. The executable
 includes the templates, content and styles. Use `--kind report` for a report
 project. Open the loopback URL printed by `preview` and press Enter to stop.
 
+Both starters use system fonts and include no logos. Edit `site.title` in
+`site.json` or `owner` in `report.json` to change the header. The site links
+the template's Apache license and notice in the footer. The report embeds
+them in `index.html`. Keep these texts when sharing the templates or output.
+
 ## Work on the guide
+
+Guide Markdown supports inline `$...$` and display `$$...$$` expressions
+through native MathML Core. To include Lean and Rust properties, generate a
+[formalization fragment](https://regen.critx.ai/guide/documentation/#include-formalizations)
+and declare `generated/formalizations.md` as a guide include.
+
+```sh
+regen formalizations --root . --spec docs/formalizations.json --output generated
+```
 
 Read an existing generated inventory without rebuilding it:
 
@@ -127,13 +158,10 @@ blocks new generations with `project_settings_changed`. Restore the original
 bytes or restart to change the root, output, kind, input/config/template path
 or `resources` mapping.
 
-Starter sites and reports use the ReGen animated mark through
-one package-owned presentation controller, with Pause/Play and static
-reduced-motion, print, forced-color and no-JavaScript paths. Reading and links
-do not need JavaScript. The site's local footer links the full Apache LICENSE,
-source/artwork NOTICE and complete font OFL notices. The report embeds all of
-those terms in its self-contained HTML. Keep these notices and the separate
-artwork rights when sharing generated output.
+To migrate an older starter, initialize the same kind in a new directory.
+Copy your content there and merge any changes to templates, routes and
+resource bindings. Keep the notices for any assets you retain. See
+[generated output](https://regen.critx.ai/guide/license/#what-you-generate).
 
 ## Selected reconstruction
 
@@ -214,10 +242,11 @@ Use `--detail summary` or `--select PART` to request a view of the record from
 `rules`, `model`, `measure`, `trace` or `capabilities`. A summary identifies
 the full record by digest.
 
-`regen mcp [--root DIR]` (feature `mcp`, enabled by default) serves ten Model
+`regen mcp [--root DIR]` (feature `mcp`, enabled by default) serves twelve Model
 Context Protocol tools on stdin and stdout: `regen_capabilities`, `regen_convert`,
-`regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`,
-`regen_map`, `regen_requirement_set` and `regen_source_index`.
+`regen_edit`, `regen_rules`, `regen_model`, `regen_measure`, `regen_measure_set`, `regen_trace`,
+`regen_map`, `regen_requirement_set`, `regen_source_index`, and `regen_workload`
+(enabled by default; `--no-default-features --features mcp` returns `workload_unavailable`).
 
 Each tool returns the record its command prints or installs for the same bytes,
 or the command's refusal. Tools write no files. With `--root`, a call may name
@@ -252,14 +281,16 @@ The default build enables every feature below except `executable`; combine
 
 | Feature | Adds |
 | --- | --- |
-| `jsonl`, `yaml`, `toml`, `csv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json` | Explicit format normalization and conversion routes (all enabled by default) |
+| `foundation` | CritX Foundation 0.4.0 and CERT record validation and projection, including ADD bundles (enabled by default) |
+| `jsonl`, `yaml`, `toml`, `csv`, `tsv`, `markdown`, `html-convert`, `frontmatter`, `xml`, `xhtml`, `sql`, `reqif`, `rst`, `sysml`, `sysml-json` | Format normalization and conversion routes. The `tsv` feature selects `csv`, which includes TSV. |
 | `site`, `scss` | `render` for an ordinary JSON object/template, `site` for page/locale/routing composition, and Sass compilation |
 | `graph` | Read-only graph presentation over supplied data (`regen graph`) |
 | `watch`, `watch-http` | Document/site source watch and output-only loopback preview (`preview`, `watch --http`, `inspect`) |
-| `diagram`, `diagram-png` | `regen diagram`, `regen gsn`, `measure --explore`, and PNG export |
-| `imports` | `requirement-set` and `map` (specification and report imports) |
+| `diagram`, `diagram-png` | `regen diagram` for SVG, interactive HTML, TikZ, CeTZ and text exchange. Generate books at `summary`, `steps`, `structure` or `full` depth. Includes `regen gsn`, `regen formalizations` and `measure --explore`. Add `diagram-png` for PNG export. |
+| `imports` | `requirement-set` and `map` for specifications, Clippy, SARIF, JUnit XML, LCOV, Cobertura, LLVM-cov, GCC JSON, Open Test Reporting, CycloneDX 1.6, Kani, CBMC, `telemetry-csv` and `instrumentation-jsonl`. XML readers also need `xml`. Run `regen map --help` for the full list. |
+| `workload` | Offline deployment projection, stack obligations, and manifest/plan rollout analysis (enabled by default) |
 | `evidence-zip` | Complete run archives (`--evidence complete` and `regen evidence`) |
-| `mcp` | `regen mcp`: the operations of `regen capabilities` as ten MCP tools; adds no dependency |
+| `mcp` | `regen mcp`: the operations of `regen capabilities` as twelve MCP tools; adds no dependency |
 | `documentation`, `highlight`, `fonts` | `documentation`, `docs-dev`, syntax highlighting, and bundled machine-text fonts |
 | `executable` | Local executable adapter registration and transport (`executable-*`, `catalog`); outside the default build |
 

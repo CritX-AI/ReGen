@@ -106,6 +106,16 @@ fn omissions(book: &Book, view: &View) -> Vec<&'static str> {
     {
         omitted.push("element descriptions, technical details, focus and metadata");
     }
+    if matches!(view.layout, Layout::BubbleGraph { .. })
+        || view.nodes.iter().any(|n| n.weight.is_some())
+    {
+        omitted.push("bubble metric and node weights");
+    }
+    if view.nodes.iter().any(|n| !n.notes.is_empty())
+        || view.edges.iter().any(|e| !e.notes.is_empty())
+    {
+        omitted.push("element notes");
+    }
     if view
         .edges
         .iter()
@@ -119,6 +129,14 @@ fn omissions(book: &Book, view: &View) -> Vec<&'static str> {
     }
     if view.edges.iter().any(|e| e.multiplicity.is_some()) {
         omitted.push("relationship multiplicities");
+    }
+    match view.layout {
+        Layout::Sankey { .. } => omitted.push("flow quantities, throughput and units"),
+        Layout::Sequence { .. } => omitted.push("message kinds, activations and fragments"),
+        Layout::ScheduleNetwork { .. } => omitted.push("durations, total float and critical paths"),
+        Layout::FaultTree { .. } => omitted.push("fault gates and event kinds"),
+        Layout::Steps { .. } => omitted.push("step numbers and blocked relationships"),
+        _ => {}
     }
     if matches!(view.layout, Layout::DatabaseSchema {}) {
         omitted.push("columns, column endpoints, indexes, constraints and delete actions");
@@ -162,7 +180,17 @@ pub fn write_topology(
                 "boards and physical assemblies have no directed links; keep the native view",
             ));
         }
-        Layout::Architecture { direction, .. }
+        Layout::LayerStack { .. }
+        | Layout::PacketStructure { .. }
+        | Layout::RequirementTraceability {}
+        | Layout::TimingDiagram { .. } => {
+            return Err(unsupported(format!(
+                "{} has no directed links; keep the native view or select a linked view",
+                view.layout.kind()
+            )));
+        }
+        Layout::Steps { direction }
+        | Layout::Architecture { direction, .. }
         | Layout::Flowchart { direction }
         | Layout::StateMachine { direction }
         | Layout::Tree { direction, .. } => direction,

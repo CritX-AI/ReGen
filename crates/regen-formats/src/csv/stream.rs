@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! CSV one record at a time: a reader over a byte source and the writers of the conversions from
-//! and to CSV over a byte sink. What they hold is the header and the record at hand, whatever the number of rows.
-use super::{MAX_FIELD_BYTES, MAX_FIELDS, invalid};
+//! CSV and TSV streams retain the header and the current record.
+use super::{MAX_FIELD_BYTES, MAX_FIELDS, delimiter, invalid};
 use crate::{
-    Profile, json,
+    Profile,
+    csv_record::{check_name, ends_field, grammar},
+    json,
     jsonl::{Lines, Sink, Streamed, ceiling},
     source::{Budget, MAX_FIELDS_PER_RECORD, Quantity, Refusal, append, unsupported},
 };
@@ -32,12 +33,13 @@ impl Located {
         self.end + usize::from(self.content != self.start)
     }
 }
-/// Reads a CSV table one record at a time from a byte source. It holds the header, the record being read and
+/// Reads a CSV or TSV table one record at a time from a byte source. It holds the header, the record being read and
 /// one chunk of input; each is charged to the budget before it grows, so [`Reader::peak`] is the largest record
 /// with the header and not the table. Errors are reported in record order. The whole-table reader checks
 /// UTF-8 before parsing, so a later encoding error can take precedence there.
 pub struct Reader<'l, R> {
     input: R,
+    delimiter: u8,
     /// Unconsumed input; `window[record]` is the first byte of the record being read.
     window: Vec<u8>,
     /// The offset in the source of `window[0]`.
@@ -130,17 +132,32 @@ impl<R> std::fmt::Debug for Reader<'_, R> {
     }
 }
 impl<'l, R: BufRead> Reader<'l, R> {
-    /// Begin reading `input` and read its header.
+    /// Begin reading CSV and read its header.
     ///
     /// # Errors
     /// Invalid limits, a malformed or missing header, a limit, cancellation or a failed read.
     pub fn new(input: R, limits: &'l Limits, cancel: &'l dyn Cancellation) -> Result<Self> {
-        Self::with_budget(input, Budget::new(limits, cancel, 0)?)
+        Self::for_profile(Profile::Csv, input, limits, cancel)
     }
-    fn with_budget(input: R, budget: Budget<'l>) -> Result<Self> {
+
+    /// Begin a CSV or TSV stream with the selected profile's delimiter.
+    ///
+    /// # Errors
+    /// Refuses other profiles and reports header, budget, cancellation and I/O errors.
+    pub fn for_profile(
+        profile: Profile,
+        input: R,
+        limits: &'l Limits,
+        cancel: &'l dyn Cancellation,
+    ) -> Result<Self> {
+        Self::with_budget(input, delimiter(profile)?, Budget::new(limits, cancel, 0)?)
+    }
+
+    fn with_budget(input: R, delimiter: u8, budget: Budget<'l>) -> Result<Self> {
         let counting = budget.limits.unit_ceiling().is_some();
         let mut reader = Self {
             input,
+            delimiter,
             window: Vec::new(),
             base: 0,
             record: 0,
@@ -298,7 +315,7 @@ impl<'l, R: BufRead> Reader<'l, R> {
             } else {
                 available
                     .iter()
-                    .position(|b| matches!(b, b',' | b'\r' | b'\n' | b'"' | 0))
+                    .position(|&b| b == self.delimiter || matches!(b, b'\r' | b'\n' | b'"' | 0))
             };
             if let Some(n) = stop {
                 return Ok((available.get(n).copied(), n, i, size));
@@ -325,7 +342,7 @@ impl<'l, R: BufRead> Reader<'l, R> {
         loop {
             let (found, run);
             (found, run, i, size) = self.scan(i, quoted, size)?;
-            if size + run > MAX_FIELD_BYTES {
+            if !grammar::field_fits(size + run) {
                 return Err(crate::source::exceeded(
                     "field_bytes",
                     "CSV field exceeds 1048576 decoded UTF-8 bytes",
@@ -364,7 +381,7 @@ impl<'l, R: BufRead> Reader<'l, R> {
                 b'"' if self.byte(i + 1)? == Some(b'"') => {
                     escaped = true;
                     size += 1;
-                    if size > MAX_FIELD_BYTES {
+                    if !grammar::field_fits(size) {
                         return Err(crate::source::exceeded(
                             "field_bytes",
                             "CSV field exceeds 1048576 decoded UTF-8 bytes",
@@ -380,16 +397,16 @@ impl<'l, R: BufRead> Reader<'l, R> {
                     let end = i;
                     i += 1;
                     return match self.byte(i)? {
-                        None | Some(b',' | b'\r' | b'\n') => Ok(Located {
+                        next if ends_field(next, self.delimiter) => Ok(Located {
                             start,
                             content,
                             end,
                             escaped,
                         }),
                         Some(0) => Err(invalid("csv_nul", "remove the NUL byte", self.at(i))),
-                        Some(_) => Err(invalid(
+                        _ => Err(invalid(
                             "csv_after_quote",
-                            "follow the closing quote with a comma or record end",
+                            "follow the closing quote with the delimiter or record end",
                             self.at(i),
                         )),
                     };
@@ -447,7 +464,7 @@ impl<'l, R: BufRead> Reader<'l, R> {
             )?;
             self.located.push(f);
             i = f.after();
-            if self.byte(i)? != Some(b',') {
+            if self.byte(i)? != Some(self.delimiter) {
                 break;
             }
             i += 1;
@@ -461,7 +478,7 @@ impl<'l, R: BufRead> Reader<'l, R> {
         }
         if header {
             self.names()?;
-        } else if self.located.len() != self.header_ends.len() {
+        } else if !grammar::rectangular(self.header_ends.len(), self.located.len()) {
             return Err(invalid(
                 "csv_width",
                 "use the header field count for every record",
@@ -492,29 +509,23 @@ impl<'l, R: BufRead> Reader<'l, R> {
         )
         .unwrap_or_default();
         let mut names = BTreeSet::new();
+        let mut temporary = 0;
         for (column, f) in self.located.iter().enumerate() {
-            if f.content == f.end {
-                return Err(Error::invalid(
-                    "csv_empty_name",
-                    format!("empty header at column {}; supply a name", column + 1),
-                )
-                .at(self.at(f.start)));
-            }
-            self.budget.charge(128)?;
-            let name = raw.get(f.content..f.end).unwrap_or_default();
-            let name = if f.escaped {
-                std::borrow::Cow::Owned(name.replace("\"\"", "\""))
-            } else {
-                std::borrow::Cow::Borrowed(name)
-            };
-            if !names.insert(name) {
-                return Err(invalid(
-                    "csv_duplicate_name",
-                    "use distinct column names",
-                    self.at(f.start),
-                ));
-            }
+            check_name(f.content == f.end, column, self.at(f.start), || {
+                self.budget.charge(128)?;
+                let name = raw.get(f.content..f.end).unwrap_or_default();
+                let name = if f.escaped {
+                    self.budget.charge(name.len())?;
+                    temporary += name.len();
+                    std::borrow::Cow::Owned(name.replace("\"\"", "\""))
+                } else {
+                    std::borrow::Cow::Borrowed(name)
+                };
+                Ok(names.insert(name))
+            })?;
         }
+        drop(names);
+        self.budget.release(temporary);
         Ok(())
     }
     /// Decode the fields of the record whose bytes are the window's first `i` from the record on.
@@ -572,24 +583,17 @@ fn json_string(out: &mut Vec<u8>, value: &str, maximum: u64) -> Result<()> {
     append(out, value.as_bytes(), maximum)?;
     append(out, b"\"", maximum)
 }
-pub(super) fn write_field(out: &mut Vec<u8>, text: &str, column: usize, max: u64) -> Result<()> {
-    if column != 0 {
-        append(out, b",", max)?;
-    }
-    if !text.is_empty() && !text.starts_with('\u{feff}') && !text.contains([',', '"', '\r', '\n']) {
-        return append(out, text.as_bytes(), max);
-    }
-    append(out, b"\"", max)?;
-    for (i, part) in text.split('"').enumerate() {
-        if i != 0 {
-            append(out, b"\"\"", max)?;
-        }
-        append(out, part.as_bytes(), max)?;
-    }
-    append(out, b"\"", max)
+pub(super) fn write_field(
+    out: &mut Vec<u8>,
+    text: grammar::Cell<'_>,
+    column: usize,
+    delimiter: u8,
+    max: u64,
+) -> Result<()> {
+    grammar::emit(text, column, delimiter, |part| append(out, part, max))
 }
 
-/// Convert a CSV table from `input` to `output`, one record at a time: to normalized CSV, to JSON Lines (one
+/// Convert a CSV table from `input` to `output`, one record at a time: to CSV, TSV, JSON Lines (one
 /// object per row) or to one JSON array of them. `final_newline` selects whether the output ends with LF. The
 /// output is complete only where this returns `Ok`: a caller stages it and installs it whole or not at all.
 ///
@@ -611,6 +615,7 @@ pub fn convert_stream<R: BufRead, W: Write>(
     convert_budgeted(
         input,
         output,
+        Profile::Csv,
         target,
         final_newline,
         Budget::new(limits, cancel, 0)?,
@@ -619,15 +624,22 @@ pub fn convert_stream<R: BufRead, W: Write>(
 pub(crate) fn convert_budgeted<R: BufRead, W: Write>(
     input: R,
     output: W,
+    source: Profile,
     target: Profile,
     final_newline: bool,
     budget: Budget<'_>,
 ) -> Result<Streamed> {
     let limits = budget.limits;
-    let mut reader = Reader::with_budget(input, budget)?;
+    let mut reader = Reader::with_budget(input, delimiter(source)?, budget)?;
     let mut sink = Sink::new(output);
     let converted = match target {
-        Profile::Csv => to_csv(&mut reader, &mut sink, final_newline, limits),
+        Profile::Csv | Profile::Tsv => to_delimited(
+            &mut reader,
+            &mut sink,
+            delimiter(target)?,
+            final_newline,
+            limits,
+        ),
         Profile::Jsonl | Profile::Json => to_json(
             &mut reader,
             &mut sink,
@@ -637,7 +649,7 @@ pub(crate) fn convert_budgeted<R: BufRead, W: Write>(
         ),
         _ => Err(unsupported(
             "conversion_profile",
-            "CSV streams to CSV, JSON Lines or JSON",
+            "tables stream to CSV, TSV, JSON Lines or JSON",
             0,
         )),
     };
@@ -668,12 +680,9 @@ pub(crate) fn convert_budgeted<R: BufRead, W: Write>(
         peak,
     })
 }
-fn csv_size(text: &str) -> usize {
+fn field_size(text: &str, delimiter: u8) -> usize {
     let quotes = text.bytes().filter(|&b| b == b'"').count();
-    let enclose = quotes != 0
-        || text.is_empty()
-        || text.starts_with('\u{feff}')
-        || text.contains([',', '\r', '\n']);
+    let enclose = quotes != 0 || grammar::needs_quotes(text.as_bytes(), delimiter);
     text.len() + quotes + usize::from(enclose) * 2
 }
 fn json_string_size(text: &str) -> usize {
@@ -685,27 +694,44 @@ fn json_string_size(text: &str) -> usize {
         }
     })
 }
-fn csv_row_size(fields: &Fields<'_>) -> usize {
-    fields.iter().map(csv_size).sum::<usize>() + fields.len().saturating_sub(1)
+fn row_size(fields: &Fields<'_>, delimiter: u8) -> usize {
+    fields
+        .iter()
+        .map(|text| field_size(text, delimiter))
+        .sum::<usize>()
+        + fields.len().saturating_sub(1)
 }
-fn to_csv<R: BufRead, W: Write>(
+fn to_delimited<R: BufRead, W: Write>(
     reader: &mut Reader<'_, R>,
     sink: &mut Sink<W>,
+    delimiter: u8,
     final_newline: bool,
     limits: &Limits,
 ) -> Result<()> {
     let maximum = ceiling(limits, limits.output_bytes);
-    let size = csv_row_size(&reader.header());
+    let size = row_size(&reader.header(), delimiter);
     let bound = sink.prepare(size, maximum, &mut reader.budget)?;
     for (column, field) in reader.header().iter().enumerate() {
-        write_field(&mut sink.line, field, column, bound)?;
+        write_field(
+            &mut sink.line,
+            csv_text(field, 0)?,
+            column,
+            delimiter,
+            bound,
+        )?;
     }
     sink.flush()?;
     while let Some((fields, budget)) = reader.next_budgeted()? {
         sink.put(b"\n", maximum)?;
-        let bound = sink.prepare(csv_row_size(&fields), maximum, budget)?;
+        let bound = sink.prepare(row_size(&fields, delimiter), maximum, budget)?;
         for (column, field) in fields.iter().enumerate() {
-            write_field(&mut sink.line, field, column, bound)?;
+            write_field(
+                &mut sink.line,
+                csv_text(field, 0)?,
+                column,
+                delimiter,
+                bound,
+            )?;
         }
         sink.flush()?;
     }
@@ -779,7 +805,7 @@ fn to_json<R: BufRead, W: Write>(
     Ok(())
 }
 
-/// The first object of a JSON Lines stream as a CSV header: its members, refused where it is not an object,
+/// The first object of a JSON Lines stream as a table header: its members, refused where it is not an object,
 /// has no member or has more than a record may.
 pub(super) fn header_of<'d>(
     document: &'d json::Document<'_>,
@@ -814,31 +840,28 @@ pub(super) fn header_of<'d>(
     }
     Ok(header)
 }
-pub(super) fn csv_text(text: &str, pos: usize) -> Result<()> {
-    if text.contains('\0') {
-        return Err(unsupported(
-            "csv_nul",
-            "remove the NUL from the string",
-            pos,
-        ));
-    }
-    if text.len() > MAX_FIELD_BYTES {
-        return Err(crate::source::exceeded(
-            "field_bytes",
-            "CSV field exceeds 1048576 decoded UTF-8 bytes",
-            (text.len()) as u64,
-            MAX_FIELD_BYTES as u64,
-            Quantity::Bytes,
-        )
-        .at(pos));
-    }
-    Ok(())
+pub(super) fn csv_text(text: &str, pos: usize) -> Result<grammar::Cell<'_>> {
+    grammar::validate(text.as_bytes()).map_err(|why| {
+        if why == grammar::Fault::Nul {
+            unsupported("csv_nul", "remove the NUL from the string", pos)
+        } else {
+            crate::source::exceeded(
+                "field_bytes",
+                "CSV field exceeds 1048576 decoded UTF-8 bytes",
+                text.len() as u64,
+                MAX_FIELD_BYTES as u64,
+                Quantity::Bytes,
+            )
+            .at(pos)
+        }
+    })
 }
-/// JSON Lines to CSV, one record at a time: the first object's member names are the header and every object has
+/// JSON Lines to CSV or TSV, one record at a time: the first object's member names are the header and every object has
 /// the same names in the same order, each with a string.
 pub(crate) fn from_lines<R: BufRead, W: Write>(
     lines: &mut Lines<'_, R>,
     sink: &mut Sink<W>,
+    delimiter: u8,
     final_newline: bool,
     limits: &Limits,
 ) -> Result<u64> {
@@ -865,8 +888,8 @@ pub(crate) fn from_lines<R: BufRead, W: Write>(
                         member.key_span.start,
                     ));
                 }
-                csv_text(&member.key, member.key_span.start)?;
-                write_field(&mut sink.line, &member.key, col, bound)?;
+                let key = csv_text(&member.key, member.key_span.start)?;
+                write_field(&mut sink.line, key, col, delimiter, bound)?;
             }
             let kept = members
                 .iter()
@@ -901,8 +924,7 @@ pub(crate) fn from_lines<R: BufRead, W: Write>(
                     pos,
                 ));
             };
-            csv_text(text, pos)?;
-            write_field(&mut sink.line, text, col, bound)?;
+            write_field(&mut sink.line, csv_text(text, pos)?, col, delimiter, bound)?;
         }
         if members.len() < header.len() {
             return Err(unsupported(

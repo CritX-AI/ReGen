@@ -35,7 +35,8 @@
         "id": {"$ref": "#/$defs/id"},
         "label": {"type": "string", "minLength": 1, "description": "Name on the artifact's chip and record. A related artifact's label is at most 80 characters; one wider than about fourteen characters takes two lines on its chip."},
         "role": {"enum": ["input", "output", "configuration", "trace", "evidence", "reconstruction", "source"], "description": "Input, output and reconstruction are drawn as primary chips; the other roles are drawn as supporting chips. Evidence is marked with the evidence icon."},
-        "media_type": {"type": "string", "description": "Named in plain words in the record. Where the related artifacts differ in kind it also selects the chip icon: structured data, document or template."},
+        "media_type": {"type": "string", "description": "Names the file format in the record and supplies the default chip icon."},
+        "kind": {"enum": ["data", "deployment", "document", "requirements", "template"], "description": "Selects the chip icon when the media type alone is ambiguous. Evidence and refusal records retain their own marks."},
         "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "content": {"type": "string", "description": "Exact UTF-8 inline bytes, checked against sha256."},
         "bytes": {"type": "integer", "minimum": 0, "maximum": 1073741824, "description": "Exact host-captured byte length for external-only artifacts; no inline approximation is supplied."},
@@ -70,7 +71,7 @@
           "description": "The share of this transformation's input units that it carried; covered must not exceed total. Shown in words on the result line and as covered/total on the run, with a two-part bar when covered is less than total.",
           "properties": {"covered": {"type": "integer", "minimum": 0}, "total": {"type": "integer", "minimum": 1}, "unit": {"type": "string", "minLength": 1, "maxLength": 24}}
         },
-        "reversible": {"enum": ["bytes", "values", "none"], "description": "Assessed reversibility for these inputs: bytes reproduces the input byte for byte; values recovers every value but not its spelling; none is one-way. Shown in words on the result line and as a mark on the run."},
+        "reversible": {"enum": ["bytes", "values", "none", "manual", "compare"], "description": "Step mark on the run and result line. A conversion can recover the original bytes (bytes), recover the values (values) or run one way (none). Manual contributions (manual) and comparisons (compare) make no inverse claim."},
         "parts": {
           "type": "array", "maxItems": 64, "description": "Where each part of the input went, or why it was omitted. The caption names the first three omitted parts and counts the rest; the record lists every part with its detail.",
           "items": {"type": "object", "additionalProperties": false, "required": ["part", "state"],

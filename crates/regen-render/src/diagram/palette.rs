@@ -581,7 +581,7 @@ fn metadata_facts(f: &mut Facts, m: &Metadata) {
     }
 }
 fn base_facts(view: &View) -> Result<Vec<Facts>> {
-    let (node_states, edge_states) = super::spatial_layout::palette_states(view)?;
+    let (node_states, edge_states) = spatial_layout::palette_states(view)?;
     let n = view.nodes.len();
     let index: BTreeMap<_, _> = view
         .nodes
@@ -677,6 +677,18 @@ fn base_facts(view: &View) -> Result<Vec<Facts>> {
             NodeData::Card { .. } => ("card", None),
             NodeData::Part { .. } => ("part", None),
             NodeData::Delta { .. } => ("delta", None),
+            NodeData::Participant { actor } => (
+                "participant",
+                Some(if *actor { "actor" } else { "service" }.into()),
+            ),
+            NodeData::StageStep { .. } => ("stage_step", None),
+            NodeData::LayerBand { .. } => ("layer_band", None),
+            NodeData::BitField { .. } => ("bit_field", None),
+            NodeData::TraceRow { .. } => ("trace_row", None),
+            NodeData::ScheduleTask { .. } => ("schedule_task", None),
+            NodeData::SankeyNode { .. } => ("sankey_node", None),
+            NodeData::TimingTrack { .. } => ("timing_track", None),
+            NodeData::FaultEvent { event_kind, .. } => ("fault_event", Some(enum_name(event_kind))),
             data => (
                 data.case()
                     .map_or("component", |element| element.kind.name()),

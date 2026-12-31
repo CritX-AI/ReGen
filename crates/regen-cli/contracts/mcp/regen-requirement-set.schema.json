@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-requirement-set:2",
   "title": "Import requirements",
-  "description": "Import a specification; report undeclared scope or emit the canonical set.",
+  "description": "Extract requirements and report scope.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

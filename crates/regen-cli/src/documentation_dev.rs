@@ -153,6 +153,7 @@ pub(super) fn select(
             order: None,
             description: None,
             features: Vec::new(),
+            assurance: Vec::new(),
             source: path.clone(),
             title: format!("{parent}: {heading}"),
             id: slug.clone(),
@@ -189,7 +190,7 @@ pub(super) fn select(
 /// the only preparation, plan, render and installation implementation.
 struct Discovery {
     sources: Sources,
-    fingerprints: BTreeMap<regen_dev::service::Binding, String>,
+    fingerprints: BTreeMap<service::Binding, String>,
     topology: Option<Topology>,
 }
 pub struct GuideBuilder {
@@ -294,10 +295,14 @@ impl GuideBuilder {
         }
     }
 }
-// Source navigation for the document-engine interpolation. The implementation
-// files are checkout references, not claims about the running binary.
-pub(super) const SHOWCASE_CODE: [&str; 2] = [
-    "crates/regen-cli/src/documentation_showcase.rs",
+// Source navigation for the landing figure. The implementation files are
+// checkout references, not claims about the running binary.
+pub(super) const SHOWCASE_CODE: [&str; 6] = [
+    "crates/regen-cli/src/documentation_deployment.rs",
+    "crates/regen-cli/src/documentation_requirements.rs",
+    "crates/regen-cli/src/documentation_showcase_views.rs",
+    "crates/regen-cli/src/documentation_launch.rs",
+    "crates/regen-formats/src/workload.rs",
     "crates/regen-render/src/showcase.rs",
 ];
 
@@ -306,12 +311,12 @@ fn showcase_sources(captured: &[Captured], root: &str, catalog: &[u8]) -> Result
     for input in captured {
         let path = input.binding.path.as_str();
         if input.binding.root == root
-            && (documentation_showcase::CASE_INPUTS.contains(&path)
+            && (documentation_showcase::DEPLOYMENT.inputs.contains(&path)
+                || path == documentation_showcase::DEPLOYMENT.path
                 || SHOWCASE_CODE.contains(&path)
                 || matches!(
                     path,
-                    documentation_showcase::CASE_RECORD
-                        | "crates/regen-render/src/showcase/component.css"
+                    "crates/regen-render/src/showcase/component.css"
                         | "crates/regen-render/src/showcase/component.js"
                         | "libraries/regen-docs/docs.css"
                 ))

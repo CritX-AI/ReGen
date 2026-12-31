@@ -167,6 +167,105 @@ impl<W: std::io::Write> Out<'_, '_, W> {
         self.put("\n")
     }
 }
+/// Write an ordered sequence of text records. The same quoted INSERT
+/// grammar applies to SQLite and PostgreSQL with standard-conforming strings.
+pub struct TextTable<'a, 'b> {
+    out: Out<'a, 'b, Vec<u8>>,
+    columns: usize,
+}
+
+impl std::fmt::Debug for TextTable<'_, '_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextTable")
+            .field("columns", &self.columns)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a, 'b> TextTable<'a, 'b> {
+    /// # Errors
+    /// The column identifiers must be distinct and fit the engine's limits.
+    pub fn new<'c>(
+        engine: Engine,
+        header: impl Iterator<Item = &'c str>,
+        budget: &'a Budget<'b>,
+    ) -> Result<Self> {
+        let mut out = Out {
+            writer: Vec::new(),
+            bytes: 0,
+            maximum: budget.limits.output_bytes.min(budget.limits.rss_bytes / 2),
+            statement: super::budget::statement_bytes(budget) as u64,
+            budget,
+        };
+        let pg = engine.profile() == PG;
+        let mut names = BTreeSet::new();
+        out.put("CREATE TABLE \"records\" (")?;
+        for name in header {
+            if !names.is_empty() {
+                out.put(", ")?;
+            }
+            if !names.insert(if pg {
+                name.to_owned()
+            } else {
+                name.to_ascii_lowercase()
+            }) {
+                return Err(bad("use distinct column names for this engine"));
+            }
+            out.put(&ident(name, pg)?)?;
+            out.put(" TEXT NOT NULL")?;
+            if out.bytes + 2 > out.statement {
+                return Err(crate::limit());
+            }
+        }
+        if names.is_empty() {
+            return Err(bad("supply a header"));
+        }
+        out.put(");\n")?;
+        Ok(Self {
+            out,
+            columns: names.len(),
+        })
+    }
+
+    /// # Errors
+    /// Refuses a ragged row, NUL, cancellation or output above the budget.
+    pub fn row<'c>(&mut self, values: impl Iterator<Item = &'c str>) -> Result<()> {
+        self.out.budget.check()?;
+        let start = self.out.bytes;
+        self.out.put("INSERT INTO \"records\" VALUES (")?;
+        let mut width = 0;
+        for value in values {
+            if value.contains('\0') {
+                return Err(bad("remove NUL from text"));
+            }
+            if width > 0 {
+                self.out.put(", ")?;
+            }
+            self.out.put("'")?;
+            for part in value.split_inclusive('\'') {
+                self.out.put(part)?;
+                if part.ends_with('\'') {
+                    self.out.put("'")?;
+                }
+            }
+            self.out.put("'")?;
+            if self.out.bytes - start + 2 > self.out.statement {
+                return Err(crate::limit());
+            }
+            width += 1;
+        }
+        if width != self.columns {
+            return Err(bad("use the header field count"));
+        }
+        self.out.put(");\n")
+    }
+
+    #[must_use]
+    pub fn finish(self) -> Vec<u8> {
+        self.out.writer
+    }
+}
+
 /// Writes a dump table by table as a [`super::Sink`]: the table, its rows in the order given,
 /// then every key, foreign keys last. One spelling per engine; no comments, ACLs, settings
 /// or capture metadata.
@@ -234,6 +333,16 @@ impl<'a, 'b, W: std::io::Write> SqlSink<'a, 'b, W> {
     ) -> Result<Self> {
         if schema.profile()? != engine.profile() {
             return Err(bad("dump writer requires its native schema profile"));
+        }
+        if engine.profile() != PG {
+            let mut names = BTreeSet::new();
+            for table in schema.tables()? {
+                budget.check()?;
+                if !names.insert(text(table, "table_name")?.to_ascii_lowercase()) {
+                    return Err(bad("duplicate SQLite table name"));
+                }
+                ddl::sqlite_columns(table.get("columns")?.as_array()?)?;
+            }
         }
         Ok(Self {
             out: Out {

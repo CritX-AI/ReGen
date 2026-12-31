@@ -10,13 +10,8 @@
   "shared": "shared.json",
   "assets": [
     {"resource": "site.css", "destination": "assets/site.css"},
-    {"resource": "fonts.css", "destination": "assets/fonts.css"},
-    {"resource": "font-notices.txt", "destination": "assets/font-notices.txt"},
-    {"resource": "artwork-notice.txt", "destination": "assets/artwork-notice.txt"},
     {"resource": "LICENSE", "destination": "assets/LICENSE"},
-    {"resource": "brand/logo.svg", "destination": "assets/brand/logo.svg"},
-    {"resource": "brand/motion.svg", "destination": "assets/brand/motion.svg"},
-    {"resource": "brand/mono.svg", "destination": "assets/brand/mono.svg"}
+    {"resource": "NOTICE", "destination": "assets/NOTICE"}
   ],
   "mode": "offline",
   "adapted_origins": []

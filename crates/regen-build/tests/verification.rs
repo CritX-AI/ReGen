@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #![cfg(feature = "json")]
 //! Source regressions on actual native finite Boolean experiment receipts. These
-//! qualify neither a grammar corpus, producer independence nor Domain Acceptance.
+//! qualify neither a grammar corpus, producer independence nor domain acceptance.
 use regen_build::{self as build, verification::*};
 use regen_core::{contracts::*, *};
 use serde_json::{Value, json};

@@ -190,7 +190,17 @@ pub struct ResultRecord {
     pub invalidated_snapshots: Vec<String>,
     pub diagnostics: Vec<DiagnosticRecord>,
 }
+impl std::fmt::Debug for ResultRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ResultRecord")
+            .field("disposition", &self.disposition)
+            .field("semantic_changed", &self.semantic_changed)
+            .field("diagnostics", &self.diagnostics.len())
+            .finish_non_exhaustive()
+    }
+}
 /// The identity is borrowed from host registration, not synthesized from the call.
+#[derive(Debug)]
 pub struct TwoChannel<'a> {
     identity: &'a ModelIdentity<'a>,
 }

@@ -402,20 +402,52 @@ pub struct Artifact {
     pub identity: ArtifactStorage,
     pub bytes: Vec<u8>,
 }
+impl std::fmt::Debug for Artifact {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Artifact")
+            .field("identity", &self.identity)
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
+}
 /// Original wire bytes plus explicitly supplied bodies. Plan/input references
 /// remain metadata unless their bodies were separately authorized and supplied.
 pub struct Snapshot {
     pub bytes: Vec<u8>,
     pub artifacts: Vec<Artifact>,
 }
+impl std::fmt::Debug for Snapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Snapshot")
+            .field("bytes", &self.bytes.len())
+            .field("artifacts", &self.artifacts.len())
+            .finish_non_exhaustive()
+    }
+}
 pub struct Response {
     pub bytes: Vec<u8>,
     pub artifacts: Vec<Artifact>,
+}
+impl std::fmt::Debug for Response {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Response")
+            .field("bytes", &self.bytes.len())
+            .field("artifacts", &self.artifacts.len())
+            .finish_non_exhaustive()
+    }
 }
 pub struct IntentRequest<'a> {
     pub intent: &'a Intent,
     pub exact_intent_bytes: &'a [u8],
     pub payload: &'a [u8],
+}
+impl std::fmt::Debug for IntentRequest<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IntentRequest")
+            .field("intent_bytes", &self.exact_intent_bytes.len())
+            .field("payload_bytes", &self.payload.len())
+            .finish_non_exhaustive()
+    }
 }
 /// The host-qualified native provider boundary. Implementations must verify
 /// schema/capability declarations against the exact descriptor and independently
@@ -492,6 +524,13 @@ fn supplied(document: &BoundDocument, artifacts: &[Artifact]) -> Result<()> {
 #[derive(Default)]
 pub struct Subscription {
     cursor: Option<Cursor>,
+}
+impl std::fmt::Debug for Subscription {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Subscription")
+            .field("has_cursor", &self.cursor.is_some())
+            .finish_non_exhaustive()
+    }
 }
 #[derive(Debug)]
 pub struct Cursor {
@@ -594,6 +633,13 @@ pub struct Bridge<E: EngineBinding> {
     engine: E,
     binding: Binding,
     bounds: Bounds,
+}
+impl<E: EngineBinding> std::fmt::Debug for Bridge<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Bridge")
+            .field("bounds", &self.bounds)
+            .finish_non_exhaustive()
+    }
 }
 impl<E: EngineBinding> Bridge<E> {
     pub fn new(engine: E, bounds: Bounds, cancel: &dyn Cancellation) -> Result<Self> {

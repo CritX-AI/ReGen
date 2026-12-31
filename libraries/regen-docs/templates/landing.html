@@ -39,6 +39,14 @@
       content="ReGen between streams of blue and copper particles"
     />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:image"
+      content="{% if shared.public_url is defined and shared.public_url %}{{ shared.public_url }}{% endif %}guide/assets/newbrand/social-preview.png"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="ReGen between streams of blue and copper particles"
+    />
     <link rel="icon" href="guide/assets/newbrand/favicon.ico" sizes="32x32" />
     <link
       rel="icon"
@@ -191,6 +199,16 @@
     </header>
     <main id="content" class="documentation-landing" tabindex="-1">
       <article class="cx-flow" data-rgs-layout="auto">
+        {% set_global has_assurance_cases = false %}
+        {% set_global has_deployment = false %}
+        {% set_global has_deployment_audit = false %}
+        {% if page.data.guides is defined %}
+          {% for guide in page.data.guides %}
+            {% if guide.href == "guide/architecture/index.html" or guide.href == "guide/assurance-cases/index.html" %}{% set_global has_assurance_cases = true %}{% endif %}
+            {% if guide.href == "guide/deployment/index.html" %}{% set_global has_deployment = true %}{% endif %}
+            {% if guide.href == "guide/deployment-audit/index.html" %}{% set_global has_deployment_audit = true %}{% endif %}
+          {% endfor %}
+        {% endif %}
         <div class="lead-stage">
           <h1 class="lead-title" data-lead-title>
             <span>Document transformation engine</span
@@ -216,14 +234,8 @@
             ></span>
             <strong>Convert</strong>
             <p>
-              <a href="guide/formats/index.html"
-                >JSON, YAML, TOML, XML, Markdown and more.</a
-              >
-              Adding formats just requires an
-              <a href="guide/adapters/index.html">adapter</a> implementation. {%
-              if page.data.format_matrix is defined and page.data.format_matrix %}<a href="#supported-formats"
-                >Overview of supported formats.</a
-              >{% endif %}
+              Exchange <a href="guide/formats/index.html">data, document, and deployment formats</a>{% if page.data.format_matrix is defined and page.data.format_matrix %} across <a href="#supported-formats">supported profiles</a>{% endif %}.
+              Add a custom <a href="guide/adapters/index.html">adapter</a>{% if page.data.guides is defined %}{% for guide in page.data.guides %}{% if guide.href == "guide/integration/index.html" %} or wrap <a href="{{ guide.href }}">external tools</a> in your existing workflow{% endif %}{% endfor %}{% endif %}.
             </p>
           </li>
           <li>
@@ -235,15 +247,10 @@
             ></span>
             <strong>Trace</strong>
             <p>
-              <a href="guide/trace/index.html">Trace a value</a> through a
-              conversion and check
-              <a href="guide/verify/index.html#leave-values-out-on-purpose"
-                >declared loss</a
-              >. On a local site,
-              <a href="guide/edit-from-browser/index.html"
-                >open the source in VSCodium</a
-              >
-              from the browser for easy editing.
+              <a href="guide/trace/index.html">Follow every value</a> across multi-hop conversions,
+              audit <a href="guide/verify/index.html#leave-values-out-on-purpose">declared loss</a>,
+              and <a href="guide/edit-from-browser/index.html">open the source in VSCodium</a>
+              from an element in your local preview.
             </p>
           </li>
           <li>
@@ -255,15 +262,34 @@
             ></span>
             <strong>Reconstruct</strong>
             <p>
-              <a href="guide/verify/index.html"
-                >Rebuild the input from the output and compare</a
-              >, by value or byte for byte. Exact matches depend on selected
-              <a href="guide/verify/index.html#keep-a-verdict">relations</a> and
-              are subject to normalization.
+              <a href="guide/verify/index.html">Rebuild inputs from outputs</a> and check
+              whether values or exact bytes match under your choice of
+              <a href="guide/verify/index.html#keep-a-verdict">comparison relations</a>
+              and normalization rules.
             </p>
           </li>
         </ul>
+        {% set header_end = '</header></div><div class="rgs-reader">' %}
+        {% set showcase = page.data.showcase | split(pat=header_end) %}
+        {% if showcase | length == 2 %}{{ showcase[0] | safe }}
+        <p id="station-readings" class="support-note">
+          <strong class="support-step">Prepare the deployments</strong>
+          ReGen derives Compose, Kubernetes, and Podman Quadlet manifests from
+          the prototype. Each carries the SHA-256 digest of the migrated schema.
+          <strong class="support-step">Publish the guides</strong>
+          The regulated guide adds Sphinx-Needs requirements. ReGen exports them
+          to ReqIF and checks the deployments against the derived CERT policy.
+          Every shared section matches the standard guide byte for byte.
+          <strong class="support-step">Inspect the results</strong>
+          Select any node or step and choose <strong>Trace raw bytes</strong> to
+          preview its recorded content. Open <strong>Explore</strong> for
+          <strong>Chain overview</strong> and <strong>Differences</strong>.
+          {% if has_deployment %}<a href="guide/deployment/index.html#from-local-storage-to-postgresql">Walk through the migration</a>.{% endif %}
+        </p>
+        {{ header_end | safe }}{{ showcase[1] | safe }}
+        {% else %}
         {{ page.data.showcase | safe }}
+        {% endif %}
         <h2 id="keep-exploring">Keep exploring</h2>
         {# Each figure shows what its linked page produces. #}
         <nav class="explore" aria-labelledby="keep-exploring">
@@ -275,33 +301,28 @@
               ><span class="fig-stack">
                 <span class="fig-pane" data-name="sh"
                   ><span class="fig-code">
-                    <i class="q">$</i> <b>regen</b> convert
-                    <i class="k">--from</i> json <i class="k">--to</i> toml \<br />
-                    &nbsp;&nbsp;<i class="k">--input</i> input.json
-                    <i class="k">--output</i> out \<br />
-                    &nbsp;&nbsp;<i class="k">--evidence</i> complete
+                    <i class="q">$</i> <b>regen</b> convert <i class="k">--from</i> compose <i class="k">--to</i> quadlet <i class="k">--input</i> compose.yaml <i class="k">--output</i> out<br />
+                    <i class="q">$</i> <b>regen</b> convert <i class="k">--from</i> compose <i class="k">--via</i> k8s <i class="k">--to</i> nixos <i class="k">--input</i> compose.yaml <i class="k">--output</i> nix
                   </span></span
                 >
                 <span class="fig-pair">
-                  <span class="fig-pane" data-name="input.json"
+                  <span class="fig-pane" data-name="compose.yaml"
                     ><span class="fig-code">
-                      {<i class="k">"name"</i>: <i class="s">"Delta"</i>,<br />
-                      &nbsp;<i class="k">"number"</i>:
-                      <i class="n">9007199254740993</i>,<br />
-                      &nbsp;<i class="k">"enabled"</i>: <i class="n">false</i>}
+                      <i class="k">ports</i>: [<i class="s">"8443:8443/tcp"</i>]<br />
+                      <i class="k">read_only</i>: <i class="n">true</i><br />
+                      <i class="k">restart</i>: <i class="s">"on-failure"</i>
                     </span></span
                   >
                   <span class="fig-step"></span>
-                  <span class="fig-pane" data-name="out/result.toml"
+                  <span class="fig-pane" data-name="out/result.container"
                     ><span class="fig-code">
-                      <i class="k">"name"</i> = <i class="s">"Delta"</i><br />
-                      <i class="k">"number"</i> =
-                      <i class="n">9007199254740993</i><br />
-                      <i class="k">"enabled"</i> = <i class="n">false</i>
+                      <i class="k">[Container]</i><br />
+                      PublishPort=<i class="s">8443:8443/tcp</i><br />
+                      ReadOnly=<i class="n">true</i> &hellip;
                     </span></span
                   >
                 </span>
-                <span class="fig-records"><i>out/regen-evidence.zip</i></span>
+                <span class="fig-records"><i>regen.conversion/2</i></span>
               </span></span
             >
             <span
@@ -311,9 +332,8 @@
               >Getting started: installing ReGen</span
             >
             <span class="explore-note"
-              >Convert JSON to TOML without losing a digit. Add
-              <code>--evidence complete</code> to save the conversion record in
-              <code>regen-evidence.zip</code>.</span
+              >Install ReGen for deterministic conversions, multi-hop --via
+              chains, surgical edits, and byte-span traces.</span
             >
           </a>
           <a class="explore-entry" href="guide/verify/index.html">
@@ -360,42 +380,31 @@
               >Check round trip, coverage and reversibility</span
             >
             <span class="explore-note"
-              >Convert there and back, count what was carried, compare the
-              bytes.</span
+              >Convert forward and back, count carried and omitted fields, and
+              verify value parity or exact byte restoration.</span
             >
           </a>
           <a class="explore-entry" href="guide/trace/index.html">
             <span class="explore-figure" aria-hidden="true">
               <span class="fig-stack fig-trace">
-                <span class="fig-pane" data-name="out/result.toml">
-                  <span class="fig-offset">bytes 28–44</span>
-                  <span class="fig-code"
-                    ><i class="k">"number"</i> =
-                    <i class="trace-number">9007199254740993</i></span
-                  >
+                <span class="fig-pane" data-name="catalog.yaml, line 3">
+                  <span class="fig-code"><i class="k">label</i>: <i class="trace-number">Café</i> [34, 39)</span>
                 </span>
-                <span class="trace-route">explored/regen-trace.json</span>
-                <span class="fig-pane" data-name="input.json">
-                  <span class="fig-offset">bytes 29–45</span>
-                  <span class="fig-code"
-                    >{<i class="k">"name"</i>: <i class="s">"Delta"</i>,<br />
-                    &nbsp;<i class="k">"number"</i>:
-                    <i class="trace-number">9007199254740993</i>,<br />
-                    &nbsp;<i class="k">"enabled"</i>:
-                    <i class="n">false</i>}</span
-                  >
+                <span class="trace-route">/catalog/0/label</span>
+                <span class="fig-pane" data-name="Summary table">
+                  <span class="fig-code">&lt;td&gt;<i class="trace-number">Café</i>&lt;/td&gt; [171, 176)</span>
                 </span>
               </span>
             </span>
             <span
               class="explore-title"
               data-guide-group="check"
-              data-icon-end="flag"
+              data-icon-end="zoom-in"
               >Trace a result to its source</span
             >
             <span class="explore-note"
-              >Use <code>regen measure --trace</code> to follow the TOML integer
-              back to the digits in the JSON file.</span
+              >Follow a table cell through JSON to the exact bytes in a YAML
+              catalog and compare the same value in TOML.</span
             >
           </a>
           <a
@@ -473,10 +482,164 @@
               >Draw and exchange diagrams</span
             >
             <span class="explore-note"
-              >Exchange diagrams with Mermaid and PlantUML, or export a figure
-              for a page or paper.</span
+              >Render multi-depth transformation, workload, and GSN diagrams,
+              exchange Mermaid or PlantUML, and export SVG or TikZ.</span
             >
           </a>
+          {% if has_assurance_cases %}
+          <a
+            class="explore-entry explore-entry--full"
+            href="guide/assurance-cases/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true">
+              <span class="fig-pair fig-pair--diagram">
+                <span class="fig-stack">
+                  <span class="fig-pane" data-name="set.json · critx.assurance-set/1">
+                    <span class="fig-code">
+                      <i class="k">"root"</i>: <i class="s">"system"</i>,<br />
+                      <i class="k">"cases"</i>: [<i class="s">"system"</i>, <i class="s">"sensor"</i>],<br />
+                      <i class="k">"evidence"</i>: <i class="n">sha256:0398…</i>
+                    </span>
+                  </span>
+                  <span class="fig-records"><i>Map</i> &middot; <i>Outline</i> &middot; <i>Diagram</i> &middot; <i>Case key</i></span>
+                </span>
+                <span class="fig-step">
+                  <span class="fig-code"><b>regen</b> gsn</span>
+                </span>
+                <svg class="fig" viewBox="0 0 388 168" focusable="false">
+                  <path class="e0" d="M214 27H278" />
+                  <path class="a0" d="M282 27l-8-4v8z" />
+                  <path class="e1" d="M162 44V66" />
+                  <path class="a1" d="M162 70l-4.5-8h9z" />
+                  <path class="e2" d="M78 87H112" stroke-dasharray="5 3" />
+                  <path class="a2" d="M116 87l-8-4v8z" />
+                  <path class="e1" d="M140 104L92 126" />
+                  <path class="a1" d="M88 128l9-1-4-7z" />
+                  <path class="e1" d="M184 104L244 126" />
+                  <path class="a1" d="M248 128l-5-7-4 8z" />
+                  <rect class="c sel" x="110" y="10" width="104" height="34" rx="0" />
+                  <text x="162" y="31" text-anchor="middle">G1 · Claim</text>
+                  <rect class="c" x="282" y="10" width="98" height="34" rx="15" />
+                  <text x="331" y="31" text-anchor="middle">C1 · Context</text>
+                  <path class="c" d="M124 70h88l-12 34h-88z" />
+                  <text x="162" y="91" text-anchor="middle">S1 · Strategy</text>
+                  <rect class="c" x="6" y="70" width="72" height="34" rx="0" />
+                  <text class="q" x="42" y="91" text-anchor="middle">G5 · Doubt</text>
+                  <circle class="c" cx="72" cy="145" r="19" />
+                  <text x="72" y="149" text-anchor="middle">Sn1</text>
+                  <rect class="c" x="206" y="126" width="128" height="36" rx="0" />
+                  <path class="e0" d="M206 154H334" />
+                  <text x="270" y="145" text-anchor="middle">AG1 → sensor:G1</text>
+                </svg>
+              </span>
+            </span>
+            <span
+              class="explore-title"
+              data-guide-group="assurance"
+              data-icon-end="checkmark"
+              >Build and link GSN assurance cases</span
+            >
+            <span class="explore-note"
+              >Decompose technical claims in Goal Structuring Notation, switch
+              between linked Map, Outline, and Diagram views, filter open
+              challenges with the Case key, and cite exact bytes by SHA-256.</span
+            >
+          </a>
+          {% endif %}
+          <a
+            class="explore-entry{% if not has_deployment %} explore-entry--half{% endif %}"
+            href="guide/edit-from-browser/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true">
+              <span class="fig-pair">
+                <span class="fig-pane" data-name="Rendered index.html">
+                  <span class="fig-code">
+                    <i class="q">Home / Guide</i>
+                    <span class="fig-inspected">
+                      Where to change<br />this page
+                      <svg width="14" height="18" viewBox="0 0 16 22" focusable="false">
+                        <path d="M1.5 1.5 15 15Q6 13 1.5 20.5Z" />
+                      </svg>
+                    </span>
+                    <i class="q">Edit from preview</i>
+                  </span>
+                </span>
+                <span class="fig-step"
+                  ><span class="fig-code">Ctrl+click</span></span
+                >
+                <span class="fig-pane" data-name="home.json">
+                  <span class="fig-code"
+                    >{<i class="k">"data"</i>: {<br />
+                    &nbsp;&nbsp;<i class="k">"heading"</i>:
+                    <span class="fig-source"><i class="s">"Where to change<br />&nbsp;&nbsp;&nbsp;this page"</i></span>
+                    }}</span
+                  >
+                </span>
+              </span>
+            </span>
+            <span
+              class="explore-title"
+              data-guide-group="build"
+              data-icon-end="search"
+              >Browser extension</span
+            >
+            <span class="explore-note"
+              >Ctrl+click a rendered preview element to open its authored source
+              in VSCodium, or Alt+click to open its template.</span
+            >
+          </a>
+          {% if has_deployment %}
+          <a
+            class="explore-entry explore-entry--wide"
+            href="guide/deployment/index.html"
+          >
+            <span class="explore-figure" aria-hidden="true">
+              <span class="fig-stack">
+                <span class="fig-pair fig-pair--deployment">
+                  <span class="fig-pane" data-name="compose.yaml">
+                    <span class="fig-code">
+                      <i class="k">collector</i>:
+                      <span class="fig-source">
+                        <i class="k">image</i>: <i class="s">"…@sha256:5ace…"</i><br />
+                        <i class="k">read_only</i>: <i class="n">true</i>
+                      </span>
+                      <i class="k">ports</i>: [<i class="trace-number">"8443:8443/tcp"</i>]<br />
+                      <i class="q"># PostgreSQL on the internal network</i>
+                    </span>
+                  </span>
+                  <span class="fig-step">
+                    <span class="fig-code"><b>regen</b> convert<br />k8s &middot; quadlet</span>
+                  </span>
+                  <span class="fig-stack">
+                    <span class="fig-pane" data-name="result.k8s.yaml">
+                      <span class="fig-code">
+                        <span class="fig-rendered">readOnlyRootFilesystem: <i class="n">true</i></span>
+                        <i class="k">ClusterIP</i>: <i class="trace-number">8443</i>
+                      </span>
+                    </span>
+                    <span class="fig-pane" data-name="collector.container">
+                      <span class="fig-code">
+                        <span class="fig-rendered">PublishPort=<i class="trace-number">8443:8443/tcp</i></span>
+                        ReadOnly=<i class="s">true</i>
+                      </span>
+                    </span>
+                  </span>
+                </span>
+                <span class="fig-records"><i>critx.workload-review/2</i> &middot; <i>deployment profiles</i></span>
+              </span>
+            </span>
+            <span
+              class="explore-title"
+              data-guide-group="deployment"
+              data-icon-end="data-base"
+              >Transform and rebuild deployments</span
+            >
+            <span class="explore-note"
+              >Migrate a Podman service to PostgreSQL and compare the Compose,
+              Kubernetes and Podman Quadlet configurations.</span
+            >
+          </a>
+          {% endif %}
           {# The step counts come from docs/model.md, run and checked by
           tests/requirements_pages.rs. #}
           <a
@@ -549,12 +712,12 @@
               >Turn a specification into a model</span
             >
             <span class="explore-note"
-              >Follow a requirement from a Sphinx-Needs specification through
-              ReqIF into a SysML v2 model.</span
+              >Carry traced requirements from Sphinx-Needs through ReqIF into
+              SysML v2 while measuring exact loss at each hop.</span
             >
           </a>
           <a
-            class="explore-entry explore-entry--half"
+            class="explore-entry {% if has_deployment_audit %}explore-entry--wide{% else %}explore-entry--half{% endif %}"
             href="guide/site/index.html"
           >
             <span class="explore-figure" aria-hidden="true">
@@ -596,161 +759,43 @@
               >Site rendering</span
             >
             <span class="explore-note"
-              >Build a multilingual site from one HTML template, page content
-              and shared assets.</span
+              >Build a multilingual site from one HTML template, separate page
+              content by language, and share assets across pages.</span
             >
           </a>
+          {% if has_deployment_audit %}
           <a
-            class="explore-entry explore-entry--half"
-            href="guide/edit-from-browser/index.html"
+            class="explore-entry"
+            href="guide/deployment-audit/index.html"
           >
             <span class="explore-figure" aria-hidden="true">
-              <span class="fig-pair">
-                <span class="fig-pane" data-name="Rendered index.html">
-                  <span class="fig-code">
-                    <i class="q">Home / Guide</i>
-                    <span class="fig-inspected">
-                      Where to change<br />this page
-                      <svg width="14" height="18" viewBox="0 0 16 22" focusable="false">
-                        <path d="M1.5 1.5 15 15Q6 13 1.5 20.5Z" />
-                      </svg>
-                    </span>
-                    <i class="q">Edit from preview</i>
-                  </span>
+              <span class="fig-stack fig-trace">
+                <span class="fig-pane" data-name="critx.workload-review/2">
+                  <span class="fig-code"><i class="k">preserved</i>: <i class="n">27</i>, <i class="k">reconstructed</i>: <i class="n">12</i>, <i class="k">blocked</i>: <i class="n">0</i></span>
                 </span>
-                <span class="fig-step"
-                  ><span class="fig-code">Ctrl+click</span></span
-                >
-                <span class="fig-pane" data-name="home.json">
-                  <span class="fig-code"
-                    >{<i class="k">"data"</i>: {<br />
-                    &nbsp;&nbsp;<i class="k">"heading"</i>:
-                    <span class="fig-source"><i class="s">"Where to change<br />&nbsp;&nbsp;&nbsp;this page"</i></span>
-                    }}</span
-                  >
+                <span class="trace-route">--to cert-policy</span>
+                <span class="fig-pane" data-name="critx-cert-policy/1">
+                  <span class="fig-code"><i class="k">"release"</i>: <i class="s">"Hephaestus"</i>, <i class="k">"criteria"</i>: [<i class="n">12</i>]</span>
                 </span>
               </span>
             </span>
             <span
               class="explore-title"
-              data-guide-group="build"
-              data-icon-end="search"
-              >Browser extension</span
+              data-guide-group="deployment"
+              data-icon-end="checkmark"
+              >Compare projections and derive policies</span
             >
             <span class="explore-note"
-              >Ctrl+click a preview element to edit its content in VSCodium.
-              Alt+click opens the template.</span
+              >Inspect four-tier field dispositions, refuse unpinned images or
+              exposed secrets, and derive deterministic CritX CERT policies.</span
             >
           </a>
+          {% endif %}
         </nav>
         {% if page.data.format_matrix is defined and page.data.format_matrix %}
-        <h2 id="supported-formats">Supported formats</h2>
-        <p class="support-note">
-          The CLI supports all 17 profiles below and normalizes
-          <code>yaml-frontmatter</code> and <code>toml-frontmatter</code> by
-          default, while cell details list routes and feature flags for smaller builds.
-        </p>
         <section class="landing-support" aria-labelledby="supported-formats">
           <div class="landing-formats">
             {{ page.data.format_matrix | safe }}
-          </div>
-          <div class="landing-diagrams">
-            <h3>Diagram support</h3>
-            <p>Compare the same review decision in three editable sources.</p>
-            <fieldset class="exchange-source" aria-label="Diagram source">
-              <div class="exchange-choices">
-                <label
-                  ><input
-                    id="show-mermaid"
-                    type="radio"
-                    name="notation"
-                    checked
-                  />Mermaid</label
-                >
-                <span aria-hidden="true">⇄</span>
-                <label
-                  ><input
-                    id="show-plantuml"
-                    type="radio"
-                    name="notation"
-                  />PlantUML</label
-                >
-                <span aria-hidden="true">⇄</span>
-                <label
-                  ><input
-                    id="show-regen"
-                    type="radio"
-                    name="notation"
-                  />ReGen</label
-                >
-              </div>
-              <div class="exchange-panel mermaid-source">
-                <pre><code tabindex="0" aria-label="Mermaid source">{{ page.data.exchange.mermaid }}</code></pre>
-                <a
-                  href="guide/assets/source/examples/documentation/exchange/review.mmd.txt"
-                  download="review.mmd"
-                  data-icon="download"
-                  >review.mmd</a
-                >
-              </div>
-              <div class="exchange-panel plantuml-source">
-                <pre><code tabindex="0" aria-label="PlantUML source">{{ page.data.exchange.plantuml }}</code></pre>
-                <a
-                  href="guide/assets/source/examples/documentation/exchange/review.puml.txt"
-                  download="review.puml"
-                  data-icon="download"
-                  >review.puml</a
-                >
-              </div>
-              <div class="exchange-panel regen-source">
-                <pre><code tabindex="0" aria-label="ReGen source">{{ page.data.exchange.regen }}</code></pre>
-                <a
-                  href="guide/assets/source/examples/documentation/exchange/review.json"
-                  download="review.json"
-                  data-icon="download"
-                  >review.json</a
-                >
-              </div>
-            </fieldset>
-            <a
-              class="exchange-output"
-              href="guide/assets/source/examples/documentation/exchange/review.svg"
-            >
-              <span class="trace-route">SVG rendering</span>
-              <span class="fig-pane exchange-preview" data-name="review.svg" role="img"
-                aria-label="An approved draft goes to Publish. Otherwise it goes to Revise.">
-                {% if page.data.exchange.preview is defined %}
-                {{ page.data.exchange.preview | safe }}
-                {% else %}
-                <img src="guide/assets/source/examples/documentation/exchange/review.svg" alt="" />
-                {% endif %}
-              </span>
-            </a>
-            <div class="exchange-resources">
-              <p class="render-targets">
-                Render to
-                <a href="guide/diagram-layouts/index.html">interactive HTML</a>,
-                <a
-                  href="guide/diagrams/index.html#export-a-vector-image-or-bitmap"
-                  >SVG or PNG</a
-                >, or
-                <a href="guide/diagrams/index.html#use-a-figure-in-a-paper"
-                  >TikZ or CeTZ</a
-                >.
-              </p>
-              <div class="exchange-links">
-                <a
-                  href="guide/diagrams/index.html#exchange-a-review-decision"
-                  data-icon-end="arrow-right"
-                  >Run the example</a
-                >
-                <a
-                  href="guide/diagrams/index.html#support-matrix"
-                  data-icon-end="arrow-right"
-                  >Support by diagram type</a
-                >
-              </div>
-            </div>
           </div>
         </section>
         {% endif %}
@@ -766,7 +811,7 @@
           </summary>
           <ul role="list">
             <li>
-              <a href="guide/assets/showcase/document-engine/manifest.json"
+              <a href="guide/assets/showcase/deployment-review/manifest.json"
                 >Reusable generated artifact manifest</a
               >
             </li>

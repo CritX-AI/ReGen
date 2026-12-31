@@ -1082,7 +1082,7 @@ fn get_gaussian_kernel_1d(width: usize, sigma: f32) -> Vec<f32> {
 }
 
 /// Holds analytical gaussian blur representation
-#[derive(Copy, Clone, PartialOrd, PartialEq)]
+#[derive(Copy, Clone, PartialOrd, PartialEq, Debug)]
 pub struct GaussianBlurParameters {
     /// X-axis kernel, must be odd
     x_axis_kernel_size: u32,

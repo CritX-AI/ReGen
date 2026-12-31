@@ -1,0 +1,282 @@
+{
+ "requirements": [
+  {
+   "id": "SETA-R01",
+   "text": "Processing shall remain disabled until a manual reset with an empty queue.",
+   "verification": [
+    "test_boot_inhibits_processing",
+    "test_manual_reset_empty_queue"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "SETA-R02",
+   "text": "Requested and measured rates shall be within 0 to 1000 items per second. A batch shall contain at most 150 items.",
+   "verification": [
+    "test_rate_and_batch_boundary"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "SETA-R03",
+   "text": "Processing shall reserve capacity for the greater of the measured and requested rates.",
+   "verification": [
+    "test_calculated_capacity",
+    "test_capacity_boundary",
+    "test_measured_rate_dominates_request",
+    "test_monotonic_capacity"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "SETA-R04",
+   "text": "An input age above 100 ms or a cycle time above 20 ms shall suspend processing.",
+   "verification": [
+    "test_stale_input_boundary",
+    "test_deadline_miss"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "SETA-R05",
+   "text": "Invalid input shall suspend processing until a manual reset.",
+   "verification": [
+    "test_no_automatic_restart",
+    "test_malformed_fail_closed",
+    "test_environment_interlocks"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "SETA-R06",
+   "text": "Missing release approval, incompatible configuration or overdue maintenance shall inhibit processing and reset.",
+   "verification": [
+    "test_release_compatibility_and_maintenance"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "SETA-R07",
+   "text": "Retirement shall prevent processing and reset for the lifetime of the gate instance.",
+   "verification": [
+    "test_retirement_irreversible"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "SETA-R08",
+   "text": "The capacity function shall reject all input outside its declared domain.",
+   "verification": [
+    "test_out_of_domain_formula_rejected"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  },
+  {
+   "id": "SETA-R09",
+   "text": "Published illustrative process metrics shall be reproducible from the supplied synthetic event ledger.",
+   "verification": [
+    "test_public_metrics_reproducible",
+    "test_public_metrics_missing_exposure_unknown",
+    "test_public_metrics_reject_unimplemented_correction"
+   ],
+   "scope": "host-reference-model",
+   "status": "implemented; target evidence pending"
+  }
+ ],
+ "runs": [
+  {
+   "project": "set-a",
+   "domain": "synthetic",
+   "command": [
+    "bash",
+    "run.sh"
+   ],
+   "working_directory": "set-a",
+   "started_utc": "2026-11-06T19:32:20.003520+00:00",
+   "completed_utc": "2026-11-06T19:32:20.134265+00:00",
+   "exit_code": 0,
+   "status": "passed",
+   "source_hashes": {
+    "set-a/README.md": "895102456540e559300f1000029873d085b92d1327435eeaa077a54bf6106054",
+    "set-a/envelope.py": "8c20a75510561773a12be88761012a19e311bef93895a5a3b12e12e4738ff817",
+    "set-a/metrics.py": "4805030420cba29e084171386df6598eaf52a377653c4ca9889ab3d5c54f2f0d",
+    "set-a/public_events.json": "dca4570cbd0d862cc0562e9c7aca258ba4fd05f10d129d630d83265a7413d8de",
+    "set-a/public_metrics.json": "7d7ac4de55d207aab687e227e3c22a2cfabbe93d9e6f786f2d4582d27413b524",
+    "set-a/requirements.json": "d7f5a78d998d4703255f7979cb7d31f3bec51c37fce539ffe758f5ab163a9769",
+    "set-a/run.sh": "c7eda6b90596d30cfbd8258e57097042b4228b7e3e4e4236e9aeac5a00e5a828",
+    "set-a/run_tests.py": "718164ad709e340df5f34db803a3eaacb21d55ce829c8c4bd9e7e0ba7b657b3f",
+    "set-a/scenario.md": "28924c1f1aceccf6b85a9255f58ab5f3728124f160df9c18bff57d50bddd4c68",
+    "set-a/sources.json": "87b27a94b1627e380f48752f1ed64099ce6629f39d892d0564941f027aafc0e1",
+    "set-a/test_envelope.py": "00ca85cd23f48117e1dc7b43496e69361be914d8a3c1fabb6ec03fede9526c5b",
+    "set-a/test_metrics.py": "b39577350bb428186193d071b6abe3b98b52d2c137584257670edff34306bc69"
+   },
+   "source_changed_during_run": [],
+   "host_build_artifact_hashes": {},
+   "schema_errors": [],
+   "passed_tests": [
+    "test_measured_rate_dominates_request",
+    "test_boot_inhibits_processing",
+    "test_calculated_capacity",
+    "test_deadline_miss",
+    "test_capacity_boundary",
+    "test_environment_interlocks",
+    "test_malformed_fail_closed",
+    "test_manual_reset_empty_queue",
+    "test_monotonic_capacity",
+    "test_no_automatic_restart",
+    "test_out_of_domain_formula_rejected",
+    "test_public_metrics_missing_exposure_unknown",
+    "test_public_metrics_reject_unimplemented_correction",
+    "test_public_metrics_reproducible",
+    "test_release_compatibility_and_maintenance",
+    "test_retirement_irreversible",
+    "test_rate_and_batch_boundary",
+    "test_stale_input_boundary"
+   ],
+   "stdout": {
+    "file": "set-a.stdout.txt",
+    "sha256": "43208a52bea201520473cf382cf3265938bcfc162956dd972425a2bca7aa61db"
+   },
+   "stderr": {
+    "file": "set-a.stderr.txt",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "requirements": [
+    {
+     "requirement_id": "SETA-R01",
+     "text": "Processing shall remain disabled until a manual reset with an empty queue.",
+     "domain": "synthetic",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_boot_inhibits_processing",
+      "test_manual_reset_empty_queue"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "SETA-R02",
+     "text": "Requested and measured rates shall be within 0 to 1000 items per second. A batch shall contain at most 150 items.",
+     "domain": "synthetic",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_rate_and_batch_boundary"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "SETA-R03",
+     "text": "Processing shall reserve capacity for the greater of the measured and requested rates.",
+     "domain": "synthetic",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_calculated_capacity",
+      "test_capacity_boundary",
+      "test_measured_rate_dominates_request",
+      "test_monotonic_capacity"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "SETA-R04",
+     "text": "An input age above 100 ms or a cycle time above 20 ms shall suspend processing.",
+     "domain": "synthetic",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_stale_input_boundary",
+      "test_deadline_miss"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "SETA-R05",
+     "text": "Invalid input shall suspend processing until a manual reset.",
+     "domain": "synthetic",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_no_automatic_restart",
+      "test_malformed_fail_closed",
+      "test_environment_interlocks"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "SETA-R06",
+     "text": "Missing release approval, incompatible configuration or overdue maintenance shall inhibit processing and reset.",
+     "domain": "synthetic",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_release_compatibility_and_maintenance"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "SETA-R07",
+     "text": "Retirement shall prevent processing and reset for the lifetime of the gate instance.",
+     "domain": "synthetic",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_retirement_irreversible"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "SETA-R08",
+     "text": "The capacity function shall reject all input outside its declared domain.",
+     "domain": "synthetic",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_out_of_domain_formula_rejected"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    },
+    {
+     "requirement_id": "SETA-R09",
+     "text": "Published illustrative process metrics shall be reproducible from the supplied synthetic event ledger.",
+     "domain": "synthetic",
+     "scope": "host-reference-model",
+     "declared_status": "implemented; target evidence pending",
+     "tests": [
+      "test_public_metrics_reproducible",
+      "test_public_metrics_missing_exposure_unknown",
+      "test_public_metrics_reject_unimplemented_correction"
+     ],
+     "observation": "HOST_TEST_OBSERVED",
+     "missing_tests": [],
+     "assessment": "Independent adequacy assessment and target closure are not established."
+    }
+   ]
+  }
+ ]
+}

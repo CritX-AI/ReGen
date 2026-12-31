@@ -152,6 +152,13 @@ selects local brand resources with their notices; corporate artwork is neither
 part of the model nor licensed by it. Local JSON import/reset opens a study,
 not a current-state-store mutation or engine action.
 
+## Diagram palette model
+
+The optional `diagram-palette` feature provides `diagram_palette::DiagramPalette`
+(`regen.diagram-palette-studio`) and its schemas in `contracts/diagram-palette/`.
+[Diagram Studio](../../examples/diagram-studio/README.md) uses the model to
+validate palette changes and project the updated preview and configuration.
+
 ## Supplied-resource four-part model
 
 The optional `four-part` feature selects `four_part::FourPart`, model
@@ -479,7 +486,7 @@ statuses; `toolchain-observation.json` records build commands/flags.
 `wasm-runtime.txt` retains direct/native parity and raw ABI observations. Source
 observations are not, by themselves, source-to-binary provenance proof.
 Nonzero build, native or runtime outcomes remain failures, not qualification.
-This recipe is not an observed pass, final release-grade claim, Domain Acceptance,
+This recipe is not an observed pass, final release-grade claim, domain acceptance,
 or authority to distribute private artwork.
 
 

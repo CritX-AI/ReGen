@@ -27,6 +27,12 @@
      "type": "string",
      "description": "The xsd:dateTime written as LAST-CHANGE of every element and as CREATION-TIME."
     },
+    "specification_id": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200,
+     "description": "Supply a unique ReqIF identifier for a single unlabeled source document."
+    },
     "source_tool": {
      "type": "string"
     },

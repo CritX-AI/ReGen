@@ -175,7 +175,7 @@ pub(super) fn plan<'a>(cases: &'a Cases, root: &str) -> Result<BTreeMap<&'a str,
         })?;
         pages += plan.pages.len();
         if pages > super::super::CASE_VIEWS {
-            return Err(Error::limit("GSN diagram: at most 128 views"));
+            return Err(Error::limit("GSN diagram: at most 256 views"));
         }
     }
     Ok(plans)

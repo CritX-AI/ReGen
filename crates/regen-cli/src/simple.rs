@@ -176,6 +176,25 @@ fn directory_identity_matches_another_spelling_above_a_missing_suffix() -> std::
     Ok(())
 }
 
+#[cfg(unix)]
+pub(super) fn paths_overlap(a: &std::path::Path, b: &std::path::Path) -> Result<bool> {
+    let contains = |dir: &std::path::Path, p: &std::path::Path| {
+        directory_contains(dir, p).map_err(|e| {
+            Error::new(
+                regen_core::contracts::Disposition::ProviderError,
+                "host_io",
+                e.to_string(),
+            )
+        })
+    };
+    Ok(contains(a, b)? || contains(b, a)?)
+}
+
+#[cfg(all(not(unix), any(windows, feature = "diagram")))]
+pub(super) fn paths_overlap(a: &std::path::Path, b: &std::path::Path) -> Result<bool> {
+    Ok(a.starts_with(b) || b.starts_with(a))
+}
+
 pub(super) fn protect_sources(
     _root: Option<&std::path::Path>,
     output: &str,
@@ -204,23 +223,7 @@ pub(super) fn protect_sources(
         let overlap = match (&physical, &destination) {
             (Some(root), Some(dest)) if !spelling => {
                 let path = root.comparison_path(source)?;
-                #[cfg(unix)]
-                {
-                    let contains = |dir: &std::path::Path, p: &std::path::Path| {
-                        directory_contains(dir, p).map_err(|e| {
-                            Error::new(
-                                regen_core::contracts::Disposition::ProviderError,
-                                "host_io",
-                                e.to_string(),
-                            )
-                        })
-                    };
-                    contains(dest, &path)? || contains(&path, dest)?
-                }
-                #[cfg(windows)]
-                {
-                    path.starts_with(dest) || dest.starts_with(path)
-                }
+                paths_overlap(dest, &path)?
             }
             _ => spelling,
         };

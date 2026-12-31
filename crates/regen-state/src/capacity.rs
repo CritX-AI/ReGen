@@ -127,7 +127,10 @@ pub const COMPILED: CapacityProfile = CapacityProfile::LargeV1;
 pub const COMPILED: CapacityProfile = CapacityProfile::BoundedV1;
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "J-TEST: fixture setup must succeed before checking the projection"
+)]
 mod tests {
     use super::*;
     #[test]

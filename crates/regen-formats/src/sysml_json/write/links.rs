@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-use super::{Writer, addr, reference, shape};
+use super::{Writer, addr, reference, shape_at};
 use regen_core::Result;
 use serde_json::json;
 
@@ -121,6 +121,7 @@ impl Writer<'_> {
         source: &str,
         target: &str,
         path: &str,
+        offset: usize,
     ) -> Result<()> {
         match kind {
             "dependency" | "refines" => {
@@ -194,7 +195,12 @@ impl Writer<'_> {
                 }
                 self.push(source, "verifiedRequirement", target)?;
             }
-            _ => return Err(shape("link kind has no declared API representation")),
+            _ => {
+                return Err(shape_at(
+                    "link kind has no declared API representation",
+                    offset,
+                ));
+            }
         }
         Ok(())
     }

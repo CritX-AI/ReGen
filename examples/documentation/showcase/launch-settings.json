@@ -1,0 +1,5 @@
+{
+  "title": "Ledger launch review",
+  "description": "Review the release-routing check without activating it.",
+  "image": "registry.example.invalid/releases/ledger-routing-check@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

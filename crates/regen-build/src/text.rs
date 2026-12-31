@@ -5,7 +5,7 @@ use crate::{COMMON_SCHEMA_SHA256, DeclarationStorage, OUTPUT_DECLARATION_ROLE, P
 use regen_core::{Error, InvocationContext, OperationProvider, OutputSink, Result, contracts::*};
 use regen_formats::json::Document;
 use std::cell::RefCell;
-#[derive(serde::Serialize)]
+#[derive(Debug, serde::Serialize)]
 pub struct Selection {
     pub source_sha256: String,
     pub start: u64,
@@ -16,6 +16,13 @@ pub struct Selection {
 pub struct TextProvider<'a> {
     descriptor: &'a AdapterDescriptor<'a>,
     selection: RefCell<Option<Selection>>,
+}
+impl std::fmt::Debug for TextProvider<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextProvider")
+            .field("adapter", &self.descriptor.id)
+            .finish_non_exhaustive()
+    }
 }
 impl<'a> TextProvider<'a> {
     pub fn new(descriptor: &'a AdapterDescriptor<'a>) -> Self {

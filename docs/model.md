@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Turn a specification into a model
 
-Follow requirement `RT-SW-001` from a Sphinx-Needs specification through a ReqIF exchange file into a SysML v2 model. You can reconstruct this specification byte for byte from the exchange file. The model carries fewer typed values and has no declared inverse.
+ReGen uses the project mapping to turn Sphinx-Needs directives into ReqIF objects and then into SysML v2 elements. The loss policy determines which fields the model may omit.
+
+The [synthetic conformance fixtures](requirements.md) `set-a` through `set-d` exercise different mappings, round trips and loss policies. Follow `RT-SW-001` in `set-c`. The exchange file reconstructs the specification byte for byte. The model carries fewer typed values and has no declared inverse.
 
 ```regen-showcase
 {"producer":"specification-to-model","layout":"stack"}
@@ -14,7 +16,7 @@ Select a step to inspect its loss policies. Check the [requirements profiles](ag
 Use the default `regen-cli` build, which includes `reqif`, `rst`, `sysml`, and `sysml-json` ([install ReGen](start.md#install)). Copy the example from a ReGen checkout without an existing `gate/` directory:
 
 ```sh
-cp -r examples/transformations/inputs/requirements/projects/medical gate
+cp -r examples/transformations/inputs/requirements/projects/set-c gate
 cd gate
 ```
 

@@ -3,7 +3,7 @@
 //! Actual supplied providers use the normal registry, schemas, resource closure,
 //! staging sink and evaluator. This finite Boolean profile deliberately does
 //! not stand in for any first-party grammar qualification.
-#[cfg(feature = "executable")]
+#[cfg(all(feature = "executable", target_os = "linux", target_arch = "x86_64"))]
 use regen_build as build;
 use regen_core::contracts::*;
 use serde_json::Value;

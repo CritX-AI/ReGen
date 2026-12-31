@@ -1,0 +1,75 @@
+{
+  "format": "regen.grammar-profiles/1",
+  "profiles": [
+    {
+      "id": "workload-compose-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 Docker/OCI Compose multi-service YAML subset under critx.workload-spec/2 with SHA-256 digest-pinned images and handle-only secrets",
+      "media_type": "application/yaml"
+    },
+    {
+      "id": "workload-quadlet-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 Podman Quadlet .container systemd unit files under critx.workload-spec/2",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "workload-k8s-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 Kubernetes multi-document Deployment, Service and ConfigMap YAML under critx.workload-spec/2",
+      "media_type": "application/yaml"
+    },
+    {
+      "id": "workload-pod-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 standalone Kubernetes/Podman Pod v1 JSON manifest under critx.workload-spec/2",
+      "media_type": "application/json"
+    },
+    {
+      "id": "workload-nixos-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 NixOS virtualisation.oci-containers (podman backend) JSON options under critx.workload-spec/2",
+      "media_type": "application/json"
+    },
+    {
+      "id": "workload-ansible-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 Ansible container playbook YAML (containers.podman / community.docker) under critx.workload-spec/2",
+      "media_type": "application/yaml"
+    },
+    {
+      "id": "workload-terraform-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 Terraform/OpenTofu HCL2 container resource blocks under critx.workload-spec/2",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "workload-puppet-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 Puppet container resource declarations (.pp) under critx.workload-spec/2",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "workload-chef-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 Chef docker_container / podman_container recipe blocks (.rb) under critx.workload-spec/2",
+      "media_type": "text/plain"
+    },
+    {
+      "id": "workload-salt-v2",
+      "version": "1.0.0",
+      "feature": "workload",
+      "grammar": "UTF-8 SaltStack docker_container.running SLS state YAML (.sls) under critx.workload-spec/2",
+      "media_type": "application/yaml"
+    }
+  ]
+}

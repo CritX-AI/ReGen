@@ -25,7 +25,7 @@ Installed as `regen-metrics.json`. Members a report needs:
 
 The families: `coverage.*` (what arrived), `accounting.reconciled` (every source unit has one outcome), `loss.units`, `fidelity.*` (`value`, `type`, `structure`, `order`, `lexeme`), `roundtrip.*` and `normalize.canonical_output` (with `--inverse`), `bytes.*`, `exercise.rules` and `exercise.undeclared`, `agreement.*` (with a reference), `size.*`. The catalogue with each definition: `docs/agents/metrics.md` in the ReGen source.
 
-The 2.1 record omits `implementation` and `size.record_bytes`. Inspect the original complete evidence for the run's execution bindings. In run mode the producer reports coverage; in pair mode the host compares supplied artifacts by address. Pair mode does not produce forward dispositions or `loss.units`. Distinguish an absent metric from a measured zero.
+The `regen.transformation-metrics/2` record omits `implementation` and `size.record_bytes`. Inspect the original complete evidence for the run's execution bindings. In run mode the producer reports coverage; in pair mode the host compares supplied artifacts by address. Pair mode does not produce forward dispositions or `loss.units`. Distinguish an absent metric from a measured zero.
 
 ## Views
 

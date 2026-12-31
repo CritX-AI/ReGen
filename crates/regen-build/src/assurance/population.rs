@@ -68,6 +68,14 @@ pub struct CaseExperiment<'a> {
     pub registry: &'a ProviderRegistry<'a>,
     pub platform: &'a ExperimentPlatform<'a>,
 }
+impl std::fmt::Debug for CaseExperiment<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaseExperiment")
+            .field("case_id", &self.case_id)
+            .field("request_id", &self.request_id)
+            .finish_non_exhaustive()
+    }
+}
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaseObservation {
@@ -82,6 +90,15 @@ pub struct CaseObservation {
     #[serde(deserialize_with = "regen_core::required_nullable")]
     pub validation_failure: Option<ValidationFailure>,
 }
+impl std::fmt::Debug for CaseObservation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaseObservation")
+            .field("case_id", &self.case_id)
+            .field("expectation_match", &self.expectation_match)
+            .field("actual_disposition", &self.actual_disposition)
+            .finish_non_exhaustive()
+    }
+}
 /// Caller-owned destinations for retained evidence and streamed observations.
 pub struct CaseOutput<'a> {
     pub store: &'a crate::PayloadStore,
@@ -90,7 +107,12 @@ pub struct CaseOutput<'a> {
     /// unchanged from the frozen manifest and the caller owns the payload.
     pub evidence: &'a mut dyn FnMut(&str, AcceptedArtifact) -> Result<()>,
 }
-#[derive(Serialize)]
+impl std::fmt::Debug for CaseOutput<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CaseOutput").finish_non_exhaustive()
+    }
+}
+#[derive(Debug, Serialize)]
 pub struct CorpusSummary {
     pub manifest: ArtifactStorage,
     pub required: u64,
@@ -102,6 +124,7 @@ pub struct CorpusSummary {
     pub expectation_match: Verdict,
     pub scope: &'static str,
 }
+#[derive(Debug)]
 pub struct CaseExecution {
     pub summary: CorpusSummary,
     observation_sha256: String,
@@ -110,7 +133,7 @@ pub struct CaseExecution {
 // metadata accounting, not a process-RSS or allocator measurement.
 fn index_charge(id: &str) -> Result<u64> {
     (id.len() as u64)
-        .checked_add(8 * std::mem::size_of::<Box<str>>() as u64)
+        .checked_add(8 * size_of::<Box<str>>() as u64)
         .ok_or_else(|| Error::limit("case identity index"))
 }
 struct Cursor<'a> {
@@ -160,8 +183,7 @@ impl<'de> Visitor<'de> for CasesSeed<'_, '_> {
                 serde_json::from_str(raw.get()).map_err(serde::de::Error::custom)?
             } else {
                 let bytes = raw.get().as_bytes();
-                let value =
-                    super::schema_value(bytes, self.limits).map_err(serde::de::Error::custom)?;
+                let value = schema_value(bytes, self.limits).map_err(serde::de::Error::custom)?;
                 self.schemas
                     .check("QualificationCase", &value)
                     .map_err(serde::de::Error::custom)?;
@@ -480,7 +502,7 @@ pub fn execute_case_manifest_with_activities(
     }
     let (mut required, mut matched, mut mismatched, mut missing, mut incomplete) =
         (0u64, 0u64, 0u64, 0u64, 0u64);
-    let mut observation_hash = regen_core::StreamHasher::default();
+    let mut observation_hash = StreamHasher::default();
     let mut run = |case: Case| -> Result<()> {
         frozen.budget.check(caller_cancel)?;
         let mut row = CaseObservation {
@@ -509,7 +531,7 @@ pub fn execute_case_manifest_with_activities(
         }
         if let Some(experiment) = entries.remove(case.id.as_str()) {
             let mut oracle_consumption_held = false;
-            let attempt = super::evaluate_observed(
+            let attempt = evaluate_observed(
                 experiment.plan,
                 experiment.manifest_bytes,
                 experiment.request_id,
@@ -723,7 +745,7 @@ pub fn execute_case_manifest_with_activities(
         } else {
             Verdict::Unknown
         },
-        scope: "corpus expectation matching only; grammar witness completeness, formal implementation linkage, platform qualification and Domain Acceptance are separate",
+        scope: "corpus expectation matching only; grammar witness completeness, formal implementation linkage, platform qualification and domain acceptance are separate",
     };
     Ok(CaseExecution {
         summary,
@@ -738,6 +760,14 @@ pub struct RepeatedWitness<'a> {
     pub repeated: &'a [u8],
     pub repetitions: u64,
     pub suffix: &'a [u8],
+}
+impl std::fmt::Debug for RepeatedWitness<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RepeatedWitness")
+            .field("repetitions", &self.repetitions)
+            .field("repeated_bytes", &self.repeated.len())
+            .finish_non_exhaustive()
+    }
 }
 impl RepeatedWitness<'_> {
     pub fn len(&self) -> Result<u64> {
@@ -759,7 +789,7 @@ impl RepeatedWitness<'_> {
         let mut emit = |bytes: &[u8]| -> Result<()> {
             for chunk in bytes.chunks(CHUNK) {
                 crate::check_cancel(cancel)?;
-                sink.write_all(chunk).map_err(super::io_error)?;
+                sink.write_all(chunk).map_err(io_error)?;
                 hasher.update(chunk);
             }
             Ok(())
@@ -866,7 +896,7 @@ struct WitnessManifest {
     #[serde(rename = "execution_results")]
     _execution_results: serde::de::IgnoredAny,
 }
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct WitnessCell<'a> {
     pub id: String,
     pub profile: &'a str,
@@ -888,7 +918,7 @@ pub fn witness_population(
     ArtifactStorage::from_view(binding)?.verify(specification)?;
     let mut metadata_limits = *limits;
     metadata_limits.control_bytes = limits.report_bytes;
-    let value = super::schema_value(specification, &metadata_limits)?;
+    let value = schema_value(specification, &metadata_limits)?;
     control::Schemas::new()?.check("WitnessManifest", &value)?;
     // These fixed-size catalogs identify rules by ID, not by their prose.
     // Schema array cardinality alone does not exclude a duplicate/missing ID.
@@ -974,6 +1004,7 @@ pub fn witness_population(
 
 /// One independently located lexical occurrence. Classification and expected
 /// acceptance are not derived from token mutation.
+#[derive(Debug)]
 pub struct LexicalSite {
     pub start: u64,
     pub end: u64,
@@ -984,6 +1015,15 @@ pub struct SplicedWitness<'a> {
     pub start: u64,
     pub end: u64,
     pub replacement: &'a [u8],
+}
+impl std::fmt::Debug for SplicedWitness<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SplicedWitness")
+            .field("start", &self.start)
+            .field("end", &self.end)
+            .field("replacement_bytes", &self.replacement.len())
+            .finish_non_exhaustive()
+    }
 }
 impl SplicedWitness<'_> {
     pub fn stream(&self, sink: &mut dyn Write, cancel: &dyn Cancellation) -> Result<String> {
@@ -1079,7 +1119,7 @@ pub fn token_mutations(
     }
     Ok(count)
 }
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct WitnessCoverage {
     pub specification: ArtifactStorage,
     pub cases: ArtifactStorage,
@@ -1109,7 +1149,7 @@ pub fn reconcile_witness_population(
     let mut groups = BTreeMap::<Box<str>, Verdict>::new();
     let mut retained = 0u64;
     let mut count = 0u64;
-    let mut observation_hash = regen_core::StreamHasher::default();
+    let mut observation_hash = StreamHasher::default();
     for row in observations {
         let row = row?;
         count += 1;
@@ -1146,7 +1186,7 @@ pub fn reconcile_witness_population(
         } else {
             retained = retained
                 .checked_add(index_charge(cell)?)
-                .and_then(|bytes| bytes.checked_add(std::mem::size_of::<Verdict>() as u64))
+                .and_then(|bytes| bytes.checked_add(size_of::<Verdict>() as u64))
                 .filter(|bytes| *bytes <= limits.memory_bytes / 8)
                 .ok_or_else(|| Error::limit("witness observation index"))?;
             groups.insert(Box::<str>::from(cell), row.expectation_match);

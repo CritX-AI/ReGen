@@ -26,6 +26,11 @@ pub use elements::{ElementList, RuleTrace};
 pub use record::{AdapterEntry, Artifact, Evidence, Metric, Part, Record, Reference, Set, Timing};
 use regen_core::{Error, Result};
 pub use set::{Expectation, Frozen, MemberInput, MissingCase, SetInput, manifest_sha256, set};
+#[cfg(all(
+    test,
+    any(feature = "markdown", all(feature = "workload", feature = "toml"))
+))]
+pub(crate) use step::exact_policy;
 #[cfg(debug_assertions)]
 #[doc(hidden)]
 pub use step::passes;
@@ -57,11 +62,28 @@ pub struct Bound<'a> {
     pub media_type: &'a str,
     pub bytes: &'a [u8],
 }
+impl std::fmt::Debug for Bound<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Bound")
+            .field("profile", &self.profile)
+            .field("role", &self.role)
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
+}
 /// Material a caller supplied as data: its bytes under the id the evidence list names, and what they hold.
 pub struct Supplied<'a, T> {
     pub id: &'a str,
     pub bytes: &'a [u8],
     pub value: &'a T,
+}
+impl<T> std::fmt::Debug for Supplied<'_, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Supplied")
+            .field("id", &self.id)
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
 }
 impl<T> Clone for Supplied<'_, T> {
     fn clone(&self) -> Self {
@@ -70,7 +92,7 @@ impl<T> Clone for Supplied<'_, T> {
 }
 impl<T> Copy for Supplied<'_, T> {}
 /// How the elements of one side of a supplied pair are known.
-#[derive(Clone, Copy)]
+#[derive(Clone, Debug, Copy)]
 pub enum Reading<'a> {
     /// This build reads the artifact with the format's own parser.
     Host(Profile),
@@ -89,6 +111,15 @@ pub struct PairSide<'a> {
     pub media_type: &'a str,
     pub bytes: &'a [u8],
     pub reading: Reading<'a>,
+}
+impl std::fmt::Debug for PairSide<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PairSide")
+            .field("role", &self.role)
+            .field("reading", &self.reading)
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
 }
 impl<'a> PairSide<'a> {
     pub fn of(bound: &Bound<'a>) -> Self {
@@ -139,21 +170,39 @@ pub struct Pair<'a> {
     pub source_model: Option<Supplied<'a, crate::model::Model>>,
     pub target_model: Option<Supplied<'a, crate::model::Model>>,
 }
+impl std::fmt::Debug for Pair<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pair")
+            .field("id", &self.id)
+            .field("operation", &self.operation)
+            .field("source", &self.source)
+            .field("target", &self.target)
+            .finish_non_exhaustive()
+    }
+}
 /// A retained record: the bytes the numbers are computed from, under the id the evidence list names.
 #[derive(Clone, Copy)]
 pub struct Retained<'a> {
     pub id: &'a str,
     pub bytes: &'a [u8],
 }
+impl std::fmt::Debug for Retained<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Retained")
+            .field("id", &self.id)
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
+}
 /// The native records of one executed conversion.
-#[derive(Clone, Copy)]
+#[derive(Clone, Debug, Copy)]
 pub struct Run<'a> {
     pub dispositions: Retained<'a>,
     pub provenance: Retained<'a>,
     pub inventory: Option<Retained<'a>>,
 }
 /// The transformation being measured.
-#[derive(Clone, Copy)]
+#[derive(Clone, Debug, Copy)]
 pub struct Subject<'a> {
     /// The step id, shared by the record, the trace step and a showcase view.
     pub id: &'a str,
@@ -179,6 +228,15 @@ pub struct Refusal<'a> {
     /// A retained refusal record, where the caller keeps one.
     pub evidence: Option<Retained<'a>>,
 }
+impl std::fmt::Debug for Refusal<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Refusal")
+            .field("disposition", &self.disposition)
+            .field("code", &self.code)
+            .field("offset", &self.offset)
+            .finish_non_exhaustive()
+    }
+}
 /// One measured transformation: its record, its trace step and the layers the step joins.
 pub struct Measured {
     pub record: Record,
@@ -189,6 +247,14 @@ pub struct Measured {
     pub fired: Vec<u64>,
     /// The candidate's own rule table, where the record was read against one.
     pub table: Option<crate::rules::Table>,
+}
+impl std::fmt::Debug for Measured {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Measured")
+            .field("fired", &self.fired.len())
+            .field("has_target", &self.target.is_some())
+            .finish_non_exhaustive()
+    }
 }
 impl Measured {
     /// The member of a set this measurement is, with the table its record was read against.
@@ -250,7 +316,7 @@ pub fn layer_of_in(
     layer::read(
         bound,
         context,
-        crate::is_requirements(bound.profile),
+        crate::has_document_view(bound.profile),
         true,
         limits,
         cancel,
@@ -276,6 +342,8 @@ pub fn models() -> Vec<crate::model::Model> {
         Profile::Yaml,
         Profile::Jsonl,
         Profile::Csv,
+        Profile::Tsv,
+        Profile::AsciiDoc,
         Profile::Xml,
         Profile::Xhtml,
         Profile::Reqif,
@@ -283,6 +351,26 @@ pub fn models() -> Vec<crate::model::Model> {
         Profile::NeedsJson,
         Profile::Sysml,
         Profile::SysmlJson,
+        Profile::Compose,
+        Profile::Quadlet,
+        Profile::K8s,
+        Profile::Pod,
+        Profile::Nixos,
+        Profile::Ansible,
+        Profile::Terraform,
+        Profile::Puppet,
+        Profile::Chef,
+        Profile::Salt,
+        Profile::CritxInventory,
+        Profile::CritxPacket,
+        Profile::CritxBinder,
+        Profile::CritxPlan,
+        Profile::CritxAddBundle,
+        Profile::CritxRecord,
+        Profile::CertPolicy,
+        Profile::CertTestDiscovery,
+        Profile::CertAssuranceCase,
+        Profile::CertExamination,
     ]
     .into_iter()
     .filter_map(crate::model::declared)

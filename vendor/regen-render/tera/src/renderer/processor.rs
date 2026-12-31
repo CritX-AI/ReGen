@@ -25,6 +25,18 @@ fn integer(n: &Number) -> Option<i128> {
         .or_else(|| n.as_u64().map(i128::from))
 }
 
+fn bounded_integer(value: i128) -> Option<Number> {
+    if value < 0 {
+        i64::try_from(value).ok().map(Number::from)
+    } else {
+        u64::try_from(value).ok().map(Number::from)
+    }
+}
+
+fn float(n: &Number) -> Result<f64> {
+    n.as_f64().ok_or_else(|| Error::msg("Invalid number"))
+}
+
 fn compare_numbers(left: &Number, right: &Number) -> Result<Ordering> {
     // All JSON integers are strictly inside i128. A finite float outside i128
     // saturates beyond either integer bound. Only a tied truncation needs its fraction.
@@ -39,7 +51,6 @@ fn compare_numbers(left: &Number, right: &Number) -> Result<Ordering> {
             }
         })
     }
-    let float = |n: &Number| n.as_f64().ok_or_else(|| Error::msg("Invalid number"));
     match (integer(left), integer(right)) {
         (Some(l), Some(r)) => Ok(l.cmp(&r)),
         (Some(l), None) => Ok(mixed(l, float(right)?)),
@@ -50,37 +61,65 @@ fn compare_numbers(left: &Number, right: &Number) -> Result<Ordering> {
     }
 }
 
-fn divide(left: &Number, right: &Number) -> Result<Number> {
-    if integer(right) == Some(0) || right.as_f64() == Some(0.0) {
-        return Err(Error::msg("Division by zero"));
-    }
-    if let (Some(l), Some(r)) = (integer(left), integer(right)) {
-        if l % r == 0 {
-            return Number::from_i128(l / r)
-                .ok_or_else(|| Error::msg("Integer quotient outside JSON integer range"));
-        }
-    }
-    let float = |n: &Number| n.as_f64().ok_or_else(|| Error::msg("Invalid number"));
-    let quotient = float(left)? / float(right)?;
-    if quotient.fract() == 0.0 {
-        if let Some(number) = Number::from_i128(quotient as i128) {
+fn floating_quotient(quotient: f64) -> Result<Number> {
+    if quotient.fract() == 0.0 && quotient.abs() < i128::MAX as f64 {
+        if let Some(number) = bounded_integer(quotient as i128) {
             return Ok(number);
         }
     }
     Number::from_f64(quotient).ok_or_else(|| Error::msg("Nonfinite quotient"))
 }
 
-fn modulo(left: &Number, right: &Number) -> Result<Number> {
-    if right.as_f64() == Some(0.0) {
-        return Err(Error::msg("Modulo by zero"));
-    }
+fn zero_divisor(operator: MathOperator) -> Error {
+    Error::msg(if operator == MathOperator::Div {
+        "Division by zero"
+    } else {
+        "Modulo by zero"
+    })
+}
+
+fn calculate(operator: MathOperator, left: &Number, right: &Number) -> Result<Option<Number>> {
+    use MathOperator::{Add, Div, Modulo, Mul, Sub};
+
     if let (Some(l), Some(r)) = (integer(left), integer(right)) {
-        // Widen both 64-bit operands before taking even i64::MIN % -1.
-        return Number::from_i128(l % r)
-            .ok_or_else(|| Error::msg("Integer remainder outside JSON integer range"));
+        // Widen before operating, including i64::MIN / -1 and i64::MIN % -1.
+        // Only a product of two 64-bit operands can overflow i128.
+        let result = match operator {
+            Add => Some(l + r),
+            Sub => Some(l - r),
+            Mul => l.checked_mul(r),
+            Div | Modulo if r == 0 => return Err(zero_divisor(operator)),
+            Div if l % r != 0 => {
+                let quotient = l as f64 / r as f64;
+                // The exact remainder rules out an integral result, even if binary64 rounded to one.
+                if quotient.fract() == 0.0 {
+                    return Err(Error::msg("Inexact integer quotient"));
+                }
+                return Number::from_f64(quotient)
+                    .map(Some)
+                    .ok_or_else(|| Error::msg("Nonfinite quotient"));
+            }
+            Div => Some(l / r),
+            Modulo => Some(l % r),
+        };
+        return result.and_then(bounded_integer).map(Some).ok_or_else(|| {
+            Error::msg(format!(
+                "Integer out of bounds: `{l} {operator} {r}`; result must be between {} and {}",
+                i64::MIN,
+                u64::MAX
+            ))
+        });
     }
-    let float = |n: &Number| n.as_f64().ok_or_else(|| Error::msg("Invalid number"));
-    Number::from_f64(float(left)? % float(right)?).ok_or_else(|| Error::msg("Nonfinite remainder"))
+
+    let (l, r) = (float(left)?, float(right)?);
+    Ok(match operator {
+        Add => Some(Number::from_f64(l + r).ok_or_else(|| Error::msg("Nonfinite sum"))?),
+        Sub => Some(Number::from_f64(l - r).ok_or_else(|| Error::msg("Nonfinite difference"))?),
+        Mul => Some(Number::from_f64(l * r).ok_or_else(|| Error::msg("Nonfinite product"))?),
+        Div | Modulo if r == 0.0 => return Err(zero_divisor(operator)),
+        Div => Some(floating_quotient(l / r)?),
+        Modulo => Some(Number::from_f64(l % r).ok_or_else(|| Error::msg("Nonfinite remainder"))?),
+    })
 }
 
 /// Special string indicating request to dump context
@@ -491,6 +530,7 @@ impl<'a> Processor<'a> {
                             match value {
                                 ExprVal::String(value) => write.write_all(value.as_bytes())?,
                                 ExprVal::Int(value) => write!(write, "{value}")?,
+                                ExprVal::UInt(value) => write!(write, "{value}")?,
                                 ExprVal::Float(value) => write!(write, "{value}")?,
                                 ExprVal::Ident(ident) => {
                                     let value = self.lookup_ident(ident)?;
@@ -519,6 +559,7 @@ impl<'a> Processor<'a> {
                 Cow::Owned(Value::String(res))
             }
             ExprVal::Int(val) => Cow::Owned(Value::Number(val.into())),
+            ExprVal::UInt(val) => Cow::Owned(Value::Number(val.into())),
             ExprVal::Float(val) => Cow::Owned(Value::Number(
                 Number::from_f64(val).ok_or_else(|| Error::msg("Nonfinite number"))?,
             )),
@@ -577,7 +618,7 @@ impl<'a> Processor<'a> {
         }
 
         // Lastly, we need to check if the expression is negated, thus turning it into a bool
-        if expr.negated {
+        if expr.negated && !matches!(expr.val, ExprVal::Logic(_)) {
             return Ok(Cow::Owned(Value::Bool(!res.is_truthy())));
         }
 
@@ -642,10 +683,26 @@ impl<'a> Processor<'a> {
             );
         }
 
-        let found = self
-            .lookup_ident(&test.ident)
-            .map(|found| found.clone().into_owned())
-            .ok();
+        // The grammar separates integer tokens from identifiers by the first byte.
+        let found = if test.ident.starts_with('-')
+            || test
+                .ident
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_digit)
+        {
+            Some(Value::Number(
+                test.ident
+                    .parse::<i64>()
+                    .map(Number::from)
+                    .or_else(|_| test.ident.parse::<u64>().map(Number::from))
+                    .map_err(|_| Error::msg("Integer out of bounds"))?,
+            ))
+        } else {
+            self.lookup_ident(&test.ident)
+                .map(|found| found.into_owned())
+                .ok()
+        };
 
         let result = tester_fn
             .test(found.as_ref(), &tester_args)
@@ -846,8 +903,10 @@ impl<'a> Processor<'a> {
                             (Value::Number(l), Value::Number(r)) => {
                                 compare_numbers(l, r)?.is_eq() == (*operator == LogicOperator::Eq)
                             }
-                            // Tera treats both comparisons across numeric domains as false.
-                            (Value::Number(_), _) | (_, Value::Number(_)) => false,
+                            // Mixed numeric and non-numeric operands are never equal (`==` is false, `!=` is true).
+                            (Value::Number(_), _) | (_, Value::Number(_)) => {
+                                *operator == LogicOperator::NotEq
+                            }
                             _ => (left == right) == (*operator == LogicOperator::Eq),
                         }
                     }
@@ -855,7 +914,7 @@ impl<'a> Processor<'a> {
             }
             // eval_expression already applies negation, after any default.
             ExprVal::Ident(_) => return Ok(self.eval_expression(bool_expr)?.is_truthy()),
-            ExprVal::Math(_) | ExprVal::Int(_) | ExprVal::Float(_) => {
+            ExprVal::Math(_) | ExprVal::Int(_) | ExprVal::UInt(_) | ExprVal::Float(_) => {
                 match self.eval_as_number(&bool_expr.val)? {
                     Some(n) => Value::Number(n).is_truthy(),
                     None => false,
@@ -877,10 +936,7 @@ impl<'a> Processor<'a> {
                     }
                 }
             }
-            ExprVal::StringConcat(_) => {
-                let res = self.eval_expression(bool_expr)?;
-                !res.as_str().unwrap().is_empty()
-            }
+            ExprVal::StringConcat(_) => return Ok(self.eval_expression(bool_expr)?.is_truthy()),
             ExprVal::MacroCall(ref macro_call) => {
                 let buf = render_to_string(
                     self.observer
@@ -926,22 +982,17 @@ impl<'a> Processor<'a> {
     /// Return the value of an expression as a number
     fn eval_as_number(&mut self, expr: &'a ExprVal) -> Result<Option<Number>> {
         let result = match *expr {
-            ExprVal::Ident(ref ident) => {
-                let v = &*self.lookup_ident(ident)?;
-                if v.is_i64() {
-                    Some(Number::from(v.as_i64().unwrap()))
-                } else if v.is_u64() {
-                    Some(Number::from(v.as_u64().unwrap()))
-                } else if v.is_f64() {
-                    Some(Number::from_f64(v.as_f64().unwrap()).unwrap())
-                } else {
+            ExprVal::Ident(ref ident) => match &*self.lookup_ident(ident)? {
+                Value::Number(n) => Some(n.clone()),
+                _ => {
                     return Err(Error::msg(format!(
                         "Variable `{}` was used in a math operation but is not a number",
                         ident
-                    )));
+                    )))
                 }
-            }
+            },
             ExprVal::Int(val) => Some(Number::from(val)),
+            ExprVal::UInt(val) => Some(Number::from(val)),
             ExprVal::Float(val) => {
                 Some(Number::from_f64(val).ok_or_else(|| Error::msg("Nonfinite number"))?)
             }
@@ -958,125 +1009,17 @@ impl<'a> Processor<'a> {
                     _ => return Ok(None),
                 };
 
-                match *operator {
-                    MathOperator::Mul => {
-                        if l.is_i64() && r.is_i64() {
-                            let ll = l.as_i64().unwrap();
-                            let rr = r.as_i64().unwrap();
-                            let res = match ll.checked_mul(rr) {
-                                Some(s) => s,
-                                None => {
-                                    return Err(Error::msg(format!(
-                                        "{} x {} results in an out of bounds i64",
-                                        ll, rr
-                                    )));
-                                }
-                            };
-
-                            Some(Number::from(res))
-                        } else if l.is_u64() && r.is_u64() {
-                            let ll = l.as_u64().unwrap();
-                            let rr = r.as_u64().unwrap();
-                            let res = match ll.checked_mul(rr) {
-                                Some(s) => s,
-                                None => {
-                                    return Err(Error::msg(format!(
-                                        "{} x {} results in an out of bounds u64",
-                                        ll, rr
-                                    )));
-                                }
-                            };
-                            Some(Number::from(res))
-                        } else {
-                            let ll = l.as_f64().unwrap();
-                            let rr = r.as_f64().unwrap();
-                            Number::from_f64(ll * rr)
-                        }
-                    }
-                    MathOperator::Div => Some(divide(&l, &r)?),
-                    MathOperator::Add => {
-                        if l.is_i64() && r.is_i64() {
-                            let ll = l.as_i64().unwrap();
-                            let rr = r.as_i64().unwrap();
-                            let res = match ll.checked_add(rr) {
-                                Some(s) => s,
-                                None => {
-                                    return Err(Error::msg(format!(
-                                        "{} + {} results in an out of bounds i64",
-                                        ll, rr
-                                    )));
-                                }
-                            };
-                            Some(Number::from(res))
-                        } else if l.is_u64() && r.is_u64() {
-                            let ll = l.as_u64().unwrap();
-                            let rr = r.as_u64().unwrap();
-                            let res = match ll.checked_add(rr) {
-                                Some(s) => s,
-                                None => {
-                                    return Err(Error::msg(format!(
-                                        "{} + {} results in an out of bounds u64",
-                                        ll, rr
-                                    )));
-                                }
-                            };
-                            Some(Number::from(res))
-                        } else {
-                            let ll = l.as_f64().unwrap();
-                            let rr = r.as_f64().unwrap();
-                            Some(Number::from_f64(ll + rr).unwrap())
-                        }
-                    }
-                    MathOperator::Sub => {
-                        if l.is_i64() && r.is_i64() {
-                            let ll = l.as_i64().unwrap();
-                            let rr = r.as_i64().unwrap();
-                            let res = match ll.checked_sub(rr) {
-                                Some(s) => s,
-                                None => {
-                                    return Err(Error::msg(format!(
-                                        "{} - {} results in an out of bounds i64",
-                                        ll, rr
-                                    )));
-                                }
-                            };
-                            Some(Number::from(res))
-                        } else if l.is_u64() && r.is_u64() {
-                            let ll = l.as_u64().unwrap();
-                            let rr = r.as_u64().unwrap();
-                            let res = match ll.checked_sub(rr) {
-                                Some(s) => s,
-                                None => {
-                                    return Err(Error::msg(format!(
-                                        "{} - {} results in an out of bounds u64",
-                                        ll, rr
-                                    )));
-                                }
-                            };
-                            Some(Number::from(res))
-                        } else {
-                            let ll = l.as_f64().unwrap();
-                            let rr = r.as_f64().unwrap();
-                            Some(Number::from_f64(ll - rr).unwrap())
-                        }
-                    }
-                    MathOperator::Modulo => Some(modulo(&l, &r)?),
-                }
+                calculate(*operator, &l, &r)?
             }
             ExprVal::FunctionCall(ref fn_call) => {
-                let v = self.eval_tera_fn_call(fn_call, &mut false)?;
-                if v.is_i64() {
-                    Some(Number::from(v.as_i64().unwrap()))
-                } else if v.is_u64() {
-                    Some(Number::from(v.as_u64().unwrap()))
-                } else if v.is_f64() {
-                    Some(Number::from_f64(v.as_f64().unwrap()).unwrap())
-                } else {
+                let value = self.eval_tera_fn_call(fn_call, &mut false)?;
+                let Value::Number(number) = &*value else {
                     return Err(Error::msg(format!(
                         "Function `{}` was used in a math operation but is not returning a number",
                         fn_call.name
                     )));
-                }
+                };
+                Some(number.clone())
             }
             ExprVal::String(ref val) => {
                 return Err(Error::msg(format!(

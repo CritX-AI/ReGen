@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:regen:cli:mcp:regen-convert:3",
-  "title": "Convert or normalize a document",
-  "description": "Convert or normalize inline. For a chain in regen_capabilities set via to auto or comma-separated formats; evidence none, no conversion mode. JSON Lines needs an array; XML needs the ordered tree. CommonMark preserves raw HTML and links: never open untrusted output as a page. Complete uses a temporary file.",
+  "title": "Convert or normalize",
+  "description": "Chains use via and evidence none. HTML is unsanitized.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -32,7 +32,7 @@
         "summary",
         "complete"
       ],
-      "description": "none: result only; summary: adds a JSON summary; complete: adds the run record as base64. Default: the server's REGEN_EVIDENCE, else none."
+      "description": "Add a JSON summary or complete base64 record. Defaults to REGEN_EVIDENCE or none."
     },
     "mode": {
       "type": "string",
@@ -41,10 +41,11 @@
     },
     "needs_config": {
       "$ref": "#/$defs/artifact",
-      "description": "Resources of a requirements format: Sphinx-Needs configuration, mapping, loss selection."
+      "description": "Sphinx-Needs configuration."
     },
     "mapping": {
-      "$ref": "#/$defs/artifact"
+      "$ref": "#/$defs/artifact",
+      "description": "Requirements, SQL tables or GSN inventory."
     },
     "loss": {
       "$ref": "#/$defs/artifact"
@@ -63,7 +64,7 @@
     "conversion": {
       "type": "string",
       "maxLength": 64,
-      "description": "A regen_capabilities mode that from and to do not select alone."
+      "description": "Mode from capabilities."
     },
     "detail": {
       "enum": [

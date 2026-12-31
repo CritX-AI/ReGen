@@ -9,11 +9,15 @@ use regen_core::{Cancellation, Result, contracts::Limits};
 /// The name of the value relation of one profile.
 pub fn value_relation(profile: Profile) -> &'static str {
     match profile {
+        p if crate::is_foundation(p) => "foundation-values",
+        p if crate::is_cert(p) => "cert-values",
         Profile::Json => "json-values",
         Profile::Toml => "toml-values",
         Profile::Yaml => "yaml-values",
         Profile::Jsonl => "jsonl-values",
         Profile::Csv => "csv-values",
+        Profile::Tsv => "tsv-values",
+        Profile::AsciiDoc => "asciidoc-values",
         Profile::Xml => "xml-values",
         Profile::Xhtml => "xhtml-values",
         Profile::Reqif => "reqif-values",
@@ -22,6 +26,7 @@ pub fn value_relation(profile: Profile) -> &'static str {
         Profile::NeedsJson => "needs-json-values",
         Profile::SysmlJson => "sysml-json-values",
         Profile::Sysml => "sysml-values",
+        p if crate::is_workload(p) => "workload-values",
         _ => "document-values",
     }
 }
@@ -70,6 +75,20 @@ pub fn values_equal_in(
         ),
     }
 }
+/// First affected occurrence under the same ordered, exact-spelling `toml-values` relation.
+#[cfg(feature = "toml")]
+pub fn toml_value_difference(
+    left: &[u8],
+    right: &[u8],
+    limits: &Limits,
+    cancel: &dyn Cancellation,
+) -> Result<Option<crate::toml::ValueDifference>> {
+    if left == right {
+        return Ok(None);
+    }
+    crate::toml::value_difference(left, right, &super::step::exact_policy(), limits, cancel)
+}
+
 /// A digest of the value an artifact holds, where the profile has a canonical value form.
 pub fn value_sha256(
     profile: Profile,
@@ -97,6 +116,15 @@ pub struct Trip<'a> {
     pub back: &'a [u8],
     /// An earlier form of the same input, compared with the same reconstruction.
     pub original: Option<(&'a str, &'a [u8])>,
+}
+impl std::fmt::Debug for Trip<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Trip")
+            .field("profile", &self.profile)
+            .field("source_bytes", &self.source.len())
+            .field("back_bytes", &self.back.len())
+            .finish_non_exhaustive()
+    }
 }
 /// `G(F(a))` against `a`: stated under the strongest relation that holds, with every relation tried as a part.
 /// Returns the metric and the grade: `bytes`, `values` or `none`.
@@ -129,17 +157,16 @@ pub fn source_restored_in(
     cancel: &dyn Cancellation,
 ) -> Result<(Metric, &'static str)> {
     let relation = value_relation(trip.profile);
-    let (bytes, values) = (
-        trip.source == trip.back,
-        values_equal_in(
-            trip.profile,
-            trip.source,
-            trip.back,
-            context,
-            limits,
-            cancel,
-        )?,
-    );
+    let values = values_equal_in(
+        trip.profile,
+        trip.source,
+        trip.back,
+        context,
+        limits,
+        cancel,
+    )?;
+    let grade = regen_core::evidence::restoration_grade(trip.source, trip.back, values);
+    let bytes = grade == "bytes";
     let mut parts = vec![
         Part::state(format!("{}: bytes", trip.name), verdict(bytes)),
         Part::state(format!("{}: {relation}", trip.name), verdict(values)),
@@ -160,13 +187,6 @@ pub fn source_restored_in(
             Part::state(format!("{name}: bytes"), verdict(original == trip.back)),
         ]);
     }
-    let grade = if bytes {
-        "bytes"
-    } else if values {
-        "values"
-    } else {
-        "none"
-    };
     Ok((
         law(
             Metric::verdict("roundtrip.source_restored", verdict(bytes || values))
@@ -225,9 +245,9 @@ pub fn canonical_output(
     )
 }
 /// [`canonical_output`] under the resources of a run.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "public law signature; each argument is an independent input of the law, as in normalization_in"
+    reason = "J-INTERFACE: public law signature; each argument is an independent input of the law, as in normalization_in"
 )]
 pub fn canonical_output_in(
     profile: Profile,
@@ -239,17 +259,6 @@ pub fn canonical_output_in(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<Metric> {
-    if profile == Profile::Html {
-        return Ok(law(
-            Metric::unsupported(
-                "normalize.canonical_output",
-                "the HTML fragment profile has no canonical serialization",
-            ),
-            step,
-            layers,
-            from,
-        ));
-    }
     let again = crate::serialize_in(profile, output, context, limits, cancel, true)?;
     Ok(law(
         Metric::verdict("normalize.canonical_output", verdict(again == output)).relation("bytes"),
@@ -260,9 +269,9 @@ pub fn canonical_output_in(
 }
 /// The laws of a same-profile step `N`: whether it changed the bytes at all,
 /// whether `N(N(a)) = N(a)`, and the strongest relation between input and output.
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    reason = "public law signature; each argument is an independent input of the law, as in normalization_in"
+    reason = "J-INTERFACE: public law signature; each argument is an independent input of the law, as in normalization_in"
 )]
 pub fn normalization(
     profile: Profile,
@@ -287,7 +296,10 @@ pub fn normalization(
     )
 }
 /// [`normalization`] under the resources of a run.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "J-INTERFACE: independent source, target and execution controls on the existing conversion interface"
+)]
 pub fn normalization_in(
     profile: Profile,
     source: &[u8],

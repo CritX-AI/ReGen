@@ -258,9 +258,9 @@ impl<'v> Writer<'v> {
         }
     }
     /// Declare the members of one body in the scope the output will have.
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
-        reason = "recursive outline walk; the arguments are the scope state of one level"
+        reason = "J-INTERFACE: recursive outline walk; the arguments are the scope state of one level"
     )]
     fn declare(
         &mut self,

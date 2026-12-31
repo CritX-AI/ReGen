@@ -1846,7 +1846,12 @@ fn malformed_nested_mapping_is_refused_at_admission() {
 #[cfg(feature = "toml")]
 #[test]
 fn header_after_dotted_key_preserves_the_implicit_table() {
-    let source = b"[a.b.c]\n[a]\nb.y.z = 1\n[a.b]\n";
-    let parsed = regen_formats::toml::Document::parse(source, &Limits::bounded());
+    let invalid = b"[a.b.c]\n[a]\nb.y.z = 1\n[a.b]\n";
+    assert!(matches!(
+        regen_formats::toml::Document::parse(invalid, &Limits::bounded()),
+        Err(error) if error.code == "toml_syntax"
+    ));
+    let valid = b"[a.b.c]\n[a]\n[a.b]\ny.z = 1\n";
+    let parsed = regen_formats::toml::Document::parse(valid, &Limits::bounded());
     assert!(parsed.is_ok_and(|doc| doc.root()["a"]["b"]["y"]["z"].as_integer() == Some(1)));
 }

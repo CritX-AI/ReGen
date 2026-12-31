@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Lean result and source-grounded reservations for the shared native sink.
 use super::*;
-use std::mem::size_of;
 
 /// Connected-document fragment names, not a source trace or a browser verdict.
 #[derive(Debug, Serialize)]
@@ -214,6 +213,8 @@ fn lean<T>(
         native_attributes: Cell::new(0),
         native_attribute_slots: Cell::new(0),
         record_transitions: false,
+        select_fragment: policy.select_fragment(),
+        saw_selectedcontent: Cell::new(false),
         table_text: Cell::new(false),
     });
     // The document's otherwise-unused name is an already-admitted emergency
@@ -316,6 +317,86 @@ pub(crate) fn drawing_tree(
     Ok(parsed.value)
 }
 
+// Only connected descendants have document anchors. The visitor returns
+// false once it has seen every name it needs; never enter a template tree.
+fn visit_ids(
+    node: &Node,
+    depth: u64,
+    shared: &Shared<'_>,
+    visit: &mut impl FnMut(&str) -> Result<bool>,
+) -> Result<bool> {
+    check(shared.cancel)?;
+    if depth > shared.limits.depth {
+        return Err(Error::limit("HTML fragment DOM depth"));
+    }
+    if let Some(name) = &node.name {
+        for attr in node.attributes.borrow().iter() {
+            if attr.name.ns == ns!()
+                && (AsRef::<str>::as_ref(&attr.name.local) == "id"
+                    || (name.ns == ns!(html)
+                        && AsRef::<str>::as_ref(&name.local) == "a"
+                        && AsRef::<str>::as_ref(&attr.name.local) == "name"))
+                && !attr.value.is_empty()
+                && !visit(&attr.value)?
+            {
+                return Ok(false);
+            }
+        }
+    }
+    for child in node.children.borrow().iter() {
+        if !visit_ids(child, depth + 1, shared, visit)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// A copied page needs neither the observed token ledger nor a detached
+/// tree. Retain only the caller's outstanding links, not every ID in a book.
+#[cfg(feature = "site")]
+pub(crate) fn match_fragments(
+    bytes: &[u8],
+    artifact: &str,
+    site: &Limits,
+    cancel: &dyn Cancellation,
+    wanted: &mut BTreeSet<Cow<'_, str>>,
+) -> Result<()> {
+    use regen_core::site_accounting::fragment_parse_bytes;
+    let limits = Limits {
+        memory_bytes: fragment_parse_bytes(site),
+        ..*site
+    };
+    lean(
+        bytes,
+        artifact,
+        &ParsePolicy::document_recovery(),
+        &limits,
+        cancel,
+        |reserved| {
+            let Some(reserved) = reserved else {
+                return Error::limit("HTML fragment input admission");
+            };
+            let fits = |other: &Limits| {
+                initial_reservation(bytes.len(), artifact, other)
+                    .is_ok_and(|amount| amount <= fragment_parse_bytes(other))
+            };
+            Error::limit(format!(
+                "HTML fragment admission: {} input bytes reserve {reserved} bytes, above the fragment budget of {} bytes; {}",
+                bytes.len(),
+                limits.memory_bytes,
+                regen_core::capacity::admitting(site, fits)
+            ))
+        },
+        |document, shared| {
+            visit_ids(document, 0, shared, &mut |id| {
+                wanted.remove(id);
+                Ok(!wanted.is_empty())
+            })
+        },
+    )?;
+    Ok(())
+}
+
 /// Parse with the selected HTML5ever grammar and the same normalized tree sink,
 /// retaining only connected identifiers and bounded diagnostics. Template
 /// document fragments are not document descendants; only HTML `a[name]` is a
@@ -328,42 +409,6 @@ pub fn fragment_identifiers(
     limits: &Limits,
     cancel: &dyn Cancellation,
 ) -> Result<FragmentIdentifiers> {
-    fn visit(
-        node: &Rc<Node>,
-        depth: u64,
-        shared: &Shared<'_>,
-        identifiers: &mut Vec<String>,
-    ) -> Result<()> {
-        check(shared.cancel)?;
-        if depth > shared.limits.depth {
-            return Err(Error::limit("HTML fragment DOM depth"));
-        }
-        if let Some(name) = &node.name {
-            for attr in node.attributes.borrow().iter() {
-                if attr.name.ns == ns!()
-                    && (AsRef::<str>::as_ref(&attr.name.local) == "id"
-                        || (name.ns == ns!(html)
-                            && AsRef::<str>::as_ref(&name.local) == "a"
-                            && AsRef::<str>::as_ref(&attr.name.local) == "name"))
-                    && !attr.value.is_empty()
-                {
-                    if !shared.lean_charge(attr.value.len()) || !shared.lean_vector(identifiers) {
-                        return Err(shared
-                            .error
-                            .borrow_mut()
-                            .take()
-                            .expect("latched fragment budget"));
-                    }
-                    identifiers.push(attr.value.to_string());
-                }
-            }
-        }
-        for child in node.children.borrow().iter() {
-            visit(child, depth + 1, shared, identifiers)?;
-        }
-        // Deliberately do not enter node.template: it is a separate inert tree.
-        Ok(())
-    }
     let parsed = lean(
         bytes,
         artifact,
@@ -379,7 +424,13 @@ pub fn fragment_identifiers(
         },
         |document, shared| {
             let mut identifiers = Vec::new();
-            visit(document, 0, shared, &mut identifiers)?;
+            visit_ids(document, 0, shared, &mut |id| {
+                if !shared.lean_charge(id.len()) || !shared.lean_vector(&mut identifiers) {
+                    return Err(shared.error.take().expect("latched fragment budget"));
+                }
+                identifiers.push(id.to_owned());
+                Ok(true)
+            })?;
             identifiers.sort_unstable();
             identifiers.dedup();
             if !shared.lean_charge(32) {

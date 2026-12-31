@@ -13,7 +13,7 @@ regen: conversion: json_toml_null: JSON null has no native TOML value (byte 8)
 regen: provider_operation: compiled provider did not complete
 ```
 
-The refusal names the offending byte. An existing `out/` stays untouched.
+The refusal names the offending byte, and an existing `out/` directory stays untouched. Every architectural choice below — from explicit format selection and intermediate representations to multi-hop `--via` chain transformations and staged outputs — follows that fail-closed boundary.
 
 ## What ReGen reads
 
@@ -36,9 +36,106 @@ The refusal names the offending byte. An existing `out/` stays untouched.
 
 ### Bound the work per view
 
-The [graph planner](agents/diagrams.md#graph-planner) tries different node orders and compares edges for crossings. Doubling the number of edges more than triples the number of pairs to consider: 12 edges form 66 pairs; 24 form 276. ReGen bounds that work before layout. The [diagram limits](agents/diagrams.md#budgets) are admission rules, not measured performance thresholds.
+The [graph planner](agents/diagrams.md#graph-planner) tries different node orders and compares edges for crossings. Doubling the number of edges more than triples the number of pairs to consider: 12 edges form 66 pairs; 24 form 276. ReGen bounds that work before layout, treating the [diagram limits](agents/diagrams.md#budgets) as admission rules rather than measured performance thresholds.
 
-An overview allows 9 nodes and 12 edges. Some layouts impose tighter limits. Move detail into child views rather than shrinking labels or dropping relationships. A diagram allows 32 views and a child depth of 6. An assurance view allows 12 elements and 16 relations. If every view is an assurance case, a single diagram can link 128 views to a depth of 32. The output and memory limits still apply.
+An overview allows 9 nodes and 12 edges, and specialized layouts impose tighter bounds; move detail into child views rather than shrinking labels or dropping relationships. A diagram allows 32 views and a child depth of 6, while an assurance view allows 12 elements and 16 relations. If every view is an assurance case, one diagram can link 256 views to a depth of 32 within the output and memory budgets.
+
+## Intermediate representations
+
+The checks on a conversion determine its intermediate representation. A record stream suffices when each output depends only on the current row. A reference to a later row requires an index of the possible endpoints. The same source and target formats can support both operations.
+
+### Compare two conversions of the same table
+
+Save a two-row table as `readings.csv`:
+
+```csv
+Key,Body,Parent
+TEMP.1,Read the sensor.,TEMP.2
+TEMP.2,Keep sampling.,
+```
+
+Save the column roles as `mapping.json`, where `existing` requires a declared row for every named parent:
+
+```json
+{
+  "format": "regen.records-mapping/2",
+  "sets": [{
+    "records": "", "type": "req", "id": "Key", "text": "Body",
+    "links": {
+      "Parent": {"type": "parent", "direction": "outgoing", "endpoints": "existing"}
+    }
+  }]
+}
+```
+
+Run both conversions into dedicated output directories:
+
+```sh
+regen convert --from csv --to json --input readings.csv --output rows --evidence none
+regen convert --from csv --to json --input readings.csv --output model --evidence none \
+  --conversion csv-table-to-requirements --mapping mapping.json
+```
+
+In `rows/result.json`, the first object holds `"Parent":"TEMP.2"`. In `model/result.json`, the verified relationship sits at `/links/parent/TEMP.1/TEMP.2`. If you delete the second row and re-run both commands, the plain array still copies the string, whereas the [table mapper](../crates/regen-formats/src/requirements/convert/records/table.rs) refuses the dangling endpoint with `records_identifier` and leaves the earlier `model/` directory intact.
+
+### Read the route before sizing the job
+
+Inspect `regen capabilities --select conversions --select chains` and match `mode`, `from`, and `to` together. [`Route::select`](../crates/regen-formats/src/route.rs) names the working model, while `Route::plain` reports how a direct file conversion runs under `--evidence none`:
+
+| Mode | `representation.model` | `representation.plain` |
+| --- | --- | --- |
+| `csv-to-json-checked` | `records` | `record-stream` |
+| `csv-table-to-requirements` | `requirements-view` | `buffered` |
+
+The [CSV stream reader](../crates/regen-formats/src/csv/stream.rs) reuses buffers for the header, current record, and input chunk, keeping peak memory proportional to record width rather than row count; a malformed final row still prevents installation of the staged output. By contrast, `requirements-view` buffers all rows and link indices in memory so forward references resolve cleanly, and `sql-sort` spills sorted runs to disk when [SQL dumps](formats.md#allow-scratch-space-for-sorting) exceed the in-memory sort budget.
+
+### Keep a direct path when it suffices
+
+When a pair needs no shared domain graph, ReGen converts directly without lossy detours. For JSON to TOML, [`json::Document`](../crates/regen-formats/src/json.rs) borrows exact number tokens from the input and [`toml::from_json_checked`](../crates/regen-formats/src/toml.rs) writes verified 64-bit signed integer digits directly — avoiding binary64 rounding on `9007199254740993` — while refusing `null` at the exact value offset.
+
+Shared models appear only where multiple syntaxes denote the same domain structure: ReqIF, Sphinx-Needs, and SysML readers share [`requirements::view::View`](../crates/regen-formats/src/requirements/view.rs) with `Spanned<T>` byte ranges, deployment profiles share `critx.workload-spec/2`, and [diagram exchange](diagrams.md#exchange-diagrams) uses [`Book`](../crates/regen-render/src/diagram/model.rs) so parallel labeled transitions between two states never collapse into one edge.
+
+### Connect adapters through an encoded format
+
+A [conversion chain](convert.md#convert-through-an-intermediate-format) reuses checked routes. With a separate adapter for each ordered pair, *N* formats would require *N* × (*N* − 1) adapters, each with its own interpretation of the same values. ReGen admits a chain only when the chosen steps agree on the shape of the intermediate data.
+
+```regen-diagram
+{
+  "format":"regen.diagram/1", "id":"chain-identity", "root":"chain",
+  "title":"Value identity across a chain",
+  "description":"The intermediate bytes are the first writer’s output and the next reader’s input.",
+  "views":[{
+    "id":"chain", "title":"Two checked steps with --via", "size":"fit",
+    "description":"Each byte range belongs to one encoding. The intermediate digest identifies the common file at the boundary.",
+    "layout":{"kind":"architecture","direction":"right"},
+    "nodes":[
+      {"id":"source","label":"Source values","technical":"Records or linked requirements","data":{"kind":"component","role":"input"},"description":"The source profile determines the value types and their original byte ranges."},
+      {"id":"first","label":"First conversion","description":"The selected writer must represent the source values under the route’s mapping and loss rules."},
+      {"id":"via","label":"Encoded intermediate","technical":"--via json","focal":true,"data":{"kind":"component","role":"store"},"description":"A JSON array of records and a JSON requirements view have different shapes. The next reader must accept the selected shape."},
+      {"id":"second","label":"Second conversion","description":"The reader parses the exact intermediate bytes. The target writer checks its own representation limits."},
+      {"id":"output","label":"Final product","data":{"kind":"component","role":"store"},"description":"Installation begins only after the last conversion succeeds."},
+      {"id":"trace","label":"Per-step value links","technical":"regen trace --steps","data":{"kind":"component","role":"store"},"description":"Follow the source span to the intermediate span, then follow that value to its target span."},
+      {"id":"refuse","label":"Stop before installation","technical":"Prior output stays in place","data":{"kind":"component","role":"boundary"},"description":"An unrepresentable value or an exhausted budget ends the selected chain."}
+    ],
+    "edges":[
+      {"id":"read","from":"source","to":"first","label":"Typed input"},
+      {"id":"encode","from":"first","to":"via","label":"Bytes"},
+      {"id":"decode","from":"via","to":"second","label":"Same bytes"},
+      {"id":"write","from":"second","to":"output","label":"Accepted"},
+      {"id":"first-link","from":"first","to":"trace","label":"First spans","relation":"reference"},
+      {"id":"second-link","from":"second","to":"trace","label":"Next spans","relation":"reference"},
+      {"id":"first-stop","from":"first","to":"refuse","label":"Refusal"},
+      {"id":"second-stop","from":"second","to":"refuse","label":"Refusal"}
+    ]
+  }]
+}
+```
+
+The [route selector](../crates/regen-formats/src/route/formal.rs) classifies each adapter by the representation it carries. A change of representation requires a checked projection at the shared format. For example, a service table can reach HTML through CSV, but a general JSON representation of an XML tree cannot serve as a requirements view. Direct conversions take precedence. An automatic chain has one to six distinct intermediate profiles and never revisits an endpoint.
+
+[`Chain::convert`](../crates/regen-formats/src/route/chain.rs) drops the previous buffer once the next step has written its bytes. It retains the length and SHA-256 digest of each input. Intermediate products count against the output byte ceiling even though ReGen installs only the final file.
+
+Use `--via auto` to select an advertised route from `chains[]`. Follow a value through [`regen trace --steps`](convert.md#trace-a-chain) or compare the values and rule counts with [`regen measure`](metrics.md). Offsets can change at every step, even when the value stays the same.
 
 ## What ReGen writes
 
@@ -62,9 +159,7 @@ An overview allows 9 nodes and 12 edges. Some layouts impose tighter limits. Mov
 
 ## How the workspace is built
 
-At the workspace root, `cargo build` selects `regen-cli` and builds its dependencies. You get `regen` without compiling unrelated workspace members. Build the separate [image provider](../providers/site-images/README.md) with `cargo build -p regen-site-images`, or use `cargo build --workspace` to select every member.
-
-The checkout pins Rust 1.100.1. The minimum compiler version depends on the package: Rust 1.100.0 for `regen-cli` and `regen-site-images`, and 1.98.1 for the other eight product libraries.
+At the workspace root, `cargo build` selects `regen-cli` and builds its dependencies so you obtain `regen` without compiling unrelated members. Build the standalone [image provider](../providers/site-images/README.md) with `cargo build -p regen-site-images`, or pass `cargo build --workspace` to compile every crate. The checkout pins Rust 1.100.1; `regen-cli` and `regen-site-images` require Rust 1.100.0, while the eight product libraries build on Rust 1.98.1 or newer.
 
 ### Dependencies and defaults
 
@@ -78,12 +173,8 @@ The checkout pins Rust 1.100.1. The minimum compiler version depends on the pack
 | Maintain parser forks | Tera and html5ever report what they read; the YAML scanner preserves line breaks | Maintain patches and provenance | [`template.rs`](../crates/regen-render/src/template.rs), [`html.rs`](../crates/regen-render/src/html.rs); [formats](agents/formats.md#feature-and-dependency-selection) |
 | Share pure models | Native code and the browser run the same logic | A fixed WebAssembly interface | [`regen-state`](../crates/regen-state/README.md) |
 
-Of the [workspace libraries](crates.md), only `regen-state` enables a feature by default. Building it directly for `wasm32` exports the built-in model interface without an extra flag. Use `--no-default-features` if you supply your own exports. On native targets, [`builtin-model-wasm`](agents/features.md#regen-state) adds no exports.
-
-Workspace packages disable defaults on their ReGen dependencies so each consumer selects its own interface. For example, the CLI’s `site` feature selects `browser-host` to package the JavaScript host, not the WebAssembly model.
+Of the [workspace libraries](crates.md), only `regen-state` enables a default feature so direct `wasm32` builds export the built-in model interface automatically; pass `--no-default-features` if you supply custom exports. Workspace packages disable defaults on internal ReGen dependencies so each consumer selects only its required surface.
 
 ### Build time and executable size
 
-The workspace disables incremental compilation in `dev`, `test` and `release`. Compiler caches such as sccache can reuse eligible compilations. A cache miss requires rebuilding the changed crate.
-
-The `release` profile uses one code generation unit per crate and thin link-time optimization. The compiler can optimize across a whole crate and inline calls across crates, at the cost of less parallelism within each crate and more work at link time. Stripping symbols reduces executable size but leaves fewer function names in stack traces.
+The workspace disables incremental compilation in `dev`, `test`, and `release`; compiler caches such as sccache reuse eligible crate builds while a cache miss recompiles the changed crate cleanly. The `release` profile uses one code generation unit per crate and thin link-time optimization to inline across crate boundaries, trading link-time work and stripped symbol tables for a smaller single-file binary.

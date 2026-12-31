@@ -125,6 +125,8 @@ struct Reader<'b, 'c, 'd> {
     opts: ReadOptions,
     budget: &'b Budget<'c>,
     tables: BTreeMap<Name, Table>,
+    /// SQLite has only `main` here. Keep the declared spelling for ids and exclusions.
+    sqlite_names: BTreeMap<String, String>,
     excluded: BTreeMap<Name, ExcludedTable>,
     omitted: BTreeMap<&'static str, usize>,
     others: BTreeMap<String, usize>,
@@ -306,6 +308,39 @@ fn excluded_insert_rows(mut t: Tokens<'_, '_>) -> Result<u64> {
         }
     }
 }
+/// Keep the profile's ordered-key requirement, but bind SQLite references
+/// to the spelling of the matching key, including forward references.
+fn references_key(key: &mut Json, unique: &[Json], pg: bool) -> bool {
+    let Json::Object(fields) = key else {
+        return false;
+    };
+    let Some(Json::Array(references)) = fields.get_mut("referenced_columns") else {
+        return false;
+    };
+    for columns in unique {
+        let Json::Array(names) = columns else {
+            continue;
+        };
+        if names.as_slice() == references.as_slice() {
+            return true;
+        }
+        if !pg
+            && names.len() == references.len()
+            && names.iter().zip(&*references).all(|(a, b)| {
+                matches!((a, b), (Json::String(x), Json::String(y)) if x.eq_ignore_ascii_case(y))
+            })
+        {
+            for (reference, name) in references.iter_mut().zip(names) {
+                if let (Json::String(reference), Json::String(name)) = (reference, name) {
+                    reference.clone_from(name);
+                }
+            }
+            return true;
+        }
+    }
+    false
+}
+
 impl Reader<'_, '_, '_> {
     fn charge_metadata(&mut self, bytes: u64) -> Result<()> {
         self.metadata = self.metadata.saturating_add(bytes);
@@ -403,11 +438,11 @@ impl Reader<'_, '_, '_> {
                 && let Some(Json::Array(keys)) = m.get_mut("constraints")
             {
                 let before = keys.len();
-                keys.retain(|k| {
+                keys.retain_mut(|k| {
                     if k.get("kind").and_then(Json::as_str).ok() != Some("foreign_key") {
                         return true;
                     }
-                    let target = (
+                    let mut target = (
                         k.get("referenced_schema")
                             .and_then(Json::as_str)
                             .unwrap_or("")
@@ -417,10 +452,17 @@ impl Reader<'_, '_, '_> {
                             .unwrap_or("")
                             .to_owned(),
                     );
+                    if !self.pg
+                        && let Some(name) = self.sqlite_names.get(&target.1.to_ascii_lowercase())
+                        && name != &target.1
+                        && let Json::Object(fields) = k
+                        && let Some(Json::String(table)) = fields.get_mut("referenced_table")
+                    {
+                        target.1.clone_from(name);
+                        table.clone_from(name);
+                    }
                     match carried.get(&target) {
-                        Some(unique) => k
-                            .get("referenced_columns")
-                            .is_ok_and(|cols| unique.contains(cols)),
+                        Some(unique) => references_key(k, unique, self.pg),
                         // A table never declared leaves the key to the schema's own refusal.
                         None => !self.excluded.contains_key(&target),
                     }
@@ -460,10 +502,31 @@ impl Reader<'_, '_, '_> {
                 "convert the dump in parts with fewer tables",
             ));
         }
-        if self.excluded.contains_key(name) || self.tables.contains_key(name) {
-            return Err(bad("duplicate table"));
+        if self.pg {
+            if self.excluded.contains_key(name) || self.tables.contains_key(name) {
+                return Err(bad("duplicate table"));
+            }
+        } else {
+            self.charge_metadata(2 * name.1.len() as u64 + 128)?;
+            if self
+                .sqlite_names
+                .insert(name.1.to_ascii_lowercase(), name.1.clone())
+                .is_some()
+            {
+                return Err(bad("duplicate SQLite table name"));
+            }
         }
         Ok(())
+    }
+    fn insert_table(&self, t: &mut Tokens<'_, '_>) -> Result<Name> {
+        let mut name = t.qualified(self.pg)?;
+        if !self.pg
+            && !self.tables.contains_key(&name)
+            && let Some(declared) = self.sqlite_names.get(&name.1.to_ascii_lowercase())
+        {
+            name.1.clone_from(declared);
+        }
+        Ok(name)
     }
     fn columns(&self, name: &Name, t: &mut Tokens<'_, '_>) -> Result<Vec<usize>> {
         let cols = self
@@ -485,7 +548,11 @@ impl Reader<'_, '_, '_> {
         for n in ns {
             let i = cols
                 .iter()
-                .position(|c| c.get("name").and_then(Json::as_str).is_ok_and(|s| s == n))
+                .position(|c| {
+                    c.get("name")
+                        .and_then(Json::as_str)
+                        .is_ok_and(|s| s == n || !self.pg && s.eq_ignore_ascii_case(&n))
+                })
                 .ok_or_else(|| bad("unknown column"))?;
             let v = used.get_mut(i).ok_or_else(limit)?;
             if *v {
@@ -729,7 +796,7 @@ impl Reader<'_, '_, '_> {
     fn insert(&mut self, mut t: Tokens<'_, '_>, source: &str, start: usize) -> Result<()> {
         let pg = self.pg;
         t.need("into")?;
-        let name = t.qualified(pg)?;
+        let name = self.insert_table(&mut t)?;
         if !pg && name.1.eq_ignore_ascii_case("sqlite_schema") {
             for token in [
                 "(", "type", ",", "name", ",", "tbl_name", ",", "rootpage", ",", "sql", ")",
@@ -818,7 +885,7 @@ impl Reader<'_, '_, '_> {
         if !(t.eat("insert") && t.eat("into")) {
             return Ok(None);
         }
-        let name = t.qualified(pg)?;
+        let name = self.insert_table(&mut t)?;
         if !pg && name.1.eq_ignore_ascii_case("sqlite_schema") {
             return Ok(None);
         }
@@ -1178,6 +1245,7 @@ pub fn scan_stream(
         opts: options,
         budget,
         tables: BTreeMap::new(),
+        sqlite_names: BTreeMap::new(),
         excluded: BTreeMap::new(),
         omitted: BTreeMap::new(),
         others: BTreeMap::new(),
@@ -1256,7 +1324,18 @@ pub fn read(
         excluded: scanned.excluded,
     })
 }
-pub use writer::{SqlSink, write};
+pub use writer::{SqlSink, TextTable, write};
+
+/// Text for one admitted scalar in a string-only table.
+///
+/// # Errors
+/// Null has no distinct CSV spelling and binary values require a typed dump.
+pub fn record_text(cell: &Json) -> Result<String> {
+    if matches!(cell.get("t")?.as_str()?, "bytes" | "null") {
+        return Err(bad("use the typed dump for binary or NULL cells"));
+    }
+    scalar::plain(cell)
+}
 
 #[cfg(test)]
 mod tests {

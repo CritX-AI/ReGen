@@ -279,6 +279,12 @@ fn ambiguous_cases_identify_the_blocking_bytes() -> Result<(), Box<dyn std::erro
         ("status='notrun'/>", "notrun"),
         ("status='disabled'/>", "disabled"),
         ("result='suppressed'/>", "suppressed"),
+        ("disabled='true'/>", "true"),
+        ("status='run' disabled='1' result='completed'/>", "1"),
+        ("skipped='true'/>", "true"),
+        ("executed='false'/>", "false"),
+        ("enabled='0'/>", "0"),
+        ("executed='unknown'/>", "unknown"),
         ("><flakyFailure/></testcase>", "<flakyFailure"),
         ("><failure xmlns='urn:other'/></testcase>", "<failure"),
     ] {
@@ -295,6 +301,22 @@ fn ambiguous_cases_identify_the_blocking_bytes() -> Result<(), Box<dyn std::erro
         assert!(row.get("ambiguous_outcome_at").is_none());
         assert!(row.pointer("/case/outcome").is_none());
     }
+    Ok(())
+}
+
+#[test]
+fn execution_flags_cannot_override_reported_outcomes() -> Result<(), Box<dyn std::error::Error>> {
+    let xml = br#"<testsuite>
+        <testcase name="first" disabled="false" executed="1" enabled="true" skipped="0"/>
+        <testcase name="second" disabled="true"><skipped/></testcase>
+        <testcase name="third" executed="false"><failure/></testcase>
+    </testsuite>"#;
+    let report = map_cases(MAPPING, xml)?;
+    let outcomes = report.rows.iter().map(|row| row.item()).collect::<Vec<_>>();
+    let cases = serde_json::to_value(outcomes)?;
+    assert_eq!(cases[0]["outcome"], "passed");
+    assert_eq!(cases[1]["outcome"], "skipped");
+    assert_eq!(cases[2]["outcome"], "failed");
     Ok(())
 }
 

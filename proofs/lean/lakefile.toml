@@ -1,0 +1,11 @@
+name = "regen_assurance"
+version = "2.2.0"
+defaultTargets = ["ReGenAssurance", "Release22"]
+
+[[lean_lib]]
+name = "ReGenAssurance"
+srcDir = "assessment"
+roots = ["Arithmetic", "Exact", "Ledger", "Commit", "Codec", "Contracts", "Delivery", "Diagram", "Events", "Exchange", "Measurement", "Orchestrator", "Rollout", "Machine", "ExactRound", "CodecGrammar", "Deploy", "Reuse", "Routes", "Frames", "Stream", "Trace", "OrchestratorRollout", "ExactWire", "CodecCases", "CodecDepth", "DeployWire", "Stack", "Site", "TraceCases", "TraceIdentity", "OrchestratorLocal", "ExactGate", "CodecNumbers", "DeployArguments", "TraceOnline", "TraceOntology", "OrchestratorBridge", "ExactCases", "Assurance", "TraceGround", "ExactBridge", "Witness", "Mutation", "Replay"]
+
+[[lean_lib]]
+name = "Release22"

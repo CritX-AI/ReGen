@@ -1085,8 +1085,19 @@ mod derive {
             Named::Excluded => "heading".to_owned(),
         };
         let mut specifications = false;
+        if mapping.specification_id.is_some()
+            && !matches!(view.documents.as_slice(), [doc] if doc.id.is_none())
+        {
+            return Err(Error::invalid(
+                crate::requirements::mapping::INVALID,
+                "reqif.specification_id requires exactly one unlabelled document",
+            ));
+        }
         for (ordinal, document) in view.documents.into_iter().enumerate() {
-            let Some(id) = document.id else {
+            let Some(id) = document
+                .id
+                .or_else(|| mapping.specification_id.clone().map(Spanned::derived))
+            else {
                 return Err(unsupported(
                     codes.identifier,
                     format!(

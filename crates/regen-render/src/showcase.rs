@@ -47,6 +47,8 @@ struct Artifact {
     role: Role,
     media_type: String,
     #[serde(default, deserialize_with = "present")]
+    kind: Option<Kind>,
+    #[serde(default, deserialize_with = "present")]
     content: Option<String>,
     #[serde(default, deserialize_with = "present")]
     bytes: Option<u64>,
@@ -54,7 +56,7 @@ struct Artifact {
     #[serde(default)]
     href: Option<String>,
 }
-// Missing fields choose the other body form; explicit null is never content.
+// Optional typed fields can be omitted. An explicit null is not a typed value.
 fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> std::result::Result<Option<T>, D::Error> {
@@ -153,12 +155,16 @@ impl Outcome {
             Self::Unchecked => icons::CIRCLE_DASH,
         }
     }
-    fn icon(self) -> String {
-        self.mark().svg(
-            "rgs-icon",
-            &format!(" data-rgs-outcome=\"{}\"", self.key()),
-            16,
-        )
+    fn attributes(self, measure: Option<&Measure>) -> String {
+        let partial = if self == Self::Held && measure.is_some_and(Measure::partial) {
+            " data-rgs-partial"
+        } else {
+            ""
+        };
+        format!(" data-rgs-outcome=\"{}\"{partial}", self.key())
+    }
+    fn icon(self, measure: Option<&Measure>) -> String {
+        self.mark().svg("rgs-icon", &self.attributes(measure), 16)
     }
     fn meaning(self) -> &'static str {
         match self {
@@ -225,22 +231,37 @@ struct Measure {
     total: u64,
     unit: String,
 }
-/// Assessed reversibility for these inputs.
+impl Measure {
+    fn partial(&self) -> bool {
+        self.covered < self.total
+    }
+}
+/// A conversion's reversibility or the kind of non-conversion step.
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Reversible {
     Bytes,
     Values,
     None,
+    Manual,
+    Compare,
 }
 impl Reversible {
-    const ALL: [Self; 3] = [Self::Bytes, Self::Values, Self::None];
+    const ALL: [Self; 5] = [
+        Self::Bytes,
+        Self::Values,
+        Self::None,
+        Self::Manual,
+        Self::Compare,
+    ];
     #[cfg(test)]
     fn key(self) -> &'static str {
         match self {
             Self::Bytes => "bytes",
             Self::Values => "values",
             Self::None => "none",
+            Self::Manual => "manual",
+            Self::Compare => "compare",
         }
     }
     fn word(self) -> &'static str {
@@ -248,6 +269,8 @@ impl Reversible {
             Self::Bytes => "Reversible to the byte",
             Self::Values => "Values recoverable",
             Self::None => "One-way",
+            Self::Manual => "Manual step",
+            Self::Compare => "Comparison",
         }
     }
     fn meaning(self) -> &'static str {
@@ -255,14 +278,17 @@ impl Reversible {
             Self::Bytes => "The input is reproduced byte for byte.",
             Self::Values => "Every value is recoverable; the original spelling is not.",
             Self::None => "The input cannot be recovered from the output.",
+            Self::Manual => "The author supplies additional configuration or content.",
+            Self::Compare => "The step checks two artifacts for differences.",
         }
     }
-    /// Opposed arrows, a return arrow and a single arrow.
     fn mark(self) -> icons::Icon {
         match self {
             Self::Bytes => icons::ARROWS_HORIZONTAL,
             Self::Values => icons::UNDO,
             Self::None => icons::ARROW_RIGHT,
+            Self::Manual => icons::SETTINGS_ADJUST,
+            Self::Compare => icons::FLOW_DATA,
         }
     }
     fn icon(self) -> String {
@@ -349,11 +375,15 @@ fn format_word(media: &str) -> String {
         .to_ascii_lowercase();
     match essence.as_str() {
         "application/json" => "JSON",
+        "application/jsonl" | "application/x-ndjson" => "JSON Lines",
+        "application/sql" | "text/x-sql" => "SQL",
+        "application/reqif+xml" | "application/x-reqif" => "ReqIF",
         "application/toml" => "TOML",
         "application/yaml" | "text/yaml" => "YAML",
         "text/html" => "HTML",
         "text/plain" => "Plain text",
         "text/markdown" => "Markdown",
+        "text/x-rst" => "reStructuredText",
         "text/csv" => "CSV",
         "application/xml" | "text/xml" => "XML",
         "image/svg+xml" => "SVG",
@@ -425,39 +455,62 @@ fn wrapped(label: &str) -> (Vec<&str>, f64) {
     }
     best
 }
-/// What an artifact is, where its role or type says so.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// The producer can distinguish content that shares a media type. Evidence
+/// and refusal records are determined by the role and outcome alone.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
 enum Kind {
     Data,
+    Deployment,
     Document,
+    Requirements,
     Template,
+    #[serde(skip)]
     Evidence,
+    #[serde(skip)]
     Refusal,
 }
 impl Kind {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Data,
+        Self::Deployment,
         Self::Document,
+        Self::Requirements,
         Self::Template,
         Self::Evidence,
         Self::Refusal,
     ];
-    fn of(role: Role, media: &str, refused: bool) -> Option<Self> {
+    fn of(artifact: &Artifact, refused: bool) -> Option<Self> {
+        if refused {
+            return Some(Self::Refusal);
+        }
+        if matches!(artifact.role, Role::Evidence) {
+            return Some(Self::Evidence);
+        }
+        if artifact.kind.is_some() {
+            return artifact.kind;
+        }
+        let media = artifact.media_type.as_str();
         let essence = media
             .split(';')
             .next()
             .unwrap_or(media)
             .trim()
             .to_ascii_lowercase();
-        if refused {
-            Some(Self::Refusal)
-        } else if matches!(role, Role::Evidence) {
-            Some(Self::Evidence)
+        if matches!(
+            essence.as_str(),
+            "application/reqif+xml" | "application/x-reqif"
+        ) {
+            Some(Self::Requirements)
         } else if essence == "text/x-tera" || essence.contains("template") {
             Some(Self::Template)
         } else if matches!(
             essence.as_str(),
             "application/json"
+                | "application/jsonl"
+                | "application/x-ndjson"
+                | "application/sql"
+                | "text/x-sql"
                 | "application/toml"
                 | "application/yaml"
                 | "text/yaml"
@@ -470,7 +523,7 @@ impl Kind {
             Some(Self::Data)
         } else if matches!(
             essence.as_str(),
-            "text/html" | "text/markdown" | "text/plain" | "application/pdf"
+            "text/html" | "text/markdown" | "text/x-rst" | "text/plain" | "application/pdf"
         ) {
             Some(Self::Document)
         } else {
@@ -480,16 +533,19 @@ impl Kind {
     fn mark(self) -> icons::Icon {
         match self {
             Self::Data => icons::DATA_BASE,
+            Self::Deployment => icons::CUBE,
             Self::Document => icons::DOCUMENT,
             Self::Template => icons::TEMPLATE,
-            Self::Evidence => icons::LIST_CHECKED,
+            Self::Requirements | Self::Evidence => icons::LIST_CHECKED,
             Self::Refusal => icons::ERROR_OUTLINE,
         }
     }
     fn word(self) -> &'static str {
         match self {
             Self::Data => "Data",
+            Self::Deployment => "Deployment",
             Self::Document => "Document",
+            Self::Requirements => "Requirements",
             Self::Template => "Template",
             Self::Evidence => "Evidence",
             Self::Refusal => "Refusal record",
@@ -497,14 +553,19 @@ impl Kind {
     }
     fn meaning(self) -> &'static str {
         match self {
-            Self::Data => "Structured data such as JSON, TOML, YAML, CSV or XML.",
+            Self::Data => {
+                "A database schema or structured data such as JSON, TOML, YAML, CSV or XML."
+            }
+            Self::Deployment => "A manifest that describes how to deploy a workload.",
             Self::Document => "A document or report written to be read.",
+            Self::Requirements => "Requirements or the policy used to check them.",
             Self::Template => "A template that shapes an output.",
             Self::Evidence => "A record the producer kept of what it checked.",
             Self::Refusal => "The record of a declared refusal. No output was produced.",
         }
     }
 }
+#[derive(Clone)]
 struct Chip<'a> {
     key: &'a str,
     target: String,
@@ -515,6 +576,7 @@ struct Chip<'a> {
     kind: Option<Kind>,
 }
 /// One transformation: every input that shares its target and verb, drawn with one verb.
+#[derive(Clone)]
 struct Link<'a> {
     step: usize,
     from: Vec<usize>,
@@ -524,18 +586,15 @@ struct Link<'a> {
     target: String,
     caption: String,
     spoken: String,
-    share: Option<(u64, u64)>,
+    share: Option<&'a Measure>,
     turn: Option<Reversible>,
     into: Option<String>,
 }
 impl Link<'_> {
     fn fraction(&self) -> String {
-        self.share.map_or(String::new(), |(covered, total)| {
-            format!("{}/{}", grouped(covered), grouped(total))
+        self.share.map_or(String::new(), |share| {
+            format!("{}/{}", grouped(share.covered), grouped(share.total))
         })
-    }
-    fn partial(&self) -> bool {
-        self.share.is_some_and(|(covered, total)| covered < total)
     }
     /// Only a folded entry has a single input and its target in column zero.
     fn folded_source(&self, rank: &[usize]) -> Option<usize> {
@@ -560,15 +619,14 @@ impl Link<'_> {
         Some((anchor, !self.from.iter().all(produced)))
     }
 }
-/// The verb with its outcome icon; under it, where assessed, the share carried
-/// (with a two-part bar when partial) and the reversibility mark.
+/// The outcome and step marks share a column beside the verb and fraction.
 fn pill(link: &Link<'_>) -> f64 {
-    let under = if link.share.is_some() {
-        measure(&link.fraction(), 13.0) + 6.0
-    } else {
-        0.0
-    } + if link.partial() { 28.0 } else { 0.0 }
-        + if link.turn.is_some() { 20.0 } else { 0.0 };
+    let under = measure(&link.fraction(), 13.0)
+        + if link.share.is_some_and(Measure::partial) {
+            28.0
+        } else {
+            0.0
+        };
     (measure(link.verb, 13.0).max(under) + 36.0).ceil()
 }
 fn rise(link: &Link<'_>) -> f64 {
@@ -578,7 +636,7 @@ fn rise(link: &Link<'_>) -> f64 {
         24.0
     }
 }
-/// An arrangement shows while 13px names and verbs render at 12px or more.
+/// Target minimum size for 13px labels in the wide and mobile arrangements.
 const TEXT_FLOOR: f64 = 12.0 / 13.0;
 /// A figure in a wider frame grows until names and verbs reach 15.6px.
 const TEXT_CEILING: f64 = 1.2;
@@ -612,10 +670,10 @@ fn edge(
 ) -> Result<()> {
     write!(
         out,
-        "<a class=\"rgs-edge\" href=\"#{}\" data-rgs-select=\"relation:{}\" data-rgs-outcome=\"{}\" data-rgs-from=\"{}\" data-rgs-to=\"{}\" tabindex=\"-1\" aria-label=\"{}\" aria-describedby=\"{}\"{}><path class=\"rgs-hit\" d=\"{path}\"/><path class=\"rgs-line\" d=\"{path}\"/><path class=\"rgs-head\" d=\"{head}\"/><g class=\"rgs-verb\"><rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"12\"/>{}<text x=\"{:.1}\" y=\"{:.1}\">{}</text>",
+        "<a class=\"rgs-edge\" href=\"#{}\" data-rgs-select=\"relation:{}\"{} data-rgs-from=\"{}\" data-rgs-to=\"{}\" tabindex=\"-1\" aria-label=\"{}\" aria-describedby=\"{}\"{}><path class=\"rgs-hit\" d=\"{path}\"/><path class=\"rgs-line\" d=\"{path}\"/><path class=\"rgs-head\" d=\"{head}\"/><g class=\"rgs-verb\"><rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"12\"/>{}<text x=\"{:.1}\" y=\"{:.1}\">{}</text>",
         escape(&link.target),
         link.step,
-        link.outcome.key(),
+        link.outcome.attributes(link.share),
         link.from
             .iter()
             .map(|&from| chips[from].key)
@@ -639,17 +697,18 @@ fn edge(
         spot.1 + 16.5,
         escape(link.verb)
     )?;
-    let mut cursor = spot.0 + 28.0;
-    if let Some((covered, total)) = link.share {
+    if let Some(share) = link.share {
+        let cursor = spot.0 + 28.0;
         write!(
             out,
             "<text class=\"rgs-share\" x=\"{cursor:.1}\" y=\"{:.1}\">{}</text>",
             spot.1 + 34.5,
             link.fraction()
         )?;
-        cursor += measure(&link.fraction(), 13.0) + 6.0;
-        if link.partial() {
+        if share.partial() {
             // A partial share shows as a filled part and an open remainder.
+            let cursor = cursor + measure(&link.fraction(), 13.0) + 6.0;
+            let Measure { covered, total, .. } = *share;
             let filled = (22.0 * covered as f64 / total as f64).clamp(2.0, 20.0);
             write!(
                 out,
@@ -657,7 +716,6 @@ fn edge(
                 spot.1 + 27.0,
                 spot.1 + 27.0
             )?;
-            cursor += 28.0;
         }
     }
     if let Some(turn) = link.turn {
@@ -665,7 +723,7 @@ fn edge(
             out,
             "{}",
             turn.mark()
-                .placed("rgs-glyph rgs-turn", cursor, spot.1 + 22.0, 16.0)
+                .placed("rgs-glyph rgs-turn", spot.0 + 7.0, spot.1 + 22.0, 16.0)
         )?;
     }
     write!(out, "</g></a>")
@@ -862,6 +920,7 @@ enum Way {
     Side,
     Exit,
     Under,
+    Bypass,
     Back,
 }
 /// One candidate placement, routed and scored, in flow coordinates (along, across).
@@ -889,6 +948,9 @@ fn route(
     const PAD: f64 = 4.0;
     const TRACK: f64 = 10.0;
     const HEAD: f64 = 14.0;
+    // Two ports fit between the 8 px corners, with 9 px clear of a 42 px pill.
+    const CORNER: f64 = 8.0;
+    const PORT_PITCH: f64 = CHIP_HEIGHT - 2.0 * CORNER;
     let count = chips.len();
     let mut used = lanes.to_vec();
     used.sort_unstable();
@@ -904,24 +966,34 @@ fn route(
     }
     let free = |r: usize, l: usize| cell[r * used.len() + l] == usize::MAX;
     // Sizes along the flow and across it.
-    let size = |item: usize| {
-        if down {
-            (CHIP_HEIGHT, chips[item].width)
-        } else {
-            (chips[item].width, CHIP_HEIGHT)
-        }
-    };
     let tag = |index: usize| {
         let (wide, high) = (pill(&links[index]), rise(&links[index]));
         if down { (high, wide) } else { (wide, high) }
     };
     let between: f64 = if down { 16.0 } else { 20.0 };
     let mut broad = vec![0.0f64; used.len()];
-    for item in 0..count {
-        broad[lane[item]] = broad[lane[item]].max(size(item).1);
-    }
-    for (index, link) in links.iter().enumerate() {
-        broad[lane[link.to]] = broad[lane[link.to]].max(tag(index).1);
+    let mut incoming = Vec::with_capacity(count);
+    for (item, (chip, &row)) in chips.iter().zip(&lane).enumerate() {
+        let into: Vec<_> = links
+            .iter()
+            .enumerate()
+            .filter_map(|(index, link)| (link.to == item).then_some(index))
+            .collect();
+        // Grow the receiving face for each additional port so the wires
+        // stay the same distance apart all the way through the labels.
+        let spread = if down {
+            0.0
+        } else {
+            into.iter().skip(1).map(|_| PORT_PITCH).sum()
+        };
+        let size = if down {
+            (CHIP_HEIGHT, chip.width)
+        } else {
+            (chip.width, CHIP_HEIGHT.max(spread + 2.0 * CORNER))
+        };
+        let labels = into.iter().map(|&index| tag(index).1).fold(0.0, f64::max);
+        broad[row] = broad[row].max(size.1).max(spread + labels);
+        incoming.push((into, size));
     }
     // When the near input continues straight into a join, bring an earlier
     // input on that same row under the intervening chips and up to the spine.
@@ -958,9 +1030,12 @@ fn route(
             }
         }
     }
+    // A wrapped branch can pass a chip in the gutter before its target lane.
+    let mut rails = Vec::with_capacity(used.len());
     let mut middle = vec![0.0f64; used.len()];
     let mut cursor = PAD;
     for ((mid, width), gap) in middle.iter_mut().zip(broad).zip(gaps) {
+        rails.push((cursor - between / 2.0).max(2.0));
         *mid = cursor + width / 2.0;
         cursor += width + gap;
     }
@@ -971,10 +1046,10 @@ fn route(
         vec![0.0f64; links.len()],
         vec![0.0f64; count],
     );
-    for (item, width) in zone.iter_mut().enumerate() {
-        let mut into: Vec<usize> = (0..links.len())
-            .filter(|&index| links[index].to == item)
-            .collect();
+    for (item, (width, (into, size))) in zone.iter_mut().zip(&mut incoming).enumerate() {
+        if into.is_empty() {
+            continue;
+        }
         let mean = |index: usize| {
             links[index]
                 .from
@@ -984,10 +1059,10 @@ fn route(
                 / links[index].from.len().max(1) as f64
         };
         into.sort_by(|&a, &b| mean(a).total_cmp(&mean(b)).then(a.cmp(&b)));
-        let across = size(item).1;
+        let ports = into.len() as f64;
+        let pitch = if down { size.1 / ports } else { PORT_PITCH };
         for (place, &index) in into.iter().enumerate() {
-            level[index] = middle[lane[item]] - across / 2.0
-                + across * (2 * place + 1) as f64 / (2 * into.len()) as f64;
+            level[index] = middle[lane[item]] + (place as f64 - (ports - 1.0) / 2.0) * pitch;
             if place > 0 {
                 *width += 6.0;
             }
@@ -997,6 +1072,7 @@ fn route(
             *width += tag(index).0;
         }
     }
+    let size = |item: usize| incoming[item].1;
     let mut blocked = 0usize;
     let mut ways: Vec<Vec<Way>> = Vec::with_capacity(links.len());
     for (index, link) in links.iter().enumerate() {
@@ -1010,6 +1086,17 @@ fn route(
                 Way::Back
             } else {
                 if !(first + 1..last).all(|r| free(r, b)) {
+                    if down
+                        && link.from.len() == 1
+                        && links
+                            .iter()
+                            .filter(|other| other.from.contains(&from))
+                            .count()
+                            > 3
+                    {
+                        each.push(Way::Bypass);
+                        continue;
+                    }
                     blocked += 1;
                 }
                 if a == b {
@@ -1081,21 +1168,42 @@ fn route(
     }
     // One turn per transformation in each gap it turns in. Runs that go farther turn nearer their source, so turns nest.
     let mut turns: Vec<Vec<usize>> = vec![Vec::new(); depth];
-    for (index, link) in links.iter().enumerate() {
-        for (input, &from) in link.from.iter().enumerate() {
-            if ways[index][input] == Way::Exit && !turns[rank[from]].contains(&index) {
-                turns[rank[from]].push(index);
+    for (index, (link, paths)) in links.iter().zip(&ways).enumerate() {
+        for (&from, way) in link.from.iter().zip(paths) {
+            if *way == Way::Bypass
+                && let Some(gap) = rank
+                    .get(link.to)
+                    .and_then(|row| turns.get_mut(row.saturating_sub(1)))
+            {
+                gap.push(index);
+            }
+            if matches!(way, Way::Exit | Way::Bypass)
+                && let Some(gap) = rank.get(from).and_then(|&row| turns.get_mut(row))
+                && !gap.contains(&index)
+            {
+                gap.push(index);
             }
         }
     }
     for (gap, set) in turns.iter_mut().enumerate() {
         let key = |index: usize| {
-            let from: Vec<f64> = links[index]
-                .from
-                .iter()
-                .enumerate()
-                .filter(|&(input, &from)| rank[from] == gap && ways[index][input] == Way::Exit)
-                .map(|(input, _)| leave[index][input])
+            let from: Vec<f64> = links
+                .get(index)
+                .into_iter()
+                .flat_map(|link| {
+                    link.from.iter().enumerate().filter_map(|(input, &from)| {
+                        let way = ways.get(index)?.get(input)?;
+                        if *way == Way::Bypass && rank.get(link.to) == Some(&(gap + 1)) {
+                            rails.get(*lane.get(link.to)?).copied()
+                        } else if rank.get(from) == Some(&gap)
+                            && matches!(way, Way::Exit | Way::Bypass)
+                        {
+                            leave.get(index)?.get(input).copied()
+                        } else {
+                            None
+                        }
+                    })
+                })
                 .collect();
             if level[index] < from.iter().sum::<f64>() / from.len().max(1) as f64 {
                 (0, level[index])
@@ -1123,7 +1231,15 @@ fn route(
     }
     let mut start = vec![PAD];
     let mut position = PAD;
-    let (lead, trailing) = if down { (18.0, 24.0) } else { (32.0, 34.0) };
+    // At three or more chips per rank, leave room for the separate turn
+    // tracks by narrowing horizontal gaps. Keep sparse chains spread out.
+    let (lead, trailing) = if down {
+        (18.0, 24.0)
+    } else if depth >= 4 && count >= 3 * depth {
+        (14.0, 22.0)
+    } else {
+        (32.0, 34.0)
+    };
     for (r, (bends, &previous)) in (1..depth).zip(turns.iter().zip(&band)) {
         let mut turning = if bends.is_empty() {
             0.0
@@ -1270,6 +1386,25 @@ fn route(
                         let at = track(rank[from], index);
                         vec![(own.0 + own.2, port), (at, port), (at, line)]
                     }
+                    Way::Bypass => {
+                        let rail = lane
+                            .get(link.to)
+                            .and_then(|&col| rails.get(col))
+                            .copied()
+                            .unwrap_or(PAD);
+                        let depart = track(rank.get(from).copied().unwrap_or(0), index);
+                        let arrive = track(
+                            rank.get(link.to).copied().unwrap_or(1).saturating_sub(1),
+                            index,
+                        );
+                        vec![
+                            (own.0 + own.2, port),
+                            (depart, port),
+                            (depart, rail),
+                            (arrive, rail),
+                            (arrive, line),
+                        ]
+                    }
                     Way::Back => {
                         let (out, rail, back) =
                             (own.0 + own.2 + 8.0, breadth - 1.0, to.0 - HEAD - 2.0);
@@ -1340,7 +1475,7 @@ fn route(
                         let at = points.last().map_or(0.0, |point| point.0);
                         points.push((at + 6.0, line));
                     }
-                    Way::Under => {}
+                    Way::Under | Way::Bypass => {}
                     Way::Straight => continue,
                     Way::Back => points.push((to.0 - 2.0, line)),
                 }
@@ -1354,6 +1489,9 @@ fn route(
     // What makes a figure hard to trace, heaviest first: a run through a chip, a label
     // in the way, runs that share a line or cross, turns, length, then size and order.
     let mut cost = 1e4 * blocked as f64 + 0.04 * breadth + 0.01 * length;
+    if down {
+        cost += (breadth - MID_WIDTH).max(0.0) * 10.0;
+    }
     let mut segments: Vec<(usize, f64, f64, f64, f64)> = Vec::new();
     for (index, lines) in runs.iter().enumerate() {
         for points in lines {
@@ -1371,19 +1509,19 @@ fn route(
             }
         }
     }
-    let over = |part: &(usize, f64, f64, f64, f64), area: &Area| {
-        part.1 < area.0 + area.2 - 1.0
-            && area.0 + 1.0 < part.3
-            && part.2 < area.1 + area.3 - 1.0
-            && area.1 + 1.0 < part.4
+    let over = |part: &(usize, f64, f64, f64, f64), area: &Area, margin: f64| {
+        part.1 < area.0 + area.2 + margin
+            && area.0 - margin < part.3
+            && part.2 < area.1 + area.3 + margin
+            && area.1 - margin < part.4
     };
     for part in &segments {
-        cost += 2000.0 * boxes.iter().filter(|area| over(part, area)).count() as f64;
+        cost += 2000.0 * boxes.iter().filter(|area| over(part, area, 0.0)).count() as f64;
         cost += 400.0
             * spots
                 .iter()
                 .enumerate()
-                .filter(|(index, area)| *index != part.0 && over(part, area))
+                .filter(|(index, area)| *index != part.0 && over(part, area, 4.0))
                 .count() as f64;
     }
     for (index, spot) in spots.iter().enumerate() {
@@ -1463,7 +1601,7 @@ fn parts(count: usize, links: &[Link<'_>]) -> Vec<usize> {
     part
 }
 /// A first placement: each connected part takes its own lanes in declared order,
-/// starting over in each band; a chip sits in line with what first feeds it,
+/// a chip sits in line with what first feeds it,
 /// siblings below it in relation order, and a chip nothing feeds sits just above
 /// the input its target is in line with.
 fn seed(
@@ -1471,7 +1609,6 @@ fn seed(
     rank: &[usize],
     turn: &[usize],
     part: &[usize],
-    band: &[usize],
     down: bool,
 ) -> Vec<i32> {
     const UNSET: i32 = i32::MIN;
@@ -1489,17 +1626,13 @@ fn seed(
     }
     order.sort_by_key(|&item| (rank[item], turn[item], item));
     let mut lane = vec![UNSET; count];
-    let (mut base, mut within) = (0i32, usize::MAX);
+    let mut base = 0i32;
     for group in groups {
         let members: Vec<usize> = order
             .iter()
             .copied()
             .filter(|&item| part[item] == group)
             .collect();
-        if members.first().is_some_and(|&item| band[item] != within) {
-            base = 0;
-            within = band[members[0]];
-        }
         let taken = |lane: &[i32], item: usize, at: i32| {
             members
                 .iter()
@@ -1566,11 +1699,10 @@ fn settle(
     rank: &[usize],
     turn: &[usize],
     part: &[usize],
-    band: &[usize],
     down: bool,
 ) -> Plan {
     let count = chips.len();
-    let mut lanes = seed(links, rank, turn, part, band, down);
+    let mut lanes = seed(links, rank, turn, part, down);
     let mut best = route(chips, links, rank, &lanes, turn, down);
     for _ in 0..6 {
         let mut better = false;
@@ -1610,58 +1742,262 @@ fn settle(
     }
     best
 }
-/// Layers along the flow, left to right or top down. Top-down layers wider than
-/// a small frame wrap: connected parts that do not fit beside the first move
-/// below it as a further band.
+const MID_WIDTH: f64 = 680.0;
+
+/// Give a wide fork two or more balanced rows. Place terminal siblings first
+/// so the continuing branches stay next to their joins. Propagate the extra
+/// ranks through descendants, keeping late inputs beside their consumers.
+fn wrap_forks(chips: &[Chip<'_>], links: &[Link<'_>], rank: &mut [usize]) {
+    for parent in 0..chips.len() {
+        let mut targets: Vec<_> = links.iter().filter(|link| link.from == [parent]).collect();
+        if targets.len() <= 3 {
+            continue;
+        }
+        let width = targets
+            .iter()
+            .filter_map(|link| {
+                chips
+                    .get(link.to)
+                    .map(|chip| chip.width.max(pill(link)) + 16.0)
+            })
+            .sum::<f64>()
+            - 8.0;
+        // Include independent inputs that share the fork's rank.
+        let start = rank.get(parent).copied().unwrap_or_default() + 1;
+        let peers = chips
+            .iter()
+            .enumerate()
+            .filter(|(item, _)| {
+                rank.get(*item) == Some(&start) && !targets.iter().any(|target| target.to == *item)
+            })
+            .map(|(_, chip)| chip.width + 16.0)
+            .sum::<f64>();
+        if width + peers <= MID_WIDTH {
+            continue;
+        }
+        targets.sort_by_key(|target| links.iter().any(|link| link.from.contains(&target.to)));
+        let rows = targets.len().div_ceil(3);
+        for (index, link) in targets.iter().enumerate() {
+            if let Some(row) = rank.get_mut(link.to) {
+                *row = (*row).max(start + ((index + 1) * rows - 1) / targets.len());
+            }
+        }
+        for _ in 0..chips.len() {
+            for link in links {
+                let next = link
+                    .from
+                    .iter()
+                    .filter_map(|&from| rank.get(from))
+                    .max()
+                    .copied()
+                    .unwrap_or(0)
+                    + 1;
+                if let Some(row) = rank.get_mut(link.to) {
+                    *row = (*row).max(next.min(chips.len() - 1));
+                }
+            }
+        }
+        for item in 0..chips.len() {
+            if !links.iter().any(|link| link.to == item)
+                && let Some(next) = links
+                    .iter()
+                    .filter(|link| link.from.contains(&item))
+                    .filter_map(|link| rank.get(link.to))
+                    .min()
+                    .copied()
+                && let Some(row) = rank.get_mut(item)
+            {
+                *row = next.saturating_sub(1);
+            }
+        }
+    }
+}
+
+/// Occupied rank and lane intervals in flow coordinates. Reserve the entire
+/// corridor of every run, including its arrow and the corners of turns.
+fn occupied(plan: &Plan) -> Vec<Area> {
+    let mut cells: Vec<_> = plan.boxes.iter().chain(&plan.spots).copied().collect();
+    for run in plan.runs.iter().flatten() {
+        for pair in run.windows(2) {
+            if let &[a, b] = pair {
+                cells.push((
+                    a.0.min(b.0) - 5.0,
+                    a.1.min(b.1) - 5.0,
+                    (a.0 - b.0).abs() + 10.0,
+                    (a.1 - b.1).abs() + 10.0,
+                ));
+            }
+        }
+    }
+    cells
+}
+
+/// Try every populated rank from the top. Each overlapping rank interval
+/// excludes a range of horizontal offsets. The first free offset is either
+/// the left margin or the right boundary of one of those ranges.
+fn pocket(seated: &[Area], ranks: &[f64], plan: &Plan, width: f64, deep: f64) -> (f64, f64) {
+    let incoming = occupied(plan);
+    for &top in ranks {
+        let mut excluded = Vec::new();
+        for &(y, x, h, w) in &incoming {
+            for &(row, left, height, span) in seated {
+                if top + y < row + height + 12.0 && row < top + y + h + 12.0 {
+                    excluded.push((left - x - w - 16.0, left + span - x + 16.0));
+                }
+            }
+        }
+        excluded.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut shift = 0.0;
+        for (start, end) in excluded {
+            if start < shift && end > shift {
+                shift = end;
+            }
+        }
+        if shift + plan.extent.1 <= width {
+            return (top, shift);
+        }
+    }
+    (deep + 16.0, 0.0)
+}
+
+impl Plan {
+    fn translate(&mut self, down: f64, across: f64) {
+        for area in self.boxes.iter_mut().chain(&mut self.spots) {
+            area.0 += down;
+            area.1 += across;
+        }
+        for point in self
+            .runs
+            .iter_mut()
+            .flatten()
+            .flatten()
+            .chain(&mut self.tips)
+        {
+            point.0 += down;
+            point.1 += across;
+        }
+        self.extent.0 += down;
+        self.extent.1 += across;
+    }
+}
+
+/// Route components separately so a wide lower rank never reserves its
+/// entire width above it. Keep the original chip and link order in the SVG.
+fn packed_down(chips: &[Chip<'_>], links: &[Link<'_>], part: &[usize]) -> Plan {
+    let mut groups = BTreeMap::<usize, Vec<usize>>::new();
+    for (item, &group) in part.iter().enumerate() {
+        groups.entry(group).or_default().push(item);
+    }
+    let mut groups: Vec<_> = groups.into_values().collect();
+    groups.sort_by_key(|items| std::cmp::Reverse(items.len()));
+    let mut result = Plan {
+        cost: 0.0,
+        extent: (0.0, 0.0),
+        boxes: vec![(0.0, 0.0, 0.0, 0.0); chips.len()],
+        runs: vec![Vec::new(); links.len()],
+        tips: vec![(0.0, 0.0); links.len()],
+        spots: vec![(0.0, 0.0, 0.0, 0.0); links.len()],
+    };
+    let mut cells = Vec::new();
+    let mut rows = Vec::new();
+    let mut width = 600.0_f64;
+    for items in groups {
+        let local = |item: &usize| items.binary_search(item).ok();
+        let subset: Vec<_> = items
+            .iter()
+            .filter_map(|&i| chips.get(i).cloned())
+            .collect();
+        let (indices, edges): (Vec<_>, Vec<_>) = links
+            .iter()
+            .enumerate()
+            .filter_map(|(i, link)| {
+                Some((
+                    i,
+                    Link {
+                        to: local(&link.to)?,
+                        from: link.from.iter().filter_map(local).collect(),
+                        ..link.clone()
+                    },
+                ))
+            })
+            .unzip();
+        let count = subset.len();
+        let mut rank = ranks(count, &edges);
+        wrap_forks(&subset, &edges, &mut rank);
+        let mut plan = settle(
+            &subset,
+            &edges,
+            &rank,
+            &turns(count, &edges),
+            &vec![0; count],
+            true,
+        );
+        if cells.is_empty() {
+            width = width.max(plan.extent.1);
+        } else {
+            let (top, shift) = pocket(&cells, &rows, &plan, width, result.extent.0);
+            plan.translate(top, shift);
+        }
+        rows.extend(plan.boxes.iter().map(|area| area.0 - 4.0));
+        rows.sort_by(f64::total_cmp);
+        rows.dedup();
+        cells.extend(occupied(&plan));
+        result.extent.0 = result.extent.0.max(plan.extent.0);
+        result.extent.1 = result.extent.1.max(plan.extent.1);
+        for (item, area) in items.into_iter().zip(plan.boxes) {
+            if let Some(slot) = result.boxes.get_mut(item) {
+                *slot = area;
+            }
+        }
+        for (((index, runs), tip), spot) in indices
+            .into_iter()
+            .zip(plan.runs)
+            .zip(plan.tips)
+            .zip(plan.spots)
+        {
+            if let (Some(path), Some(head), Some(label)) = (
+                result.runs.get_mut(index),
+                result.tips.get_mut(index),
+                result.spots.get_mut(index),
+            ) {
+                *path = runs;
+                *head = tip;
+                *label = spot;
+            }
+        }
+    }
+    result
+}
+
 fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
-    const BAND: f64 = 600.0;
     let count = chips.len();
     let (mut rank, turn, part) = (
         ranks(count, links),
         turns(count, links),
         parts(count, links),
     );
-    if !down {
+    let entry = turn
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, value)| *value)
+        .map(|(index, _)| index);
+    let mut best = if down {
+        packed_down(chips, links, &part)
+    } else {
         fold_entries(&mut rank, &part, links);
+        settle(chips, links, &rank, &turn, &part, false)
+    };
+    // Two joints sharing the outermost target enter through separate ports.
+    // Their labels can extend past the chip at either edge of the drawing.
+    let mut shift = 0.0_f64;
+    for &(_, across, _, size) in &best.spots {
+        shift = shift.max(4.0 - across);
+        best.extent.1 = best.extent.1.max(across + size + 4.0);
     }
-    let mut band = vec![0usize; count];
-    let mut best = settle(chips, links, &rank, &turn, &part, &band, down);
-    let mut groups: Vec<usize> = Vec::new();
-    let mut order: Vec<usize> = (0..count).collect();
-    order.sort_by_key(|&item| (turn[item], item));
-    for &item in &order {
-        if !groups.contains(&part[item]) {
-            groups.push(part[item]);
-        }
+    if shift > 0.0 {
+        best.translate(0.0, shift);
     }
-    if down && best.extent.1 > BAND && groups.len() > 1 {
-        let span = |group: usize| {
-            let own = (0..count)
-                .filter(|&item| part[item] == group)
-                .map(|item| best.boxes[item]);
-            own.clone().map(|b| b.1 + b.3).fold(0.0, f64::max)
-                - own.map(|b| b.1).fold(f64::INFINITY, f64::min)
-        };
-        let limit = groups.iter().map(|&group| span(group)).fold(BAND, f64::max);
-        let (mut at, mut filled, mut offset, mut deep) = (0usize, 0.0f64, 0usize, 0usize);
-        for &group in &groups {
-            let wide = span(group);
-            if filled > 0.0 && filled + 16.0 + wide > limit {
-                at += 1;
-                filled = 0.0;
-                offset += deep;
-                deep = 0;
-            }
-            filled += wide + if filled > 0.0 { 16.0 } else { 0.0 };
-            for item in (0..count).filter(|&item| part[item] == group) {
-                band[item] = at;
-                deep = deep.max(rank[item] + 1);
-                rank[item] += offset;
-            }
-        }
-        best = settle(chips, links, &rank, &turn, &part, &band, down);
-    }
-    layered_drawing(&best, links, &rank, order.first().copied(), down)
+    layered_drawing(&best, links, &rank, entry, down)
 }
 
 fn layered_drawing(
@@ -1977,6 +2313,9 @@ fn render(
     impl Step<'_> {
         fn outcome(&self) -> Outcome {
             self.check.map_or(Outcome::Unchecked, |check| check.outcome)
+        }
+        fn measure(&self) -> Option<&Measure> {
+            self.check.and_then(|check| check.measure.as_ref())
         }
         fn title(&self) -> &str {
             self.check.map_or(self.label, |check| check.title.as_str())
@@ -2312,10 +2651,12 @@ fn render(
                         },
                         title: check.title.clone(),
                         summary: check.summary.clone(),
-                        reversible: check.reversible.map(|turn| match turn {
-                            Reversible::Bytes => super::explorer::Reversible::Bytes,
-                            Reversible::Values => super::explorer::Reversible::Values,
-                            Reversible::None => super::explorer::Reversible::None,
+                        // The coverage scene records only conversion grades.
+                        reversible: check.reversible.and_then(|turn| match turn {
+                            Reversible::Bytes => Some(super::explorer::Reversible::Bytes),
+                            Reversible::Values => Some(super::explorer::Reversible::Values),
+                            Reversible::None => Some(super::explorer::Reversible::None),
+                            Reversible::Manual | Reversible::Compare => None,
                         }),
                     })
                 })
@@ -2338,10 +2679,17 @@ fn render(
                     ))
                 })
                 .collect();
-            super::explorer::from_records(
+            let html = case
+                .artifacts
+                .iter()
+                .filter(|a| a.media_type == "text/html")
+                .filter_map(|a| Some((a.sha256.as_str(), a.content.as_deref()?)))
+                .collect();
+            super::explorer::from_records_with_html(
                 record(&explore.trace)?,
                 record(&explore.metrics)?,
                 &checks,
+                &html,
             )?
             .map(|scene| scene.with_headlines(&counts))
             .map(|scene| {
@@ -2392,17 +2740,21 @@ fn render(
                     check
                         .counts
                         .iter()
-                        .map(|row| (index, row.outcome, Some(row))),
+                        .map(|row| (index, step, row.outcome, Some(row))),
                 );
             }
-            _ => results.push((index, Some(step.outcome()), None)),
+            _ => results.push((index, step, Some(step.outcome()), None)),
         }
     }
     let listed: Vec<_> = results
         .iter()
-        .filter_map(|&(_, outcome, _)| outcome)
-        .chain(std::iter::repeat_n(Outcome::Unchecked, rest.len()))
+        .filter_map(|&(_, step, outcome, _)| Some((outcome?, step.measure())))
+        .chain(std::iter::repeat_n((Outcome::Unchecked, None), rest.len()))
         .collect();
+    let has_outcome = |outcome| {
+        listed.iter().any(|&(result, _)| result == outcome)
+            || steps.iter().any(|step| step.outcome() == outcome)
+    };
     write!(
         out,
         "<section class=\"regen-showcase\" data-regen-showcase id=\"{scope}\" aria-label=\"{}\"><div class=\"rgs-layout\"><div class=\"rgs-intro\"><header data-rgs-part=\"header\"><h2>{}</h2><p>{}</p>",
@@ -2421,20 +2773,20 @@ fn render(
             listed.len() * 26 - 2,
             listed
                 .iter()
-                .map(|outcome| outcome.word())
+                .map(|(outcome, _)| outcome.word())
                 .collect::<Vec<_>>()
                 .join(", ")
         )?;
-        for (slot, outcome) in listed.iter().enumerate() {
+        for (slot, &(outcome, measure)) in listed.iter().enumerate() {
             write!(
                 out,
-                "<rect data-rgs-outcome=\"{}\" x=\"{}\" width=\"24\" height=\"8\" rx=\"2\"/>",
-                outcome.key(),
+                "<rect{} x=\"{}\" width=\"24\" height=\"8\" rx=\"2\"/>",
+                outcome.attributes(measure),
                 slot * 26
             )?;
         }
         let mut tally: Vec<(Outcome, usize)> = Vec::new();
-        for &outcome in &listed {
+        for &(outcome, _) in &listed {
             match tally.iter_mut().find(|entry| entry.0 == outcome) {
                 Some(entry) => entry.1 += 1,
                 None => tally.push((outcome, 1)),
@@ -2466,39 +2818,28 @@ fn render(
             }
         }
         members.sort_unstable();
-        if members
-            .iter()
-            .any(|&position| case.artifacts[position].label.chars().count() > 80)
-        {
-            return Err(Error::invalid(
-                "showcase_artifact",
-                "a related artifact label exceeds 80 characters",
-            ));
-        }
-        // A kind icon is drawn only where kinds differ, so it always tells two chips apart.
-        let kinds: Vec<Option<Kind>> = members
+        let chips: Vec<Chip<'_>> = members
             .iter()
             .map(|&position| {
-                Kind::of(
-                    case.artifacts[position].role,
-                    &case.artifacts[position].media_type,
+                let artifact = case
+                    .artifacts
+                    .get(position)
+                    .ok_or_else(|| Error::missing("flow artifact"))?;
+                let label = artifact.label.as_str();
+                if label.chars().count() > 80 {
+                    return Err(Error::invalid(
+                        "showcase_artifact",
+                        "a related artifact label exceeds 80 characters",
+                    ));
+                }
+                let kind = Kind::of(
+                    artifact,
                     steps
                         .iter()
                         .any(|step| step.to == position && step.outcome() == Outcome::Refused),
-                )
-            })
-            .collect();
-        let mixed = kinds.iter().any(|kind| *kind != kinds[0]);
-        let chips: Vec<Chip<'_>> = members
-            .iter()
-            .zip(&kinds)
-            .map(|(&position, &kind)| {
-                let (label, kind) = (
-                    case.artifacts[position].label.as_str(),
-                    kind.filter(|_| mixed),
                 );
                 let (lines, wide) = wrapped(label);
-                Chip {
+                Ok(Chip {
                     key: key(position),
                     target: anchor(position),
                     quiet: !primary(position),
@@ -2508,9 +2849,9 @@ fn render(
                     width: (wide + 24.0 + if kind.is_some() { 20.0 } else { 0.0 })
                         .ceil()
                         .max(64.0),
-                }
+                })
             })
-            .collect();
+            .collect::<Result<_>>()?;
         let place = |position: &usize| {
             members
                 .iter()
@@ -2527,10 +2868,7 @@ fn render(
                 outcome: step.outcome(),
                 target: format!("{scope}~relation-{index}"),
                 caption: format!("{scope}~caption-{index}"),
-                share: step
-                    .check
-                    .and_then(|check| check.measure.as_ref())
-                    .map(|measure| (measure.covered, measure.total)),
+                share: step.measure(),
                 turn: step.check.and_then(|check| check.reversible),
                 into: opens(step.check),
                 spoken: format!(
@@ -2573,9 +2911,19 @@ fn render(
             draw(&mut out, name, title, &chips, &links, drawing)?;
         }
         write!(out, "</figure><style>")?;
-        // The widest arrangement whose names and verbs render at 12px or more shows. Each grows
-        // with its frame up to 15.6px; the narrowest never shrinks below 12px and scrolls instead.
+        // Keep the tree for narrow columns. The mid arrangement scales to fit
+        // until there is room for the wide one at the normal text floor.
         for (index, (name, drawing)) in drawings.iter().enumerate().rev() {
+            let natural = (drawing.width * TEXT_FLOOR).ceil() + 26.0;
+            // Keep the queries ordered even for a short chain whose wide
+            // arrangement would itself fit inside a narrow column.
+            let breakpoint = match drawings.get(index + 1).map(|(next, _)| *next) {
+                Some("tall") => 520.0,
+                Some("mid") if drawings.last().is_some_and(|(last, _)| *last == "tall") => {
+                    natural.max(520.0)
+                }
+                _ => natural,
+            };
             let rule = format!(
                 "[id=\"{scope}\"] [data-rgs-arrangement=\"{name}\"]{{display:block;width:min(100cqi - var(--rgs-gutter),{:.0}px){}}}",
                 (drawing.width * TEXT_CEILING).floor(),
@@ -2591,7 +2939,7 @@ fn render(
                 write!(
                     out,
                     "@container rgs-flows (min-width:{}px){{{rule}[id=\"{scope}\"] [data-rgs-arrangement=\"{}\"]{{display:none}}}}",
-                    (drawing.width * TEXT_FLOOR).ceil() + 26.0,
+                    breakpoint,
                     drawings[index + 1].0
                 )?;
             }
@@ -2603,11 +2951,7 @@ fn render(
             if index + 1 == drawings.len() {
                 write!(out, "{size}")?;
             } else {
-                write!(
-                    out,
-                    "@container rgs (min-width:{}px){{{size}}}",
-                    (drawing.width * TEXT_FLOOR).ceil() + 26.0
-                )?;
+                write!(out, "@container rgs (min-width:{breakpoint}px){{{size}}}")?;
             }
         }
         levels.styles(&mut out)?;
@@ -2618,9 +2962,9 @@ fn render(
         )?;
         // What each mark means, for the marks that occur, with the reading notes.
         for outcome in Outcome::ALL {
-            if listed.contains(&outcome) || steps.iter().any(|step| step.outcome() == outcome) {
+            if has_outcome(outcome) {
                 meanings.push((
-                    format!("{}{}", outcome.icon(), outcome.word()),
+                    format!("{}{}", outcome.icon(None), outcome.word()),
                     outcome.meaning(),
                 ));
             }
@@ -2662,12 +3006,12 @@ fn render(
             "<ul class=\"rgs-legend\" data-rgs-part=\"key\" aria-label=\"Marks in this figure\">"
         )?;
         for outcome in Outcome::ALL {
-            if listed.contains(&outcome) || steps.iter().any(|step| step.outcome() == outcome) {
+            if has_outcome(outcome) {
                 write!(
                     out,
                     "<li title=\"{}\">{}{}</li>",
                     outcome.meaning(),
-                    outcome.icon(),
+                    outcome.icon(None),
                     outcome.word()
                 )?;
             }
@@ -2680,7 +3024,7 @@ fn render(
                 let label = match turn {
                     Reversible::Bytes => "Bytes back",
                     Reversible::Values => "Values back",
-                    Reversible::None => "One-way",
+                    Reversible::None | Reversible::Manual | Reversible::Compare => turn.word(),
                 };
                 write!(
                     out,
@@ -2709,14 +3053,9 @@ fn render(
         )?;
         if !rows.is_empty() {
             // A unit shows only where the rows of this lineage count different things; one shared unit needs no word beside each count.
-            let units: BTreeSet<&str> = rows
+            let units: BTreeSet<&str> = listed
                 .iter()
-                .filter_map(|&index| {
-                    steps[index]
-                        .check
-                        .and_then(|check| check.measure.as_ref())
-                        .map(|measure| measure.unit.trim())
-                })
+                .filter_map(|(_, measure)| measure.map(|m| m.unit.trim()))
                 .collect();
             write!(
                 out,
@@ -2727,18 +3066,17 @@ fn render(
                     ""
                 }
             )?;
-            for &(index, outcome, row) in &results {
-                let step = &steps[index];
-                // A terse row: outcome icon, claim, covered/total and one ink mark per assessed property. The outcome
-                // word, the unit and the reversibility follow the claim in the row's name: out of sight on screen, where
-                // the detail the row opens states them, and printed on paper; the compact cells repeat them for the eye
-                // only. Reversibility is the one typed property a check carries beside its measure; evidence, parts and
-                // a view are references that open on request.
+            for &(index, step, outcome, row) in &results {
+                // The row's accessible name and print text state the outcome, measure and
+                // step mode in words. The compact cells repeat them for sighted readers.
                 write!(
                     out,
-                    "<li><a class=\"rgs-result\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\" data-rgs-outcome=\"{}\" aria-describedby=\"{scope}~caption-{index}\">{}<span class=\"rgs-result-title\">{}</span> <span class=\"rgs-said\">{}{}</span>",
-                    outcome.map_or("count", Outcome::key),
-                    outcome.map_or_else(|| "<span></span>".into(), Outcome::icon),
+                    "<li><a class=\"rgs-result\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\"{} aria-describedby=\"{scope}~caption-{index}\">{}<span class=\"rgs-result-title\">{}</span> <span class=\"rgs-said\">{}{}</span>",
+                    outcome.map_or_else(
+                        || " data-rgs-outcome=\"count\"".into(),
+                        |o| o.attributes(step.measure())
+                    ),
+                    outcome.map_or_else(|| "<span></span>".into(), |o| o.icon(step.measure())),
                     escape(row.map_or_else(|| step.title(), |r| r.title.as_str())),
                     outcome.map_or("", Outcome::word),
                     if step.assessed().is_empty() {
@@ -2754,7 +3092,7 @@ fn render(
                         grouped(row.value)
                     )?;
                 }
-                if let Some(measure) = step.check.and_then(|check| check.measure.as_ref()) {
+                if let Some(measure) = step.measure() {
                     write!(
                         out,
                         "<span class=\"rgs-count\" aria-hidden=\"true\"><span>{}</span><span>/{}</span></span>",
@@ -2780,7 +3118,7 @@ fn render(
             write!(
                 out,
                 "<p class=\"rgs-unchecked\" data-rgs-outcome=\"unchecked\">{}<span>{}:</span> ",
-                Outcome::Unchecked.icon(),
+                Outcome::Unchecked.icon(None),
                 Outcome::Unchecked.word()
             )?;
             for (place, &index) in rest.iter().enumerate() {
@@ -2886,10 +3224,10 @@ fn render(
         // The verb names the step in the overlay's breadcrumb where the step has no view of its own.
         write!(
             out,
-            "<section class=\"rgs-record\" data-rgs-record=\"relation:{index}\" data-rgs-outcome=\"{}\" id=\"{scope}~relation-{index}\" data-rgs-verb=\"{}\"><h3 tabindex=\"-1\">{}{}</h3><p class=\"rgs-line\"><span class=\"rgs-word\">{}</span>. {}: ",
-            step.outcome().key(),
+            "<section class=\"rgs-record\" data-rgs-record=\"relation:{index}\"{} id=\"{scope}~relation-{index}\" data-rgs-verb=\"{}\"><h3 tabindex=\"-1\">{}{}</h3><p class=\"rgs-line\"><span class=\"rgs-word\">{}</span>. {}: ",
+            step.outcome().attributes(step.measure()),
             escape(step.label),
-            step.outcome().icon(),
+            step.outcome().icon(step.measure()),
             escape(step.title()),
             step.outcome().word(),
             escape(step.label)
@@ -3066,7 +3404,7 @@ fn render(
                     write!(
                         out,
                         " <a class=\"rgs-via\" href=\"#{scope}~relation-{index}\" data-rgs-select=\"relation:{index}\">{}{}, {}</a></dd>",
-                        step.outcome().icon(),
+                        step.outcome().icon(step.measure()),
                         escape(step.label),
                         escape(if step.check.is_some() {
                             step.title()
@@ -3493,6 +3831,8 @@ mod tests {
         external["artifacts"][0]["bytes"] = json!(0);
         external["artifacts"][0]["href"] = json!("empty.txt");
         for (field, value) in [
+            ("kind", json!("refusal")),
+            ("kind", serde_json::Value::Null),
             ("content", json!("invented preview")),
             ("content", serde_json::Value::Null),
             ("bytes", serde_json::Value::Null),
@@ -3639,7 +3979,7 @@ mod tests {
         let legend = between(&html, "<ul class=\"rgs-legend\"", "</ul>");
         for outcome in Outcome::ALL {
             assert_eq!(
-                legend.matches(&outcome.icon()).count(),
+                legend.matches(&outcome.icon(None)).count(),
                 usize::from(outcome != Outcome::Failed),
                 "{}",
                 outcome.key()
@@ -3647,7 +3987,7 @@ mod tests {
             assert!(
                 outcome == Outcome::Failed
                     || outcome == Outcome::Unchecked
-                    || results.contains(&outcome.icon()),
+                    || results.contains(&outcome.icon(None)),
                 "{}",
                 outcome.key()
             );
@@ -3676,6 +4016,15 @@ mod tests {
             2 * drawn
         );
         let figure = between(&html, "<figure class=\"rgs-flow\">", "</figure>");
+        let partial = r#"data-rgs-outcome="held" data-rgs-partial"#;
+        let selected = format!(r#"data-rgs-select="relation:2" {partial}"#);
+        assert_eq!(figure.matches(&selected).count(), drawn);
+        assert!(results.contains(&selected));
+        assert!(results.contains(&format!(r#"<svg class="rgs-icon" {partial}"#)));
+        let meter = between(&html, r#"<svg class="rgs-meter""#, "</svg>");
+        assert!(meter.contains(&format!(r#"<rect {partial} x="26""#)));
+        assert_eq!(meter.matches("data-rgs-partial").count(), 1);
+        assert!(html.contains(&format!(r#"data-rgs-record="relation:2" {partial}"#)));
         assert!(
             figure.contains(&format!("{}</svg>", icons::ARROWS_HORIZONTAL.body))
                 && figure.contains(&format!("{}</svg>", icons::ARROW_RIGHT.body))
@@ -3725,6 +4074,24 @@ mod tests {
             bad["relations"][1]["check"][field] = value;
             assert!(attempt(&bad).is_err(), "{field}");
         }
+    }
+    #[test]
+    fn a_shortfall_keeps_the_refused_or_failed_outcome_color() -> Result<()> {
+        let mut case = lineage();
+        for outcome in ["refused", "failed"] {
+            *case
+                .pointer_mut("/relations/1/check")
+                .ok_or_else(|| Error::missing("reconstruction check"))? = json!({
+                "outcome": outcome, "title": "All values recovered", "summary": "One value is missing.",
+                "measure": {"covered": 9, "total": 10, "unit": "values"}
+            });
+            let html = render(&case);
+            assert!(!html.contains("data-rgs-partial"), "{outcome}");
+            assert!(html.contains(&format!(
+                r#"data-rgs-record="relation:1" data-rgs-outcome="{outcome}""#
+            )));
+        }
+        Ok(())
     }
     #[test]
     fn schema_declares_the_same_closed_check_contract() {
@@ -3953,18 +4320,18 @@ mod tests {
                         }
                         vertical.push((index, a.0, top, bottom));
                     }
-                    let inside = |area: &Area| {
-                        a.0.min(b.0) < area.0 + area.2 - 1.0
-                            && area.0 + 1.0 < a.0.max(b.0)
-                            && a.1.min(b.1) < area.1 + area.3 - 1.0
-                            && area.1 + 1.0 < a.1.max(b.1)
+                    let inside = |area: &Area, margin: f64| {
+                        a.0.min(b.0) < area.0 + area.2 + margin
+                            && area.0 - margin < a.0.max(b.0)
+                            && a.1.min(b.1) < area.1 + area.3 + margin
+                            && area.1 - margin < a.1.max(b.1)
                     };
                     assert!(
-                        !chips.iter().any(inside)
+                        !chips.iter().any(|area| inside(area, 0.0))
                             && !verbs
                                 .iter()
                                 .enumerate()
-                                .any(|(other, area)| other != index && inside(area)),
+                                .any(|(other, area)| other != index && inside(area, 4.0)),
                         "{line}"
                     );
                 }
@@ -4059,7 +4426,7 @@ mod tests {
                 && figure.contains(">Refusal</text>")
                 && figure.contains(">Template</text>")
         );
-        // Kinds differ here, so each chip carries its kind icon; the name stays the accessible name.
+        // Each chip carries its kind icon and keeps the label as its accessible name.
         assert_eq!(figure.matches("<svg class=\"rgs-kind\"").count(), 24);
         assert!(
             figure.contains(" aria-label=\"Null input\"><rect ")
@@ -4078,19 +4445,22 @@ mod tests {
                 && between(&html, "<details class=\"rgs-browse\"", "</details>")
                     .contains(">Spare</a><span>JSON, 5 bytes</span>")
         );
-        // Chips of one kind carry no icon: it would tell nothing apart.
-        let plain = render(&fans());
-        assert!(
-            !plain.contains("rgs-kind")
-                && !between(&plain, "<dl class=\"rgs-glossary\">", "</dl>").contains("Data</dt>")
-        );
+        // An all-data chain keeps the same mark on every chip.
+        let plain = render(&fans(["Prepare"; 4]));
+        for (_, drawing) in drawings(&plain) {
+            assert_eq!(
+                drawing.matches(icons::DATA_BASE.body).count(),
+                drawing.matches("<a class=\"rgs-chip").count()
+            );
+        }
+        assert!(between(&plain, "<dl class=\"rgs-glossary\">", "</dl>").contains("Data</dt>"));
         let mut long = lineage();
         long["artifacts"][0]["label"] = json!("x".repeat(81));
         assert!(attempt(&long).is_err());
     }
 
     /// Four inputs prepared into one packet, three examinations out of it, one analysis each.
-    fn fans() -> serde_json::Value {
+    fn fans(verbs: [&str; 4]) -> serde_json::Value {
         let artifact = |id: &str, label: &str, role: &str| json!({"id":id,"label":label,"role":role,"media_type":"application/json","content":id,"sha256":sha256(id.as_bytes())});
         let finding = |title: String| json!({"outcome":"failed","title":title,"summary":"The record lists what is missing."});
         let mut artifacts: Vec<_> = [
@@ -4104,7 +4474,8 @@ mod tests {
         .collect();
         let mut relations: Vec<_> = ["intent", "candidate", "baseline", "planned"]
             .into_iter()
-            .map(|input| json!({"from":input,"to":"packet","label":"Prepare"}))
+            .zip(verbs)
+            .map(|(input, verb)| json!({"from":input,"to":"packet","label":verb}))
             .collect();
         artifacts.push(artifact("packet", "Review packet", "output"));
         for state in ["Unexamined", "Partial", "Complete"] {
@@ -4124,8 +4495,16 @@ mod tests {
         json!({"format":"regen.static-showcase/1","title":"Fans","summary":"Fan-in, fan-out and parallel runs","artifacts":artifacts,"relations":relations,"notes":[]})
     }
     #[test]
-    fn fans_merge_at_the_target_and_leave_by_distinct_ports() {
-        let html = render(&fans());
+    fn fans_merge_at_the_target_and_leave_by_distinct_ports()
+    -> std::result::Result<(), &'static str> {
+        // Four separate verbs need four clear runs into the same packet.
+        let distinct = render(&fans(["Read", "Load", "Check", "Plan"]));
+        let (_, wide) = drawings(&distinct)
+            .into_iter()
+            .find(|(name, _)| *name == "wide")
+            .ok_or("missing wide arrangement")?;
+        traceable(wide);
+        let html = render(&fans(["Prepare"; 4]));
         assert_eq!(
             between(&html, "<ol class=\"rgs-results\"", "</ol>")
                 .matches("<span class=\"rgs-said\">Not held</span>")
@@ -4243,10 +4622,149 @@ mod tests {
                 .unwrap()
         };
         assert!(natural(tall) * 12.0 / 13.0 <= 288.0, "{}", natural(tall));
-        // A wider arrangement shows only while names and verbs stay at 12px or more, and grows to 15.6px at most.
+        // The tree gives way at 520px. Wide still needs its natural text floor.
         for (name, drawing) in &shown[..2] {
-            assert!(html.contains(&format!("@container rgs-flows (min-width:{}px){{[id=\"case-1\"] [data-rgs-arrangement=\"{name}\"]{{display:block;width:min(100cqi - var(--rgs-gutter),{:.0}px)}}", (natural(drawing) * 12.0 / 13.0).ceil() + 26.0, (natural(drawing) * 1.2).floor())), "{name}");
+            assert!(html.contains(&format!("@container rgs-flows (min-width:{}px){{[id=\"case-1\"] [data-rgs-arrangement=\"{name}\"]{{display:block;width:min(100cqi - var(--rgs-gutter),{:.0}px)}}", if *name == "mid" { 520.0 } else { (natural(drawing) * 12.0 / 13.0).ceil() + 26.0 }, (natural(drawing) * 1.2).floor())), "{name}");
         }
+        Ok(())
+    }
+
+    const DEPLOYMENT: &str =
+        include_str!("../../../examples/documentation/showcase/deployment-review.json");
+
+    fn guide_lineage(record: &str) -> std::result::Result<String, Box<dyn std::error::Error>> {
+        let mut case: serde_json::Value = serde_json::from_str(record)?;
+        let model = case.get_mut("model").ok_or("missing showcase")?;
+        // Only the lineage is under test. The external explorer trace is separate.
+        model.as_object_mut().ok_or("model")?.remove("explore");
+        Ok(String::from_utf8(attempt(model)?)?)
+    }
+
+    #[test]
+    fn deployment_review_marks_every_chip_by_artifact_type()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let html = guide_lineage(DEPLOYMENT)?;
+        let expected = [
+            ("SQLite", icons::DATA_BASE),
+            ("PostgreSQL", icons::DATA_BASE),
+            ("Podman Pod", icons::CUBE),
+            ("Compose", icons::CUBE),
+            ("Kubernetes", icons::CUBE),
+            ("Podman Quadlet", icons::CUBE),
+            ("CommonMark", icons::DOCUMENT),
+            ("RST", icons::DOCUMENT),
+            ("Standard HTML", icons::DOCUMENT),
+            ("Regulated HTML", icons::DOCUMENT),
+            ("Sphinx-Needs", icons::LIST_CHECKED),
+            ("ReqIF", icons::LIST_CHECKED),
+            ("CERT policy", icons::LIST_CHECKED),
+        ];
+        for (layout, drawing) in drawings(&html) {
+            assert_eq!(
+                drawing.matches("<a class=\"rgs-chip").count(),
+                expected.len()
+            );
+            for (name, icon) in expected {
+                let chip = between(drawing, &format!("aria-label=\"{name}\""), "</a>");
+                let kind = between(chip, "<svg class=\"rgs-kind\"", "</svg>");
+                assert!(kind.ends_with(icon.body), "{layout}: {name}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn deployment_review_marks_every_verb_and_its_result()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let html = guide_lineage(DEPLOYMENT)?;
+        let results = between(&html, "<ol class=\"rgs-results\"", "</ol>");
+        let legend = between(&html, "<ul class=\"rgs-legend\"", "</ul>");
+        let steps = [
+            ("Migrate", Reversible::Values),
+            ("Configure", Reversible::Manual),
+            ("Cluster", Reversible::Values),
+            ("Host", Reversible::Values),
+            ("Publish", Reversible::Values),
+            ("Prepare", Reversible::Values),
+            ("Enrich", Reversible::Manual),
+            ("Export", Reversible::Bytes),
+            ("Derive", Reversible::None),
+            ("Render", Reversible::None),
+            ("Compare", Reversible::Compare),
+        ];
+        assert_eq!(results.matches("class=\"rgs-result\"").count(), steps.len());
+        assert_eq!(results.matches("class=\"rgs-marks\"").count(), steps.len());
+        for (layout, drawing) in drawings(&html) {
+            assert_eq!(
+                drawing.matches("class=\"rgs-glyph rgs-turn\"").count(),
+                steps.len()
+            );
+            for (verb, mode) in steps {
+                let edge = drawing
+                    .split("</a>")
+                    .find(|edge| edge.contains(&format!(">{verb}</text>")))
+                    .ok_or(verb)?;
+                let turn = between(edge, "<svg class=\"rgs-glyph rgs-turn\"", "</svg>");
+                assert!(turn.ends_with(mode.mark().body), "{layout}: {verb}");
+                let key = between(edge, "data-rgs-select=\"", "\"");
+                let row = between(results, &format!("data-rgs-select=\"{key}\""), "</a>");
+                assert!(
+                    between(row, "class=\"rgs-marks\">", "</span>").contains(&mode.icon()),
+                    "{verb}"
+                );
+                assert!(
+                    between(row, "class=\"rgs-said\">", "</span>")
+                        .ends_with(&mode.word().to_lowercase()),
+                    "{verb}"
+                );
+            }
+        }
+        for (icon, label) in [
+            (icons::ARROWS_HORIZONTAL, "Bytes back"),
+            (icons::UNDO, "Values back"),
+            (icons::ARROW_RIGHT, "One-way"),
+            (icons::SETTINGS_ADJUST, "Manual step"),
+            (icons::FLOW_DATA, "Comparison"),
+        ] {
+            assert_eq!(legend.matches(icon.body).count(), 1, "{label}");
+            assert!(legend.contains(&format!("{}</svg>{label}</li>", icon.body)));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn guide_columns_pack_the_refusal_and_wrap_the_deployment_fork()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        for (record, deployment) in [
+            (
+                include_str!("../../../examples/documentation/showcase/document-engine.json"),
+                false,
+            ),
+            (DEPLOYMENT, true),
+        ] {
+            let html = guide_lineage(record)?;
+            let shown = drawings(&html);
+            let [("wide", wide), ("mid", mid), ..] = shown.as_slice() else {
+                return Err("missing wide or mid arrangement".into());
+            };
+            traceable(wide);
+            traceable(mid);
+            assert!(between(mid, "width=\"", "\"").parse::<f64>()? <= MID_WIDTH);
+            assert!(html.contains("@container rgs-flows (min-width:520px)"));
+            let positions = areas(mid, "<a class=\"rgs-chip");
+            if deployment {
+                assert_eq!(positions.len(), 13);
+                let width = between(wide, "width=\"", "\"").parse::<f64>()?;
+                assert!(width <= 1080.0, "deployment width {width}");
+            } else {
+                let [original, _, _, _, _, null, refusal, ..] = positions.as_slice() else {
+                    return Err("refusal".into());
+                };
+                assert!((null.1 - original.1).abs() < 0.1 && null.1 < refusal.1);
+                assert!(between(mid, "height=\"", "\"").parse::<f64>()? <= 740.0);
+            }
+        }
+        Ok(())
     }
 
     /// A chain, a join with two late sources, a comparison that reaches back over two ranks, and a separate refusal.
@@ -4317,11 +4835,11 @@ mod tests {
         assert_eq!(comparison.len(), 2);
 
         if !wide {
-            // Top-down layers keep the entry and report in line and wrap the refusal below.
+            // The refusal fits beside the entry, above the wider join.
             assert!(follows(original, formatted) && follows(rebuilt, report));
             assert!((across(checks) - across(original)).abs() > 40.0);
             assert!(comparison.iter().all(|run| run.len() == 5));
-            assert!(along(null) > along(report) + CHIP_HEIGHT);
+            assert!((along(null) - along(original)).abs() < 0.6);
             return Ok(());
         }
         assert!(follows(rebuilt, checks));
@@ -4405,7 +4923,13 @@ mod tests {
             );
         }
         let meanings = between(&html, "<dl class=\"rgs-glossary\">", "</dl>");
-        for kind in Kind::ALL {
+        for kind in [
+            Kind::Data,
+            Kind::Document,
+            Kind::Template,
+            Kind::Evidence,
+            Kind::Refusal,
+        ] {
             assert!(
                 meanings.contains(&format!("{}</dt><dd>{}</dd>", kind.word(), kind.meaning())),
                 "{}",

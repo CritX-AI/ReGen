@@ -159,11 +159,7 @@ impl<'a> Decisions<'a> {
                                 && of_target(rule, resolve(to, "", !a.is_name(*unit))).is_some()
                         })
                 };
-                let document = if matches!(source_profile, Profile::Xml | Profile::Xhtml) {
-                    a.document().ok()
-                } else {
-                    None
-                };
+                let document = a.document().ok();
                 (0..a.len())
                     .filter_map(|node| {
                         // The empty pointer denotes the root value, not its enclosing document unit.

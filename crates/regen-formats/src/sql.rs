@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The embedding supplies the dump codecs; this crate does not depend on `regen-db`.
-use crate::{
-    Profile,
-    rules::{Adapter, HeldBy, SPELLING, value},
-};
+use crate::Profile;
+#[cfg(feature = "sql")]
+use crate::rules::{Adapter, HeldBy, SPELLING, value};
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
 
 pub trait Codec: std::fmt::Debug {
@@ -109,14 +108,21 @@ pub const MAPPING_BYTES: u64 = 8 << 20;
 pub const fn is_dump(p: Profile) -> bool {
     matches!(p, SqlPg | SqlSqlite)
 }
-use Profile::{Json, SqlPg, SqlSqlite, Toml};
+use Profile::{Csv, Json, SqlPg, SqlSqlite, Toml};
 
+#[cfg(feature = "sql")]
 const HELD: &[HeldBy] = &[HeldBy {
     test: "dump_commands",
     file: "crates/regen-cli/tests/sql.rs",
     corpus: "typed form, plain rows with their mapping and plain SQL dumps",
 }];
-const fn table(id: &'static str, source: Profile, target: Profile) -> Adapter {
+#[cfg(feature = "sql")]
+const fn table_with_trip(
+    id: &'static str,
+    source: Profile,
+    target: Profile,
+    round_trip: Option<crate::rules::RoundTrip>,
+) -> Adapter {
     const DOCUMENT_RULES: &[crate::rules::Rule] =
         &[value(&[], &[]), SPELLING[0], SPELLING[1], SPELLING[2]];
     Adapter {
@@ -124,16 +130,82 @@ const fn table(id: &'static str, source: Profile, target: Profile) -> Adapter {
         source,
         target,
         rules: DOCUMENT_RULES,
-        round_trip: None,
+        round_trip,
         held_by: HELD,
     }
 }
+#[cfg(feature = "sql")]
+macro_rules! sql_round_trip {
+    ("sql-to-json-typed") => {
+        Some(crate::rules::RoundTrip {
+            inverse: "json-typed-to-sql",
+            preformatted: "document-values",
+            otherwise: "document-values",
+            except: "",
+        })
+    };
+    ("json-typed-to-sql") => {
+        Some(crate::rules::RoundTrip {
+            inverse: "sql-to-json-typed",
+            preformatted: "bytes",
+            otherwise: "json-values",
+            except: "",
+        })
+    };
+    ("sql-to-toml-typed") => {
+        Some(crate::rules::RoundTrip {
+            inverse: "toml-to-sql-typed",
+            preformatted: "document-values",
+            otherwise: "document-values",
+            except: "",
+        })
+    };
+    ("toml-to-sql-typed") => {
+        Some(crate::rules::RoundTrip {
+            inverse: "sql-to-toml-typed",
+            preformatted: "toml-values",
+            otherwise: "toml-values",
+            except: "",
+        })
+    };
+    ("csv-to-sql") => {
+        Some(crate::rules::RoundTrip {
+            inverse: "sql-to-csv",
+            preformatted: "bytes",
+            otherwise: "csv-values",
+            except: "",
+        })
+    };
+    ("sql-to-csv") => {
+        None
+    };
+    ("sql-to-json-rows") => {
+        None
+    };
+    ("sql-to-toml-mapping") => {
+        None
+    };
+    ("json-rows-to-sql") => {
+        None
+    };
+    ("sql-pg-to-sqlite") => {
+        None
+    };
+    ("sql-sqlite-to-pg") => {
+        None
+    };
+}
 macro_rules! pairs {
-    ($($(#[$doc:meta])* $id:ident = $mode:literal: $(($from:ident, $to:ident)),+;)+) => {
+    ($($(#[$doc:meta])* $id:ident = $mode:tt: $(($from:ident, $to:ident)),+;)+) => {
         $($(#[$doc])* pub const $id: &str = $mode;)+
         /// Every dump conversion: mode, source and target. The first listed for a pair is its default.
         pub const PAIRS: &[(&str, Profile, Profile)] = &[$($(($id, $from, $to)),+),+];
-        pub(crate) const TABLES: &[Adapter] = &[table("same-profile", SqlPg, SqlPg), table("same-profile", SqlSqlite, SqlSqlite), $($(table($id, $from, $to)),+),+];
+#[cfg(feature = "sql")]
+        pub(crate) const TABLES: &[Adapter] = &[
+            table_with_trip("same-profile", SqlPg, SqlPg, None),
+            table_with_trip("same-profile", SqlSqlite, SqlSqlite, None),
+            $($(table_with_trip($mode, $from, $to, sql_round_trip!($mode))),+),+
+        ];
     };
 }
 // The names of the dump conversions, in one table: renaming one is one edit here.
@@ -144,10 +216,18 @@ pairs!(
     ROWS = "sql-to-json-rows": (SqlPg, Json), (SqlSqlite, Json);
     /// A dump to the TOML table mapping that reads its plain rows back.
     MAPPING = "sql-to-toml-mapping": (SqlPg, Toml), (SqlSqlite, Toml);
+    /// A dump to its typed TOML form (`regen.db.typed-dump/1`): exact, invertible via `toml-to-sql-typed`.
+    TYPED_TOML = "sql-to-toml-typed": (SqlPg, Toml), (SqlSqlite, Toml);
     /// The typed JSON form back to a dump, the default: no mapping, no type inference.
     FROM_TYPED = "json-typed-to-sql": (Json, SqlPg), (Json, SqlSqlite);
     /// Plain JSON rows to a dump, with the table mapping given by `--mapping`.
     FROM_ROWS = "json-rows-to-sql": (Json, SqlPg), (Json, SqlSqlite);
+    /// The typed TOML form back to a dump, the default for TOML: no mapping, no type inference.
+    FROM_TYPED_TOML = "toml-to-sql-typed": (Toml, SqlPg), (Toml, SqlSqlite);
+    /// A single table in statement order, without type inference.
+    CSV = "sql-to-csv": (SqlPg, Csv), (SqlSqlite, Csv);
+    /// One records table with non-null text columns.
+    FROM_CSV = "csv-to-sql": (Csv, SqlPg), (Csv, SqlSqlite);
     /// A PostgreSQL dump to a SQLite dump by the named type rules.
     TO_SQLITE = "sql-pg-to-sqlite": (SqlPg, SqlSqlite);
     /// A SQLite dump to a PostgreSQL dump by the named type rules.

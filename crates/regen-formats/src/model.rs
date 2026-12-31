@@ -93,8 +93,36 @@ pub fn declared(profile: Profile) -> Option<Model> {
 pub fn declared_beside(profile: Profile, peer: Option<Profile>) -> Option<Model> {
     #[cfg(not(feature = "html-convert"))]
     let _ = peer;
+    #[cfg(all(feature = "rst", feature = "markdown"))]
+    if matches!(profile, Profile::Rst | Profile::CommonMark)
+        && peer.is_some_and(|other| crate::rst_markup_pair(profile, other))
+    {
+        return Some(Model {
+            format: FORMAT.to_owned(),
+            profile: profile.id().to_owned(),
+            kinds: crate::asciidoc::KINDS
+                .iter()
+                .filter(|(kind, _)| {
+                    !kind.ends_with("/hard-break")
+                        && (profile == Profile::Rst || !kind.starts_with("asciidoc/table"))
+                })
+                .map(|(kind, class)| Kind {
+                    kind: kind.replace(
+                        "asciidoc/",
+                        if profile == Profile::Rst {
+                            "rst/"
+                        } else {
+                            "commonmark/"
+                        },
+                    ),
+                    class: (*class).to_owned(),
+                    universe: "typed_values".to_owned(),
+                })
+                .collect(),
+        });
+    }
     let kinds = match profile {
-        Profile::Json => JSON.as_slice(),
+        p if p == Profile::Json || crate::is_foundation(p) || crate::is_cert(p) => JSON.as_slice(),
         #[cfg(feature = "sql")]
         Profile::SqlPg | Profile::SqlSqlite => &[("document", "document")],
         #[cfg(feature = "csv")]
@@ -104,6 +132,14 @@ pub fn declared_beside(profile: Profile, peer: Option<Profile>) -> Option<Model>
             ("csv/record", "map"),
             ("csv/name", "name"),
             ("csv/field", "string"),
+        ],
+        #[cfg(feature = "csv")]
+        Profile::Tsv => &[
+            ("document", "document"),
+            ("tsv/table", "sequence"),
+            ("tsv/record", "map"),
+            ("tsv/name", "name"),
+            ("tsv/field", "string"),
         ],
         #[cfg(feature = "jsonl")]
         Profile::Jsonl => &[
@@ -129,14 +165,20 @@ pub fn declared_beside(profile: Profile, peer: Option<Profile>) -> Option<Model>
             ("yaml/null", "null"),
             ("yaml/alias-expansion", "other"),
         ],
+        #[cfg(feature = "markdown")]
+        Profile::AsciiDoc => crate::asciidoc::KINDS,
         #[cfg(feature = "html-convert")]
         Profile::Html => crate::html_conversion::tables::HTML,
         #[cfg(feature = "html-convert")]
-        Profile::CommonMark if peer == Some(Profile::Html) => crate::html_conversion::tables::MD,
+        Profile::CommonMark if matches!(peer, Some(Profile::Html | Profile::AsciiDoc)) => {
+            crate::html_conversion::tables::MD
+        }
         #[cfg(feature = "xml")]
         Profile::Xml | Profile::Xhtml if profile.available() => crate::xml::inventory::KINDS,
         #[cfg(feature = "toml")]
         Profile::Toml => TOML,
+        #[cfg(feature = "workload")]
+        p if crate::is_workload(p) && profile.available() => crate::workload_spec::profile::KINDS,
         #[cfg(feature = "reqif")]
         Profile::Reqif if profile.available() => {
             <crate::reqif::Reqif as crate::requirements::view::Format>::KINDS
@@ -187,26 +229,25 @@ impl Model {
         if !matches!(self.format.as_str(), FORMAT | "regen.format-model/1") {
             return bad(format!("format must be {FORMAT}"));
         }
-        if self.profile.is_empty()
-            || self.profile.len() > 64
-            || self.kinds.is_empty()
-            || self.kinds.len() > 64
-        {
-            return bad("a model names its profile and 1 to 64 kinds".to_owned());
+        if self.profile.is_empty() || self.profile.chars().count() > 64 {
+            return bad("a model needs a profile of 1 to 64 characters".to_owned());
+        }
+        if self.kinds.is_empty() || self.kinds.len() > 64 {
+            return bad("a model declares 1 to 64 kinds".to_owned());
         }
         for (index, kind) in self.kinds.iter().enumerate() {
-            if kind.kind.is_empty()
-                || kind.kind.len() > 64
-                || !CLASSES.contains(&kind.class.as_str())
-                || kind.universe != "typed_values"
-            {
+            if kind.kind.is_empty() || kind.kind.chars().count() > 64 {
+                return bad(format!("kind {index} needs a name of 1 to 64 characters"));
+            }
+            if !CLASSES.contains(&kind.class.as_str()) || kind.universe != "typed_values" {
                 return bad(format!(
-                    "kind {:?} needs a name, a known class and the typed_values universe",
-                    kind.kind
+                    "kind {index} needs a known class and the typed_values universe"
                 ));
             }
-            if self.kinds[..index]
+            if self
+                .kinds
                 .iter()
+                .take(index)
                 .any(|other| other.kind == kind.kind)
             {
                 return bad(format!("kind {} is declared twice", kind.kind));

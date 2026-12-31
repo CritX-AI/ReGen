@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Rules for the structured data writers, expressed in native extractor kinds.
-use super::{Adapter, Effect, HeldBy, RoundTrip, Rule, SPELLING, value};
+use super::{Adapter, HeldBy, Rule, SPELLING, value};
+#[cfg(any(feature = "yaml", feature = "jsonl"))]
+use super::{Effect, RoundTrip};
 use crate::Profile;
 
 const HELD: &[HeldBy] = &[HeldBy {

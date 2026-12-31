@@ -29,8 +29,8 @@
       ],
       "patch": {
         "path": "image.patch",
-        "sha256": "c7f22dcf51946cd9c31b71d5d6a23c43077d6811dc3ceb361ff7117b9760f929",
-        "tree_sha256": "13dd6c2bd30e9c2fe6a78552b8eec5eb8ff1890a626859631c0894da331a94be"
+        "sha256": "ee268f1ba80c8ddff1b4dee5decf5d61761935ac32907eeb7527de55896d0717",
+        "tree_sha256": "661e94347ca819a0e3348beffb1a626ec236b102110638b0f2d9091463b46c5f"
       }
     },
     {
@@ -49,8 +49,8 @@
       ],
       "patch": {
         "path": "zune-jpeg.patch",
-        "sha256": "8fbe4106b654cd7e9d148f23f92773cc149a88c406f6917ee92d3da7cf45d8e7",
-        "tree_sha256": "70f9b3adf55f765a55d8c52e3846e6e8709039dc722c8d3637cae5d1deb31afc"
+        "sha256": "5f6859dce4592251b293d6791331f055f119d188bc6d5415e475f1703b98890b",
+        "tree_sha256": "b6c4d6e7eccdaf22a2d7779a914823e8d8c5c2d12d3905dba7a59fc50a0d3b02"
       }
     }
   ],
@@ -114,7 +114,7 @@
   "vendor_tree": {
     "binding": "SHA-256 of sorted UTF-8 paths relative to vendor/site-images, NUL, lowercase file SHA-256, LF records. Each fork uses the same framing relative to its own root.",
     "files": 114,
-    "sha256": "6dce6726e95a37df83a451f27249a82363c750b668a3d5d30d9d2dcd1e42a265",
+    "sha256": "519420f5797b6645cac9a28ec4ea5fe062419fbb15fbd3a9201e2fcc9f3f7113",
     "entries": [
       {
         "path": "image-0.25.10/CHANGES.md",
@@ -138,7 +138,7 @@
       },
       {
         "path": "image-0.25.10/src/animation.rs",
-        "sha256": "26e4ec3e46eed769b3879a784527fb998fd0d99a7b2d84dcb32c93caa6263c2a"
+        "sha256": "bb9ebedbf9ec4adec2d220b2713413377d199d5d066ae13fee0989d6be980007"
       },
       {
         "path": "image-0.25.10/src/codecs/avif/decoder.rs",
@@ -214,11 +214,11 @@
       },
       {
         "path": "image-0.25.10/src/codecs/jpeg/decoder.rs",
-        "sha256": "738782b9abef23f8a551183a2673eef754a4c0521e0dc06585e446b7f525460c"
+        "sha256": "1cfb5082268bb8bbd7714b865cd51145858623b46c520617368d035b456b6557"
       },
       {
         "path": "image-0.25.10/src/codecs/jpeg/encoder.rs",
-        "sha256": "d5081535ac29f040daeeaedf13080c8d4af840be821755419cf057d8aa2b6269"
+        "sha256": "c9b7edfc7eeb69020b81792f11a74398e0827173eec55f57c4ec759898fb23fa"
       },
       {
         "path": "image-0.25.10/src/codecs/jpeg/entropy.rs",
@@ -238,7 +238,7 @@
       },
       {
         "path": "image-0.25.10/src/codecs/png.rs",
-        "sha256": "73f89a80f02c495a1a819859dcaaecd7ba401187bb10700ac3f9387075b1ff38"
+        "sha256": "eaf93a5e40a9274abe0d9d3c07037aaed8616804b3eb12103a0dfb61d7b2d531"
       },
       {
         "path": "image-0.25.10/src/codecs/pnm/autobreak.rs",
@@ -306,7 +306,7 @@
       },
       {
         "path": "image-0.25.10/src/hooks.rs",
-        "sha256": "48b5120efc5cd76957942df5e2c06c8d6d872b3efbcbf40f2d6a7211d6077081"
+        "sha256": "2419ee3c485758913f2abd6efb41d38a8555b897c37158c363a2c56e25e4280c"
       },
       {
         "path": "image-0.25.10/src/imageops/affine.rs",
@@ -314,7 +314,7 @@
       },
       {
         "path": "image-0.25.10/src/imageops/colorops.rs",
-        "sha256": "e1675b3ecc3f9cc5a2c42fa4539f1c29e4937bfd57e843c94fffaba8e14357d9"
+        "sha256": "b9c48640cb8ef69c37ad224354c69178ea61d3f743bd204e288da99fa89046a6"
       },
       {
         "path": "image-0.25.10/src/imageops/fast_blur.rs",
@@ -330,7 +330,7 @@
       },
       {
         "path": "image-0.25.10/src/imageops/sample.rs",
-        "sha256": "f5dd7c0697010b8f5e8dd6d92b82294dd38ed364b8df6a575ca0b5fa8c212641"
+        "sha256": "ba22d25fb57ad041a945497ed0ba56c7a20814280fdcfdb513a48f99bcefed2d"
       },
       {
         "path": "image-0.25.10/src/images.rs",
@@ -338,7 +338,7 @@
       },
       {
         "path": "image-0.25.10/src/images/buffer.rs",
-        "sha256": "004580ca6f2e48b1eb3b28a0e6c77c09bd113964534a217258233b22d39d711a"
+        "sha256": "4f9b5e1018ed2035cbb8bb00ad9fe2b4303dd53fe25efd51ecdbecb649d36ce2"
       },
       {
         "path": "image-0.25.10/src/images/buffer_par.rs",
@@ -358,11 +358,11 @@
       },
       {
         "path": "image-0.25.10/src/images/sub_image.rs",
-        "sha256": "28c1f7bc22c2f39f99861e090a785db3512565a49a20adfb9267b5fba368ee71"
+        "sha256": "38cd5d3d085e809acf1da896ec4cb4eb6bd0b3d7197fe56df5c724dbc5fa61da"
       },
       {
         "path": "image-0.25.10/src/io.rs",
-        "sha256": "d9c7fc22afa81b963a2565d4d000497967a6e28739d3ba1acd0c776a7f097f65"
+        "sha256": "37c3639ea6ee800d90b25f1b1d4df0f0e03645a5683bbe96c522caa00a2ddd46"
       },
       {
         "path": "image-0.25.10/src/io/decoder.rs",
@@ -370,7 +370,7 @@
       },
       {
         "path": "image-0.25.10/src/io/encoder.rs",
-        "sha256": "4a2f66ad4977ddb55e25e3ea774d6c90bbcbd029fcc9e8cffa58844c84ea69f3"
+        "sha256": "be98a5a7ef27e988cd17ff280dc7ba0ecade02e135b0718a6184cc311cae156b"
       },
       {
         "path": "image-0.25.10/src/io/format.rs",
@@ -382,7 +382,7 @@
       },
       {
         "path": "image-0.25.10/src/io/image_reader_type.rs",
-        "sha256": "778679f4ca0491e0ed63766ceb20bfdcba120133334b014f2558f5ba552c71a4"
+        "sha256": "9e0f0607a055d05678ad56fbe3bddfca76d17f6c3b5e3654255d27fb23741b81"
       },
       {
         "path": "image-0.25.10/src/io/limits.rs",
@@ -406,19 +406,19 @@
       },
       {
         "path": "image-0.25.10/src/metadata.rs",
-        "sha256": "8dc7b907f6041f9c0617c28140bb0ba89cf449aac8323bb34f145a15299485bf"
+        "sha256": "1cdba4a312fa6c5204399951d98ca8a48c094e8be74c865b6506f733d8acb5ca"
       },
       {
         "path": "image-0.25.10/src/metadata/cicp.rs",
-        "sha256": "f9d696bde46b46401e5ad42044f160b451ba2746724224440fddacb7d9bd0c6f"
+        "sha256": "3b9e1aa3e8dcee6e9ce3e999ce9ea6b588f445814794f01bf296c21a4113f766"
       },
       {
         "path": "image-0.25.10/src/traits.rs",
-        "sha256": "070fbe6aa657a043d56ecbfa129e4f56df58f04ce32cca5cbb4f57c21c0e3d8b"
+        "sha256": "7a43d21cea5ad3b665b9f2797402e14287efcb642aaec43c6fdd28b83487cd2b"
       },
       {
         "path": "image-0.25.10/src/utils/mod.rs",
-        "sha256": "03093148031095ded4f1df31ed76af6f7c2442920313601c36fe574526b85292"
+        "sha256": "b2fe5c2e8238b553bb096b4d773042482cb447d5ae738f7e9b4e1444dd23fbfa"
       },
       {
         "path": "zune-jpeg-0.5.15/.cargo_vcs_info.json",
@@ -486,7 +486,7 @@
       },
       {
         "path": "zune-jpeg-0.5.15/src/decoder.rs",
-        "sha256": "757de0a2ddd496c1d3f104e338ac758daf06209a510388c26201bcca7629787a"
+        "sha256": "dbe9d4fbc1b20e798a69cc7ab901eec8e67634d57400e9a74454f39d9d4d87d4"
       },
       {
         "path": "zune-jpeg-0.5.15/src/errors.rs",
@@ -518,7 +518,7 @@
       },
       {
         "path": "zune-jpeg-0.5.15/src/lib.rs",
-        "sha256": "31cfd2c21b47b86595dde3b39e93e2754031541f35deb35a43ee8a56488de68d"
+        "sha256": "c4adb9dd346fc9b2953793b7abaa8a47ce32f798edc84b7a0c364d508b5dcb3a"
       },
       {
         "path": "zune-jpeg-0.5.15/src/marker.rs",
