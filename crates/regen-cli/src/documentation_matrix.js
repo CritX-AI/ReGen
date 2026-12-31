@@ -61,6 +61,11 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
     return code;
   }
 
+  function headerLabel(header) {
+    const code = header.querySelector('code');
+    return code ? literal(code) : header.textContent;
+  }
+
   function copyContent(source, target) {
     for (const child of source.childNodes) {
       target.append(child.nodeName === 'CODE' ? literal(child) : child.textContent);
@@ -79,9 +84,7 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
       const coordinate = document.createElement('span');
       const value = labels.find(el => el.scope === axis);
       const group = labels.find(el => el.scope === `${axis}group`);
-      coordinate.append(`${label.textContent}: `);
-      const code = value.querySelector('code');
-      coordinate.append(code ? literal(code) : value.textContent);
+      coordinate.append(`${label.textContent}: `, headerLabel(value));
       if (group) coordinate.append(` (${group.textContent})`);
       title.append(coordinate);
     }
@@ -167,14 +170,14 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
   function exploreMatrix() {
     if (matrix.querySelector('.wr-rgm-mobile, .rgm-mobile')) return;
     const sources = [...table.querySelectorAll('tbody th[scope="row"]')].map(header => ({
-      name: header.textContent,
+      header,
       group: header.closest('tbody').querySelector('th[scope="rowgroup"]')?.textContent,
       cells: [...header.parentElement.querySelectorAll('td[data-rgm]')],
     }));
     const groups = [...table.tHead.querySelectorAll('th[scope="colgroup"]')]
       .flatMap(header => Array(header.colSpan).fill(header.textContent));
     const targets = [...table.tHead.querySelectorAll('th[scope="col"]')].map((header, i) => ({
-      name: header.textContent, group: groups[i],
+      header, group: groups[i],
     }));
     if (!sources.length || !targets.length || sources.some(row => row.cells.length !== targets.length)) return;
 
@@ -186,9 +189,12 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
       return node;
     }
 
-    const routes = matrix.hasAttribute('data-symbols');
-    const axes = routes ? ['Source format', 'Target format']
-      : [...table.tHead.rows[0].cells].map(header => header.textContent);
+    const symbolic = matrix.hasAttribute('data-symbols');
+    const labels = [...table.tHead.rows[0].cells].map(header => header.textContent);
+    const routes = symbolic && labels[0] === 'Source' && labels[1] === 'Target'
+      && matrix.querySelector('.rgm-key b[data-rgm="right"] + span')?.textContent === 'Direct'
+      && matrix.querySelector('.rgm-key b[data-rgm="right-filled"] + span')?.textContent === 'Chain';
+    const axes = routes ? ['Source format', 'Target format'] : labels;
     const explorer = element('div', 'rgm-mobile');
     explorer.setAttribute('role', 'group');
     explorer.setAttribute('aria-label', routes ? 'Format route explorer' : axes.join(' by '));
@@ -229,18 +235,18 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
     explorer.append(status, results);
     let reversed = false;
 
-    function addResult(cell, name, index) {
+    function addResult(cell, selected, header, index) {
       const meaning = references(cell, 'aria-labelledby').at(-1);
       const kind = meaning?.textContent ?? cell.textContent;
       const item = element('button', 'rgm-item');
-      const glyph = element('b', '', routes ? '' : cell.textContent);
+      const glyph = element('b', '', symbolic ? '' : cell.textContent);
       glyph.dataset.rgm = cell.dataset.rgm;
       glyph.setAttribute('aria-hidden', 'true');
-      item.append(glyph, element('code', '', name), element('span', '', kind));
+      item.append(glyph, headerLabel(header), element('span', '', kind));
 
       const detail = element('div', 'rgm-detail');
-      const [from, to] = reversed ? [name, select.value] : [select.value, name];
-      detail.append(element('code', '', from), ' to ', element('code', '', to), ', ', kind);
+      const [row, column] = reversed ? [header, selected] : [selected, header];
+      detail.append(headerLabel(row), routes ? ' to ' : ', ', headerLabel(column), ', ', kind);
       const notes = element('ol');
       for (const source of references(cell, 'aria-describedby')) {
         if (!matrix.contains(source) || !source.matches('li, dd')) continue;
@@ -264,8 +270,9 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
 
     function render() {
       const index = select.selectedIndex;
+      const selected = (reversed ? targets : sources)[index];
       const formats = reversed ? sources : targets;
-      const cells = reversed ? sources.map(row => row.cells[index]) : sources[index].cells;
+      const cells = reversed ? sources.map(row => row.cells[index]) : selected.cells;
       for (const button of filters.children) {
         const name = button.dataset.filter;
         button.lastElementChild.textContent = cells.filter(cell => kinds[name](cell.dataset.rgm)).length;
@@ -279,7 +286,7 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
           group = format.group;
           results.append(element('h3', 'rgm-group', group));
         }
-        addResult(cells[i], format.name, i);
+        addResult(cells[i], selected.header, format.header, i);
         count++;
       });
       const axis = reversed ? 'source' : 'target';
@@ -298,12 +305,13 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
       const previous = select.value;
       select.replaceChildren();
       let parent = select;
-      for (const {name, group} of reversed ? targets : sources) {
+      for (const {header, group} of reversed ? targets : sources) {
         if (group && parent.label !== group) {
           parent = element('optgroup');
           parent.label = group;
           select.append(parent);
         }
+        const name = header.textContent;
         parent.append(new Option(name, name, false, name === previous));
       }
       render();

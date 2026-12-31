@@ -373,8 +373,8 @@ test('group headers preserve coordinates, notes and keyboard movement across spa
 test('phone explorer filters both directions and discloses the original numbered notes', {skip}, async t => {
   const items = ['json','csv','html'];
   const {browser, url} = await guide(t, [{
-    title:'Routes', rows:{label:'Source', items, groups:[['Data',2],['Markup',1]]},
-    columns:{label:'Target', items, groups:[['General',1],['Other',2]], hints:{csv:'Enable CSV'}},
+    title:'Routes', rows:{label:'Source', code:true, items, groups:[['Data',2],['Markup',1]]},
+    columns:{label:'Target', code:true, items, groups:[['General',1],['Other',2]], hints:{csv:'Enable CSV'}},
     legend:[['D','Direct'],['C','Chain'],['N','Normalize'],['-','Absent']],
     symbols:{D:'right',C:'right-filled',N:'align-middle','-':'dash'},
     cells:{json:'ND-',csv:'C-D',html:'-CN'},
@@ -440,6 +440,35 @@ test('phone explorer filters both directions and discloses the original numbered
   await page.setViewportSize(phone.viewport);
   assert.equal(await page.locator('.rgm-mobile').count(), 1);
   assert.equal(await status.innerText(), '1 source to csv');
+});
+
+test('phone explorer keeps symbolic report contents and omitted entries on their authored axes', {skip}, async t => {
+  const {browser, url} = await guide(t, [{
+    title:'Report contents', rows:{label:'Edition', items:['Brief']},
+    columns:{label:'Content', items:['Summary','Source files']},
+    legend:[['Y','Included'],['-','Omitted']], symbols:{Y:'right','-':'dash'},
+    cells:{Brief:'Y-'}, hints:{Brief:{'Source files':'The brief links to the archive.'}}
+  }]);
+  const page = await browser.newPage(phone);
+  await page.goto(url);
+  const explorer = page.locator('.rgm-mobile');
+  assert.equal(await explorer.getAttribute('aria-label'), 'Edition by Content');
+  assert.equal(await explorer.getByLabel('Edition', {exact:true}).inputValue(), 'Brief');
+  assert.equal(await explorer.getByRole('group', {name:'Route kind'}).count(), 0);
+  assert.equal(await explorer.getByRole('status').innerText(), '2 entries for Brief');
+  const included = explorer.getByRole('button', {name:'Summary Included'});
+  assert.equal(await included.locator('b[data-rgm="right"]').textContent(), '');
+  const omitted = explorer.getByRole('button', {name:'Source files Omitted'});
+  assert.ok(await omitted.isVisible());
+  const detail = page.locator('#' + await omitted.getAttribute('aria-controls'));
+  assert.equal(await detail.locator('li').textContent(), 'The brief links to the archive.');
+  await omitted.click();
+  assert.match(await detail.innerText(), /Brief, Source files, Omitted/);
+  assert.ok(await detail.locator('li').isVisible());
+  assert.equal(await explorer.locator('code').count(), 0);
+  await explorer.getByRole('button', {name:/Swap axis/}).click();
+  assert.equal(await explorer.getByLabel('Content', {exact:true}).inputValue(), 'Summary');
+  assert.ok(await explorer.getByRole('button', {name:'Brief Included'}).isVisible());
 });
 
 test('narrowing a text matrix respects existing explorers and keeps its own axis labels', {skip}, async t => {
