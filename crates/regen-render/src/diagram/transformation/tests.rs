@@ -694,6 +694,10 @@ fn repository_bubbles_follow_directories_and_aggregate_only_at_the_divergence()
     );
     assert_eq!(crates.weight, Some(420.0));
     assert_eq!(docs.weight, Some(1.0));
+    assert_eq!(
+        docs.metadata.attributes.get("bubble_type"),
+        Some(&diagram::palette::Scalar::String("docs".into()))
+    );
     assert!(
         matches!(root.edges.as_slice(), [edge] if edge.from == docs.id && edge.to == crates.id)
     );
@@ -750,6 +754,11 @@ fn umbrella_bubbles_preserve_direction_and_render_the_same_book_in_every_input_o
     assert_eq!(right.weight, Some(512.0));
     assert_eq!(left.technical, "2 KiB, 2 files");
     assert_eq!(right.technical, "512 B, 1 file");
+    // Equal bytes and file counts give Rust priority over the manifest.
+    assert_eq!(
+        left.metadata.attributes.get("bubble_type"),
+        Some(&diagram::palette::Scalar::String("rust".into()))
+    );
     assert!(left.child.is_some() && right.child.is_some());
     assert_eq!(root.edges.len(), 2);
     assert!(root.edges.iter().any(|e| e.from == left.id
@@ -793,6 +802,66 @@ fn umbrella_bubbles_preserve_direction_and_render_the_same_book_in_every_input_o
     for format in [Format::Tikz, Format::Cetz] {
         let figures = publication::render(&original, &config, format, &limits, &NeverCancel)?;
         assert_eq!(figures.len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn repository_bubbles_keep_their_type_slots_and_badges_in_either_order()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Palette order deliberately differs from repository order and byte weight.
+    let cases = [
+        ("ReGen", "src/lib.rs", 55_040_u64, "~53.8 MiB", "rust"),
+        ("critx-foundation", "guide/a", 3200, "~3.1 MiB", "docs"),
+        ("critx-cert", "proofs/case.rs", 2500, "~2.4 MiB", "proof"),
+        ("critx-workflow", "fuzz/a.rs", 33_178, "~32.4 MiB", "test"),
+        ("critx-guidelines", "goals.json", 1400, "~1.4 MiB", "schema"),
+        ("critx-integrations", "ci.sh", 892, "892 KiB", "tooling"),
+    ];
+    let labels = [
+        "Rust source",
+        "Documentation & guides",
+        "Formal proofs & assurance",
+        "Tests & fuzzing",
+        "Schemas & policy",
+        "Tooling & CI",
+    ];
+    let graph = json!({
+        "format":"critx.repo-graph/1",
+        "include_roots": cases.map(|(repo, ..)| repo),
+        "nodes": cases.map(|(repo, path, kib, ..)| json!({
+            "id":repo, "kind":"file", "path":format!("{repo}/{path}"), "byte_len":kib * 1024
+        }))
+    });
+    let mut book = bubbles(&graph)?;
+    let limits = Limits::bounded();
+    for _ in 0..2 {
+        let compiled = diagram::compile(&book, diagram::default_palette(), &limits, &NeverCancel)?;
+        let colors = compiled.views.first().ok_or("overview colors")?;
+        let frame = colors.frames.first().ok_or("unselected frame")?;
+        let root = book.views.first_mut().ok_or("overview")?;
+        assert_eq!(root.nodes.len(), cases.len());
+        assert_eq!(
+            frame.paints.iter().collect::<BTreeSet<_>>().len(),
+            cases.len()
+        );
+        for (slot, ((repo, _, _, size, kind), label)) in cases.into_iter().zip(labels).enumerate() {
+            let (i, node) = root
+                .nodes
+                .iter()
+                .enumerate()
+                .find(|(_, n)| n.label == repo)
+                .ok_or(repo)?;
+            assert_eq!(node.technical, format!("{size}, 1 file"));
+            assert_eq!(
+                node.metadata.attributes.get("bubble_type"),
+                Some(&diagram::palette::Scalar::String(kind.into()))
+            );
+            assert_eq!(colors.base_slots.get(i), Some(&Some(slot)));
+            assert_eq!(frame.reasons.get(i), Some(&format!("{label}, slot {slot}")));
+            assert!(frame.explanations.get(i).is_some_and(|s| s.contains(label)));
+        }
+        root.nodes.reverse();
     }
     Ok(())
 }
