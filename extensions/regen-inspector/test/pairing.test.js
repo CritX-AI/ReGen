@@ -176,6 +176,18 @@ const root = process.env.REGEN_VSIX_ROOT;
 const { digest } = require(join(root, 'local.js'));
 const { authorize } = require(join(root, 'navigation.js'));
 
+function trackCatalogs(t) {
+  const kernel = require(join(root, 'kernel/inspector.js'));
+  const catalogs = [];
+  function read_catalog(bytes) {
+    const catalog = kernel.read_catalog(bytes);
+    t.mock.method(catalog, 'free');
+    catalogs.push(catalog);
+    return catalog;
+  }
+  return {kernel:{...kernel, read_catalog}, catalogs};
+}
+
 // Load the installed extension with just the desktop API and poll clock supplied by the test.
 function desktop(t, folders) {
   const commands = {}, links = [], prompts = [], errors = [], state = new Map(), subscriptions = [];
@@ -275,14 +287,15 @@ test('parent and multiple roots find the same unique live markers and skip exclu
   assert.equal((await host.candidateFolders([parent])).size, 65);
 });
 
-async function liveGuide(t, host, folder, resource, session_id) {
+async function liveGuide(t, host, folder, resource, session_id, serve) {
   const generation = session_id + '-1';
-  const server = http.createServer((request, response) => {
+  function status(request, response) {
     assert.equal(request.url, '/__regen/status.json');
     response.end(JSON.stringify({format:'regen.service-status/1', session_id, generation, kind:'development',
       last_good:generation, attempt:1, latest_attempt:'installed', diagnostic:'complete_inventory',
       last_installed:{build_id:generation, entry:`/g/${generation}/`, inventory_sha256:token}}));
-  });
+  }
+  const server = http.createServer(serve ?? status);
   server.listen(0, '127.0.0.1');
   t.after(() => server.close());
   await once(server, 'listening');
@@ -301,11 +314,40 @@ async function liveGuide(t, host, folder, resource, session_id) {
 test('custom live sessions require every resource root under some workspace folder', {skip:!POSIX_PAIRING}, async t => {
   const {parent, folders} = await workspace(t);
   const guide = await liveGuide(t, desktop(t, folders), folders[1], folders[0], 'foundation');
-  const kernel = require(join(root, 'kernel/inspector.js'));
+  const {kernel, catalogs} = trackCatalogs(t);
   const check = folders => authorize(kernel, {...guide, folders, running:true});
   await assert.rejects(check([folders[1]]), /resource roots/);
+  assert.equal(catalogs[0].free.mock.callCount(), 1);
   assert.equal(typeof await check(folders), 'function');
   assert.equal(typeof await check([parent]), 'function');
+});
+
+test('a pending status read refuses a superseded catalog before calling WASM', {skip:!POSIX_PAIRING}, async t => {
+  const {folders} = await workspace(t);
+  const {kernel, catalogs} = trackCatalogs(t);
+  const pending = Promise.withResolvers();
+  let hold = true;
+  const guide = await liveGuide(t, desktop(t, folders), folders[0], folders[0], 'guide', (_, response) => {
+    if (!hold) return response.writeHead(503).end();
+    response.write('{');
+    pending.resolve(response);
+  });
+  const locate = await authorize(kernel, {...guide, folders});
+  const status = t.mock.method(catalogs[0], 'check_status');
+  const first = locate.inspect({});
+  const response = await Promise.race([pending.promise, first]);
+  hold = false;
+  const next = JSON.parse(await fs.readFile(guide.catalog));
+  next.generation = 'guide-2';
+  next.report.path = 'generations/guide-2/guide/regen-site.json';
+  await fs.mkdir(join(guide.reportRoot, 'generations/guide-2/guide'), {recursive:true});
+  await fs.writeFile(join(guide.reportRoot, next.report.path), '{}');
+  await fs.writeFile(guide.catalog, JSON.stringify(next));
+  await assert.rejects(locate.inspect({}), /live guide is not current/);
+  assert.equal(catalogs[0].free.mock.callCount(), 1);
+  response.end('}');
+  await assert.rejects(first, /catalog or its roots changed/);
+  assert.equal(status.mock.callCount(), 0);
 });
 
 test('watcher pairs once, follows launches and stops, and retains manual attachments', {
