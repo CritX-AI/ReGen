@@ -1005,8 +1005,9 @@ async function preview(tag, slice, parent, {adopted = false, paired = true, read
 
 async function savedPreview(responses, {path = '/news/public-release/?view=all#details', live = false, text = 'edit'} = {}) {
   const location = new URL(path, origin);
-  const storage = new Map(), requests = [], cancelled = [], reloads = [], scrolls = [];
-  location.replace = url => reloads.push(url);
+  const storage = new Map(), requests = [], cancelled = [], navigations = [], scrolls = [];
+  location.reload = () => navigations.push({reload:location.href});
+  location.replace = url => navigations.push({replace:url});
   let now = 0;
   const load = () => preview('p', 'text', null, {
     location, saveResult:{ok:true, saved:true, live, generation:'test-1'},
@@ -1029,17 +1030,17 @@ async function savedPreview(responses, {path = '/news/public-release/?view=all#d
   bar.querySelectorAll('button').find(button => button.textContent === 'Approve & Save').click({isTrusted:true});
   await new Promise(setImmediate);
   assert.equal(bar.childNodes.at(-1).textContent, 'Saved to disk');
-  return {load, location, requests, cancelled, reloads, storage, scrolls};
+  return {load, requests, cancelled, navigations, storage, scrolls, elapsed:now};
 }
 
 const installed = build_id => ({latest_attempt:'installed', last_installed:{build_id}});
-test('a watched static save waits for the new build and restores scroll at the same URL once', async () => {
+test('a watched static save reloads even with a fragment and restores scroll once', async () => {
   const building = Array(24).fill({...installed('test-2'), latest_attempt:'building'});
   const page = await savedPreview([503, ...building,
     installed('test-1'), installed('../other'), installed('test-2')]);
   assert.deepEqual(page.requests, Array(building.length + 4).fill(origin + '/__regen/status.json'));
   assert.deepEqual(page.cancelled, [503]);
-  assert.deepEqual(page.reloads, [page.location.href]);
+  assert.deepEqual(page.navigations, [{reload:origin + '/news/public-release/?view=all#details'}]);
   assert.deepEqual(JSON.parse(page.storage.get('regen.inspector.scroll')), {path:'/news/public-release/', x:37, y:812});
   assert.deepEqual(page.scrolls, []);
   await page.load();
@@ -1047,23 +1048,33 @@ test('a watched static save waits for the new build and restores scroll at the s
   assert.equal(page.storage.size, 0);
 });
 
+test('a watched save stops after 12 seconds if the installed build never advances', async () => {
+  const page = await savedPreview(Array(40).fill(installed('test-1')));
+  assert.equal(page.elapsed, 12000);
+  assert.equal(page.requests.length, Math.floor(12000 / 350));
+  assert.deepEqual(page.navigations, []);
+  assert.equal(page.storage.size, 0);
+});
+
 test('a static 404 ends polling and an unchanged save skips the status request', async () => {
   const plain = await savedPreview([404, installed('test-2')]);
   assert.deepEqual(plain.requests, [origin + '/__regen/status.json']);
   assert.deepEqual(plain.cancelled, [404]);
-  assert.deepEqual(plain.reloads, []);
+  assert.deepEqual(plain.navigations, []);
   assert.equal(plain.storage.size, 0);
   const unchanged = await savedPreview([installed('test-2')], {text:'text'});
   assert.deepEqual(unchanged.requests, []);
-  assert.deepEqual(unchanged.reloads, []);
+  assert.deepEqual(unchanged.navigations, []);
 });
 
 test('a live save rewrites only the current generation prefix', async () => {
   const page = await savedPreview([404, installed('test-2')], {live:true, path:'/g/test-1/guide/?lang=en#part'});
   assert.deepEqual(page.cancelled, [404]);
-  assert.deepEqual(page.reloads, [origin + '/g/test-2/guide/?lang=en#part']);
+  assert.deepEqual(page.navigations, [{replace:origin + '/g/test-2/guide/?lang=en#part'}]);
+  assert.deepEqual(JSON.parse(page.storage.get('regen.inspector.scroll')), {path:'/g/test-2/guide/', x:37, y:812});
   const other = await savedPreview([installed('test-2')], {live:true});
   assert.deepEqual(other.requests, []);
+  assert.deepEqual(other.navigations, []);
 });
 
 test('floating bar stays within the viewport for tall and scrolled blocks', async () => {

@@ -556,6 +556,9 @@
   }
 
   const scrollKey = "regen.inspector.scroll";
+  function rememberScroll(path) {
+    try { sessionStorage.setItem(scrollKey, JSON.stringify({path, x:scrollX, y:scrollY})); } catch {}
+  }
   if (window === window.top) {
     try {
       const value = sessionStorage.getItem(scrollKey);
@@ -575,9 +578,12 @@
     const timeout = 12000;
     const until = performance.now() + timeout;
     const signal = AbortSignal.timeout(timeout);
+    const expired = () => signal.aborted || performance.now() >= until;
     for (;;) {
-      await new Promise(done => setTimeout(done, 350));
-      if (disposed || signal.aborted || performance.now() >= until) return;
+      const remaining = until - performance.now();
+      if (remaining <= 0) return;
+      await new Promise(done => setTimeout(done, Math.min(350, remaining)));
+      if (disposed || expired()) return;
       try {
         const response = await fetch(location.origin + "/__regen/status.json",
           {signal, credentials:"omit", cache:"no-store", redirect:"error", referrerPolicy:"no-referrer"});
@@ -590,11 +596,17 @@
         const next = data.last_installed?.build_id;
         if (data.latest_attempt !== "installed" || typeof next !== "string" || next === generation ||
             !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(next)) continue;
-        if (editing || disposed || !sameDocument()) return;
-        const url = new URL(location.href);
-        if (live) url.pathname = "/g/" + next + "/" + location.pathname.slice(prefix.length);
-        try { sessionStorage.setItem(scrollKey, JSON.stringify({path:url.pathname, x:scrollX, y:scrollY})); } catch {}
-        location.replace(url.href);
+        if (editing || disposed || expired() || !sameDocument()) return;
+        if (live) {
+          const url = new URL(location.href);
+          url.pathname = "/g/" + next + "/" + location.pathname.slice(prefix.length);
+          rememberScroll(url.pathname);
+          location.replace(url.href);
+        } else {
+          // Replacing the same URL with a fragment can just scroll the old document.
+          rememberScroll(location.pathname);
+          location.reload();
+        }
         return;
       } catch { /* A rebuild may temporarily interrupt the status read. */ }
     }
