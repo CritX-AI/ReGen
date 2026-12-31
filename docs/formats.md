@@ -337,6 +337,8 @@ Primary, unique and foreign keys require all referenced objects. Unnamed keys re
 
 Between engines, a foreign key needs matching mapped types; an `INTEGER` referencing `TEXT` would become `bigint` referencing `text`. Missing targets and incompatible references count as `foreign_key` omissions.
 
+SQLite dumps create every table before inserting rows. ReGen creates and loads parent tables before their children, breaking ties by schema and table name. It appends any remaining tables in name order and sorts each table’s rows by their canonical encoding. Cycles and self-references can still require deferred constraint checks.
+
 Load the result in the receiving engine to check your interpretation. ReGen’s fixtures compare values and keys in both engines. Other inputs can depend on collations, affinity, expressions, sequences, identity, ownership and privileges.
 
 ## Size a SQL dump conversion

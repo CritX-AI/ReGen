@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 use super::{Budget, Engine, Json, PG, Result, Snapshot, bad, ddl, literal};
 use crate::schema::Schema;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 /// The only identifier-to-SQL boundary, including constraint and namespace names.
@@ -266,14 +266,70 @@ impl<'a, 'b> TextTable<'a, 'b> {
     }
 }
 
-/// Writes a dump table by table as a [`super::Sink`]: the table, its rows in the order given,
-/// then every key, foreign keys last. One spelling per engine; no comments, ACLs, settings
-/// or capture metadata.
+/// Schema indices are in (schema name, table name) order. Use that order
+/// to break ties between ready tables and for any cyclic remainder.
+fn sqlite_order(tables: &[Json], budget: &Budget<'_>) -> Result<Vec<usize>> {
+    let names = tables
+        .iter()
+        .enumerate()
+        .map(|(i, t)| Ok(((text(t, "schema_name")?, text(t, "table_name")?), i)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    let mut children = vec![Vec::new(); tables.len()];
+    let mut pending = vec![0_usize; tables.len()];
+    let mut ready = BTreeSet::new();
+    for (child, (table, count)) in tables.iter().zip(&mut pending).enumerate() {
+        budget.check()?;
+        for key in table.get("constraints")?.as_array()? {
+            if text(key, "kind")? == "foreign_key" {
+                let target = (
+                    text(key, "referenced_schema")?,
+                    text(key, "referenced_table")?,
+                );
+                let parent = *names
+                    .get(&target)
+                    .ok_or_else(|| bad("unknown foreign key table"))?;
+                if parent != child {
+                    children
+                        .get_mut(parent)
+                        .ok_or_else(crate::limit)?
+                        .push(child);
+                    *count += 1;
+                }
+            }
+        }
+        if *count == 0 {
+            ready.insert(child);
+        }
+    }
+    let mut order = Vec::with_capacity(tables.len());
+    while let Some(parent) = ready.pop_first() {
+        budget.check()?;
+        order.push(parent);
+        for &child in children.get(parent).ok_or_else(crate::limit)? {
+            let count = pending.get_mut(child).ok_or_else(crate::limit)?;
+            *count -= 1;
+            if *count == 0 {
+                ready.insert(child);
+            }
+        }
+    }
+    order.extend(
+        pending
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &n)| (n != 0).then_some(i)),
+    );
+    Ok(order)
+}
+
+/// Writes SQLite tables before their rows, with parents first where possible.
+/// PostgreSQL writes each table with its rows, then all keys, foreign keys last.
 pub struct SqlSink<'a, 'b, W = Vec<u8>> {
     out: Out<'a, 'b, W>,
     name: String,
     line: String,
     pg: bool,
+    sqlite_order: Option<Vec<usize>>,
     schemas: BTreeSet<String>,
     keys: Vec<String>,
     fks: Vec<String>,
@@ -301,7 +357,7 @@ impl<'a, 'b> SqlSink<'a, 'b> {
             budget.limits.output_bytes,
         )
     }
-    /// The retained dump, with every key after the last table.
+    /// The retained dump, including any deferred PostgreSQL keys.
     ///
     /// # Errors
     /// Refuses output above the budget.
@@ -334,17 +390,7 @@ impl<'a, 'b, W: std::io::Write> SqlSink<'a, 'b, W> {
         if schema.profile()? != engine.profile() {
             return Err(bad("dump writer requires its native schema profile"));
         }
-        if engine.profile() != PG {
-            let mut names = BTreeSet::new();
-            for table in schema.tables()? {
-                budget.check()?;
-                if !names.insert(text(table, "table_name")?.to_ascii_lowercase()) {
-                    return Err(bad("duplicate SQLite table name"));
-                }
-                ddl::sqlite_columns(table.get("columns")?.as_array()?)?;
-            }
-        }
-        Ok(Self {
+        let mut sink = Self {
             out: Out {
                 writer,
                 maximum,
@@ -355,12 +401,28 @@ impl<'a, 'b, W: std::io::Write> SqlSink<'a, 'b, W> {
             line: String::new(),
             name: String::new(),
             pg: engine.profile() == PG,
+            sqlite_order: None,
             schemas: BTreeSet::new(),
             keys: vec![],
             fks: vec![],
             rows: 0,
             total: 0,
-        })
+        };
+        if !sink.pg {
+            let tables = schema.tables()?;
+            let order = sqlite_order(tables, budget)?;
+            let mut names = BTreeSet::new();
+            for &i in &order {
+                let table = tables.get(i).ok_or_else(crate::limit)?;
+                if !names.insert(text(table, "table_name")?.to_ascii_lowercase()) {
+                    return Err(bad("duplicate SQLite table name"));
+                }
+                ddl::sqlite_columns(table.get("columns")?.as_array()?)?;
+                sink.create_table(table)?;
+            }
+            sink.sqlite_order = Some(order);
+        }
+        Ok(sink)
     }
     /// Finish the staged dump, including the final newline for an empty schema.
     ///
@@ -382,9 +444,7 @@ impl<'a, 'b, W: std::io::Write> SqlSink<'a, 'b, W> {
         }
         Ok(())
     }
-}
-impl<W: std::io::Write> super::Sink for SqlSink<'_, '_, W> {
-    fn begin(&mut self, t: &Json) -> Result<()> {
+    fn create_table(&mut self, t: &Json) -> Result<()> {
         self.out.budget.check()?;
         let pg = self.pg;
         let ns = text(t, "schema_name")?;
@@ -439,8 +499,22 @@ impl<W: std::io::Write> super::Sink for SqlSink<'_, '_, W> {
             };
         }
         create.push(';');
-        self.rows = 0;
         self.out.statement(&create)
+    }
+}
+impl<W: std::io::Write> super::Sink for SqlSink<'_, '_, W> {
+    fn table_order(&self) -> Option<&[usize]> {
+        self.sqlite_order.as_deref()
+    }
+    fn begin(&mut self, t: &Json) -> Result<()> {
+        self.rows = 0;
+        if self.pg {
+            self.create_table(t)
+        } else {
+            self.out.budget.check()?;
+            self.name = qualified(text(t, "schema_name")?, text(t, "table_name")?, false)?;
+            Ok(())
+        }
     }
     fn row(&mut self, t: &Json, mut row: Json) -> Result<()> {
         self.row_mut(t, &mut row)
@@ -520,27 +594,17 @@ impl<W: std::io::Write> super::Sink for SqlSink<'_, '_, W> {
 /// # Errors
 /// Refuses a mismatched native profile, an inconsistent row or an unrepresentable literal/name.
 pub fn write(engine: Engine, snapshot: &Snapshot, budget: &Budget<'_>) -> Result<String> {
-    use super::Sink as _;
     let schema = Schema::admit(snapshot.schema.value.clone(), budget, false)?;
     if schema.tables()?.len() != snapshot.rows.len() {
         return Err(bad("row inventory differs from schema"));
     }
     let mut sink = SqlSink::new(engine, &schema, budget)?;
-    for t in schema.tables()? {
-        let rows = snapshot
-            .rows
-            .get(text(t, "id")?)
-            .ok_or_else(|| bad("missing table rows"))?;
-        let mut ordered = rows
-            .iter()
-            .map(|r| Ok((super::budget::key(budget, r)?, r)))
-            .collect::<Result<Vec<_>>>()?;
-        ordered.sort_by(|a, b| a.0.cmp(&b.0));
-        sink.begin(t)?;
-        for (_, r) in ordered {
-            sink.row(t, r.clone())?;
-        }
-        sink.end(t)?;
-    }
+    super::stream::feed(
+        &schema,
+        &snapshot.rows,
+        super::Order::Names,
+        budget,
+        &mut sink,
+    )?;
     sink.finish()
 }

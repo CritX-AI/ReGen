@@ -257,6 +257,88 @@ fn sqlite_dump_binds_keys_to_declaration_spelling() -> Test {
 
 #[cfg(feature = "sql-sqlite")]
 #[test]
+fn sqlite_load_order_matches_for_snapshots_memory_and_spilled_runs() -> Test {
+    use dump::{Collector, Order, SqlSink};
+    use regen_db::sort::{Scratch, Sorter};
+
+    // The parent refers to itself. Two child columns depend on it, and
+    // the two cyclic tables must follow the ready tables in name order.
+    let mut sql = String::from(
+        "CREATE TABLE a(ref INTEGER REFERENCES b(id));
+         CREATE TABLE b(id INTEGER PRIMARY KEY, l INTEGER REFERENCES z(id), r INTEGER REFERENCES z(id));
+         CREATE TABLE c(id INTEGER PRIMARY KEY, d INTEGER REFERENCES d(id));
+         CREATE TABLE d(id INTEGER PRIMARY KEY, c INTEGER REFERENCES c(id));
+         CREATE TABLE empty(v TEXT);
+         CREATE TABLE z(id INTEGER PRIMARY KEY, prev INTEGER REFERENCES z(id));
+         INSERT INTO d VALUES(1,NULL);
+         INSERT INTO c VALUES(1,NULL);
+         INSERT INTO b VALUES(2,1,1),(10,1,1);
+         INSERT INTO z VALUES(1,NULL);",
+    );
+    sql.push_str(&"INSERT INTO a VALUES(2),(10);".repeat(64));
+    let limits = Limits {
+        sort_run_bytes: 512,
+        sort_fan_in: 3,
+        ..Limits::default()
+    };
+    let b = Budget::new(limits, &NeverCancel)?;
+    let engine = Engine::Sqlite;
+    let source = read(engine, sql.as_bytes())?;
+    let expected = dump::write(engine, &source.snapshot, &b)?;
+    let (ddl, inserts) = expected.split_once("INSERT INTO").ok_or("no inserts")?;
+    let names = |s: &str| {
+        s.lines()
+            .filter_map(|line| line.split('"').nth(1).map(str::to_owned))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(ddl), ["empty", "z", "b", "a", "c", "d"]);
+    let mut blocks = names(inserts);
+    blocks.dedup();
+    assert_eq!(blocks, ["z", "b", "a", "c", "d"]);
+    assert_eq!(
+        inserts.matches("INSERT INTO \"a\" VALUES (10);").count(),
+        64
+    );
+    assert_eq!(inserts.matches("INSERT INTO \"a\" VALUES (2);").count(), 64);
+    assert!(inserts.rfind("\"a\" VALUES (10)") < inserts.find("\"a\" VALUES (2)"));
+
+    for spill in [false, true] {
+        let mut scratch = if spill {
+            Some(Scratch::create_private(
+                &std::env::temp_dir(),
+                "sqlite-order",
+                limits.spool_bytes,
+            )?)
+        } else {
+            None
+        };
+        let sorter = match scratch.as_mut() {
+            Some(s) => Sorter::spilling(s, &b)?,
+            None => Sorter::in_memory(&b, 1 << 20),
+        };
+        let mut rows = Collector::new(sorter, Order::Names, &b);
+        let scanned = dump::scan(
+            engine,
+            sql.as_bytes(),
+            ReadOptions::default(),
+            &b,
+            &mut |table, row, _, _| rows.push(table, &row),
+        )?;
+        let mut output = Vec::new();
+        let mut sink = SqlSink::streaming(engine, &scanned.schema, &b, &mut output)?;
+        rows.drain(&scanned.schema, &mut sink)?;
+        sink.finish_stream()?;
+        assert_eq!(String::from_utf8(output)?, expected);
+        if let Some(scratch) = scratch {
+            assert_eq!(scratch.live_bytes(), 0);
+            scratch.close()?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "sql-sqlite")]
+#[test]
 fn sqlite_name_matching_preserves_exclusions_and_rejects_ambiguity() -> Test {
     let source = b"CREATE TABLE Skip(id TEXT COLLATE NOCASE PRIMARY KEY);
         INSERT INTO SKIP VALUES('a'),('b');

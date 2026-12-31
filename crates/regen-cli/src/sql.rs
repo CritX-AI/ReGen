@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Compose the format provider with the offline native dump codecs. The only SQL
-//! output path is `dump::write`; neither the CLI nor MCP constructs SQL text.
+//! dump writer is `dump::SqlSink`. Neither the CLI nor MCP constructs SQL text.
 use super::{Args, bounded_message};
 use regen_core::{
     Cancellation, Error, Result,
@@ -535,6 +535,8 @@ impl<'s, 'b, 'c> Prepared<'s, 'b, 'c> {
                 "unknown SQL conversion",
             ));
         }
+        // SQLite's SqlSink supplies the final load order at drain, once
+        // all constraints (including those after COPY) are known.
         let order = if matches!(mode, route::TYPED | route::TYPED_TOML) {
             dump::Order::Ids
         } else {

@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the CLI and compare its output with native captures in private databases."""
+from contextlib import closing
 import decimal
 import json
 import os
 from pathlib import Path
 import shutil
 import signal
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -230,6 +232,12 @@ def clauses_keys_and_names(root, convert, binary):
                 'CONSTRAINT "child_pair_fkey" FOREIGN KEY ("pa", "pb") REFERENCES "pair" ("a", "b")',
                 'CREATE TABLE "parent" ("id" "INT" NOT NULL']:
         assert key in written, (key, written)
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("PRAGMA foreign_keys = ON")
+        assert db.execute("PRAGMA foreign_keys").fetchone() == (1,)
+        db.executescript(written)
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert db.execute("SELECT id FROM child ORDER BY id").fetchall() == [(10,), (11,)]
     convert('sql-sqlite', 'sql-pg', 'late-sqlite/result.sql', 'late-pg')
     written = (root/'late-pg/result.sql').read_text()
     for key in ['"parent_pkey" PRIMARY KEY ("id")', '"parent_code_key" UNIQUE ("code")', '"child_pkey" PRIMARY KEY ("id")',
