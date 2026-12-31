@@ -51,7 +51,9 @@ For example, a link can take its label from `/data/label` and its destination fr
 
 4. Serve only the whole output directory on IPv4 loopback, for example with `python3 -m http.server 8000 --bind 127.0.0.1 --directory public`. Open `http://127.0.0.1:8000/index.html`. Keep `.regen`, the catalog and the reports private. Ordinary unmarked pages work with the paired inspector; no report needs to be served.
 
-After a static rebuild, regenerate the catalog, attach again and choose **Open Paired Preview**. A changed catalog cannot redirect an existing static attachment.
+After each static rebuild, replace the private catalog at the same path. The attachment follows the new build when the session, site, catalog format, report location and source roots stay the same. Each existing source ID must still refer to the same file.
+
+After **Approve & Save** changes a source, the inspector checks `/__regen/status.json` for up to 12 seconds. When the server reports that it has installed a new build, the inspector reloads the same URL and restores the scroll position. If the server returns 404, as with Python’s static server, reload the page after the rebuild. The pairing stays active.
 
 ## Prepare a live guide
 

@@ -202,7 +202,7 @@ cargo +1.100.1 package --locked --offline -p regen-core --allow-dirty --no-verif
 
 ### Managed documentation editing
 
-Follow [Edit from the browser](../edit-from-browser.md) with disposable browser and desktop profiles. Check content and template selection against saved originals. On a static rebuild, reject the old attachment and pair again. For a live guide, introduce a broken edit, check that the last good page remains, repair the edit and select from the current frame. Verify that private catalogs and reports cannot be fetched from the preview. Unlink, detach and stop the service.
+Follow [Edit from the browser](../edit-from-browser.md) with disposable browser and desktop profiles. Check content and template selection against saved originals. After a static rebuild, replace the catalog at the same path and select from the rebuilt page with the original pairing. The editor must refuse a catalog that redirects an existing source ID to another file. For a live guide, introduce a broken edit, check that the last good page remains, repair the edit and select from the current frame. Verify that private catalogs and reports cannot be fetched from the preview. Unlink, detach and stop the service.
 
 - Focused regressions (CI-run; no full API rebuild per documentation edit): complete inventory admission, private-route refusal, source-root changes, obsolete-input rescheduling, final-capture cancellation, byte-identical repair generations, attachment removal without changing editor authority.
 - A historical Linux probe exercised editing and desktop and narrow layouts. It did not establish desktop URI delivery. The paired inspector uses a loopback listener; verify the opened file and selection in VSCodium itself.

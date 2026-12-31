@@ -10,7 +10,7 @@ For a complete measurement in `measured/`, use `regen evidence list measured/reg
 
 For a guide with an HTML page and `agents/all.txt`, change a shared input in a disposable copy. Check both editions for the independently expected new value and absence of the old one. For a diagram, compare labels, edge direction and selected view to the source. A topology export cannot establish role preservation. For a linked case, check the original's byte length and digest and follow each trace pointer into that original. A support edge is not a verdict.
 
-For browser-to-editor navigation, follow `docs/edit-from-browser.md` in the matching source. Pair only a trusted local folder using a complete build and private catalog. Check the exact file and selection opened for a known source occurrence. After editing the source, verify that stale locations cannot silently select a different occurrence. Refresh the live generation or rebuild and reattach the static catalog before retesting. Keep reports, codes and pairing links out of captures. A browser screenshot alone does not verify the editor action.
+For browser-to-editor navigation, follow `docs/edit-from-browser.md` in the matching source. Pair only a trusted local folder using a complete build and private catalog. Check the exact file and selection opened for a known source occurrence. After editing the source, verify that stale locations cannot silently select a different occurrence. Refresh the live generation or rebuild the static site and replace its catalog at the same path. Retest on the rebuilt page with the original pairing. Keep reports, codes and pairing links out of captures. A browser screenshot alone does not verify the editor action.
 
 ## Record each surface separately
 

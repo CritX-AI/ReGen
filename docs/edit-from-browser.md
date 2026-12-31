@@ -147,7 +147,11 @@ Code and string values use plain text. ReGen can edit JSON and JSONL strings and
 
 Choose **Approve & Save** (**Ctrl+S** or **Ctrl+Enter**) to replace the verified source range. VSCodium checks the saved file against the build and refuses conflicting unsaved edits. A failed save keeps the browser edit open. **Discard** or Escape restores the original content without reloading.
 
-A live guide refreshes after a successful rebuild in the same session with unchanged site, report root and source roots. For a static site, rebuild, regenerate the catalog, attach again and choose **Open Paired Preview**. In the site starter, for example, the introductory paragraph comes from `description` in `home.json`. Its opening `<p>` tag comes from `page.html`.
+A live guide refreshes after a successful rebuild in the same session with unchanged site, report root and source roots. For a static site, regenerate the private catalog at the same path after each rebuild. You can keep editing with the same pairing if the session, site, catalog format, report location and source roots stay the same. Existing source IDs must still identify the same files.
+
+After you save a change on a watched static site, the inspector checks `/__regen/status.json` for up to 12 seconds. When the server reports that it has installed a new build, the inspector reloads the same URL and restores your scroll position. If the server has no status endpoint, reload the page after the rebuild.
+
+In the site starter, for example, the introductory paragraph comes from `description` in `home.json`. Its opening `<p>` tag comes from `page.html`.
 
 ## Edit the landing showcase
 
@@ -167,7 +171,7 @@ To find the source of the deployment and guide showcase, Ctrl+click a box or lab
 | Pairing link failed | Check that the inspector can run on `127.0.0.1`. In the attached editor, run **ReGen: Open Paired Preview** to issue a fresh link. |
 | No editor opens | Check VSCodium’s diagnostic, extension access and the exact preview port. A paired status alone is not a connection. For a manual preview, attach and pair again after a restart or change of origin or roots. |
 | Missing catalog | Check `--evidence complete` and the build result. A live generation can serve pages without inspection when its records exceed capacity. Reduce the build or [check the applicable limit](agents/workload-size.md). Never reuse an earlier catalog for new pages. |
-| Stale page or source | Save or revert unsaved edits. Check UTF-8 bytes and line endings, rebuild and reload the current page. Repair a broken guide edit before using the last good frame. For static output, renew the catalog and pairing too. |
+| Stale page or source | Save or revert unsaved edits. Check UTF-8 bytes and line endings, rebuild and reload the current page. Repair a broken guide edit before using the last good frame. For static output, check that the catalog matches the latest build. |
 | No source for this element | Check the mapping for the selected mode. A container does not inherit its children’s sources. A text copy cannot supply a missing template. Generated wrappers and processed assets may have no source location. |
 | Input too large | Split files above 8 MiB per editor source or 32 MiB per catalog or report input. Paired HTML and serialized DOM are each limited to 32 MiB. Select a shallower element for paths over 64 steps. |
 
