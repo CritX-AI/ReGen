@@ -424,6 +424,23 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const over = root.querySelector('dialog[data-rgs-over]'), levelHome = part('levels'), flow = viewport.querySelector('.rgs-flow');
     window.RegenContainScroll(sheet); if (over) window.RegenContainScroll(over);
     if (flow) {
+      const flows = flow.parentElement;
+      const syncFlow = () => {
+        flows.toggleAttribute('data-rgs-more-above', flow.scrollTop > 4);
+        flows.toggleAttribute('data-rgs-more-below', flow.scrollTop + flow.clientHeight < flow.scrollHeight - 4);
+        flows.toggleAttribute('data-rgs-engaged', flow.hasAttribute('data-rg-engaged'));
+      };
+      flow.addEventListener('scroll', syncFlow, {passive:true});
+      const mid = flow.querySelector('svg[data-rgs-arrangement="mid"]');
+      const size = new ResizeObserver(() => {
+        // Use the unzoomed width so zoom still magnifies the labels.
+        if (mid?.clientWidth) mid.style.setProperty('--rgs-fit', mid.clientWidth / mid.viewBox.baseVal.width);
+        syncFlow();
+      });
+      size.observe(flow);
+      for (const svg of flow.querySelectorAll('svg.rgs-svg')) size.observe(svg);
+      // Zoom changes the scroll range without resizing the SVG.
+      new MutationObserver(syncFlow).observe(flow, {attributeFilter:['data-rg-engaged','style']});
       let zoom = 1;
       flow.tabIndex = 0;
       window.RegenViewInput(flow, undefined, factor => {
