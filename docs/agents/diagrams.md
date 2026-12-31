@@ -435,6 +435,8 @@ Mapping sources:
 - Vicinity: shortest undirected distance from that selection
 - Relation: declared relationship; components use their incident relationships
 
+In `bubble_graph`, a nonempty string in `metadata.attributes.bubble_type` supplies the node’s `type` in place of its component kind and role. Automatic type colors use slots 0 through 5 for `rust`, `docs`, `proof`, `test`, `schema` and `tooling`, respectively. Slot numbers wrap modulo the palette length. Other strings use the standard category hash.
+
 Rules:
 
 - Precedence: automatic mapping, then first matching custom rule, then manual element override.
