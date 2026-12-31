@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import agent_index
 import check_guide_pages as pages
@@ -410,9 +411,28 @@ class AgentIndex(unittest.TestCase):
 
     def test_default_build_requires_opt_in_for_executable_operations(self):
         index = json.loads((agent_index.ROOT / agent_index.INDEX / agent_index.JSON_NAME).read_text(encoding="utf-8"))
+        self.assertEqual(index["build"]["feature_profile"], "default")
         self.assertNotIn("executable", index["build"]["features"])
         operation = next(row for row in index["operations"] if row["id"] == "regen.executable")
         self.assertEqual(operation["requires"], "feature executable")
+
+    def test_feature_mismatch_distinguishes_release_and_custom_builds_from_version_drift(self):
+        root = agent_index.ROOT
+        build = json.loads((root / agent_index.INDEX / agent_index.JSON_NAME).read_bytes())["build"]
+        for features, profile in [(build["features"] + ["executable"], "release-executable"),
+                                  (["workload", "yaml", "executable"], "custom")]:
+            capabilities = {"version": build["version"], "features": features, "operations": []}
+            with patch.object(agent_index, "capabilities_of", return_value=capabilities):
+                problems, details = agent_index.compare(root, Path("regen"))
+                self.assertEqual(len(problems), 1)
+                self.assertIn("feature profile mismatch", problems[0])
+                self.assertEqual(details, {"outcome": "profile_mismatch",
+                                           "committed_profile": "default", "committed_features": build["features"],
+                                           "observed_profile": profile, "observed_features": features})
+                capabilities["version"] = "0.0.0"
+                problems, details = agent_index.compare(root, Path("regen"))
+                self.assertIn("version is stale", problems[0])
+                self.assertEqual(details, {})
 
     def test_plain_text_form_lists_every_entry_once(self):
         index = json.loads((agent_index.ROOT / agent_index.INDEX / agent_index.JSON_NAME).read_text(encoding="utf-8"))

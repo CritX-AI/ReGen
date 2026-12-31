@@ -6,8 +6,8 @@
 of the named executable, then lets that executable write it: `regen normalize` gives the JSON
 form and the plain-text form, one JSON Lines entry per page, operation, tool, skill and schema,
 their canonical bytes. Both land in docs/agents/index/. `check` re-collects everything but the operations from the tree and
-refuses a committed index that differs; with `--regen` it also re-derives the operations and
-both files' bytes. Nothing here fetches, builds or installs anything.
+refuses a committed index that differs. With `--regen` it compares feature profiles before
+checking the operations and both files' bytes. Nothing here fetches, builds or installs anything.
 """
 import argparse
 import hashlib
@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = Path("docs/agents/index")
@@ -112,13 +113,34 @@ def operations(capabilities):
     return rows
 
 
-def collect(root, capabilities=None):
+def feature_profile(root: Path, features: list[str]) -> str:
+    """Resolve the CLI's local feature dependencies, including watch via watch-http."""
+    manifest = tomllib.loads((root / "crates/regen-cli/Cargo.toml").read_text(encoding="utf-8"))
+    declared = manifest["features"]
+    pending = list(declared["default"])
+    default = set()
+    while pending:
+        name = pending.pop()
+        if name in declared and name not in default:
+            default.add(name)
+            pending.extend(declared[name])
+    selected = set(features)
+    if selected == default:
+        return "default"
+    if selected == default | {"executable"}:
+        return "release-executable"
+    return "custom"
+
+
+def collect(root: Path, capabilities: dict | None = None) -> dict:
     index = {"format": FORMAT, "product": "ReGen", "entry": ENTRY,
              "read_first": {"skills": "skills/", "mcp": "docs/agents/mcp.md", "interfaces": "docs/agents/interfaces.md",
                             "evidence": "docs/agents/evidence.md"},
              "pages": pages(root), "skills": skills(root), "mcp": mcp_tools(root), "schemas": schemas(root)}
     if capabilities is not None:
-        index["build"] = {"version": capabilities["version"], "features": capabilities["features"]}
+        features = capabilities["features"]
+        index["build"] = {"version": capabilities["version"], "feature_profile": feature_profile(root, features),
+                          "features": features}
         index["operations"] = operations(capabilities)
     return index
 
@@ -175,35 +197,59 @@ def write(root, regen):
             "pages": len(index["pages"]), "operations": len(index["operations"]), "schemas": len(index["schemas"])}
 
 
-def check(root, regen=None):
-    """Return a list of differences between the committed index and the tree; empty when current."""
+def compare(root: Path, regen: Path | None = None) -> tuple[list[str], dict]:
+    """Compare source bindings before deciding whether operations are comparable."""
     problems = []
     target = root / INDEX
     try:
         committed = json.loads((target / JSON_NAME).read_text(encoding="utf-8"))
         text = [json.loads(line) for line in (target / TEXT_NAME).read_text(encoding="utf-8").splitlines()]
-    except (OSError, ValueError) as error:
-        return [f"agent index unreadable: {error}"]
-    if text != lines(committed):
-        problems.append("the plain-text index does not hold the same entries as the JSON index")
+        if text != lines(committed):
+            problems.append("the plain-text index does not hold the same entries as the JSON index")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return [f"agent index unreadable: {error}"], {}
+    build = committed.get("build")
+    features = build.get("features") if isinstance(build, dict) else None
+    if (not isinstance(features, list) or not all(isinstance(f, str) for f in features)
+            or len(features) != len(set(features)) or build.get("feature_profile") != feature_profile(root, features)
+            or not isinstance(build.get("version"), str) or not isinstance(committed.get("operations"), list)):
+        problems.append("agent index build or operation list is invalid. Regenerate it with the default build.")
     capabilities = capabilities_of(regen) if regen else None
     expected = collect(root, capabilities)
     for key, value in expected.items():
-        if committed.get(key) != value:
+        if key not in {"build", "operations"} and committed.get(key) != value:
             problems.append(f"agent index member {key!r} is stale; run scripts/agent_index.py write --regen PATH")
-    if regen:
-        extra = set(committed) - set(expected)
-        if extra:
-            problems.append(f"agent index holds unexpected members: {sorted(extra)}")
-        data, text_bytes = render(expected, regen)
-        if data != (target / JSON_NAME).read_bytes() or text_bytes != (target / TEXT_NAME).read_bytes():
-            problems.append("agent index bytes differ from what this regen writes")
-    elif set(committed) - set(expected) - {"build", "operations"}:
-        problems.append("agent index holds unexpected members")
-    return problems
+    extra = set(committed) - set(expected) - {"build", "operations"}
+    if extra:
+        problems.append(f"agent index holds unexpected members: {sorted(extra)}")
+    if not regen or problems:
+        return problems, {}
+    observed = expected["build"]
+    if build["version"] != observed["version"]:
+        return ["agent index build version is stale. Check with the matching ReGen version."], {}
+    changed = sorted(set(features) ^ set(observed["features"]))
+    if changed:
+        message = (f"agent index feature profile mismatch (committed {build['feature_profile']}, "
+                   f"observed {observed['feature_profile']}, differing features {changed}). "
+                   "Refresh the operation list with regen capabilities from the selected executable.")
+        return [message], {"outcome": "profile_mismatch",
+                           "committed_profile": build["feature_profile"], "committed_features": features,
+                           "observed_profile": observed["feature_profile"], "observed_features": observed["features"]}
+    for key in ("build", "operations"):
+        if committed.get(key) != expected[key]:
+            problems.append(f"agent index member {key!r} is stale; run scripts/agent_index.py write --regen PATH")
+    data, text_bytes = render(expected, regen)
+    if data != (target / JSON_NAME).read_bytes() or text_bytes != (target / TEXT_NAME).read_bytes():
+        problems.append("agent index bytes differ from what this regen writes")
+    return problems, {}
 
 
-def main():
+def check(root: Path, regen: Path | None = None) -> list[str]:
+    """Return the diagnostics alone for callers checking a checkout."""
+    return compare(root, regen)[0]
+
+
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     selection = parser.add_mutually_exclusive_group(required=True)
     selection.add_argument("action", nargs="?", choices=("write", "check"))
@@ -218,10 +264,11 @@ def main():
             parser.error("write needs --regen")
         print(json.dumps(write(ROOT, arguments.regen), sort_keys=True))
         return 0
-    problems = check(ROOT, arguments.regen)
+    problems, details = compare(ROOT, arguments.regen)
     for problem in problems:
         print(problem, file=sys.stderr)
-    print(json.dumps({"check": "agent-index", "outcome": "current" if not problems else "stale", "problems": len(problems)}))
+    print(json.dumps({"check": "agent-index", "outcome": "current" if not problems else "stale",
+                      "problems": len(problems), **details}))
     return 1 if problems else 0
 
 

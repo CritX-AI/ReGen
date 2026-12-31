@@ -34,6 +34,10 @@ Use the index to locate a page or schema by digest. Use the capability record to
 
 `python3 scripts/agent_index.py write --regen /absolute/path/to/regen` collects the index and uses `regen normalize` to write both files. `python3 scripts/agent_index.py check` refuses an index that no longer matches the tree.
 
+The checked-in index uses the `default` Cargo feature profile. Both files report `build.feature_profile` and the complete `build.features` list. The release binary adds `executable` (`release-executable`). Other selections are `custom`.
+
+Run `python3 scripts/agent_index.py check --regen /absolute/path/to/regen` to compare the index with a binary. A matching index returns `current` and exits 0. For the same version and source tree, a different feature set returns `profile_mismatch` and exits 1. Compare `committed_features` with `observed_features` and refresh the client’s operations from that binary’s `regen capabilities` record.
+
 ## Boundaries
 
 - For record scope, refusal preservation, and authority boundaries, see [Evidence and authority](evidence.md).
