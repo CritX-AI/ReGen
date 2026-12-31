@@ -986,12 +986,16 @@ fn route(
         } else {
             into.iter().skip(1).map(|_| PORT_PITCH).sum()
         };
-        let size = if down {
+        let mut size = if down {
             (CHIP_HEIGHT, chip.width)
         } else {
             (chip.width, CHIP_HEIGHT.max(spread + 2.0 * CORNER))
         };
         let labels = into.iter().map(|&index| tag(index).1).fold(0.0, f64::max);
+        if down && into.len() > 1 {
+            // Each vertical run must clear the half of the neighboring label facing it.
+            size.1 = size.1.max((labels / 2.0 + 5.0) * into.len() as f64);
+        }
         broad[row] = broad[row].max(size.1).max(spread + labels);
         incoming.push((into, size));
     }
@@ -1835,14 +1839,20 @@ fn occupied(plan: &Plan) -> Vec<Area> {
 /// Try every populated rank from the top. Each overlapping rank interval
 /// excludes a range of horizontal offsets. The first free offset is either
 /// the left margin or the right boundary of one of those ranges.
-fn pocket(seated: &[Area], ranks: &[f64], plan: &Plan, width: f64, deep: f64) -> (f64, f64) {
+fn pocket(
+    seated: &[Area],
+    ranks: &[f64],
+    plan: &Plan,
+    width: f64,
+    extent: (f64, f64),
+) -> (f64, f64) {
     let incoming = occupied(plan);
     for &top in ranks {
         let mut excluded = Vec::new();
         for &(y, x, h, w) in &incoming {
             for &(row, left, height, span) in seated {
                 if top + y < row + height + 12.0 && row < top + y + h + 12.0 {
-                    excluded.push((left - x - w - 16.0, left + span - x + 16.0));
+                    excluded.push((left - x - w - 12.0, left + span - x + 12.0));
                 }
             }
         }
@@ -1857,7 +1867,8 @@ fn pocket(seated: &[Area], ranks: &[f64], plan: &Plan, width: f64, deep: f64) ->
             return (top, shift);
         }
     }
-    (deep + 16.0, 0.0)
+    // Only a new band below all occupied ranks can move freely across the drawing.
+    (extent.0 + 16.0, ((extent.1 - plan.extent.1) / 2.0).max(0.0))
 }
 
 impl Plan {
@@ -1889,7 +1900,8 @@ fn packed_down(chips: &[Chip<'_>], links: &[Link<'_>], part: &[usize]) -> Plan {
         groups.entry(group).or_default().push(item);
     }
     let mut groups: Vec<_> = groups.into_values().collect();
-    groups.sort_by_key(|items| std::cmp::Reverse(items.len()));
+    // Keep pipelines in declared order and fill their gaps with isolated pairs last.
+    groups.sort_by_key(|items| items.len() <= 2);
     let mut result = Plan {
         cost: 0.0,
         extent: (0.0, 0.0),
@@ -1900,7 +1912,7 @@ fn packed_down(chips: &[Chip<'_>], links: &[Link<'_>], part: &[usize]) -> Plan {
     };
     let mut cells = Vec::new();
     let mut rows = Vec::new();
-    let mut width = 600.0_f64;
+    let mut width = MID_WIDTH;
     for items in groups {
         let local = |item: &usize| items.binary_search(item).ok();
         let subset: Vec<_> = items
@@ -1935,7 +1947,7 @@ fn packed_down(chips: &[Chip<'_>], links: &[Link<'_>], part: &[usize]) -> Plan {
         if cells.is_empty() {
             width = width.max(plan.extent.1);
         } else {
-            let (top, shift) = pocket(&cells, &rows, &plan, width, result.extent.0);
+            let (top, shift) = pocket(&cells, &rows, &plan, width, result.extent);
             plan.translate(top, shift);
         }
         rows.extend(plan.boxes.iter().map(|area| area.0 - 4.0));
@@ -4405,13 +4417,12 @@ mod tests {
         let html = render(&lineage());
         let figure = between(&html, "<figure class=\"rgs-flow\">", "</figure>");
         // Layers left to right, layers top down and the tree; nothing switches views.
+        let shown = drawings(&html);
         assert_eq!(
-            drawings(&html)
-                .iter()
-                .map(|drawing| drawing.0)
-                .collect::<Vec<_>>(),
+            shown.iter().map(|drawing| drawing.0).collect::<Vec<_>>(),
             ["wide", "mid", "tall"]
         );
+        traceable(shown[1].1);
         // Eight related artifacts and six transformations, once per arrangement.
         assert_eq!(figure.matches("<a class=\"rgs-chip").count(), 24);
         assert_eq!(figure.matches("<a class=\"rgs-edge\"").count(), 18);
@@ -4754,6 +4765,11 @@ mod tests {
             let positions = areas(mid, "<a class=\"rgs-chip");
             if deployment {
                 assert_eq!(positions.len(), 13);
+                let height = between(mid, "height=\"", "\"").parse::<f64>()?;
+                assert!(height <= 560.0, "deployment height {height}");
+                let sqlite = areas(mid, "aria-label=\"SQLite\"")[0];
+                let commonmark = areas(mid, "aria-label=\"CommonMark\"")[0];
+                assert!(sqlite.0 < commonmark.0);
                 let width = between(wide, "width=\"", "\"").parse::<f64>()?;
                 assert!(width <= 1080.0, "deployment width {width}");
             } else {
