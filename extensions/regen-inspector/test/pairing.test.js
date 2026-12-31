@@ -378,40 +378,66 @@ test('read-only Markdown inspection withholds source and rejects edits', async t
   }
 });
 
-test('paired edits bind the original JSON span, reject conflicts and save without reveal', async t => {
-  const {parent, folders:[folder]} = await workspace(t);
-  const host = desktop(t, [parent]);
-  const {body, report, html, source, profile, original} = structuredClone(require('./case.json'));
+async function staticSite(t) {
+  const {parent, folders} = await workspace(t);
+  const {original} = require('./case.json');
+  const file = join(folders[0], 'source.json'), catalog = join(parent, 'editor-session.json');
+  await fs.mkdir(join(parent, 'regen-site-pages'));
+  await fs.writeFile(file, original, {mode:0o640});
+
   function output(destination, data, profile) {
     const id = 'site-' + digest(destination);
     return {destination, artifact:{id, role:id, bytes:Buffer.byteLength(data), profile, sha256:digest(data),
       media_type:destination.endsWith('html') ? 'text/html' : 'application/json', display_name:null}};
   }
-  body.configuration = report.configuration = {...source, id:'configuration'};
-  body.sources = [[source.id, source.sha256]];
-  body.profiles = [source.profile];
-  body.page.context_artifact = source;
-  const shard = output('regen-site-pages/home-de.json', JSON.stringify(body), profile);
-  report.payloads = [output('index.html', html, source.profile), shard];
-  report.page_reports[0].report = shard;
-  report.resources = [{logical_name:'source.json', kind:'data', artifact:source}];
-  const file = join(folder, 'source.json'), catalog = join(parent, 'editor-session.json');
-  await fs.mkdir(join(parent, 'regen-site-pages'));
-  await fs.writeFile(join(parent, shard.destination), JSON.stringify(body));
-  await fs.writeFile(join(parent, 'regen-site.json'), JSON.stringify(report));
-  await fs.writeFile(file, original, {mode:0o640});
-  await fs.writeFile(catalog, JSON.stringify({format:'regen.editor-session/2', session_id:'test', generation:'test-1',
-    live:false, site_id:'sample', source_roots:[{id:'src', path:folder}],
-    sources:[{id:'de', root:'src', path:'source.json', format:'json', sha256:source.sha256}],
-    report:{root:parent, path:'regen-site.json', sha256:digest(JSON.stringify(report))}}));
+  async function build(generation) {
+    const {body, report, source, profile} = structuredClone(require('./case.json'));
+    const data = await fs.readFile(file);
+    const html = `<a href="/">${JSON.parse(data).name}</a>`;
+    const delta = data.length - source.bytes;
+    source.bytes = data.length;
+    source.sha256 = digest(data);
+    body.spans[0][2] += delta;
+    body.spans[1][1] += delta;
+    body.spans[1][2] += delta;
+    body.configuration = report.configuration = {...source, id:'configuration'};
+    body.sources = [[source.id, source.sha256]];
+    body.profiles = [source.profile];
+    body.page.context_artifact = source;
+    body.page.dom_sha256 = digest('dom:' + html);
+    const shard = output('regen-site-pages/home-de.json', JSON.stringify(body), profile);
+    report.payloads = [output('index.html', html, source.profile), shard];
+    report.page_reports[0].report = shard;
+    report.resources = [{logical_name:'source.json', kind:'data', artifact:source}];
+    await fs.writeFile(join(parent, 'index.html'), html);
+    await fs.writeFile(join(parent, shard.destination), JSON.stringify(body));
+    await fs.writeFile(join(parent, 'regen-site.json'), JSON.stringify(report));
+    await fs.writeFile(catalog + '.next', JSON.stringify({format:'regen.editor-session/2', session_id:'test', generation,
+      live:false, site_id:'sample', source_roots:[{id:'src', path:folders[0]}],
+      sources:[{id:'de', root:'src', path:'source.json', format:'json', sha256:source.sha256}],
+      report:{root:parent, path:'regen-site.json', sha256:digest(JSON.stringify(report))}}));
+    await fs.rename(catalog + '.next', catalog);
+    return {op:'inspect', pathname:'/', sha256:digest(html), bytes:Buffer.byteLength(html),
+      dom_sha256:body.page.dom_sha256, path:[0,0], tag:'a', mode:'content', attachment:'exact'};
+  }
+  return {parent, folders, file, catalog, original, build, inspect:await build('test-1')};
+}
+
+async function pairedSite(t) {
+  const site = await staticSite(t);
+  const host = desktop(t, [site.parent]);
   host.activate(host.context);
-  await host.commands['regen.attach']({origin, catalog, reportRoot:parent});
+  await host.commands['regen.attach']({origin, catalog:site.catalog, reportRoot:site.parent});
   assert.deepEqual(host.errors, []);
   const session = await host.session();
   const {send, tabs:[tab]} = inspector();
   await send({op:'connect', code:JSON.stringify(session)});
-  const inspect = {op:'inspect', id:await send({op:'observe'}, tab), pathname:'/', sha256:digest(html),
-    bytes:html.length, dom_sha256:body.page.dom_sha256, path:[0,0], tag:'a', mode:'content', attachment:'exact'};
+  site.inspect.id = await send({op:'observe'}, tab);
+  return {...site, host, session, send, tab};
+}
+
+test('paired edits bind the original JSON span, reject conflicts and save without reveal', async t => {
+  const {parent, original, file, host, session, send, tab, inspect} = await pairedSite(t);
   const descriptor = await send(inspect, tab);
   assert.equal(descriptor?.editable, true, JSON.stringify(descriptor));
   assert.equal(descriptor.file, 'regen/source.json');
@@ -419,7 +445,7 @@ test('paired edits bind the original JSON span, reject conflicts and save withou
   assert.equal(descriptor.sourceSlice, '"Tom"');
   assert.equal(JSON.stringify(descriptor).includes(parent), false);
   const replacement = JSON.stringify('𝄞 {a: [1]} "x":\n\\');
-  const save = {...inspect, op:'save', artifact:'de', source_sha256:source.sha256, byte_start:8, byte_end:13, replacement};
+  const save = {...inspect, op:'save', artifact:'de', source_sha256:digest(original), byte_start:8, byte_end:13, replacement};
   assert.equal(await send({...save, id:'expired'}, tab), null);
   const {op, id, ...fields} = save;
   const raw = JSON.stringify({format:'regen.edit/1', origin, ...fields});
@@ -452,6 +478,80 @@ test('paired edits bind the original JSON span, reject conflicts and save withou
   };
   assert.equal((await send(save, tab)).saved, true);
   assert.equal(await fs.readFile(file, 'utf8'), updated);
+});
+
+test('one static pairing traces and edits the rebuilt page with its new source range', async t => {
+  const {build, file, host, send, tab, inspect} = await pairedSite(t);
+  async function edit(page, generation, before, after) {
+    const d = await send(page, tab);
+    assert.equal(d.editable, true, JSON.stringify(d));
+    assert.equal(d.generation, generation);
+    assert.equal(d.live, false);
+    assert.equal(d.pointer, '/name');
+    assert.equal(d.sourceSlice, JSON.stringify(before));
+    assert.equal(d.sourceSha256, digest(await fs.readFile(file)));
+    const result = await send({...page, op:'save', artifact:d.artifact, source_sha256:d.sourceSha256,
+      byte_start:d.byteStart, byte_end:d.byteEnd, replacement:JSON.stringify(after)}, tab);
+    assert.equal(result.saved, true, JSON.stringify(result));
+    assert.equal(result.generation, generation);
+    assert.equal(result.live, false);
+    assert.equal(await fs.readFile(file, 'utf8'), JSON.stringify({name:after, other:'Hi'}));
+  }
+  await edit(inspect, 'test-1', 'Tom', 'Grace');
+  const rebuilt = await build('test-2');
+  assert.notEqual(rebuilt.sha256, inspect.sha256);
+  assert.equal(await send({op:'observe'}, tab), inspect.id);
+  await edit({...rebuilt, id:inspect.id}, 'test-2', 'Grace', 'Ada');
+  assert.equal(host.prompts.length, 1);
+  assert.deepEqual(host.errors, []);
+});
+
+test('static refresh rejects changed authority and keeps the previous catalog through a partial rebuild', async t => {
+  const {parent, folders, catalog, inspect} = await staticSite(t);
+  const kernel = require(join(root, 'kernel/inspector.js'));
+  const info = JSON.parse(await fs.readFile(catalog));
+  info.source_roots.push({id:'other', path:folders[1]}, {id:'outside', path:folders[2]});
+  const write = data => fs.writeFile(catalog, JSON.stringify(data));
+  await write(info);
+  const locate = await authorize(kernel, {catalog, reportRoot:parent, folders:folders.slice(0,2)});
+  const target = await locate(inspect, choices => choices[0]);
+  for (const [field, mutate] of Object.entries({
+    live: c => c.live = true,
+    'live catalog': c => {
+      c.live = true;
+      c.report.path = 'generations/test-1/guide/regen-site.json';
+    },
+    format: c => c.format = 'regen.editor-session/3',
+    session_id: c => c.session_id = 'other',
+    site_id: c => c.site_id = 'other',
+    'report.root': c => c.report.root = folders[0],
+    'report.path': c => c.report.path = 'other/regen-site.json',
+    source_roots: c => c.source_roots.pop(),
+    'source_roots.path': c => c.source_roots[0].path = parent,
+    'source.root': c => c.sources[0].root = 'other',
+    'source.path': c => c.sources[0].path = 'other.json',
+    empty: c => c.sources = [],
+    unapproved: c => Object.assign(c.sources[0], {id:'other', root:'outside'})
+  })) {
+    const next = structuredClone(info);
+    mutate(next);
+    await write(next);
+    await assert.rejects(locate.inspect(inspect), /catalog or its roots changed/, field);
+  }
+  const next = {...info, generation:'test-2'};
+  await write({...next, report:{...info.report, sha256:digest('pending')}});
+  await assert.rejects(locate.inspect(inspect), /preview differs from the report/);
+  await write(info);
+  await target.checkFresh();
+  assert.equal((await locate.inspect(inspect)).sourceSlice, '"Tom"');
+
+  await write(next);
+  let checks = 0;
+  await assert.rejects(locate.inspect(inspect, {check() {
+    if (++checks === 2) throw Error('cancelled');
+  }}), /cancelled/);
+  await write(info);
+  await target.checkFresh();
 });
 
 const {elementHierarchy, canEditDescriptor, prepareEditBindings, serializeEditedElement} = require('../extension/wysiwyg');

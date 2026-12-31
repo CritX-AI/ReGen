@@ -34,7 +34,7 @@ const landingPaths = ["libraries/regen-docs/templates/landing.html", "examples/d
 const sourceLimit = 8 * 1024 * 1024;
 const badCatalog = "Cannot read the private catalog. Build with complete evidence and attach the current catalog.";
 const changed = "The catalog or its roots changed. Check the report folder and attach the current catalog again.";
-const stale = "The preview differs from the report. Reload the latest build. For a static site, recreate the catalog and attach again.";
+const stale = "The preview differs from the report. Reload the latest build. For a static site, check that the catalog matches the build.";
 const unavailable = "No verified source here. Choose an original element or try the other modifier.";
 const missing = "This source is not registered. Include its mapping when you build the catalog and attach again.";
 const outside = "The source is outside the approved folders. Open its real folder in this workspace and attach again.";
@@ -125,10 +125,15 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
   await directory(reportRoot);
   for (const folder of folders) await directory(folder);
   const read = () => capture(file, limit, badCatalog);
-  function parse(bytes, fingerprint) {
-    const catalog = fromKernel(() => kernel.read_catalog(bytes), badCatalog);
-    const info = JSON.parse(catalog.proposals());
-    return { catalog, info, fingerprint, attempt: generation(info), sources: new Map(info.sources.map(s => [s.id, s])) };
+  function parse(bytes, fingerprint, message = badCatalog) {
+    const catalog = fromKernel(() => kernel.read_catalog(bytes), message);
+    try {
+      const info = JSON.parse(catalog.proposals());
+      return { catalog, info, fingerprint, attempt: generation(info), sources: new Map(info.sources.map(s => [s.id, s])) };
+    } catch (error) {
+      catalog.free();
+      throw error;
+    }
   }
   const bytes = await read();
   let current = parse(bytes, digest(bytes));
@@ -164,16 +169,21 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
     control?.check();
     const hash = digest(data);
     if (hash === current.fingerprint) return current;
-    requireThat(current.info.live, changed);
-    const next = parse(data, hash), info = next.info;
+    const previous = current;
+    const next = parse(data, hash, changed), info = next.info;
     try {
-      requireThat(info.live && info.format === initial.format && next.attempt > current.attempt &&
+      requireThat(info.live === initial.live && info.format === initial.format &&
+        (info.live ? next.attempt > current.attempt : info.report.path === initial.report.path) &&
         info.session_id === initial.session_id && info.site_id === initial.site_id && info.report.root === initial.report.root &&
-        info.source_roots.length === roots.size && info.source_roots.every(root => roots.get(root.id) === root.path), changed);
+        info.source_roots.length === roots.size && info.source_roots.every(root => roots.get(root.id) === root.path) &&
+        info.sources.length > 0 && info.sources.some(source => approved.has(source.root)), changed);
       for (const source of info.sources) {
         const prior = current.sources.get(source.id);
         requireThat(!prior || (prior.root === source.root && prior.path === source.path), changed);
       }
+      await index(info);
+      control?.check();
+      requireThat(current === previous, changed);
     } catch (error) {
       next.catalog.free();
       throw error;
