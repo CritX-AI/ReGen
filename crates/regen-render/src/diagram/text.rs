@@ -84,8 +84,13 @@ fn advance(c: char) -> f64 {
         _ => 0.68,
     }
 }
-/// Reserve .6em for 11px monospace labels, including the host fallback.
-/// Their 8px and 9px layout sizes name those roles.
+/// Names and proportional bubble subtitles use their actual drawing size.
+pub(super) fn proportional_width(value: &str, size: f64) -> f64 {
+    value.chars().map(advance).sum::<f64>() * size
+}
+
+/// Other layouts use 8 and 9 as role identifiers for 11px monospace labels.
+/// Reserve .6em per cell, including the host fallback.
 fn cell(c: char) -> f64 {
     match c {
         '\u{300}'..='\u{36f}' => 0.0,
@@ -97,7 +102,7 @@ pub(super) fn width(value: &str, size: f64) -> f64 {
     if size < 11.0 {
         value.chars().map(cell).sum()
     } else {
-        value.chars().map(advance).sum::<f64>() * size
+        proportional_width(value, size)
     }
 }
 /// The narrowest measure that keeps `value` on the lines it takes at `measure`.
