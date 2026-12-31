@@ -335,8 +335,14 @@ fn partition<'a>(files: Vec<File<'a>>, roots: &BTreeSet<&'a str>, level: usize) 
 fn quantity(bytes: u64) -> String {
     for (unit, divisor) in [("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)] {
         if bytes >= divisor {
+            if bytes.is_multiple_of(divisor) {
+                return format!("{} {unit}", bytes / divisor);
+            }
+            if divisor == 1024 {
+                return format!("~{} KiB", (bytes + 512) / 1024);
+            }
             let tenths = (u128::from(bytes) * 10 + u128::from(divisor) / 2) / u128::from(divisor);
-            return format!("{}.{} {unit}", tenths / 10, tenths % 10);
+            return format!("~{}.{} {unit}", tenths / 10, tenths % 10);
         }
     }
     format!("{bytes} B")
@@ -397,7 +403,7 @@ fn make_bubble(group: &Group<'_>, index: usize) -> Result<Node> {
         ));
         node.description = clip_desc(&group.title);
     }
-    node.technical = badge.join(" · ");
+    node.technical = badge.join(", ");
     Ok(node)
 }
 
@@ -597,4 +603,30 @@ pub(super) fn project(
     let (mut views, routes) = hierarchy(&mut graph, &title, depth, limits, cancel)?;
     connect(source, &graph, &routes, &mut views, limits, cancel)?;
     artifact_book(views, "critx.repo-graph/1", limits, cancel)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quantity;
+
+    #[test]
+    fn binary_quantities_mark_rounding_even_when_the_result_looks_exact() {
+        for (bytes, expected) in [
+            (0, "0 B"),
+            (1023, "1023 B"),
+            (1024, "1 KiB"),
+            (1535, "~1 KiB"),
+            (1536, "~2 KiB"),
+            ((1 << 20) - 1, "~1024 KiB"),
+            (1 << 20, "1 MiB"),
+            ((1 << 20) + 1, "~1.0 MiB"),
+            (215 << 18, "~53.8 MiB"),
+            ((1 << 30) - 1, "~1024.0 MiB"),
+            (1 << 30, "1 GiB"),
+            (5 << 28, "~1.3 GiB"),
+            (u64::MAX, "~17179869184.0 GiB"),
+        ] {
+            assert_eq!(quantity(bytes), expected, "{bytes} bytes");
+        }
+    }
 }

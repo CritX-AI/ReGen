@@ -717,7 +717,7 @@ fn repository_bubbles_follow_directories_and_aggregate_only_at_the_divergence()
     assert!(leaves.nodes.iter().any(|node| node.label == "lib.rs"
         && node.child.is_none()
         && node.description.contains("in core")
-        && node.technical.contains("1 symbol")));
+        && node.technical == "100 B, 1 symbol"));
     Ok(())
 }
 
@@ -748,6 +748,8 @@ fn umbrella_bubbles_preserve_direction_and_render_the_same_book_in_every_input_o
     };
     assert_eq!(left.weight, Some(2048.0));
     assert_eq!(right.weight, Some(512.0));
+    assert_eq!(left.technical, "2 KiB, 2 files");
+    assert_eq!(right.technical, "512 B, 1 file");
     assert!(left.child.is_some() && right.child.is_some());
     assert_eq!(root.edges.len(), 2);
     assert!(root.edges.iter().any(|e| e.from == left.id
