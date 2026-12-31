@@ -330,27 +330,39 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     // Fit the column as a whole. Remember the width of overflowing claims
     // while the shorter actions are visible, so their fit cannot undo the switch.
     const labels = new Map();
-    const fitLabels = entries => {
-      const nowrap = getComputedStyle(entries[0].target).whiteSpace === 'nowrap';
+    const needsActions = () => {
       let available = Infinity, required = 0;
       for (const [target, label] of labels) {
         const width = target.clientWidth;
         if (width > 0) available = Math.min(available, width);
-        if (nowrap && width > 0 && target.textContent === label.full && target.scrollWidth > width) {
-          label.required = Math.max(label.required, target.scrollWidth);
+        if (width > 0 && target.textContent === label.full && target.scrollWidth > width) {
+          label.required = target.scrollWidth;
         }
         required = Math.max(required, label.required);
       }
-      const compact = nowrap && available < required;
+      return available < required;
+    };
+    const showLabels = compact => {
+      let changed = false;
       for (const [target, label] of labels) {
         if (!compact) label.required = 0;
         const text = compact ? label.action : label.full;
         if (target.textContent === text) continue;
         const button = target.parentElement;
         target.textContent = text;
+        changed = true;
         if (compact) button.setAttribute('aria-label', `${text}: ${button.title}`);
         else button.removeAttribute('aria-label');
       }
+      return changed;
+    };
+    const fitLabels = entries => {
+      const nowrap = getComputedStyle(entries[0].target).whiteSpace === 'nowrap';
+      const compact = nowrap && needsActions();
+      const changed = showLabels(compact);
+      // Restoring claims can cross a font or padding breakpoint without
+      // resizing the grid cells. Measure them again before the next paint.
+      if (changed && !compact && nowrap && needsActions()) showLabels(true);
     };
     // Result rows are links without script and buttons with it.
     for (const link of root.querySelectorAll('a.rgs-result')) {

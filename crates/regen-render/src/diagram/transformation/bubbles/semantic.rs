@@ -13,6 +13,7 @@ use regen_core::{Cancellation, Error, Result, contracts::Limits, sha256};
 use serde_json::Value;
 
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet, VecDeque},
     fmt::Write as _,
 };
@@ -55,6 +56,14 @@ impl<'a> Unit<'a> {
             members,
             children,
         }
+    }
+    fn node_id(&self) -> Cow<'_, str> {
+        if !self.key.is_empty() {
+            return Cow::Borrowed(self.key);
+        }
+        let first = self.members.first().copied().unwrap_or("");
+        let key = format!("{}/{first}", self.label);
+        Cow::Owned(format!("-g{:.60}", sha256(key.as_bytes())))
     }
     fn expandable(&self, graph: &Graph<'_>) -> bool {
         !self.children.is_empty()
@@ -262,23 +271,8 @@ fn aggregate(graph: &Graph<'_>, item: &Unit<'_>, cap: LayoutLimits) -> Result<No
             .count();
     }
     let own = graph.nodes.get(item.key);
-    let synthetic = format!(
-        "-g{:.60}",
-        sha256(
-            format!(
-                "{}/{}",
-                item.label,
-                item.members.first().copied().unwrap_or("")
-            )
-            .as_bytes()
-        )
-    );
     let mut node = component(
-        if item.key.is_empty() {
-            &synthetic
-        } else {
-            item.key
-        },
+        &item.node_id(),
         item.label,
         if parent { Role::Backend } else { Role::Store },
         bytes,

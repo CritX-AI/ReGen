@@ -137,12 +137,12 @@ fn pack(nodes: &[Node]) -> (Vec<(&Node, Disk)>, Rect) {
     let largest = order.first().map_or(1.0, |node| weight(node));
     // Keep small overviews readable without making distinct weights share a radius.
     let ratio = |node: &Node| (weight(node) / largest).sqrt();
-    let lift = (2..=8).contains(&order.len())
+    let raise_minimum = (2..=8).contains(&order.len())
         && order.last().is_some_and(|node| 108.0 * ratio(node) < 54.0);
     let mut placed = Vec::with_capacity(nodes.len());
     let (mut left, mut top, mut right, mut bottom) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     for node in order {
-        let r = if lift {
+        let r = if raise_minimum {
             54.0 + 54.0 * ratio(node)
         } else {
             (108.0 * ratio(node)).max(32.0)

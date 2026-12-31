@@ -212,12 +212,12 @@
 /* Keep the cues on the frame as the drawing pans underneath. */
 @media screen and (forced-colors:none){
  .rgs-flows[data-rgs-more-above]::before,.rgs-flows[data-rgs-more-below]::after{content:"";position:absolute;z-index:1;pointer-events:none}
- .rgs-flows[data-rgs-more-above]::before{inset:1px 1px auto;height:1.25rem;border-radius:7px 7px 0 0;background:linear-gradient(to top,transparent,var(--rgs-paper,Canvas))}
- .rgs-flows[data-rgs-more-below]::after{inset:auto 1px 1px;height:1.5rem;border-radius:0 0 7px 7px;background:linear-gradient(to bottom,transparent,var(--rgs-paper,Canvas))}
+ .rgs-flows[data-rgs-more-above]::before{inset:1px 1px auto;height:1.25rem;border-radius:7px 7px 0 0;background:linear-gradient(to top,transparent,var(--rgd-paper,Canvas))}
+ .rgs-flows[data-rgs-more-below]::after{inset:auto 1px 1px;height:1.5rem;border-radius:0 0 7px 7px;background:linear-gradient(to bottom,transparent,var(--rgd-paper,Canvas))}
  .rgs-flows[data-rgs-more-below]:not([data-rgs-engaged],[data-rg-full] *)::after{
    content:"Tap diagram to pan";display:flex;align-items:flex-end;justify-content:center;height:auto;padding:1.5rem .75rem .4rem;
    font:500 .75rem/1.2 var(--rgd-name-font,sans-serif);color:var(--rgs-muted);
-   background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--rgs-paper,Canvas) 88%,transparent) 58%,var(--rgs-paper,Canvas))
+   background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--rgd-paper,Canvas) 88%,transparent) 58%,var(--rgd-paper,Canvas))
  }
 }
 @media screen{.rgs-scripted>[data-rgs-traced]{display:none}}

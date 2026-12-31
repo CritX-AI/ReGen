@@ -1075,10 +1075,13 @@ pub fn compile(
             for (i, (element, facts)) in elements.iter().zip(&facts).enumerate() {
                 let values = facts.get(palette.by.field());
                 let key = serde_json::to_vec(&values).map_err(|e| invalid(e.to_string()))?;
-                let (slot, bubble_label) = type_slots.get(i).copied().flatten().map_or_else(
-                    || ((numeric::hash(&key) % colors.len() as u64) as usize, None),
-                    |(slot, label)| (slot % colors.len(), label),
-                );
+                let (slot, bubble_label) =
+                    if let Some((slot, label)) = type_slots.get(i).copied().flatten() {
+                        (slot % colors.len(), label)
+                    } else {
+                        let slot = (numeric::hash(&key) % colors.len() as u64) as usize;
+                        (slot, None)
+                    };
                 let mut color = colors[slot];
                 let mut reason = if let Some(label) = bubble_label {
                     format!("{label}, slot {slot}")

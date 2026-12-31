@@ -1009,6 +1009,21 @@ fn drill<'a>(book: &'a diagram::Book, view: &diagram::View, id: &str) -> Option<
     book.views.iter().find(|v| v.id == *child)
 }
 
+fn assert_bubble_line_styles(html: &str) {
+    for term in [
+        "Line styles",
+        "Solid arrows show observed",
+        "Dashed arrows show declared",
+        "Dotted arrows show implementation",
+        "Dash-dot arrows show stale",
+        r#"stroke-dasharray="8 5""#,
+        r#"stroke-dasharray="2 4""#,
+        r#"stroke-dasharray="9 3 2 3""#,
+    ] {
+        assert!(html.contains(term), "{term}");
+    }
+}
+
 #[test]
 fn semantic_views_join_bindings_and_preserve_distinct_arrows()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -1099,18 +1114,7 @@ fn semantic_views_join_bindings_and_preserve_distinct_arrows()
             &NeverCancel,
         )?)?;
         if bubbles {
-            for term in [
-                "Line styles",
-                "Solid arrows show observed",
-                "Dashed arrows show declared",
-                "Dotted arrows show implementation",
-                "Dash-dot arrows show stale",
-                r#"stroke-dasharray="8 5""#,
-                r#"stroke-dasharray="2 4""#,
-                r#"stroke-dasharray="9 3 2 3""#,
-            ] {
-                assert!(html.contains(term), "{term}");
-            }
+            assert_bubble_line_styles(&html);
         }
     }
     Ok(())
