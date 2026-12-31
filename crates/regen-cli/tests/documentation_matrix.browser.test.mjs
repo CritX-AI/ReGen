@@ -97,19 +97,21 @@ async function guide(t, matrices) {
   return {browser, url};
 }
 
-const phone = {offline:true, viewport:{width:390,height:540}, reducedMotion:'reduce'};
+const desktop = {offline:true, viewport:{width:960,height:540}, reducedMotion:'reduce'};
+const phone = {...desktop, viewport:{width:390,height:844}};
 
 test('plain RST exposes both markup paths and keeps the five requirements profiles together', {skip}, async t => {
   const matrix = JSON.parse(readFileSync(new URL('../../../docs/data/format-matrix.json', import.meta.url), 'utf8'));
   const {browser, url} = await guide(t, [matrix]);
-  const page = await browser.newPage({...phone, hasTouch:true});
+  const page = await browser.newPage({...desktop, hasTouch:true});
   await page.goto(url);
   const rows = page.locator('.rgm-scroll tr').filter({has:page.locator('td')});
-  assert.equal(await rows.count(),37);
+  assert.equal(await page.locator('.rgm-mobile').count(), 0);
+  assert.equal(await rows.count(),38);
   assert.deepEqual(matrix.columns.groups.at(-1), ['CritX Foundation',9]);
-  assert.deepEqual(matrix.columns.items.slice(28), ['inventory','packet','plan','policy','test-discovery','assurance-case','examination','record','add-bundle']);
+  assert.deepEqual(matrix.columns.items.slice(29), ['inventory','packet','plan','policy','test-discovery','assurance-case','examination','record','add-bundle']);
   const names = matrix.columns.items;
-  assert.equal(names.indexOf('rst'),7);
+  assert.equal(names.indexOf('rst'),8);
   for (const [from,to,pattern] of [
     ['commonmark','csv',/--via html/],['html','html',/Normalize/],
     ['rst','asciidoc',/Direct/],['html','rst',/Direct/],['rst','xml',/--via html,xhtml/],
@@ -133,7 +135,7 @@ test('symbols preserve the status and its conditions across reading modes', {ski
     legend, symbols:{D:'right',C:'right-filled',N:'align-middle',W:'box-arrow','-':'dash'},
     cells:{F:'DDCCWN-'}, hints:{F:{B:'Matching `keys` only',D:'Enable intermediate',E:'Use `regen workload`',G:'Closed'}}
   }]);
-  const page = await browser.newPage({...phone, hasTouch:true});
+  const page = await browser.newPage({...desktop, hasTouch:true});
   await page.goto(url);
   const cells = page.locator('.rgm-scroll td'), key = page.locator('.rgm-key b');
   const tip = page.locator('.rgm-tip');
@@ -243,7 +245,8 @@ test('matrix details survive selection and recover after scrolling without ARIA 
     title:'Next', rows:{label:'Edition',items:['Brief']}, columns:{label:'Section',items:['Summary']},
     cells:{Brief:'Y'}, legend:[['Y','Included']]
   }]);
-  const page = await browser.newPage(phone);
+  // Keep the long note scrollable while staying above the table's 28rem height cutoff.
+  const page = await browser.newPage({...desktop, viewport:{width:960,height:455}});
   await page.addInitScript(() => {
     delete Element.prototype.ariaLabelledByElements;
     delete Element.prototype.ariaDescribedByElements;
@@ -297,7 +300,7 @@ test('group headers preserve coordinates, notes and keyboard movement across spa
     cells:Object.fromEntries(items.map(item => [item, 'Y'.repeat(items.length)])),
     legend:[['Y','Included']], hints:{'Item 2':{'Item 1':'Special case'}}
   })));
-  const page = await browser.newPage({...phone, hasTouch:true});
+  const page = await browser.newPage({...desktop, hasTouch:true});
   await page.goto(url);
   for (const [i, [rows, columns]] of cases.entries()) {
     const matrix = page.locator('.regen-matrix').nth(i);
@@ -365,4 +368,104 @@ test('group headers preserve coordinates, notes and keyboard movement across spa
   assert.ok(await matrix.locator('dl').isVisible());
   assert.match(await matrix.locator('dl').innerText(), /Second: Item 2\s+Included: One: Item 0; Two: Item 1 \[1\]/);
   assert.equal(await matrix.locator('.rgm-notes').innerText(), 'Special case');
+});
+
+test('phone explorer filters both directions and discloses the original numbered notes', {skip}, async t => {
+  const items = ['json','csv','html'];
+  const {browser, url} = await guide(t, [{
+    title:'Routes', rows:{label:'Source', items, groups:[['Data',2],['Markup',1]]},
+    columns:{label:'Target', items, groups:[['General',1],['Other',2]], hints:{csv:'Enable CSV'}},
+    legend:[['D','Direct'],['C','Chain'],['N','Normalize'],['-','Absent']],
+    symbols:{D:'right',C:'right-filled',N:'align-middle','-':'dash'},
+    cells:{json:'ND-',csv:'C-D',html:'-CN'},
+    hints:{csv:{json:'Use the header'},html:{csv:'Use `--via json` for <table>'}}
+  }]);
+  const page = await browser.newPage({...phone, hasTouch:true});
+  await page.goto(url);
+  const explorer = page.getByRole('group', {name:'Format route explorer'});
+  const status = explorer.getByRole('status');
+  const results = explorer.locator('.rgm-item');
+  const frame = page.locator('.rgm-scroll');
+  const button = name => explorer.getByRole('button', {name});
+  await explorer.waitFor();
+  assert.ok(!await frame.isVisible());
+  assert.ok(!await page.locator('.rgm-tip').isVisible());
+  assert.equal(await button('Available 2').getAttribute('aria-pressed'), 'true');
+  assert.equal(await status.innerText(), '2 targets from json');
+  await page.locator('.rgm-notes code').evaluate(code => {
+    code.id = 'original-code';
+    code.dataset.source = 'original';
+  });
+  await explorer.getByLabel('Source format', {exact:true}).selectOption('csv');
+  assert.equal(await status.innerText(), '2 targets from csv');
+  assert.deepEqual(await results.locator('code').allTextContents(), ['json','html']);
+  assert.deepEqual(await explorer.getByRole('heading').allTextContents(), ['General','Other']);
+  await button('Direct 1').tap();
+  assert.equal(await status.innerText(), '1 target from csv');
+  assert.equal(await results.locator('code').innerText(), 'html');
+  await button(/Switch to target format/).tap();
+  assert.equal(await explorer.getByLabel('Target format', {exact:true}).inputValue(), 'csv');
+  assert.equal(await status.innerText(), '1 source to csv');
+  assert.equal(await results.locator('code').innerText(), 'json');
+  await button('All 3').tap();
+  assert.equal(await results.count(), 3);
+  assert.ok(await button('csv Absent').isVisible());
+  await button('Chain 1').tap();
+  assert.equal(await button('Chain 1').getAttribute('aria-pressed'), 'true');
+  assert.equal(await explorer.getByRole('heading').innerText(), 'Markup');
+  const item = button('html Chain');
+  const detail = page.locator('#' + await item.getAttribute('aria-controls'));
+  assert.ok(!await detail.isVisible());
+  await item.tap();
+  assert.equal(await item.getAttribute('aria-expanded'), 'true');
+  assert.match(await detail.innerText(), /html to csv, Chain/);
+  assert.deepEqual(await detail.locator('li').evaluateAll(notes => notes.map(n => [n.value, n.textContent])),
+    [[1,'Enable CSV'],[3,'Use --via json for <table>']]);
+  assert.equal(await detail.locator('li code').innerText(), '--via json');
+  assert.equal(await detail.locator('li [id], li [data-source], li table').count(), 0);
+  await item.tap();
+  assert.ok(!await detail.isVisible());
+  await button('Show full matrix table').tap();
+  assert.ok(await frame.isVisible());
+  await button('Hide full matrix table').tap();
+  assert.ok(!await frame.isVisible());
+
+  await page.emulateMedia({media:'print'});
+  assert.ok(!await explorer.isVisible());
+  assert.ok(await page.locator('.rgm-text').isVisible());
+  await page.emulateMedia({media:'screen'});
+  await page.setViewportSize(desktop.viewport);
+  assert.ok(!await explorer.isVisible());
+  assert.ok(await frame.isVisible());
+  await page.setViewportSize(phone.viewport);
+  assert.equal(await page.locator('.rgm-mobile').count(), 1);
+  assert.equal(await status.innerText(), '1 source to csv');
+});
+
+test('narrowing a text matrix respects existing explorers and keeps its own axis labels', {skip}, async t => {
+  const matrix = {
+    title:'Support', rows:{label:'Edition',items:['Brief']}, columns:{label:'Section',items:['Summary']},
+    cells:{Brief:'Y'}, legend:[['Y','Included']]
+  };
+  const {browser, url} = await guide(t, [matrix, matrix, matrix]);
+  const page = await browser.newPage(desktop);
+  await page.goto(url);
+  const matrices = page.locator('.regen-matrix');
+  await matrices.evaluateAll(figures => {
+    for (const [i, name] of ['wr-rgm-mobile','rgm-mobile'].entries()) {
+      const existing = document.createElement('div');
+      existing.className = name;
+      figures[i].prepend(existing);
+    }
+  });
+  await page.setViewportSize(phone.viewport);
+  const explorer = matrices.last().getByRole('group', {name:'Edition by Section'});
+  await explorer.waitFor();
+  assert.equal(await matrices.locator('.wr-rgm-mobile, .rgm-mobile').count(), 3);
+  assert.equal(await explorer.getByRole('group', {name:'Route kind'}).count(), 0);
+  assert.equal(await explorer.getByLabel('Edition', {exact:true}).inputValue(), 'Brief');
+  assert.equal(await explorer.getByRole('status').innerText(), '1 entry for Brief');
+  assert.ok(await explorer.getByRole('button', {name:'Summary Included'}).isVisible());
+  await explorer.getByRole('button', {name:/Swap axis/}).click();
+  assert.equal(await explorer.getByLabel('Section', {exact:true}).inputValue(), 'Summary');
 });
