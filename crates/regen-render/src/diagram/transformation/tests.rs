@@ -1023,10 +1023,31 @@ fn semantic_views_join_bindings_and_preserve_distinct_arrows()
         assert!(root.edges.iter().any(|edge| edge.label == "DeclaredLink"));
         let group = drill(book, root, "group").ok_or("subsystem")?;
         let pkg = drill(book, group, "pkg").ok_or("package")?;
-        assert!(pkg.nodes.iter().any(|n| n.id == "module"
-            && n.weight == Some(17.)
-            && n.description.contains("src/lib.rs")));
+        let module = pkg
+            .nodes
+            .iter()
+            .find(|n| n.id == "module")
+            .ok_or("module")?;
+        assert_eq!(module.weight, Some(17.));
+        assert!(module.description.contains("src/lib.rs"));
         let detail = drill(book, pkg, "module").ok_or("module detail")?;
+        if bubbles {
+            assert_eq!(module.technical, "17 B, 1 symbol");
+            assert_eq!(
+                module.metadata.attributes.get("bubble_type"),
+                Some(&diagram::palette::Scalar::String("rust".into()))
+            );
+            assert!(root.nodes.iter().any(|n| n.technical == "17 B, 1 module"));
+            assert!(
+                book.views
+                    .iter()
+                    .flat_map(|v| &v.nodes)
+                    .all(|n| !n.technical.contains('·'))
+            );
+        } else {
+            assert!(module.technical.starts_with("17 bytes · 1 symbol"));
+            assert!(!module.metadata.attributes.contains_key("bubble_type"));
+        }
         assert!(
             detail
                 .nodes

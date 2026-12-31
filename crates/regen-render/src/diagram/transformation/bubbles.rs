@@ -383,20 +383,22 @@ impl BubbleTypes {
         *count += 1;
     }
 
-    fn dominant(&self) -> &'static str {
+    fn dominant(&self) -> Option<&'static str> {
         // max_by_key takes the last equal score, so visit the priority list in reverse.
         ["rust", "proof", "test", "schema", "docs", "tooling"]
             .into_iter()
             .rev()
             .filter_map(|kind| self.0.get(kind).map(|score| (kind, score)))
             .max_by_key(|&(_, score)| score)
-            .map_or("tooling", |(kind, _)| kind)
+            .map(|(kind, _)| kind)
     }
 
     fn assign(&self, node: &mut Node) {
-        node.metadata
-            .attributes
-            .insert("bubble_type".into(), Scalar::String(self.dominant().into()));
+        if let Some(kind) = self.dominant() {
+            node.metadata
+                .attributes
+                .insert("bubble_type".into(), Scalar::String(kind.into()));
+        }
     }
 }
 
@@ -419,6 +421,9 @@ fn quantity(bytes: u64) -> String {
 fn make_bubble(group: &Group<'_>, index: usize) -> Result<Node> {
     let count = group.files.len();
     let mut types = BubbleTypes::default();
+    if group.files.is_empty() {
+        types.add(&group.title, 0);
+    }
     let bytes = group.files.iter().try_fold(0_u64, |sum, file| {
         types.add(file.path, file.bytes);
         sum.checked_add(file.bytes)
@@ -685,13 +690,13 @@ mod tests {
         let mut types = BubbleTypes::default();
         types.add("lib.rs", 10);
         types.add("README.md", 9);
-        assert_eq!(types.dominant(), "rust");
+        assert_eq!(types.dominant(), Some("rust"));
         types.add("guide/index.md", 0);
-        assert_eq!(types.dominant(), "docs");
+        assert_eq!(types.dominant(), Some("docs"));
         types.add("tests/a.rs", 11);
-        assert_eq!(types.dominant(), "test");
+        assert_eq!(types.dominant(), Some("test"));
         types.add("proof.lean", 11);
-        assert_eq!(types.dominant(), "proof");
+        assert_eq!(types.dominant(), Some("proof"));
     }
 
     #[test]
