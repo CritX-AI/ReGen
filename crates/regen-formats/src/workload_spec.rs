@@ -5368,6 +5368,7 @@ pub fn project_spec(
 #[cfg(test)]
 mod tests {
     use super::{ProjectOptions, Result, Screens, SpecFormat, project_spec};
+    use serde_json::json;
 
     const COMPOSE: &str = "services:\n  app:\n    image: \"example.org/app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n";
     const OPTIONS: ProjectOptions = ProjectOptions {
@@ -5398,18 +5399,21 @@ mod tests {
             assert!(projection.candidate.is_some());
             let receipt = &projection.receipt;
             let effective = policy.unwrap_or("no");
-            assert_eq!(receipt["checks"]["readback_equal"], effective == "always");
-            let changes = &receipt["dispositions"]["reconstructed"];
+            assert_eq!(
+                receipt.pointer("/checks/readback_equal"),
+                Some(&json!(effective == "always"))
+            );
+            let changes = receipt.pointer("/dispositions/reconstructed");
             if effective == "always" {
-                assert_eq!(changes, &serde_json::json!([]));
+                assert_eq!(changes, Some(&json!([])));
             } else {
                 assert_eq!(
                     changes,
-                    &serde_json::json!([{
+                    Some(&json!([{
                         "service": "app",
                         "field": "restart",
                         "condition": format!("Kubernetes Deployments enforce restartPolicy: Always. The source policy is {effective}.")
-                    }])
+                    }]))
                 );
             }
         }
@@ -5428,10 +5432,14 @@ mod tests {
         assert!(String::from_utf8_lossy(bytes).contains("Restart=no"));
         let compose = project_spec(SpecFormat::Quadlet, SpecFormat::Compose, bytes, OPTIONS)?;
         for projection in [&quadlet, &compose] {
-            assert_eq!(projection.receipt["checks"]["readback_equal"], true);
+            let receipt = &projection.receipt;
             assert_eq!(
-                projection.receipt["dispositions"]["reconstructed"],
-                serde_json::json!([])
+                receipt.pointer("/checks/readback_equal"),
+                Some(&json!(true))
+            );
+            assert_eq!(
+                receipt.pointer("/dispositions/reconstructed"),
+                Some(&json!([]))
             );
         }
         Ok(())

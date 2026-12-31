@@ -188,7 +188,7 @@ impl<'s, 'b, 'c> Collector<'s, 'b, 'c> {
             sorter
                 .rekey(|line| {
                     let (rank, end) = table_key(line, self.order, &index)?;
-                    let rank = u32::try_from(rank).map_err(|_| crate::limit())?;
+                    let rank = u32::try_from(rank).map_err(|_overflow| crate::limit())?;
                     line.splice(..end, rank.to_be_bytes());
                     Ok(())
                 })
