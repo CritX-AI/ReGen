@@ -327,30 +327,29 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const order = [...store.children], records = new Map(order.map(record => [record.dataset.rgsRecord, record]));
     const trace = root.querySelector('[data-rgs-trace]');
     let tracing = false, focused = null, selected = null, origin = null, trail = [], step = null;
-    // A constrained column can fit the diagram's action but not its full
-    // claim. Keep the claim in the accessible name, tooltip and detail view.
+    // Fit the column as a whole. Remember the width of overflowing claims
+    // while the shorter actions are visible, so their fit cannot undo the switch.
     const labels = new Map();
     const fitLabels = entries => {
-      const changes = [];
-      for (const {target} of entries) {
-        const label = labels.get(target);
+      const nowrap = getComputedStyle(entries[0].target).whiteSpace === 'nowrap';
+      let available = Infinity, required = 0;
+      for (const [target, label] of labels) {
         const width = target.clientWidth;
-        if (!width) continue;
-        if (label.required) {
-          if (width >= label.required || getComputedStyle(target).whiteSpace !== 'nowrap') {
-            label.required = 0;
-            changes.push([target, label.full]);
-          }
-        } else if (target.scrollWidth > width) {
-          label.required = target.scrollWidth;
-          changes.push([target, label.action]);
+        if (width > 0) available = Math.min(available, width);
+        if (nowrap && width > 0 && target.textContent === label.full && target.scrollWidth > width) {
+          label.required = Math.max(label.required, target.scrollWidth);
         }
+        required = Math.max(required, label.required);
       }
-      for (const [target, text] of changes) {
+      const compact = nowrap && available < required;
+      for (const [target, label] of labels) {
+        if (!compact) label.required = 0;
+        const text = compact ? label.action : label.full;
+        if (target.textContent === text) continue;
         const button = target.parentElement;
         target.textContent = text;
-        if (text === labels.get(target).full) button.removeAttribute('aria-label');
-        else button.setAttribute('aria-label', `${text}: ${button.title}`);
+        if (compact) button.setAttribute('aria-label', `${text}: ${button.title}`);
+        else button.removeAttribute('aria-label');
       }
     };
     // Result rows are links without script and buttons with it.

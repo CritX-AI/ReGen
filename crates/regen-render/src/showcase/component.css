@@ -42,6 +42,9 @@
 @container rgs (min-width:46rem){.rgs-layout{--rgs-layout:var(--rgs-wide-layout,band)}}
 /* The results column needs the one-line layout even at the 46rem band threshold. */
 .rgs-layout[data-rgs-band]{grid-template-columns:minmax(0,1fr) minmax(25rem,1fr);column-gap:clamp(1.5rem,5cqi,4rem)}
+@container rgs (min-width:46rem) and (max-width:62rem){
+ .rgs-layout[data-rgs-band]{grid-template-columns:minmax(0,1fr) minmax(24.25rem,1.08fr);column-gap:clamp(1.25rem,3.2cqi,2.5rem)}
+}
 .rgs-layout[data-rgs-band]>.rgs-reader,.rgs-layout[data-rgs-band]>.rgs-levels{grid-column:1 / -1}
 [data-rgs-layout="auto"]{--rgs-wide-layout:band}
 [data-rgs-layout="stack"]{--rgs-wide-layout:stack}
@@ -65,7 +68,7 @@
 .rgs-result>*{grid-row:1}
 .rgs-result>.rgs-icon{grid-column:1;place-self:center}
 .rgs-result-title{grid-column:2;padding-inline-start:.75rem;font-family:var(--rgd-name-font,inherit);font-weight:600;overflow-wrap:anywhere}
-@media screen{@container rgs-results (min-width:24rem){
+@media screen{@container rgs-results (min-width:24.001rem){
  .rgs-scripted .rgs-result-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }}
 /* Counts meet at the slash in tabular figures; marks keep a column of their own. */
@@ -85,11 +88,22 @@
 .rgs-said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Size the rows for their own column, not for the entire band. */
 .rgs-outcomes{container:rgs-results / inline-size;min-width:0}
+/* Leave room for the longest claim alongside mixed units or the marks on a small phone. */
+@media screen{@container rgs-results (max-width:21rem) or (24rem < width < 31rem){
+ .rgs-results[data-rgs-units] :is(.rgs-result-title,.rgs-count,.rgs-unit){font-stretch:semi-condensed}
+ .regen-showcase .rgs-results[data-rgs-units] .rgs-result .rgs-result-title{font-size:.875rem}
+}}
+@media screen{@container rgs-results (min-width:24.001rem) and (max-width:30rem){
+ .rgs-result-title{padding-inline-start:.5rem}
+ .rgs-count,.rgs-count>span:first-child{padding-inline-start:.75rem}
+ .rgs-marks{padding-inline-start:.625rem}
+}}
 @media screen{@container rgs-results (max-width:24rem){
  .rgs-results[data-rgs-units],.rgs-results[data-rgs-units] li{display:block}
- .rgs-results[data-rgs-units] .rgs-result{grid-template-columns:2rem auto minmax(0,1fr) auto}
+ .rgs-results[data-rgs-units] .rgs-result{grid-template-columns:1.5rem auto minmax(0,1fr) auto;padding-inline:.375rem}
  .rgs-results[data-rgs-units] .rgs-result-title{grid-column:2 / span 2}
- .rgs-results[data-rgs-units] .rgs-count{display:block;grid-area:2 / 2;padding-inline-start:.75rem}
+ .rgs-results[data-rgs-units] .rgs-count{display:block;grid-area:2 / 2}
+ .rgs-results[data-rgs-units] :is(.rgs-result-title,.rgs-count,.rgs-marks){padding-inline-start:.5rem}
  .rgs-results[data-rgs-units] .rgs-count>span{padding:0}
  .rgs-results[data-rgs-units] .rgs-unit{grid-area:2 / 3}
  .rgs-results[data-rgs-units] .rgs-marks{grid-area:1 / 4 / span 2}
