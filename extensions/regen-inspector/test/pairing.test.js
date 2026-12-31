@@ -827,7 +827,8 @@ test('code spans, highlighted fences and scalar strings use plain text', () => {
 });
 
 // Run the content script's event handlers with a paired, single-block preview.
-async function preview(tag, slice, parent, {adopted = false, paired = true, readOnlyReason} = {}) {
+async function preview(tag, slice, parent, {adopted = false, paired = true, readOnlyReason,
+  location = new URL(origin + '/'), saveResult, fetchStatus, globals} = {}) {
   const events = {}, shadow = [], inserted = [];
   const root = {append:(...kids) => shadow.push(...kids), prepend:item => shadow.unshift(item)};
   if (adopted === true) root.adoptedStyleSheets = [];
@@ -841,10 +842,13 @@ async function preview(tag, slice, parent, {adopted = false, paired = true, read
   const rect = {left:20, top:150, bottom:200, width:240, height:50};
   const noop = () => {};
   function part(localName) {
-    return {localName, childNodes:[], dataset:{}, style:{}, classList:{toggle:noop},
-      setAttribute:noop, addEventListener:noop, prepend:noop, append(...kids) { this.childNodes.push(...kids); },
-      replaceChildren() { this.childNodes = []; }, attachShadow:() => root,
-      getBoundingClientRect:() => ({width:160, height:60})};
+    const el = node(localName);
+    Object.defineProperty(el, 'textContent', {value:'', writable:true});
+    return Object.assign(el, {dataset:{}, style:{}, classList:{toggle:noop},
+      setAttribute:noop, addEventListener(type, fn) { this[type] = fn; },
+      prepend:noop, append(...kids) { this.childNodes.push(...kids); },
+      replaceChildren() { this.childNodes.length = 0; }, attachShadow:() => root,
+      getBoundingClientRect:() => ({width:160, height:60})});
   }
   function block() {
     const el = node(tag, 'text');
@@ -852,17 +856,18 @@ async function preview(tag, slice, parent, {adopted = false, paired = true, read
     return Object.assign(el, {isConnected:true, isEqualNode:() => true, cloneNode:block,
       attributes:[], focus:noop, style:{setProperty:noop}, getBoundingClientRect:() => rect,
       contains:child => child === el || child === el.firstChild,
+      replaceChildren(fragment) { el.childNodes.splice(0, el.childNodes.length, ...fragment.childNodes); },
       append(child) { child.parentElement.childNodes.shift(); el.childNodes.push(child); child.parentElement = el; }});
   }
   const target = block();
   if (parent) node(parent, target);
   const selection = {rangeCount:1, getRangeAt() { return this.range; },
     removeAllRanges:noop, addRange(range) { this.range = range; }};
-  const location = new URL(origin + '/'), window = {location};
+  const window = {location};
   window.parent = window.top = window;
   const document = {defaultView:window, URL:location.href, readyState:'loading', contentType:'text/html',
     childNodes:[target], documentElement:node('html'), createElement:part, createElementNS:(_, tag) => part(tag),
-    createDocumentFragment:() => ({append(child) { child.parentElement.childNodes.shift(); }}),
+    createDocumentFragment:() => ({childNodes:[], append(child) { this.childNodes.push(child.parentElement.childNodes.shift()); }}),
     createRange:() => ({
       setStart(node, offset) { this.commonAncestorContainer = node; this.offset = offset; },
       selectNodeContents(node) { this.commonAncestorContainer = node; },
@@ -871,11 +876,13 @@ async function preview(tag, slice, parent, {adopted = false, paired = true, read
     }),
     addEventListener(type, fn) { this.readyState = 'interactive'; fn(); }};
   document.documentElement.append = noop;
-  const browser = {runtime:{onMessage:{addListener:noop}, sendMessage:async ({op}) =>
-    op === 'observe' ? (paired ? 'paired' : null) : {ok:true, file:'guide.md',
-      ...(readOnlyReason ? {editable:false, readOnlyReason} : markdown(slice))}},
+  const browser = {runtime:{onMessage:{addListener:noop}, async sendMessage({op}) {
+    if (op === 'observe') return paired ? 'paired' : null;
+    if (op === 'save') return saveResult;
+    return {ok:true, file:'guide.md', ...(readOnlyReason ? {editable:false, readOnlyReason} : markdown(slice))};
+  }},
     storage:{sync:{get:async () => ({})}, onChanged:{addListener:noop}}};
-  const resolve = {...require('../extension/resolve'), path:() => [0], bounded:async () => new Uint8Array(),
+  const resolve = {...require('../extension/resolve'), path:() => [0],
     load:async () => ({marker:{isConnected:true}, markerPath:'[0]', page:{paths:() => '[]'}}),
     target:() => ({source:'guide.md', start:0, end:4}),
     domHash:async (_, positions) => { positions?.set(target, 0); return token; }, hash:async () => token,
@@ -888,14 +895,79 @@ async function preview(tag, slice, parent, {adopted = false, paired = true, read
       observe() { events.theme = this.fn; }
       disconnect() { delete events.theme; }
     },
-    ResizeObserver:class { observe() {} disconnect() {} }, URL, TextDecoder, AbortSignal, clearTimeout,
-    fetch:async () => ({status:200, headers:{get:() => 'text/html'}}), getSelection:() => selection,
-    addEventListener:(type, fn) => events[type] = fn, innerWidth:800, innerHeight:600
+    ResizeObserver:class { observe() {} disconnect() {} }, URL, TextDecoder, TextEncoder, AbortSignal, clearTimeout,
+    fetch:async url => url === location.href.split('#', 1)[0]
+      ? new Response('text', {headers:{'Content-Type':'text/html'}}) : fetchStatus(url),
+    getSelection:() => selection,
+    addEventListener:(type, fn) => events[type] = fn, innerWidth:800, innerHeight:600, ...globals
   });
   const fire = (type, options = {}) => events[type]({type, target, isTrusted:true, composedPath:() => [target],
     preventDefault:noop, stopImmediatePropagation:noop, ...options});
   return {fire, target, document, selection, inserted, rect, shadow, root};
 }
+
+async function savedPreview(responses, {path = '/news/public-release/?view=all#details', live = false, text = 'edit'} = {}) {
+  const location = new URL(path, origin);
+  const storage = new Map(), requests = [], cancelled = [], reloads = [], scrolls = [];
+  location.replace = url => reloads.push(url);
+  let now = 0;
+  const load = () => preview('p', 'text', null, {
+    location, saveResult:{ok:true, saved:true, live, generation:'test-1'},
+    fetchStatus(url) {
+      requests.push(url);
+      const data = responses.shift() ?? 404;
+      if (typeof data === 'number') return {status:data, body:{cancel:async () => cancelled.push(data)}};
+      return Response.json(data);
+    },
+    globals:{
+      performance:{now:() => now}, setTimeout(done, ms) { now += ms; queueMicrotask(done); },
+      sessionStorage:{getItem:key => storage.get(key), setItem:(key, value) => storage.set(key, value),
+        removeItem:key => storage.delete(key)},
+      scrollX:37, scrollY:812, requestAnimationFrame:fn => fn(), scrollTo:(x, y) => scrolls.push([x, y])
+    }
+  });
+  const {fire, target, shadow:[,,bar]} = await load();
+  await fire('dblclick', {ctrlKey:true});
+  target.firstChild.data = text;
+  bar.querySelectorAll('button').find(button => button.textContent === 'Approve & Save').click({isTrusted:true});
+  await new Promise(setImmediate);
+  assert.equal(bar.childNodes.at(-1).textContent, 'Saved to disk');
+  return {load, location, requests, cancelled, reloads, storage, scrolls};
+}
+
+const installed = build_id => ({latest_attempt:'installed', last_installed:{build_id}});
+test('a watched static save waits for the new build and restores scroll at the same URL once', async () => {
+  const building = Array(24).fill({...installed('test-2'), latest_attempt:'building'});
+  const page = await savedPreview([503, ...building,
+    installed('test-1'), installed('../other'), installed('test-2')]);
+  assert.deepEqual(page.requests, Array(building.length + 4).fill(origin + '/__regen/status.json'));
+  assert.deepEqual(page.cancelled, [503]);
+  assert.deepEqual(page.reloads, [page.location.href]);
+  assert.deepEqual(JSON.parse(page.storage.get('regen.inspector.scroll')), {path:'/news/public-release/', x:37, y:812});
+  assert.deepEqual(page.scrolls, []);
+  await page.load();
+  assert.deepEqual(page.scrolls, [[37, 812]]);
+  assert.equal(page.storage.size, 0);
+});
+
+test('a static 404 ends polling and an unchanged save skips the status request', async () => {
+  const plain = await savedPreview([404, installed('test-2')]);
+  assert.deepEqual(plain.requests, [origin + '/__regen/status.json']);
+  assert.deepEqual(plain.cancelled, [404]);
+  assert.deepEqual(plain.reloads, []);
+  assert.equal(plain.storage.size, 0);
+  const unchanged = await savedPreview([installed('test-2')], {text:'text'});
+  assert.deepEqual(unchanged.requests, []);
+  assert.deepEqual(unchanged.reloads, []);
+});
+
+test('a live save rewrites only the current generation prefix', async () => {
+  const page = await savedPreview([404, installed('test-2')], {live:true, path:'/g/test-1/guide/?lang=en#part'});
+  assert.deepEqual(page.cancelled, [404]);
+  assert.deepEqual(page.reloads, [origin + '/g/test-2/guide/?lang=en#part']);
+  const other = await savedPreview([installed('test-2')], {live:true});
+  assert.deepEqual(other.requests, []);
+});
 
 test('floating bar stays within the viewport for tall and scrolled blocks', async () => {
   const {fire, rect, shadow:[,,bar]} = await preview('p', 'text');
