@@ -548,6 +548,61 @@ test('one static pairing traces and edits the rebuilt page with its new source r
   assert.deepEqual(host.errors, []);
 });
 
+test('a source ID cannot move to another file after a build omits it', async t => {
+  const {parent, folders, file, catalog, inspect} = await staticSite(t);
+  const kernel = require(join(root, 'kernel/inspector.js'));
+  const info = JSON.parse(await fs.readFile(catalog));
+  const a = {...info.sources[0], id:'a'};
+  info.sources[0].path = 'stable.json';
+  await fs.copyFile(file, join(folders[0], 'stable.json'));
+  await fs.copyFile(file, join(folders[0], 'other.json'));
+  const write = (generation, ...extra) => fs.writeFile(catalog,
+    JSON.stringify({...info, generation, sources:[...info.sources, ...extra]}));
+  await write('gen-1', a);
+  const locate = await authorize(kernel, {catalog, reportRoot:parent, folders});
+  await write('gen-2');
+  assert.equal((await locate.inspect(inspect)).generation, 'gen-2');
+  await write('gen-3', {...a, path:'other.json'});
+  await assert.rejects(locate.inspect(inspect), /catalog or its roots changed/);
+  await write('gen-3', a);
+  assert.equal((await locate.inspect(inspect)).generation, 'gen-3');
+});
+
+test('overlapping refreshes free the losing catalog and retain only the winning bindings', async t => {
+  const {parent, folders, catalog, inspect} = await staticSite(t);
+  const {kernel, catalogs} = trackCatalogs(t);
+  const info = JSON.parse(await fs.readFile(catalog));
+  const write = (generation, path) => fs.writeFile(catalog, JSON.stringify({...info, generation,
+    sources:[...info.sources, {...info.sources[0], id:'new', path}]}));
+  const locate = await authorize(kernel, {catalog, reportRoot:parent, folders});
+
+  // Hold the first candidate at its index read until the second commits.
+  const blocked = Promise.withResolvers(), resume = Promise.withResolvers();
+  const open = fs.open;
+  const pause = t.mock.method(fs, 'open', async (file, ...args) => {
+    if (file === join(parent, info.report.path)) {
+      pause.mock.restore();
+      blocked.resolve();
+      await resume.promise;
+    }
+    return open(file, ...args);
+  });
+  await write('gen-2', 'loser.json');
+  const first = locate.inspect(inspect);
+  await Promise.race([blocked.promise, first]);
+  try {
+    await write('gen-3', 'winner.json');
+    assert.equal((await locate.inspect(inspect)).generation, 'gen-3');
+  } finally {
+    resume.resolve();
+  }
+  await assert.rejects(first, /catalog or its roots changed/);
+  assert.deepEqual(catalogs.map(c => c.free.mock.callCount()), [1, 1, 0]);
+  assert.equal((await locate.inspect(inspect)).generation, 'gen-3');
+  await write('gen-4', 'loser.json');
+  await assert.rejects(locate.inspect(inspect), /catalog or its roots changed/);
+});
+
 test('static refresh rejects changed authority and keeps the previous catalog through a partial rebuild', async t => {
   const {parent, folders, catalog, inspect} = await staticSite(t);
   const kernel = require(join(root, 'kernel/inspector.js'));

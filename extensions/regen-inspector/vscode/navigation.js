@@ -173,6 +173,11 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
     throw error;
   }
 
+  // Keep bindings through omissions, within one catalog's byte budget for the attachment.
+  const bindingSize = ({ id, root, path }) => Buffer.byteLength(JSON.stringify({ id, root, path }));
+  const seenSources = new Map(initial.sources.map(s => [s.id, { root: s.root, path: s.path }]));
+  let seenBytes = initial.sources.reduce((total, source) => total + bindingSize(source), 0);
+
   async function refresh(control) {
     const data = await read();
     control?.check();
@@ -180,6 +185,8 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
     if (hash === current.fingerprint) return current;
     const previous = current;
     const next = parse(data, hash, changed), info = next.info;
+    const added = [];
+    let nextBytes = seenBytes;
     try {
       requireThat(info.live === initial.live && info.format === initial.format &&
         (info.live ? next.attempt > current.attempt : info.report.path === initial.report.path) &&
@@ -187,8 +194,14 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
         info.source_roots.length === roots.size && info.source_roots.every(root => roots.get(root.id) === root.path) &&
         info.sources.length > 0 && info.sources.some(source => approved.has(source.root)), changed);
       for (const source of info.sources) {
-        const prior = current.sources.get(source.id);
-        requireThat(!prior || (prior.root === source.root && prior.path === source.path), changed);
+        const prior = seenSources.get(source.id);
+        if (prior) {
+          requireThat(prior.root === source.root && prior.path === source.path, changed);
+        } else {
+          nextBytes += bindingSize(source);
+          requireThat(nextBytes <= limit, changed);
+          added.push(source);
+        }
       }
       await index(info);
       control?.check();
@@ -199,6 +212,8 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
     }
     current.catalog.free();
     current = next;
+    for (const { id, root, path } of added) seenSources.set(id, { root, path });
+    seenBytes = nextBytes;
     return current;
   }
 
