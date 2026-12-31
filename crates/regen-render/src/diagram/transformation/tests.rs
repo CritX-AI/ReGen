@@ -809,6 +809,8 @@ fn umbrella_bubbles_preserve_direction_and_render_the_same_book_in_every_input_o
 #[test]
 fn repository_bubbles_keep_their_type_slots_and_badges_in_either_order()
 -> Result<(), Box<dyn std::error::Error>> {
+    use diagram::publication::{self, Format};
+
     // Palette order deliberately differs from repository order and byte weight.
     let cases = [
         ("ReGen", "src/lib.rs", 55_040_u64, "~53.8 MiB", "rust"),
@@ -862,6 +864,18 @@ fn repository_bubbles_keep_their_type_slots_and_badges_in_either_order()
             assert!(frame.explanations.get(i).is_some_and(|s| s.contains(label)));
         }
         root.nodes.reverse();
+    }
+    let data = serde_json::to_vec(&book)?;
+    let config = serde_json::from_value(json!({
+        "format":"regen.diagram-config/1","theme":"critx-ai-2026","view":book.root
+    }))?;
+    for (format, second_line) in [
+        (Format::Tikz, "{integrations};"),
+        (Format::Cetz, r#""integrations"))"#),
+    ] {
+        let figures = publication::render(&data, &config, format, &limits, &NeverCancel)?;
+        let source = std::str::from_utf8(&figures.first().ok_or("overview")?.source)?;
+        assert!(source.contains(second_line), "{format:?}");
     }
     Ok(())
 }

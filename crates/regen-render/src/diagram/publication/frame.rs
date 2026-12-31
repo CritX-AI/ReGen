@@ -77,7 +77,13 @@ impl Scene<'_> {
         }
         let run = title_run(dom).ok_or_else(geometry)?;
         let first = run.first().ok_or_else(geometry)?;
-        let last = run.last().ok_or_else(geometry)?;
+        // A disk's frame contains just its first fitted line. Leave any
+        // second line outside the title so the writer emits it at its own baseline.
+        let last = if matches!(self.view.layout, Layout::BubbleGraph { .. }) {
+            first
+        } else {
+            run.last().ok_or_else(geometry)?
+        };
         let node = self
             .view
             .nodes
