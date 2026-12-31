@@ -487,9 +487,15 @@ test('narrowing a text matrix respects existing explorers and keeps its own axis
       figures[i].prepend(existing);
     }
   });
+  const cell = matrices.last().locator('td');
+  await cell.focus();
+  const tip = matrices.last().locator('.rgm-tip:popover-open');
+  await tip.waitFor();
   await page.setViewportSize(phone.viewport);
   const explorer = matrices.last().getByRole('group', {name:'Edition by Section'});
   await explorer.waitFor();
+  assert.equal(await tip.count(), 0);
+  assert.equal(await cell.getAttribute('data-detail'), null);
   assert.equal(await matrices.locator('.wr-rgm-mobile, .rgm-mobile').count(), 3);
   assert.equal(await explorer.getByRole('group', {name:'Route kind'}).count(), 0);
   assert.equal(await explorer.getByLabel('Edition', {exact:true}).inputValue(), 'Brief');

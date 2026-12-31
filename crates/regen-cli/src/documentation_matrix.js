@@ -12,10 +12,13 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
   }
   if (references(current, 'aria-labelledby').length < 3) continue;
   const narrow = matchMedia('screen and (max-width: 52rem)');
+  let active;
   // Let a host reader install its own explorer first, including on resize.
-  const enhance = () => requestAnimationFrame(exploreMatrix);
-  if (narrow.matches) enhance();
-  else narrow.addEventListener('change', enhance, {once: true});
+  const enhance = () => {
+    if (narrow.matches) requestAnimationFrame(exploreMatrix);
+  };
+  narrow.addEventListener('change', enhance);
+  enhance();
 
   if (!matrix.showPopover) continue;
   const [rows, columns] = table.tHead.rows[0].cells;
@@ -26,7 +29,6 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
   // An overflowing note must not add another Tab stop.
   tip.tabIndex = -1;
   frame.after(tip);
-  let active;
 
   function hide() {
     if (!active) return;
@@ -168,6 +170,7 @@ for (const matrix of document.querySelectorAll('.regen-matrix')) {
 
   // Read the same bounded rows, columns, key and numbered notes as the table.
   function exploreMatrix() {
+    hide();
     if (matrix.querySelector('.wr-rgm-mobile, .rgm-mobile')) return;
     const sources = [...table.querySelectorAll('tbody th[scope="row"]')].map(header => ({
       header,
