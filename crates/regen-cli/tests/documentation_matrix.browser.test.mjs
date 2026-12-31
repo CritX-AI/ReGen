@@ -72,7 +72,8 @@ test('each advertised workload command exports the independent target fixture', 
         assert.deepEqual(readFileSync(join(dir, target.candidate)), readFileSync(target.fixture), route);
       } else {
         assert.equal(report.format, 'critx.workload-review/2', route);
-        assert.equal(report.checks.readback_equal, true, route);
+        // Every source fixture except the Deployment selects no restart.
+        assert.equal(report.checks.readback_equal, to !== 'k8s', route);
       }
     }
   }

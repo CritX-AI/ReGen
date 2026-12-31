@@ -418,7 +418,11 @@ fn all_ninety_directed_deployment_pairs_and_byte_span_traces_succeed()
         let proj = workload_spec::project_spec(SpecFormat::Compose, target, &compose_bytes, opts)?;
         assert!(!proj.blocked, "compose -> {}", target.as_str());
         assert_eq!(proj.receipt["format"], workload_spec::REVIEW_FORMAT);
-        assert_eq!(proj.receipt["checks"]["readback_equal"], true);
+        // The fixture uses on-failure. Only Deployment templates force Always.
+        assert_eq!(
+            proj.receipt["checks"]["readback_equal"],
+            target != SpecFormat::K8s
+        );
         fixtures.push((target, proj.candidate.unwrap()));
     }
 
@@ -447,7 +451,10 @@ fn all_ninety_directed_deployment_pairs_and_byte_span_traces_succeed()
             assert_eq!(proj.receipt["decision"], "projection-only-review");
             assert_eq!(proj.receipt["applied"], false);
             assert_eq!(proj.receipt["checks"]["secret_screen_passed"], true);
-            assert_eq!(proj.receipt["checks"]["readback_equal"], true);
+            assert_eq!(
+                proj.receipt["checks"]["readback_equal"],
+                to != SpecFormat::K8s
+            );
             if to == SpecFormat::Nixos {
                 assert!(proj.supplement.is_some());
                 assert_eq!(proj.receipt["supplement"]["evaluated"], false);

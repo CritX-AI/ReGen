@@ -84,8 +84,19 @@ fn compose_to_k8s_export_and_verify_roundtrip() {
     assert_eq!(receipt["format"], "critx.workload-review/2");
     assert_eq!(receipt["decision"], "projection-only-review");
     assert_eq!(receipt["applied"], false);
-    assert_eq!(receipt["checks"]["readback_equal"], true);
-    assert!(root.join("k8s-out/candidate.k8s.yaml").is_file());
+    assert_eq!(receipt["checks"]["readback_equal"], false);
+    let changes = receipt["dispositions"]["reconstructed"].as_array().unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0]["service"], "reviewer");
+    assert_eq!(changes[0]["field"], "restart");
+    assert!(
+        changes[0]["condition"]
+            .as_str()
+            .unwrap()
+            .contains("source policy is no")
+    );
+    let candidate = fs::read_to_string(root.join("k8s-out/candidate.k8s.yaml")).unwrap();
+    assert!(candidate.contains("restartPolicy: \"Always\""));
     assert!(root.join("k8s-out/receipt.json").is_file());
 
     let verify = regen(&[
