@@ -132,6 +132,8 @@ fn wire(response: Response, head: bool) -> HttpResponse<Body> {
     let mut content_type = response.media_type;
     if !content_type.contains(';')
         && (content_type.starts_with("text/")
+            || content_type.ends_with("+xml")
+            || content_type.ends_with("+json")
             || matches!(
                 content_type.as_str(),
                 "application/javascript"
@@ -141,7 +143,6 @@ fn wire(response: Response, head: bool) -> HttpResponse<Body> {
                     | "application/yaml"
                     | "application/toml"
                     | "application/xml"
-                    | "image/svg+xml"
             ))
     {
         content_type.push_str("; charset=utf-8");

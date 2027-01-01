@@ -23,6 +23,46 @@ async fn request(address: SocketAddr, bytes: &str) -> String {
         .unwrap();
     String::from_utf8(output).unwrap()
 }
+
+#[test]
+fn wire_adds_utf8_only_to_bare_textual_media_types() {
+    for media in [
+        "text/plain",
+        "text/markdown",
+        "application/json",
+        "application/jsonl",
+        "application/x-ndjson",
+        "application/javascript",
+        "application/yaml",
+        "application/toml",
+        "application/xml",
+        "application/atom+xml",
+        "application/rss+xml",
+        "application/manifest+json",
+        "application/ld+json",
+        "image/svg+xml",
+    ] {
+        let response = wire(Response::bytes(media, Arc::from([])), false);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            format!("{media}; charset=utf-8")
+        );
+    }
+
+    for media in [
+        "text/plain; charset=utf-8",
+        "text/plain; charset=iso-8859-1",
+        "application/ld+json; profile=\"https://example.org/profile\"",
+        "application/wasm",
+        "font/woff2",
+        "image/png",
+        "application/octet-stream",
+    ] {
+        let response = wire(Response::bytes(media, Arc::from([])), false);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], media);
+    }
+}
+
 #[cfg(feature = "inspection")]
 #[test]
 fn http_adds_utf8_only_to_textual_inventory_types() {
