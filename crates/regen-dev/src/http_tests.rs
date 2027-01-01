@@ -65,7 +65,7 @@ fn wire_adds_utf8_only_to_bare_textual_media_types() {
 
 #[cfg(feature = "inspection")]
 #[test]
-fn http_adds_utf8_only_to_textual_inventory_types() {
+fn http_adds_utf8_only_to_textual_inventory_types() -> std::result::Result<(), String> {
     for (path, expected) in [
         ("NOTICE.txt", "text/plain; charset=utf-8"),
         ("LICENSE", "text/plain; charset=utf-8"),
@@ -75,13 +75,13 @@ fn http_adds_utf8_only_to_textual_inventory_types() {
         ("font.woff2", "font/woff2"),
         ("image.png", "image/png"),
     ] {
-        let Ok(mime) = crate::service_inventory::media(path) else {
-            panic!("missing media type for {path}");
-        };
+        let mime = crate::service_inventory::media(path)
+            .map_err(|error| format!("missing media type for {path}: {error}"))?;
         assert!(!mime.contains(';'), "{path}");
         let response = wire(Response::bytes(mime, Arc::from([])), false);
         assert_eq!(response.headers()[header::CONTENT_TYPE], expected, "{path}");
     }
+    Ok(())
 }
 
 #[test]
