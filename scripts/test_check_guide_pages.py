@@ -39,9 +39,6 @@ SPECIFICATION = table(('REQ-LOCK-1', 'Engage the lock', 'Lock engaged', 'V2'))
 
 class GuidePageCheck(unittest.TestCase):
     page_tools = ('<nav class="page-tools">'
-                  '<span class="source-tools">'
-                  '<a href="index.html"><span>Source file</span></a>'
-                  '<a href="index.html"><span>Source path</span></a></span>'
                   '<details class="doc-assurance-menu"><summary><span>Assurance</span></summary>'
                   '<ul class="doc-assurance-menu__list"><li>'
                   '<a class="doc-assurance-chip" data-assurance-claim="regen:G1" href="https://critx.ai/assurance/#argument-map-node-regen:G1">G1</a></li></ul>'
@@ -161,6 +158,14 @@ class GuidePageCheck(unittest.TestCase):
         result = pages.check(self.root, self.capabilities)
         self.assertEqual(result["outcome"], "passed", result)
         self.assertEqual(result["missing"], 0)
+
+    def test_reader_toolbar_is_optional_but_must_contain_assurance_chips(self):
+        page_id, route, _ = pages.HUMAN_PAGES[0]
+        page = (self.root / route).read_text(encoding="utf-8")
+        self.put(route, page.replace(self.page_tools, ""))
+        self.assertEqual(self.missing(), set())
+        self.put(route, page.replace('class="doc-assurance-chip"', 'class="badge"'))
+        self.assertEqual(self.missing(), {f"human page {page_id}"})
 
     def test_local_links_resolve_in_the_destination_document(self):
         self.put("guide/extra/index.html", '<a id="local" href="#local">Here</a>'
