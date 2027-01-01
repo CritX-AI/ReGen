@@ -351,6 +351,10 @@
           <dd><a href="{{ page.data.source_url }}">{{ page.data.source }}</a> ({{ page.data.source_bytes }} bytes)</dd>
           <dt>Source SHA-256</dt>
           <dd><code>{{ page.data.source_sha256 }}</code></dd>
+          {%- if page.data.terms.glossary_page is defined and page.data.terms.glossary_page %}
+          <dt>Glossary source</dt>
+          <dd><a href="{{ page.data.terms.glossary_page.source_url }}">{{ page.data.terms.glossary_page.source }}</a> ({{ page.data.terms.glossary_page.bytes }} bytes, SHA-256 <code>{{ page.data.terms.glossary_page.sha256 }}</code>)</dd>
+          {%- endif %}
           <dt>Planned route</dt>
           <dd><code>{{ page.data.planned_route }}</code></dd>
         </dl>

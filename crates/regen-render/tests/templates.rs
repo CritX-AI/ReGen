@@ -3008,6 +3008,7 @@ fn footer_notices_stay_out_of_guide_navigation() -> Result<(), Box<dyn std::erro
                 .0;
             assert!(source.contains(r#"<a href="notice.txt">NOTICE.txt</a> (42 bytes)"#));
             assert!(source.contains("<dt>Source SHA-256</dt>"));
+            assert!(!source.contains("<dt>Glossary source</dt>"));
             assert!(source.contains("<code>notice.html</code>"));
             let footer = html.split_once("<footer>").ok_or("missing footer")?.1;
             assert!(footer.contains(r#"<a href="notice.html" aria-current="page">Notices</a>"#));

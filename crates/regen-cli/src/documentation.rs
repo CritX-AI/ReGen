@@ -6907,7 +6907,7 @@ mod tests {
         (directory, args)
     }
     #[test]
-    fn a_glossary_marks_prose_resolves_references_and_fills_its_page() {
+    fn a_glossary_marks_prose_resolves_references_and_fills_its_page() -> Result<(), &'static str> {
         let (directory, args) = glossary_guide(&[]);
         run(&args).unwrap();
         let stage = directory.0.join("stage");
@@ -6995,12 +6995,18 @@ mod tests {
         );
         assert!(glossary.contains("<p>A packet is examined as a whole"));
         assert!(glossary.contains("Defined in <a href=\"../index.html\">Handoff guide</a>"));
-        assert!(glossary.contains("generated from the glossary"));
-        assert!(
-            stage
-                .join("guide/assets/source/docs/glossary.json")
-                .is_file()
-        );
+        let staged = read("guide/assets/source/docs/glossary.json");
+        let (source, _) = glossary
+            .split_once(r#"<dl id="regen-documentation-source-path">"#)
+            .and_then(|(_, tail)| tail.split_once("</dl>"))
+            .ok_or("missing source and route")?;
+        assert!(source.contains("<dt>Glossary source</dt>"));
+        assert!(source.contains(&format!(
+            r#"<dd><a href="..&#x2F;assets&#x2F;source&#x2F;docs&#x2F;glossary.json">docs&#x2F;glossary.json</a> ({} bytes, SHA-256 <code>{}</code>)</dd>"#,
+            staged.len(),
+            sha256(staged.as_bytes())
+        )));
+        assert!(!home.contains("<dt>Glossary source</dt>"));
         // The build record: identity, counts, the page, annotations per page and no diagnostics.
         let adapter: Value =
             serde_json::from_slice(&fs::read(stage.join("adapter.json")).unwrap()).unwrap();
@@ -7030,6 +7036,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(page["data"]["terms"]["exclude"], "element-of-an-argument");
+        Ok(())
     }
     #[test]
     fn table_references_keep_cells_and_original_source_coordinates()
