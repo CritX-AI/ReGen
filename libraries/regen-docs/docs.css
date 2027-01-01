@@ -231,7 +231,7 @@ blockquote > :last-child, .guide-alert > :last-child { margin-bottom: 0; }
 /* A section opens on the dissolving seam: solid where the text begins, fading
    at its free end. The first 1.5rem is a 2px index tick in the signal hue. */
 article > h2 { position: relative; margin-top: 3rem; padding-top: 1.5rem; }
-article > h2::before, .site-header::after, .source-note::before {
+article > h2::before, .site-header::after {
   content: ""; position: absolute; inset: 0 0 auto; block-size: 1px; pointer-events: none;
   background: linear-gradient(110deg, var(--identity-first), var(--seam-mid) 48%, var(--identity-second));
   mask-image: linear-gradient(to right, #000 calc(100% - min(24%, 8rem)), transparent);
@@ -428,11 +428,11 @@ table[data-layout="rows"] :is(th, td):first-child { padding-block-start: .5rem; 
 @media (hover: hover) { .cx-ui .choice:hover { color: var(--ink); } }
 
 /* Disclosure: native details, the real marker, open state in ink and weight. */
-.cx-ui :is(.source-path > li > details, .source-note, .guide-disclosure, .guide-packages, .guide-agents, .page-contents) > summary {
+.cx-ui :is(.guide-disclosure, .guide-packages, .guide-agents, .page-contents) > summary {
   min-block-size: var(--cx-target); border-radius: var(--radius-control); color: var(--ink); cursor: pointer;
   font-weight: 550; line-height: 1.5; font-feature-settings: "case" 1;
 }
-.cx-ui :is(.source-path > li > details, .source-note, .guide-disclosure)[open] > summary { color: var(--ink); font-weight: 650; }
+.cx-ui .guide-disclosure[open] > summary { color: var(--ink); font-weight: 650; }
 .cx-ui summary:not(.btn)[data-icon]::before { margin-inline: .25rem .5rem; }
 .cx-ui summary::marker { color: var(--cx-muted-ink); }
 .guide-disclosure { border: 1px solid var(--context-rule); border-radius: var(--radius-panel); padding-inline: 1.125rem; }
@@ -474,7 +474,7 @@ table[data-layout="rows"] :is(th, td):first-child { padding-block-start: .5rem; 
 }
 .docs-navigation a[aria-current="page"], .page-contents li[aria-current="location"] > a { background-size: 6px 6px; }
 /* Landing section headings reserve ::after for the interlace. Other headings show the target square. */
-article :is(h2, h3, h4, h5, h6):target, .source-path :target > summary { position: relative; }
+article :is(h2, h3, h4, h5, h6):target { position: relative; }
 article :is(h2, h3, h4, h5, h6):target:not(:where(.documentation-landing article > h2))::after {
   content: ""; position: absolute; inset-inline-start: -1rem; inset-block-start: calc(var(--target-pad, 0px) + .5lh - 3px); inline-size: 6px; block-size: 6px; background: var(--signal);
 }
@@ -696,7 +696,7 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
 :root[data-theme="light"] .docs-layout > main::before { opacity: .6; }
 .cx-type .docs-layout article > h1 + p:not(.verbatim-file-hint, :has(> img:only-child)) { max-width: 64ch; color: var(--half-ink); font-size: var(--cx-lead-size); font-weight: 300; line-height: 1.45; letter-spacing: -.004em; }
 .docs-layout article > h1 + p > code { font-size: 1.25rem; }
-.page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin-bottom: 1.25rem; font-size: .875rem; }
+.page-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .25rem 1rem; margin-bottom: 1.25rem; font-size: .875rem; }
 .skill-id, .skill-license { overflow-wrap: anywhere; }
 .skill-id { color: var(--ink); line-height: 1.5; }
 .skill-spec {
@@ -706,7 +706,8 @@ article :is(h3, h4, h5, h6):target { text-decoration: underline 2px var(--signal
 }
 .skill-description { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .source-tools, .feature-tools { display: flex; flex-wrap: wrap; align-items: center; gap: inherit; }
-.feature-tools { flex: 1 1 0; justify-content: flex-end; gap: .25rem; }
+.source-tools { margin-inline-end: auto; }
+.feature-tools { justify-content: flex-end; gap: .25rem; margin-inline-start: auto; }
 .page-tools .feature-badge {
   --feature-ink: var(--cobalt); display: inline-grid; place-items: center; box-sizing: border-box;
   min-block-size: 24px; min-inline-size: 24px; padding: 0 .45rem; border-radius: 999px;
@@ -719,10 +720,6 @@ a.feature-badge:hover { text-decoration: underline; }
 .feature-badge:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .page-tools .resource-link { padding: .5rem .25rem; gap: .5rem; font-weight: 500; }
 .page-tools .resource-link:hover { color: var(--link-hover); }
-@media (min-width: 48rem) {
-  .page-tools:has(.feature-badge:nth-child(5)) .resource-link { min-inline-size: 44px; justify-content: center; }
-  .page-tools:has(.feature-badge:nth-child(5)) .resource-link span { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-}
 .cx-ui .badge[data-track="agent"] { color: var(--ink); border-color: var(--line-strong); border-style: dashed; }
 /* A pointer to a tool: explanation, then the one action. */
 
@@ -763,36 +760,37 @@ a.feature-badge:hover { text-decoration: underline; }
   :root[data-reading-focus="true"] .docs-layout > .page-contents { grid-column: 2; }
 }
 
-/* Source path: an ordered group of native disclosures. */
-.source-note { position: relative; margin-top: 3rem; padding-top: .5rem; color: var(--cx-muted-ink); font-size: .875rem; }
-.source-note > summary { padding: .625rem .25rem; }
-.source-note > .alert { margin-block: .5rem 1rem; max-width: 74ch; }
-.explorer-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
-.source-path { margin: 0; padding-inline-start: 1.75rem; border-block: 1px solid var(--line); }
-.source-path > li { margin: 0; }
-.source-path > li::marker { color: var(--cx-muted-ink); font-variant-numeric: tabular-nums; }
-.source-path > li + li { position: relative; }
-.source-path > li + li::before { content: ""; position: absolute; inset: 0 0 auto -1.75rem; border-top: 1px solid var(--line); }
-.source-path > li > details > summary { padding: .875rem .5rem; }
-.source-path > li > details > :not(summary) { margin-inline: .5rem; }
-.source-path > li > details > :last-child { margin-bottom: 1.5rem; }
-.source-path code { overflow-wrap: anywhere; color: var(--ink); }
+.source-note {
+  margin-top: 2rem; padding: .75rem 1rem; border: 1px solid var(--line); border-radius: var(--radius-panel);
+  background: var(--surface); color: var(--cx-muted-ink); font-size: .85rem;
+}
+.source-note::before { content: none; }
+.source-note > summary { padding: 0; cursor: pointer; color: var(--ink); font-weight: 550; }
+.source-note dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .35rem 1rem; margin: .875rem 0 0; }
+.source-note dt { color: var(--cx-muted-ink); font-weight: 600; }
+.source-note dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.source-note code { font-size: .8rem; }
 
-/* The page closes on an interlaced pause across the article column. */
 footer { position: relative; margin-top: 3rem; padding: 5rem 0 2.5rem; border-top: 0; font-size: var(--cx-label-size); line-height: 1.55; }
 .docs-layout > main:has(+ footer) { padding-block-end: 0; }
-.docs-layout > .guide-end { margin-top: 1.5rem; padding: 0 0 4rem; }
 footer::before, footer::after {
   content: ""; position: absolute; inset: 0 0 auto; block-size: 4rem; pointer-events: none;
   background: var(--identity-first); -webkit-mask: var(--interlace-first) center / 100% 100% no-repeat; mask: var(--interlace-first) center / 100% 100% no-repeat;
 }
 footer::after { background: var(--identity-second); -webkit-mask-image: var(--interlace-second); mask-image: var(--interlace-second); }
 footer p { max-width: none; margin: 0 0 .75rem; }
-.docs-layout > footer:not(.guide-end) { margin-top: 1rem; padding: 1rem 0 1.5rem; border-top: 1px solid var(--context-rule); }
-.docs-layout > footer:not(.guide-end)::before, .docs-layout > footer:not(.guide-end)::after { content: none; }
+.docs-layout > footer { margin-top: 1rem; padding: 1rem 0 1.5rem; border-top: 1px solid var(--context-rule); }
+.docs-layout > footer::before, .docs-layout > footer::after { content: none; }
+.docs-layout > footer.guide-footer {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem 1.25rem;
+  margin-top: 2.5rem; padding: 1rem 0 1.5rem; border-top: 1px solid var(--line);
+  color: var(--cx-muted-ink); font-size: .8125rem; line-height: 1.5;
+}
+.guide-footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.25rem; margin-inline-start: auto; }
+.guide-footer-links a:not(:hover, :focus-visible) { color: var(--half-ink); }
 .footer-notices { display: flex; flex-wrap: wrap; gap: .375rem 1.25rem; margin: 0; color: var(--cx-muted-ink); }
 .footer-notices a:not(:hover, :focus-visible) { color: inherit; }
-.footer-notices a[aria-current="page"] { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: .22em; }
+.guide-footer-links a[aria-current="page"], .footer-notices a[aria-current="page"] { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: .22em; }
 .verbatim-file-hint {
   display: flex; align-items: center; gap: .5rem; margin: .75rem 0 1rem; padding: .625rem .875rem;
   border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface);
@@ -1120,9 +1118,7 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
 }
 @media (max-width: 30rem) {
   .page-tools { gap: .125rem .75rem; }
-  .page-tools:has(.feature-tools) { row-gap: 0; margin-bottom: 0; }
   .source-tools { row-gap: .125rem; }
-  .feature-tools { order: 1; flex-basis: 100%; min-block-size: 24px; }
   /* Prose-size machine text steps down with the narrower measure. */
   :root.cx-brand[data-documentation-reading] { --cx-code-prose: 1rem; }
   pre { padding: .875rem 1rem; }
@@ -1166,7 +1162,7 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
     font-size: 10.5pt;
   }
   .cx-ui .site-header:not(.lead-plate) .btn.repository-link,
-  .reading-options, .explorer-controls, .corporate-mark, .repository-link, .transform-field, .lead-plate::before, .code-tools, footer::before, footer::after,
+  .reading-options, .corporate-mark, .repository-link, .transform-field, .lead-plate::before, .code-tools, footer::before, footer::after,
   .docs-navigation, .guide-search, .page-contents, .page-tools:not(:has(.skill-kind)), .page-tools .resource-link, .page-tools .feature-tools, .source-note summary, .documentation-landing article > h2::after,
   .lead-stage::before, .cx-ui .motion-choice, .docs-layout > main::before, .explore-figure, .cx-ui .explore-title::after { display: none; }
   .explore { display: block; margin-block-end: 0; }
@@ -1191,13 +1187,12 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
   .foot-sources > ul { columns: auto; margin-block: .25rem .5rem; padding: 0; }
   article { max-width: none; }
   article > h2 { padding-top: .75rem; }
-  article > h2::before, .site-header::after, .source-note::before { block-size: 1px; background: #999; mask-image: none; }
+  article > h2::before, .site-header::after { block-size: 1px; background: #999; mask-image: none; }
   article :is(h2, h3, h4, h5, h6):target::after { display: none; }
   article :is(h3, h4, h5, h6):target { text-decoration: none; }
   .documentation-landing article > h2 { padding-inline-end: 0; }
   .source-note { color: #333; }
   footer { margin-top: 1rem; padding-top: 1rem; }
-  .docs-layout > .guide-end { display: none; }
   .table-scroll { overflow: visible; }
   .table-scroll > table thead th { background: none; }
   .cx-ui .alert, pre, tr { break-inside: avoid; }
@@ -1205,7 +1200,7 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
   pre[data-code-mark]::before { display: none; }
   pre > code[data-syntax]::after { background: #fff; color: #444; }
   table { font-size: 9pt; }
-  article details::details-content, .source-note::details-content, .source-note details::details-content, .foot-sources::details-content { display: block; content-visibility: visible; }
+  article details::details-content, .source-note::details-content, .foot-sources::details-content { display: block; content-visibility: visible; }
 }
 @media (forced-colors: active) {
   :root.cx-brand[data-documentation-reading]:is([data-theme], :not([data-theme])), :root.cx-brand[data-documentation-reading][data-identity="regen"]:is([data-theme], :not([data-theme])) {
@@ -1225,7 +1220,7 @@ article pre.verbatim-file-box > code { font: inherit; padding: 0; border: 0; bac
   .fig-step::after, .trace-route::before { forced-color-adjust: none; }
   .site-header:not(.lead-plate)::before { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; border-block-end: 1px solid CanvasText; }
   .reading-options form, .cx-ui .rgs-sheet, .cx-ui .lead-plate :is(.corporate-mark, .repository-link), .docs-navigation > nav, #search-results { background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  article > h2::before, .site-header::after, .source-note::before, .lead-plate::after, .guide-agents::before { background: CanvasText; mask-image: none; block-size: 1px; }
+  article > h2::before, .site-header::after, .lead-plate::after, .guide-agents::before { background: CanvasText; mask-image: none; block-size: 1px; }
   .page-contents, .guide-notes { border-image: none; }
   /* The lockup in one system colour. The wordmark is painted through its monochrome artwork as a mask, so it does
      not depend on a media query inside an image. */
@@ -1431,7 +1426,8 @@ article > h3:is(#overview, #implementation, #verification, #lifecycle) + ul {
   .route-map .map-group[data-guide-group] { border-color: CanvasText; background: Canvas; }
   .route-map .map-group[data-guide-group] a { color: LinkText; text-decoration-color: currentColor; }
 }
-.doc-assurance-menu { position: relative; margin-inline-start: auto; }
+.page-tools .doc-assurance-menu { position: relative; margin-inline-start: auto; }
+.page-tools .feature-tools + .doc-assurance-menu { margin-inline-start: 0; }
 .doc-assurance-menu > summary { cursor: pointer; list-style: none; }
 .doc-assurance-menu > summary::-webkit-details-marker { display: none; }
 .doc-assurance-menu > summary::after {

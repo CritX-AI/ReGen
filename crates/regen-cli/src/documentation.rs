@@ -6667,7 +6667,6 @@ mod tests {
                     && !nav.contains("aria-current")
                     && !nav.contains("footer-notices")
             );
-            assert!(notice.contains("<span>Raw text</span>"));
             assert!(notice.contains(&format!(r#"aria-current="page">{title}</a>"#)));
             assert!(notice.contains(&format!(r#"<p class="verbatim-file-hint" data-icon="document"><span>Verbatim rendering of text file <code>{source}</code> (<a href="{raw}">raw text</a>).</span></p>"#)));
             let mut escaped = String::new();
