@@ -91,10 +91,18 @@ fn named(mut error: Error) -> Error {
     }
     error
 }
-pub(super) fn rule_report(mut report: Value, from: Profile, to: Profile) -> Result<Value> {
-    let rules = match (from, to) {
-        (Profile::SqlPg, Profile::SqlSqlite) => project::PG_TO_SQLITE,
-        (Profile::SqlSqlite, Profile::SqlPg) => project::SQLITE_TO_PG,
+fn sqlite_integer_keys(mode: &str) -> project::SqliteIntegerKeys {
+    match mode {
+        route::TO_SQLITE_EXPLICIT_KEYS => project::SqliteIntegerKeys::Explicit,
+        _ => project::SqliteIntegerKeys::Rowid,
+    }
+}
+pub(super) fn rule_report(mut report: Value, mode: &str) -> Result<Value> {
+    let rules = match mode {
+        route::TO_SQLITE | route::TO_SQLITE_EXPLICIT_KEYS => {
+            sqlite_integer_keys(mode).pg_to_sqlite_rules()
+        }
+        route::TO_PG => project::SQLITE_TO_PG,
         _ => return Ok(report),
     };
     report
@@ -524,6 +532,7 @@ impl<'s, 'b, 'c> Prepared<'s, 'b, 'c> {
                 | route::ROWS
                 | route::MAPPING
                 | route::TO_SQLITE
+                | route::TO_SQLITE_EXPLICIT_KEYS
                 | route::TO_PG
                 | route::FROM_TYPED
                 | route::FROM_TYPED_TOML
@@ -546,10 +555,13 @@ impl<'s, 'b, 'c> Prepared<'s, 'b, 'c> {
         let schema = match input {
             Input::Dump(input) => {
                 let options = ReadOptions::within(b, options.strict);
-                let cross = matches!(mode, route::TO_SQLITE | route::TO_PG);
+                let cross = is_dump(target) && source != target;
                 let (schema, mut omitted, others, excluded) = if cross {
-                    let mut projection =
-                        project::Projection::new(engine(target)?, project::Classes::new());
+                    let mut projection = project::Projection::with_sqlite_integer_keys(
+                        engine(target)?,
+                        project::Classes::new(),
+                        sqlite_integer_keys(mode),
+                    );
                     let scanned = projection.scan(input, options, b, &mut rows)?;
                     let (schema, counts, dropped) = projection.schema(&scanned.schema, b)?;
                     summary.insert("rules".into(), json!(counts));

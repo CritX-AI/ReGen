@@ -191,6 +191,9 @@ macro_rules! sql_round_trip {
     ("sql-pg-to-sqlite") => {
         None
     };
+    ("sql-pg-to-sqlite-explicit-keys") => {
+        None
+    };
     ("sql-sqlite-to-pg") => {
         None
     };
@@ -228,8 +231,10 @@ pairs!(
     CSV = "sql-to-csv": (SqlPg, Csv), (SqlSqlite, Csv);
     /// One records table with non-null text columns.
     FROM_CSV = "csv-to-sql": (Csv, SqlPg), (Csv, SqlSqlite);
-    /// A PostgreSQL dump to a SQLite dump by the named type rules.
+    /// PostgreSQL integers become SQLite `INTEGER` columns by default.
     TO_SQLITE = "sql-pg-to-sqlite": (SqlPg, SqlSqlite);
+    /// PostgreSQL integers become SQLite `INT` columns so inserts must supply primary keys.
+    TO_SQLITE_EXPLICIT_KEYS = "sql-pg-to-sqlite-explicit-keys": (SqlPg, SqlSqlite);
     /// A SQLite dump to a PostgreSQL dump by the named type rules.
     TO_PG = "sql-sqlite-to-pg": (SqlSqlite, SqlPg);
 );
