@@ -75,7 +75,7 @@ fn http_adds_utf8_only_to_textual_inventory_types() {
         ("font.woff2", "font/woff2"),
         ("image.png", "image/png"),
     ] {
-        let Some(mime) = crate::service_inventory::media(path) else {
+        let Ok(mime) = crate::service_inventory::media(path) else {
             panic!("missing media type for {path}");
         };
         assert!(!mime.contains(';'), "{path}");
