@@ -216,7 +216,7 @@ jobs:
         run: |
           echo "Server = https://archive.archlinux.org/repos/2026/11/08/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
           for attempt in {1..6}; do
-            if pacman -Sy --noconfirm --needed git jq; then break; fi
+            if pacman -Sy --disable-download-timeout --noconfirm --needed git jq; then break; fi
             echo "Arch checkout tools installation attempt $attempt/6 failed."
             if [[ $attempt == 6 ]]; then
               echo '::error::Could not install Arch checkout tools after 6 attempts.'
@@ -784,13 +784,13 @@ jobs:
         id: firefox
         if: ${{ !cancelled() && steps.browser-pages.outcome == 'success' }}
         continue-on-error: true
-        run: pacman -S --noconfirm --needed firefox geckodriver
+        run: pacman -S --disable-download-timeout --noconfirm --needed firefox geckodriver
       - name: Set up Chromium and its driver
         id: chromium
         if: ${{ !cancelled() && steps.browser-pages.outcome == 'success' }}
         continue-on-error: true
         run: |
-          pacman -S --noconfirm --needed chromium
+          pacman -S --disable-download-timeout --noconfirm --needed chromium
           cd "$RUNNER_TEMP"
           curl -fsSLo playwright-core.tgz https://registry.npmjs.org/playwright-core/-/playwright-core-1.62.1.tgz
           echo '954be1e183d0ddb9748fe0d2d08b0b66a9210c74dd75c397aeb70303b9f08a00  playwright-core.tgz' | sha256sum -c -
