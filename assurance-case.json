@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2 format conversions, checked chains, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 51,
-      "predecessor_sha256": "sha256:764b88f3dd0296355fad79bbb449f3a19fcdf652672bdcca2e13d65433ef8a02"
+      "number": 52,
+      "predecessor_sha256": "sha256:121d5678960b34d79febbb2382f5c23c3a49e1ecd55e01d99137571eee55cbd0"
     },
     "modules": []
   },
@@ -60,7 +60,7 @@
         },
         {
           "path": "docs/data/format-matrix.json",
-          "sha256": "sha256:2a853090481d91cffe2c054afbd4636cf2b4be69d4cfbdb38d5f7482dfec667e"
+          "sha256": "sha256:09764318a8739e1ccc2f601ed6b2f55281f75e9871c171693501a2cd47745953"
         },
         {
           "path": "proof-tools.toml",
@@ -458,7 +458,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/in_process/mcp_parity.rs",
-        "sha256": "sha256:8779e18b2089b7aee771c5590acdc5413a69d32ecd21dce7cabf355cef34a500",
+        "sha256": "sha256:70ce2231c1d4d00fac3d7ed1813526d7956e90d08950c61a00934504fafb76ad",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
