@@ -508,6 +508,32 @@ fn chain_needs_resources_bind_the_same_selection_on_both_transports()
 
 #[cfg(feature = "sql")]
 #[test]
+fn sql_integer_declarations_follow_the_mode() -> Result<(), Box<dyn std::error::Error>> {
+    let mut server = Server::start(None);
+    let source = "CREATE TABLE t(id bigint PRIMARY KEY, s smallint, i integer, b boolean);";
+    for (mode, integer) in [
+        ("sql-pg-to-sqlite", "INTEGER"),
+        ("sql-pg-to-sqlite-explicit-keys", "INT"),
+    ] {
+        let args = json!({"from":"sql-pg","to":"sql-sqlite","conversion":mode,
+                          "source":{"content":source},"select":["output"]});
+        let (bytes, failed) = server.call("regen_convert", &args);
+        let reply: Value = serde_json::from_slice(&bytes)?;
+        assert!(!failed, "{reply}");
+        let sql = reply
+            .pointer("/selected/output/content")
+            .and_then(Value::as_str)
+            .ok_or("missing SQLite dump")?;
+        for column in ["id", "s", "i"] {
+            assert!(sql.contains(&format!(r#""{column}" "{integer}""#)), "{sql}");
+        }
+        assert!(sql.contains(r#""b" "INT""#), "{sql}");
+    }
+    Ok(())
+}
+
+#[cfg(feature = "sql")]
+#[test]
 fn sql_mapped_rows_and_strict_omissions() -> serde_json::Result<()> {
     let mut server = Server::start(None);
     let call = |server: &mut Server, args| {

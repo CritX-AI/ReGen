@@ -42,6 +42,23 @@ ROWS_BACK = ('--conversion', 'json-rows-to-sql', '--mapping', 'mapping/result.to
 PG_RULES = {'int8-to-int', 'boolean-to-int', 'int2-to-int', 'int4-to-int', 'varchar-to-text', 'text-to-text',
             'numeric-to-text', 'instant-to-text', 'uuid-to-text', 'jsonb-to-text', 'bytea-to-blob'}
 SQLITE_RULES = {'integer-to-int8', 'blob-to-bytea', 'int-to-int8', 'text-to-text'}
+ROWID = 'sql-pg-to-sqlite'
+EXPLICIT = 'sql-pg-to-sqlite-explicit-keys'
+
+
+def check_station(sql: str, declared: str) -> None:
+    """Run the same omitted-key insert against the source and the returned dump."""
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.executescript(sql)
+        assert db.execute("SELECT type FROM pragma_table_info('station') WHERE name='id'").fetchone() == (declared,)
+        assert db.execute("SELECT id FROM station ORDER BY id").fetchall() == [(1,), (2,)]
+        try:
+            db.execute("INSERT INTO station(name) VALUES ('Central')")
+        except sqlite3.IntegrityError as error:
+            assert declared == 'INT' and str(error) == 'NOT NULL constraint failed: station.id', error
+        else:
+            assert declared == 'INTEGER', sql
+            assert db.execute("SELECT id FROM station WHERE name='Central'").fetchone() == (3,)
 
 
 def run(root, binary, case):
@@ -126,7 +143,9 @@ def run(root, binary, case):
         convert(source, 'json', 'same/result.sql', 'again')
         assert (root/'typed/result.json').read_bytes() == (root/'again/result.json').read_bytes()
         report = convert(source, target, 'source.sql', 'cross')['convenience']['sql']
-        table = cmd('rules', '--from', source, '--to', target)['tables'][0]['type_rules']
+        tables = {entry['table']['id']: entry['type_rules']
+                  for entry in cmd('rules', '--from', source, '--to', target)['tables']}
+        table = tables[ROWID if source == 'sql-pg' else 'sql-sqlite-to-pg']
         assert set(report['rules']) <= {rule['id'] for rule in table}, report
         assert set(report['rules']) == (PG_RULES if source == 'sql-pg' else SQLITE_RULES), report
         assert sum(report['rules'].values()) == (12 if source == 'sql-pg' else 5), report
@@ -140,7 +159,13 @@ def run(root, binary, case):
             mapped = {rule['from']: rule['to'] for rule in table}
             assert all(mapped[t] == 'INTEGER' for t in ('int2', 'int4', 'int8')), mapped
             assert mapped['bool'] == 'INT', mapped
+            explicit = {rule['from']: rule['to'] for rule in tables[EXPLICIT]}
+            assert explicit == dict(mapped, int2='INT', int4='INT', int8='INT'), explicit
             assert row['b'] == 1 and row['n'] == '12.340' and row['stamp'] == '2001-02-03T04:05:06.000000Z' and json.loads(row['j']) == {'k':1}, row
+        else:
+            losses = {rule['id']: rule['loss'] for rule in table}
+            assert 'non-rowid explicit key' in losses['int-to-int8']
+            assert 'rowid generation' in losses['integer-to-int8']
         convert('json', target, 'plain/result.json', 'back', *ROWS_BACK)
         assert (root/'cross/result.sql').read_bytes() == (root/'back/result.sql').read_bytes()
         if case == 'commands':
@@ -200,6 +225,19 @@ def run(root, binary, case):
         capabilities = cmd('capabilities')
         assert {'role': 'sql-tables', 'cli': '--mapping', 'mcp': 'mapping',
                 'conversion': 'json-rows-to-sql'} in capabilities['resources'], capabilities['resources']
+        modes = [c['mode'] for c in capabilities['conversions']
+                 if (c['from'], c['to']) == ('sql-pg', 'sql-sqlite')]
+        assert modes == [ROWID, EXPLICIT], modes
+        for declared, mode, flags in [('INTEGER', ROWID, ()), ('INT', EXPLICIT, ('--conversion', EXPLICIT))]:
+            station = (f"CREATE TABLE station(id {declared} NOT NULL, name TEXT NOT NULL, PRIMARY KEY(id)) STRICT;\n"
+                       "INSERT INTO station VALUES (1,'A');\nINSERT INTO station VALUES (2,'B');\n")
+            check_station(station, declared)
+            (root/'station.sql').write_text(station)
+            pg = convert('sql-sqlite', 'sql-pg', 'station.sql', 'pg')
+            assert pg['convenience']['sql']['omitted'] == {'strict_table': 1}, pg
+            back = convert('sql-pg', 'sql-sqlite', 'pg/result.sql', 'station', '--strict', *flags)
+            assert back['convenience']['conversion'] == mode, back
+            check_station((root/'station/result.sql').read_text(), declared)
         clauses_keys_and_names(root, convert, binary)
 
 
