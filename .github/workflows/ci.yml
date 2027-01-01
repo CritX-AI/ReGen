@@ -326,13 +326,13 @@ jobs:
         working-directory: ${{ env.PRODUCT }}
         run: |
           if disk=$(df -Ph "$RUNNER_TEMP" 2>/dev/null | tail -n 1); then printf '%s\n' "$disk"; else echo 'Disk reading unavailable.'; fi
-          cargo install --root "$RUNNER_TEMP/tools" --locked cargo-audit --version 0.22.2
+          cargo install --root "$RUNNER_TEMP/tools" --locked cargo-audit --version '=0.22.2'
           git init "$RUNNER_TEMP/advisory-db"
           git -C "$RUNNER_TEMP/advisory-db" fetch --depth 1 https://github.com/RustSec/advisory-db c3bfc744988d97c35a95fa8f1e5756ca3eda8792
           git -C "$RUNNER_TEMP/advisory-db" checkout --detach FETCH_HEAD
           python -B scripts/native_ci.py advisories --database "$RUNNER_TEMP/advisory-db" \
             --audit-executable "$RUNNER_TEMP/tools/bin/cargo-audit" --output "$RUNNER_TEMP/advisories"
-          cargo install --root "$RUNNER_TEMP/tools" --locked cargo-deny --version 0.22.0
+          cargo install --root "$RUNNER_TEMP/tools" --locked cargo-deny --version '=0.22.0'
           cargo fetch --locked
           PATH="$RUNNER_TEMP/tools/bin:$PATH" cargo deny --locked check bans licenses sources
       - name: Formatting and recorded lint sites
@@ -571,15 +571,18 @@ jobs:
             }
             printf '%s %s\n' "$rev" "$repo"
           }
-          {
-            verify_revision . "$GITHUB_SHA"
-            verify_revision ../critx-guidelines "$GUIDELINES_SHA"
-            printf '%s\n' critx-cert@0.3.0 critx-workflow@0.2.0
-          } > "$RUNNER_TEMP/receipts/revisions.txt"
+          product_revision=$(verify_revision . "$GITHUB_SHA")
+          guidelines_revision=$(verify_revision ../critx-guidelines "$GUIDELINES_SHA")
           # Keep the repository toolchain pin and drop the suites' local crate patches.
           rm -f "$GITHUB_WORKSPACE/.cargo/config.toml"
-          cargo install --locked --root "$RUNNER_TEMP/examiners" critx-cert --version 0.3.0 --features cli --bin critx-cert
-          cargo install --locked --root "$RUNNER_TEMP/examiners" critx-workflow --version 0.2.0 --bin critx-workflow
+          cargo install --locked --root "$RUNNER_TEMP/examiners" critx-cert --version '=0.3.0' --features cli --bin critx-cert
+          cargo install --locked --root "$RUNNER_TEMP/examiners" critx-workflow --version '=0.2.0' --bin critx-workflow
+          exe=''
+          if [[ $RUNNER_OS == Windows ]]; then exe=.exe; fi
+          test -x "$RUNNER_TEMP/examiners/bin/critx-cert$exe"
+          test -x "$RUNNER_TEMP/examiners/bin/critx-workflow$exe"
+          printf '%s\n' "$product_revision" "$guidelines_revision" critx-cert@0.3.0 critx-workflow@0.2.0 \
+            > "$RUNNER_TEMP/receipts/revisions.txt"
       - name: Check the workspace and inspector against the locked guidelines
         if: &examiners-ready ${{ !cancelled() && steps.examiners.outcome == 'success' }}
         working-directory: ${{ env.PRODUCT }}
