@@ -452,6 +452,8 @@ Always specify `FORMAT`; file names and extensions never select a format or fron
 
 `sql-pg` and `sql-sqlite` (enabled in the default build via `sql`) read plain-text dumps. Dump to JSON defaults to `sql-to-json-typed`, the typed form `regen.db.typed-dump/1`. Use `--conversion sql-to-json-rows` for table arrays and `--to toml` (`sql-to-toml-mapping`) for their mapping. Convert those rows back with `--conversion json-rows-to-sql --mapping tables.toml`; no other dump conversion takes `--mapping`. The reader counts omitted inline `DEFAULT` and `CHECK` clauses (`default_clause`, `check_clause`). Use `--strict` to refuse omissions.
 
+For `--from sql-pg --to sql-sqlite`, the default `sql-pg-to-sqlite` declares integers as `INTEGER`, so single-column integer primary keys alias `rowid`. Use `--conversion sql-pg-to-sqlite-explicit-keys` for `INT` columns that require explicit primary keys. The reverse conversion, `sql-sqlite-to-pg`, maps both declarations to `int8`.
+
 The command streams rows and sorts them in a new directory `regen-sort-PID-SUFFIX` under the system's temporary directory (`TMPDIR`; `TMP` or `TEMP` on Windows). The directory is owner-only on Unix and follows the temporary directory's access rules on Windows. The sort uses at most 2 GiB. ReGen removes the directory on success or refusal, including a failure to make it private. A cleanup failure names the path. A directory left by a killed run does not affect the next run.
 
 The sort writes nothing beside `--output`. Installation later uses the stage `.regen-stage-NAME` and recovery journal `.regen-recovery-NAME.json` beside the output. Those are the files `regen recover` inspects.

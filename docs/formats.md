@@ -249,7 +249,9 @@ For a round trip through JSON, keep the schema and typed cells together. To edit
 | `json-typed-to-sql` | `json`, dump (the default) | A dump from the typed JSON form, without a mapping or type inference |
 | `toml-to-sql-typed` | `toml`, dump (the default) | A dump from the typed TOML form, without a mapping or type inference |
 | `json-rows-to-sql` | `json`, dump | A dump from plain rows, with `--mapping tables.toml` (`mapping` in MCP) |
-| `sql-pg-to-sqlite`, `sql-sqlite-to-pg` | dump, the other dump | The other engine's dump, by named type rules |
+| `sql-pg-to-sqlite` (default) | `sql-pg`, `sql-sqlite` | A SQLite dump with `INTEGER` columns for PostgreSQL integers |
+| `sql-pg-to-sqlite-explicit-keys` | `sql-pg`, `sql-sqlite` | A SQLite dump with `INT` columns for PostgreSQL integers |
+| `sql-sqlite-to-pg` | `sql-sqlite`, `sql-pg` | A PostgreSQL dump with `int8` for both `INT` and `INTEGER` |
 | `same-profile` | dump, the same dump | The dump in the writer's one spelling |
 
 ### Exchange one ordered table
@@ -298,9 +300,13 @@ When loading a tagged SQLite value into PostgreSQL, ReGen checks its storage cla
 
 Every column needs a destination type, even in an empty table. `regen rules --from sql-pg --to sql-sqlite` and its reverse list the rules and losses.
 
+By default, `sql-pg-to-sqlite` declares PostgreSQL integers as `INTEGER`. A single-column primary key of this type aliases SQLite’s `rowid`, so SQLite generates a key when an `INSERT` omits it.
+
+Use `--conversion sql-pg-to-sqlite-explicit-keys` to declare all PostgreSQL integers as `INT`. In the resulting `STRICT` tables, a single-column `INT` primary key is independent of `rowid` and requires an explicit value. When converting back from PostgreSQL, choose the behavior you need because `int8` carries no record of the original SQLite declaration.
+
 | From `sql-pg` | To `sql-sqlite` | Rule and loss |
 | --- | --- | --- |
-| `smallint`, `integer`, `bigint` | `INTEGER` | SQLite stores 64-bit integers and generates a key when an insert omits a single-column integer primary key |
+| `smallint`, `integer`, `bigint` | `INTEGER` (default) or `INT` | Both store signed 64-bit integers |
 | `text`, `varchar(n)` | `TEXT` | The length is not carried |
 | `numeric`, `numeric(p,s)` | `TEXT` | Positional text with its stored scale; `NaN` and the infinities by name; the type's precision and scale are not carried |
 | `real`, `double precision` | `REAL` | The same value, `real` widened exactly; the infinities are written as SQLite's overflow literals. `NaN` (SQLite stores it as NULL) and negative zero (SQLite stores it as zero) refuse |
@@ -311,7 +317,7 @@ Every column needs a destination type, even in an empty table. `regen rules --fr
 
 | From `sql-sqlite`, by declared type | To `sql-pg` | Rule and loss |
 | --- | --- | --- |
-| `INT`, `INTEGER`, any other type with INTEGER affinity (`BIGINT`, `TINYINT`) | `int8` | The declared name is not carried |
+| `INT`, `INTEGER`, any other type with INTEGER affinity (`BIGINT`, `TINYINT`) | `int8` | The declared name and `rowid` key generation are lost |
 | `TEXT`, any other type with TEXT affinity (`VARCHAR(255)`, `NCHAR(2)`, `CLOB`) | `text` | The declared name and length are not carried; NUL refuses |
 | `REAL`, any other type with REAL affinity (`DOUBLE`, `FLOAT`) | `float8` | The same bits, infinities included; the declared name is not carried |
 | `DATE` or `DATETIME` holding only text | `text` | The text as written; no time zone, epoch or calendar meaning is inferred |

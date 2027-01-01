@@ -70,7 +70,7 @@ The default build converts `sql-pg` and `sql-sqlite` dumps into each other or to
 
 - Typed JSON: `sql-to-json-typed` and `json-typed-to-sql` are the defaults.
 - Plain rows: `sql-to-json-rows`. Export the table mapping with `sql-to-toml-mapping`; use `json-rows-to-sql` with `--mapping tables.toml` to go back.
-- Dump to dump: `sql-pg-to-sqlite` or `sql-sqlite-to-pg`. ReGen streams rows and sorts them in a private temporary directory. Use this route for tables too large to read as JSON (at most 1,000,000 JSON values per file). See [SQL dumps](formats.md#sql-dumps) for types and limits.
+- Dump to dump uses `sql-pg-to-sqlite` or `sql-sqlite-to-pg` by default. Use `--conversion sql-pg-to-sqlite-explicit-keys` to require explicit values for single-column integer primary keys in SQLite. ReGen streams rows and sorts them in a private temporary directory. Use this route for tables too large to read as JSON (at most 1,000,000 JSON values per file). See [SQL dumps](formats.md#sql-dumps) for types and limits.
 
 ### Conversion records
 
