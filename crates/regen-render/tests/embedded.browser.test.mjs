@@ -1644,7 +1644,9 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         await key(node,'Enter');
         assert.equal(await first('.rgd-focus-cue').count(),0);
         await capture('detail');
-        await fullScreen('book',host,()=>first(`${node}[data-selected]`).getAttribute('data-node'));
+        const selectedNode=()=>first(`${node}[data-selected]`);
+        // Selecting the same node again must survive a browser-initiated exit.
+        await fullScreen('book',host,()=>selectedNode().getAttribute('data-node'),()=>selectedNode().click());
         const inside=()=>first(`${node}[data-selected]`).evaluate(e=>{
           const r=e.getBoundingClientRect(),p=e.closest('.rgv-viewport').getBoundingClientRect();
           return r.left>=p.left-1 && r.top>=p.top-1 && r.right<=p.right+1 && r.bottom<=p.bottom+1;
