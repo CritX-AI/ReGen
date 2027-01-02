@@ -74,8 +74,9 @@
 @media print {.rgd-static-view {break-inside:avoid}}
 .rgd-scroll {overflow:auto;max-width:100%;width:100%;min-width:0;scrollbar-color:var(--rgd-rule-solid) var(--rgd-paper);scrollbar-gutter:stable;overscroll-behavior-inline:contain;border-block:1px solid var(--rgd-rule);background:var(--rgd-paper)}
 .rgd-scroll:focus-visible {outline-offset:-3px}
-/* A mounted canvas shows its drawing whole; it keeps no gutter for a scrollbar it does not need. */
+/* Only pannable drawings need a gutter. Keep it when overflow switches from hidden to auto on a press. */
 .rgd-scroll.rgv-viewport {scrollbar-gutter:auto;border:0}
+.rgd-scroll.rgv-viewport[data-rgv-pannable="true"] {scrollbar-gutter:stable}
 .rgd-svg {display:block;width:100%;max-width:100%;height:auto;font-variant-numeric:tabular-nums}
 .rgd-svg text {fill:var(--rgd-ink);stroke:none}
 .rgd-svg .rgd-name {font:600 12px var(--rgd-name-font)}
