@@ -515,6 +515,7 @@ impl Schemas {
             .ok_or_else(|| protocol(format!("unknown common definition {name}")))
     }
 
+    #[cfg(feature = "json")]
     pub(crate) fn declared(value: &Value) -> Result<Self> {
         let major = value
             .get("contract_major")
