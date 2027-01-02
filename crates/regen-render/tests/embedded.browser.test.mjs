@@ -1873,6 +1873,8 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         assert.equal(await find.evaluate(e=>e.value),'input/5');
         for(const expanded of [false,true]){
           if(expanded){
+            // Firefox takes Escape in native full screen. Use the layer so the explorer receives it.
+            if(gecko)await page.evaluate(()=>{Object.defineProperty(document,'fullscreenEnabled',{value:false});});
             await first('.rgx-bar .rg-full-control').press('Enter');
             await page.waitForFunction(()=>!!document.querySelector('[data-rg-full]'));
           }
@@ -1883,6 +1885,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           assert.equal(await first('.rgx-stage').getAttribute('data-pose'),'artifact');
           await page.keyboard.press('Escape');
           if(expanded){
+            assert.equal(await first('.rgx-stage').getAttribute('data-pose'),'overview');
             await first('.rgx-bar .rg-full-control').press('Enter');
             await page.waitForFunction(()=>!document.querySelector('[data-rg-full]'));
           }

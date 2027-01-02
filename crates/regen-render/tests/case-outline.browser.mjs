@@ -71,7 +71,8 @@ export async function readCase(page,url,width,theme){
   await click(control('Diagram'));
   const top=await node('G1').evaluate(geometry);
   const offset=await track.evaluate(n=>n.scrollTop);
-  assert(top.inside && top.font>=12 && offset===0,`opening goal starts at the top at reading size: ${JSON.stringify({...top,offset})}`);
+  // Firefox reports fractional scroll positions even at the opening pixel.
+  assert(top.inside && top.font>=12 && Math.abs(offset)<=.5,`opening goal starts at the top at reading size: ${JSON.stringify({...top,offset})}`);
   // The one Key in the top bar shows the shown view's line styles beside the case key.
   const about=page.locator('.rgd-case-frame .rgd-location > .rgd-key'), key=page.locator('.rgd-case-frame .rgd-key-panel');
   await about.scrollIntoViewIfNeeded();
