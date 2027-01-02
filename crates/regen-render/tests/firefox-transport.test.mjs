@@ -8,6 +8,32 @@ import {chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync}
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {runInNewContext} from 'node:vm';
+import {pageControls} from './firefox-transport.mjs';
+
+test('locator.textContent reads the nested match and preserves whitespace', async () => {
+  const leaf = {textContent: '  Diagram  '};
+  const root = {querySelectorAll: s => s === 'span' ? [leaf] : []};
+  const document = {querySelectorAll: s => s === 'section' ? [root] : []};
+  const {locator} = pageControls({evaluate: async body => runInNewContext(`(function(){${body}})()`, {document})});
+  assert.equal(await locator('section').locator('span').textContent(), leaf.textContent);
+});
+
+test('mouse.click moves first and uses the same button for press and release', async () => {
+  const events = [];
+  const {mouse} = pageControls({act: async pointer => {
+    assert.equal(pointer.parameters.pointerType, 'mouse');
+    events.push(...pointer.actions);
+  }});
+  await mouse.click(12.6, 25.2);
+  await mouse.click(42, 17, {button: 'middle'});
+  assert.deepEqual(events, [
+    {type: 'pointerMove', x: 13, y: 25, duration: 0},
+    {type: 'pointerDown', button: 0}, {type: 'pointerUp', button: 0},
+    {type: 'pointerMove', x: 42, y: 17, duration: 0},
+    {type: 'pointerDown', button: 1}, {type: 'pointerUp', button: 1},
+  ]);
+});
 
 const skip = process.platform === 'win32' && 'The helper relies on POSIX process groups';
 const helper = new URL('./firefox-transport.mjs', import.meta.url).href;

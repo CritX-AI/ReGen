@@ -208,12 +208,6 @@ export const firefox = {
     });
     let active = tabs[0];
     const act = (...actions) => api("POST", "/actions", { actions });
-    const ptr = (actions, id = "mouse", type = "mouse") => ({
-      id,
-      type: "pointer",
-      parameters: { pointerType: type },
-      actions,
-    });
     const keycode = {
       Backspace: "\uE003",
       Control: "\uE009",
@@ -254,7 +248,7 @@ export const firefox = {
         };
         const setViewportSize = viewport => bidi("browsingContext.setViewport", { context: handle, viewport });
         await setViewportSize({ width, height });
-        let url = "", x = 0, y = 0;
+        let url = "";
         const evaluate = async (body, ...args) => {
           await activate();
           let value = await api("POST", "/execute/async", {
@@ -269,123 +263,7 @@ export const firefox = {
           typeof fn === "string"
             ? evaluate(fn.replace(/\n\(async\(\)=>/, "\nreturn (async()=>"))
             : evaluate(`return (${fn})(arguments[0])`, arg ?? null);
-        const loc = (sels, visible = false) => {
-          const expr = sels.reduce(
-            (v, s) =>
-              `[...${v}.querySelectorAll(${JSON.stringify(s)})]${
-                visible
-                  ? ".filter(n=>n.checkVisibility({visibilityProperty:true})&&n.getBoundingClientRect().height>0)"
-                  : ""
-              }[0]`,
-            "document",
-          );
-          const run = (fn, arg) => evaluate(`let n=${expr};return (${fn})(n,arguments[0])`, arg ?? null);
-          const point = () =>
-            run((n) => {
-              let r = n.getBoundingClientRect();
-              if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) {
-                n.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-                r = n.getBoundingClientRect();
-              }
-              const l = Math.max(0, r.left),
-                t = Math.max(0, r.top),
-                right = Math.min(innerWidth, r.right),
-                bottom = Math.min(innerHeight, r.bottom),
-                link = n.closest("a,button,summary");
-              const hit = (x, y) => {
-                const h = document.elementFromPoint(x, y);
-                return h && (n.contains(h) || (link && link.contains(h)));
-              };
-              const cx = Math.floor((l + right) / 2), cy = Math.floor((t + bottom) / 2);
-              if (hit(cx, cy)) return { x: cx, y: cy };
-              for (let y = Math.ceil(t); y < bottom; y += 3) {
-                for (let x = Math.ceil(l); x < right; x += 3) if (hit(x, y)) return { x, y };
-              }
-              throw Error(
-                "No painted hit target: " +
-                  JSON.stringify([
-                    n.outerHTML.slice(0, 200),
-                    r.toJSON(),
-                    document.elementFromPoint(cx, cy)?.outerHTML.slice(0, 200),
-                    n.parentElement.getBoundingClientRect().toJSON(),
-                    n.closest("dialog")?.open,
-                  ]),
-              );
-            });
-          const focus = () => run((n) => n.focus({ preventScroll: true }));
-          const hover = async () => {
-            const p = await point();
-            await mouse.move(p.x, p.y);
-          };
-          return {
-            locator: (s) => loc([...sels, s], visible),
-            first: () => loc(sels, visible),
-            filter: () => loc(sels, true),
-            evaluate: async (fn, arg) => {
-              const value = await run(fn, arg);
-              return Array.isArray(value) ? value.map((x) => x === null ? Infinity : x) : value;
-            },
-            boundingBox: () => run((n) => n ? n.getBoundingClientRect().toJSON() : null),
-            count: () => run((n) => +!!n),
-            waitFor: async () => {
-              if (!await run((n) => !!n)) throw Error("missing " + sels.join(" "));
-            },
-            scrollIntoViewIfNeeded: () =>
-              run(async (n) => {
-                const ratio = await new Promise((r) => {
-                  const o = new IntersectionObserver((a) => {
-                    o.disconnect();
-                    r(a[0].intersectionRatio);
-                  });
-                  o.observe(n);
-                });
-                const r = n.getBoundingClientRect(),
-                  hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-                if (ratio < .999 || !n.contains(hit)) {
-                  n.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-                }
-              }),
-            getAttribute: (k) => run((n, k) => n.getAttribute(k), k),
-            focus,
-            hover,
-            click: async () => {
-              await hover();
-              await mouse.down();
-              await mouse.up();
-            },
-            press: async (k) => {
-              await focus();
-              await press(k);
-            },
-            selectOption: ({ index }) =>
-              run((n, i) => {
-                n.selectedIndex = i;
-                n.dispatchEvent(new Event("change", { bubbles: true }));
-              }, index),
-          };
-        };
-        const mouse = {
-          move: async (a, b) => {
-            x = Math.round(a);
-            y = Math.round(b);
-            await act(ptr([{ type: "pointerMove", x, y, duration: 0 }]));
-          },
-          down: ({button} = {}) => act(ptr([{ type: "pointerDown", button: button === "middle" ? 1 : 0 }])),
-          up: ({button} = {}) => act(ptr([{ type: "pointerUp", button: button === "middle" ? 1 : 0 }])),
-          // A double click in one action sequence, so that the browser counts it as one.
-          dblclick: async (a, b) => {
-            x = Math.round(a);
-            y = Math.round(b);
-            await act(ptr([{ type: "pointerMove", x, y, duration: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 },
-              { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]));
-          },
-          wheel: (dx, dy) =>
-            act({
-              id: "wheel",
-              type: "wheel",
-              actions: [{ type: "scroll", x, y, deltaX: dx, deltaY: dy, duration: 48 }],
-            }),
-        };
+        const {locator, mouse} = pageControls({evaluate, act, press});
         const nativeTouch = async (type, v, last) => {
           const offset = await call(() => [mozInnerScreenX, mozInnerScreenY, devicePixelRatio]);
           await api("POST", "/moz/context", { context: "chrome" });
@@ -449,7 +327,7 @@ export const firefox = {
             finally{await api('POST','/moz/context',{context:'content'})}
           },
           screenshot: async ({ path }) => writeFileSync(path, Buffer.from(await api("GET", "/screenshot"), "base64")),
-          locator: (s) => loc([s]),
+          locator,
           evaluate: call,
           mouse,
           keyboard: { press, down: (k) => keys(key("keyDown", k)), up: (k) => keys(key("keyUp", k)) },
@@ -462,7 +340,7 @@ export const firefox = {
             throw Error("predicate timed out: " + fn);
           },
           waitForSelector: async (s) => {
-            if (!await loc([s]).count()) throw Error("missing " + s);
+            if (!await locator(s).count()) throw Error("missing " + s);
           },
           goto: async (u) => {
             url = u;
@@ -488,3 +366,139 @@ export const firefox = {
     };
   },
 };
+
+// The locator and mouse share the last pointer position within a page.
+export function pageControls({evaluate, act, press}) {
+  let x = 0, y = 0;
+  const ptr = (actions, id = "mouse", type = "mouse") => ({
+    id,
+    type: "pointer",
+    parameters: { pointerType: type },
+    actions,
+  });
+  const loc = (sels, visible = false) => {
+    const expr = sels.reduce(
+      (v, s) =>
+        `[...${v}.querySelectorAll(${JSON.stringify(s)})]${
+          visible
+            ? ".filter(n=>n.checkVisibility({visibilityProperty:true})&&n.getBoundingClientRect().height>0)"
+            : ""
+        }[0]`,
+      "document",
+    );
+    const run = (fn, arg) => evaluate(`let n=${expr};return (${fn})(n,arguments[0])`, arg ?? null);
+    const point = () =>
+      run((n) => {
+        let r = n.getBoundingClientRect();
+        if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) {
+          n.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+          r = n.getBoundingClientRect();
+        }
+        const l = Math.max(0, r.left),
+          t = Math.max(0, r.top),
+          right = Math.min(innerWidth, r.right),
+          bottom = Math.min(innerHeight, r.bottom),
+          link = n.closest("a,button,summary");
+        const hit = (x, y) => {
+          const h = document.elementFromPoint(x, y);
+          return h && (n.contains(h) || (link && link.contains(h)));
+        };
+        const cx = Math.floor((l + right) / 2), cy = Math.floor((t + bottom) / 2);
+        if (hit(cx, cy)) return { x: cx, y: cy };
+        for (let y = Math.ceil(t); y < bottom; y += 3) {
+          for (let x = Math.ceil(l); x < right; x += 3) if (hit(x, y)) return { x, y };
+        }
+        throw Error(
+          "No painted hit target: " +
+            JSON.stringify([
+              n.outerHTML.slice(0, 200),
+              r.toJSON(),
+              document.elementFromPoint(cx, cy)?.outerHTML.slice(0, 200),
+              n.parentElement.getBoundingClientRect().toJSON(),
+              n.closest("dialog")?.open,
+            ]),
+        );
+      });
+    const focus = () => run((n) => n.focus({ preventScroll: true }));
+    const hover = async () => {
+      const p = await point();
+      await mouse.move(p.x, p.y);
+    };
+    return {
+      locator: (s) => loc([...sels, s], visible),
+      first: () => loc(sels, visible),
+      filter: () => loc(sels, true),
+      evaluate: async (fn, arg) => {
+        const value = await run(fn, arg);
+        return Array.isArray(value) ? value.map((x) => x === null ? Infinity : x) : value;
+      },
+      boundingBox: () => run((n) => n ? n.getBoundingClientRect().toJSON() : null),
+      count: () => run((n) => +!!n),
+      waitFor: async () => {
+        if (!await run((n) => !!n)) throw Error("missing " + sels.join(" "));
+      },
+      scrollIntoViewIfNeeded: () =>
+        run(async (n) => {
+          const ratio = await new Promise((r) => {
+            const o = new IntersectionObserver((a) => {
+              o.disconnect();
+              r(a[0].intersectionRatio);
+            });
+            o.observe(n);
+          });
+          const r = n.getBoundingClientRect(),
+            hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          if (ratio < .999 || !n.contains(hit)) {
+            n.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+          }
+        }),
+      textContent: () => run((n) => n.textContent),
+      getAttribute: (k) => run((n, k) => n.getAttribute(k), k),
+      focus,
+      hover,
+      click: async (opts) => {
+        const {x, y} = await point();
+        await mouse.click(x, y, opts);
+      },
+      press: async (k) => {
+        await focus();
+        await press(k);
+      },
+      selectOption: ({ index }) =>
+        run((n, i) => {
+          n.selectedIndex = i;
+          n.dispatchEvent(new Event("change", { bubbles: true }));
+        }, index),
+    };
+  };
+  const mouse = {
+    move: async (a, b) => {
+      x = Math.round(a);
+      y = Math.round(b);
+      await act(ptr([{ type: "pointerMove", x, y, duration: 0 }]));
+    },
+    down: ({button} = {}) => act(ptr([{ type: "pointerDown", button: button === "middle" ? 1 : 0 }])),
+    up: ({button} = {}) => act(ptr([{ type: "pointerUp", button: button === "middle" ? 1 : 0 }])),
+    click: async (a, b, opts) => {
+      await mouse.move(a, b);
+      await mouse.down(opts);
+      await mouse.up(opts);
+    },
+    // A double click in one action sequence, so that the browser counts it as one.
+    dblclick: async (a, b) => {
+      x = Math.round(a);
+      y = Math.round(b);
+      await act(ptr([{ type: "pointerMove", x, y, duration: 0 }, { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 },
+        { type: "pointerDown", button: 0 }, { type: "pointerUp", button: 0 }]));
+    },
+    // One wheel call is one delta. Interpolation can turn the tail of a fit-to-zoom
+    // step into unmodified panning and then page scrolling as the drawing grows.
+    wheel: (dx, dy) =>
+      act({
+        id: "wheel",
+        type: "wheel",
+        actions: [{ type: "scroll", x, y, deltaX: dx, deltaY: dy, duration: 0 }],
+      }),
+  };
+  return {locator: (s) => loc([s]), mouse};
+}
