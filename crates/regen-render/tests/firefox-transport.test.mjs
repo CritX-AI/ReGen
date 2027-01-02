@@ -35,6 +35,16 @@ test('mouse.click moves first and uses the same button for press and release', a
   ]);
 });
 
+test('mouse.wheel sends one immediate delta at the last click position', async () => {
+  const wheels = [];
+  const {mouse} = pageControls({act: async source => {
+    if (source.type === 'wheel') wheels.push(...source.actions);
+  }});
+  await mouse.click(12.6, 25.2);
+  await mouse.wheel(4, -120);
+  assert.deepEqual(wheels, [{type: 'scroll', x: 13, y: 25, deltaX: 4, deltaY: -120, duration: 0}]);
+});
+
 const skip = process.platform === 'win32' && 'The helper relies on POSIX process groups';
 const helper = new URL('./firefox-transport.mjs', import.meta.url).href;
 
