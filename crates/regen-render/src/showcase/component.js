@@ -238,7 +238,12 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     for (let node = frame; node; node = node.parentElement) observer.observe(node, {attributes:true, childList:true});
     const layerWidth = () => frame.style.setProperty('--rg-full-width', `${Math.max(innerWidth, root.clientWidth)}px`);
     window.addEventListener('resize', () => { if (frame.dataset.rgFull === 'layer') layerWidth(); check(); }, options);
-    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && frame.dataset.rgFull === 'native') finish(); }, options);
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement || frame.dataset.rgFull !== 'native') return;
+      // The browser can take Escape without delivering a key event to the page.
+      if (!current.leaving) frame.dispatchEvent(new Event('rg-full-dismiss'));
+      finish();
+    }, options);
     // A panel open inside the frame takes the first Escape (it cancels rg-full-escape); the next one leaves.
     window.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !frame.dispatchEvent(new Event('rg-full-escape', {cancelable:true}))) return;
