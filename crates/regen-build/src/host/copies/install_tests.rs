@@ -730,9 +730,18 @@ impl InstallHooks for Stop {
             && std::env::var_os("REGEN_COPY_CRASH_CHILD").is_some()
         {
             #[cfg(unix)]
-            std::process::Command::new("kill")
-                .args(["-KILL", &std::process::id().to_string()])
-                .status()?;
+            {
+                let status = std::process::Command::new("kill")
+                    .args(["-KILL", &std::process::id().to_string()])
+                    .status()?;
+                // On macOS, kill can return before XNU delivers SIGKILL to this process.
+                // Give the pending signal time to terminate us before the fallback exit.
+                if status.success() {
+                    for _ in 0..200 {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                    }
+                }
+            }
             std::process::exit(91);
         }
         if self.point == point {
