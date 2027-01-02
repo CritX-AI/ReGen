@@ -377,33 +377,62 @@ export function pageControls({evaluate, act, press}) {
     parameters: { pointerType: type },
     actions,
   });
-  const loc = (sels, visible = false) => {
-    const expr = sels.reduce(
-      (v, s) =>
-        `[...${v}.querySelectorAll(${JSON.stringify(s)})]${
-          visible
-            ? ".filter(n=>n.checkVisibility({visibilityProperty:true})&&n.getBoundingClientRect().height>0)"
-            : ""
-        }[0]`,
-      "document",
-    );
-    const run = (fn, arg) => evaluate(`let n=${expr};return (${fn})(n,arguments[0])`, arg ?? null);
+  // Resolve the chain in the page on each call. Only first/nth narrow the
+  // search to one root before the next descendant selector runs.
+  const isVisible = n => {
+    const {width, height} = n.getBoundingClientRect();
+    return width > 0 && height > 0 && n.checkVisibility({visibilityProperty: true});
+  };
+  const intersectionRatio = n => new Promise(resolve => {
+    const observer = new IntersectionObserver(([entry]) => {
+      observer.disconnect();
+      resolve(entry.intersectionRatio);
+    });
+    observer.observe(n);
+  });
+  const matches = steps => {
+    let nodes = [document];
+    for (const {selector, index, visible, hasText} of steps) {
+      if (selector !== undefined) {
+        nodes = [...new Set(nodes.flatMap(n => [...n.querySelectorAll(selector)]))];
+      }
+      if (index !== undefined) {
+        const node = nodes.at(index);
+        nodes = node ? [node] : [];
+      }
+      if (visible !== undefined) nodes = nodes.filter(n => isVisible(n) === visible);
+      if (hasText !== undefined) {
+        const normalize = s => s.trim().replace(/\s+/g, " ").toLowerCase();
+        const text = normalize(hasText);
+        nodes = nodes.filter(n => normalize(n.textContent).includes(text));
+      }
+    }
+    return nodes;
+  };
+  const loc = steps => {
+    const next = step => loc([...steps, step]);
+    const query = `const isVisible=${isVisible}, intersectionRatio=${intersectionRatio};
+      const nodes=(${matches})(${JSON.stringify(steps)});`;
+    const run = (fn, arg) => evaluate(`${query}return (${fn})(nodes[0],arguments[0])`, arg ?? null);
     const point = () =>
-      run((n) => {
+      run(async (n) => {
+        const link = n.closest("a,button,summary");
+        const hit = (x, y) => {
+          const h = document.elementFromPoint(x, y);
+          return h && (n.contains(h) || (link && link.contains(h)));
+        };
         let r = n.getBoundingClientRect();
-        if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) {
+        // A scrollable panel can clip the entire target inside the window.
+        const x = Math.floor((r.left + r.right) / 2), y = Math.floor((r.top + r.bottom) / 2);
+        if (hit(x, y)) return {x, y};
+        if (await intersectionRatio(n) === 0) {
           n.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
           r = n.getBoundingClientRect();
         }
         const l = Math.max(0, r.left),
           t = Math.max(0, r.top),
           right = Math.min(innerWidth, r.right),
-          bottom = Math.min(innerHeight, r.bottom),
-          link = n.closest("a,button,summary");
-        const hit = (x, y) => {
-          const h = document.elementFromPoint(x, y);
-          return h && (n.contains(h) || (link && link.contains(h)));
-        };
+          bottom = Math.min(innerHeight, r.bottom);
         const cx = Math.floor((l + right) / 2), cy = Math.floor((t + bottom) / 2);
         if (hit(cx, cy)) return { x: cx, y: cy };
         for (let y = Math.ceil(t); y < bottom; y += 3) {
@@ -426,27 +455,25 @@ export function pageControls({evaluate, act, press}) {
       await mouse.move(p.x, p.y);
     };
     return {
-      locator: (s) => loc([...sels, s], visible),
-      first: () => loc(sels, visible),
-      filter: () => loc(sels, true),
+      locator: selector => next({selector}),
+      first: () => next({index: 0}),
+      nth: index => next({index}),
+      filter: ({visible, hasText}) => next({visible, hasText}),
+      // The explorer's tooltips have explicit roles.
+      getByRole: role => next({selector: `[role=${JSON.stringify(role)}]`, visible: true}),
       evaluate: async (fn, arg) => {
         const value = await run(fn, arg);
         return Array.isArray(value) ? value.map((x) => x === null ? Infinity : x) : value;
       },
       boundingBox: () => run((n) => n ? n.getBoundingClientRect().toJSON() : null),
-      count: () => run((n) => +!!n),
+      count: () => evaluate(`${query}return nodes.length`),
+      isVisible: () => run(n => !!n && isVisible(n)),
       waitFor: async () => {
-        if (!await run((n) => !!n)) throw Error("missing " + sels.join(" "));
+        if (!await run((n) => !!n)) throw Error("missing " + JSON.stringify(steps));
       },
       scrollIntoViewIfNeeded: () =>
         run(async (n) => {
-          const ratio = await new Promise((r) => {
-            const o = new IntersectionObserver((a) => {
-              o.disconnect();
-              r(a[0].intersectionRatio);
-            });
-            o.observe(n);
-          });
+          const ratio = await intersectionRatio(n);
           const r = n.getBoundingClientRect(),
             hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
           if (ratio < .999 || !n.contains(hit)) {
@@ -454,12 +481,22 @@ export function pageControls({evaluate, act, press}) {
           }
         }),
       textContent: () => run((n) => n.textContent),
+      innerText: () => run(n => n.innerText),
+      fill: value => run((n, value) => {
+        n.focus();
+        n.value = value;
+        n.dispatchEvent(new Event("input", {bubbles: true}));
+      }, value),
       getAttribute: (k) => run((n, k) => n.getAttribute(k), k),
       focus,
       hover,
       click: async (opts) => {
         const {x, y} = await point();
         await mouse.click(x, y, opts);
+      },
+      dblclick: async () => {
+        const {x, y} = await point();
+        await mouse.dblclick(x, y);
       },
       press: async (k) => {
         await focus();
@@ -501,5 +538,5 @@ export function pageControls({evaluate, act, press}) {
         actions: [{ type: "scroll", x, y, deltaX: dx, deltaY: dy, duration: 0 }],
       }),
   };
-  return {locator: (s) => loc([s]), mouse};
+  return {locator: selector => loc([{selector}]), mouse};
 }
