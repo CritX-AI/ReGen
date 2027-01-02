@@ -74,8 +74,9 @@
 @media print {.rgd-static-view {break-inside:avoid}}
 .rgd-scroll {overflow:auto;max-width:100%;width:100%;min-width:0;scrollbar-color:var(--rgd-rule-solid) var(--rgd-paper);scrollbar-gutter:stable;overscroll-behavior-inline:contain;border-block:1px solid var(--rgd-rule);background:var(--rgd-paper)}
 .rgd-scroll:focus-visible {outline-offset:-3px}
-/* A mounted canvas shows its drawing whole; it keeps no gutter for a scrollbar it does not need. */
+/* Only pannable drawings need a gutter. Keep it when overflow switches from hidden to auto on a press. */
 .rgd-scroll.rgv-viewport {scrollbar-gutter:auto;border:0}
+.rgd-scroll.rgv-viewport[data-rgv-pannable="true"] {scrollbar-gutter:stable}
 .rgd-svg {display:block;width:100%;max-width:100%;height:auto;font-variant-numeric:tabular-nums}
 .rgd-svg text {fill:var(--rgd-ink);stroke:none}
 .rgd-svg .rgd-name {font:600 12px var(--rgd-name-font)}
@@ -90,6 +91,7 @@
 .rgd-svg .rgd-type-icon {fill:none;stroke:var(--rgd-paint-stroke,var(--rgd-muted));stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .rgd-svg .rgd-kind-glyph {fill:var(--rgd-paint-stroke,var(--rgd-muted));stroke:none}
 .rgd-svg .rgd-bubble-preview {pointer-events:none;fill:var(--rgd-paint-stroke,var(--rgd-muted));fill-opacity:.07;stroke:var(--rgd-paint-stroke,var(--rgd-muted));stroke-opacity:.32;stroke-width:1}
+.rgd-svg[data-diagram="bubble_graph"] .rgd-technical {font:400 9px var(--rgd-prose-font)}
 .rgd-svg[data-diagram="bubble_graph"] [data-edge][data-rgd-dim] {opacity:.15}
 .rgd-svg[data-diagram="bubble_graph"] .rgd-node:hover [data-role="bounds"] {stroke-width:2.5}
 .rgd-svg[data-diagram="bubble_graph"] .rgd-node:focus-visible {outline:none}

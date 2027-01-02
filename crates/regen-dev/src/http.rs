@@ -129,7 +129,25 @@ fn wire(response: Response, head: bool) -> HttpResponse<Body> {
     *result.status_mut() = axum::http::StatusCode::from_u16(response.status)
         .unwrap_or(axum::http::StatusCode::INTERNAL_SERVER_ERROR);
     let headers = result.headers_mut();
-    if let Ok(value) = response.media_type.parse() {
+    let mut content_type = response.media_type;
+    if !content_type.contains(';')
+        && (content_type.starts_with("text/")
+            || content_type.ends_with("+xml")
+            || content_type.ends_with("+json")
+            || matches!(
+                content_type.as_str(),
+                "application/javascript"
+                    | "application/json"
+                    | "application/jsonl"
+                    | "application/x-ndjson"
+                    | "application/yaml"
+                    | "application/toml"
+                    | "application/xml"
+            ))
+    {
+        content_type.push_str("; charset=utf-8");
+    }
+    if let Ok(value) = content_type.parse() {
         headers.insert(header::CONTENT_TYPE, value);
     }
     if let Ok(value) = response.length.to_string().parse() {

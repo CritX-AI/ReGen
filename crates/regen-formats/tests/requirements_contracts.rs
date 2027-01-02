@@ -164,7 +164,7 @@ fn models_are_closed_data_and_equal_the_compiled_kinds() {
         existing
             + registered.len()
             + (regen_formats::CSV_CONVERSIONS.len() + 2) * usize::from(cfg!(feature = "csv"))
-            + 22 * usize::from(cfg!(feature = "sql"))
+            + 23 * usize::from(cfg!(feature = "sql"))
             + usize::from(cfg!(feature = "html-convert"))
             + regen_formats::TOML_RECORD_CONVERSIONS
                 .iter()

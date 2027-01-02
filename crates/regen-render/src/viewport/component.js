@@ -292,10 +292,13 @@
       return [wx+left/scale,wy+top/scale,Math.min(width,(host.scrollLeft+host.clientWidth-ox)/scale)-left/scale,Math.min(height,(host.scrollTop+host.clientHeight-oy)/scale)-top/scale];
     }
     const inset = embedded && !read ? 24 : 0;
-    function offset() { return [Math.max(inset,(host.clientWidth-width*fit*zoom)/2),Math.max(inset,(host.clientHeight-height*fit*zoom)/2)]; }
+    // A horizontal scrollbar can come and go as the reader engages the canvas.
+    // Center on the frame, while measuring visible content against the scrollport.
+    const cameraHeight = () => embedded ? host.offsetHeight : host.clientHeight;
+    function offset() { return [Math.max(inset,(host.clientWidth-width*fit*zoom)/2),Math.max(inset,(cameraHeight()-height*fit*zoom)/2)]; }
     function readCenter() {
       if (!host.clientWidth || !host.clientHeight) return;
-      const [ox,oy] = offset(); center = [wx + (host.scrollLeft + host.clientWidth / 2 - ox) / (fit * zoom), wy + (host.scrollTop + host.clientHeight / 2 - oy) / (fit * zoom)];
+      const [ox,oy] = offset(); center = [wx + (host.scrollLeft + host.clientWidth / 2 - ox) / (fit * zoom), wy + (host.scrollTop + cameraHeight() / 2 - oy) / (fit * zoom)];
       center = [clamp(center[0],wx,wx+width),clamp(center[1],wy,wy+height)];
     }
     function engaged() { return embedded ? !pristine && zoom > 1 + 1e-6 : zoom > Math.max(1, homeZoom) + 1e-6; }
@@ -404,7 +407,9 @@
       maxZoom = embedded ? Math.max(2*frameFit,1.5)/fit : Math.max(8,(read ? 2*read.scale : 1)/fit);
       if (target !== null) homeZoom = zoom = Math.max(1, target/fit);
       if (embedded && pristine) {
-        const autoFit = read.traverse || (width > Math.max(1, host.clientWidth - 2*inset) && fit >= 0.72 * read.scale);
+        // Panning reserves a scrollbar gutter. Let the borderless frame decide
+        // whether to fit so the resulting change in clientWidth cannot reverse it.
+        const autoFit = read.traverse || (width > Math.max(1, host.offsetWidth - 2*inset) && fit >= 0.72 * read.scale);
         homeZoom = zoom = autoFit ? 1 : Math.max(1, read.scale / fit); complete = zoom <= 1;
         const anchor = !complete && read.anchor();
         center = anchor ? [anchor[0]+anchor[2]/2,anchor[1]+anchor[3]/2] : [wx+width/2,wy+height/2];
@@ -416,7 +421,7 @@
       surface.style.setProperty('width', `${sw}px`); surface.style.setProperty('height', `${sh}px`);
       surface.style.position = 'absolute'; surface.style.left = `${ox}px`; surface.style.top = `${oy}px`;
       host.dataset.rgvPannable = String(isScrollable());
-      host.scrollLeft = (center[0]-wx)*fit*zoom+ox-host.clientWidth/2; host.scrollTop = (center[1]-wy)*fit*zoom+oy-host.clientHeight/2;
+      host.scrollLeft = (center[0]-wx)*fit*zoom+ox-host.clientWidth/2; host.scrollTop = (center[1]-wy)*fit*zoom+oy-cameraHeight()/2;
       expected = [host.scrollLeft, host.scrollTop];
       updateMap(); if (!frameControls) place();
       host.dataset.rgvPannable = String(isScrollable());
@@ -611,7 +616,7 @@
     function scale(value, point) {
       const before = fit * zoom; readCenter(); pristine = false;
       if (point) { const [ox,oy] = offset(); const x = wx + (host.scrollLeft+point[0]-ox)/before, y = wy + (host.scrollTop+point[1]-oy)/before;
-        zoom = clamp(value,1,maxZoom); center = [x+(host.clientWidth/2-point[0])/(fit*zoom),y+(host.clientHeight/2-point[1])/(fit*zoom)];
+        zoom = clamp(value,1,maxZoom); center = [x+(host.clientWidth/2-point[0])/(fit*zoom),y+(cameraHeight()/2-point[1])/(fit*zoom)];
       } else zoom = clamp(value,1,maxZoom);
       layout(); onCamera(snapshot());
     }
@@ -1070,7 +1075,12 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     for (let node = frame; node; node = node.parentElement) observer.observe(node, {attributes:true, childList:true});
     const layerWidth = () => frame.style.setProperty('--rg-full-width', `${Math.max(innerWidth, root.clientWidth)}px`);
     window.addEventListener('resize', () => { if (frame.dataset.rgFull === 'layer') layerWidth(); check(); }, options);
-    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && frame.dataset.rgFull === 'native') finish(); }, options);
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement || frame.dataset.rgFull !== 'native') return;
+      // The browser can take Escape without delivering a key event to the page.
+      if (!current.leaving) frame.dispatchEvent(new Event('rg-full-dismiss'));
+      finish();
+    }, options);
     // A panel open inside the frame takes the first Escape (it cancels rg-full-escape); the next one leaves.
     window.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !frame.dispatchEvent(new Event('rg-full-escape', {cancelable:true}))) return;

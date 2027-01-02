@@ -1489,7 +1489,7 @@ export async function nestedSelection(page,url) {
   assert.deepEqual(result,{writes:['Selection cleared.'],latest:'Selection cleared.',selected:false});
 }
 
-// A real press and a pause that both browser transports offer (the Firefox one has no click or waitForTimeout).
+// A real press and a pause that both browser transports offer.
 async function press(page, x, y) { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.up(); }
 const pause = (page, ms) => page.evaluate(ms => new Promise(r => setTimeout(r, ms)), ms);
 

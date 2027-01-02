@@ -19,8 +19,8 @@ XPI = 'regen-dev-inspector-firefox-2.2.0.xpi'
 ASSETS = (VSIX, CHROMIUM, XPI)
 UNSIGNED = Path(XPI).with_suffix('.zip').name
 # The submission and the exact signed return are independent, immutable inputs.
-UNSIGNED_SHA256 = '948277d384fe27f2be802bc8496098afb8490ebb7e43dcdba48dc42e20abae56'
-XPI_SHA256 = '66a0318c6d3615246042329d8c5e724666f5e4ccebeb60449d38511b95725817'
+UNSIGNED_SHA256 = 'f177f9e600191b1f2ccb71996f3eafe1ea46c0cd7320d31956d4477d2d5c585b'
+XPI_SHA256 = ''
 
 
 def require_file(path, digest=None):

@@ -23,6 +23,67 @@ async fn request(address: SocketAddr, bytes: &str) -> String {
         .unwrap();
     String::from_utf8(output).unwrap()
 }
+
+#[test]
+fn wire_adds_utf8_only_to_bare_textual_media_types() {
+    for media in [
+        "text/plain",
+        "text/markdown",
+        "application/json",
+        "application/jsonl",
+        "application/x-ndjson",
+        "application/javascript",
+        "application/yaml",
+        "application/toml",
+        "application/xml",
+        "application/atom+xml",
+        "application/rss+xml",
+        "application/manifest+json",
+        "application/ld+json",
+        "image/svg+xml",
+    ] {
+        let response = wire(Response::bytes(media, Arc::from([])), false);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            format!("{media}; charset=utf-8")
+        );
+    }
+
+    for media in [
+        "text/plain; charset=utf-8",
+        "text/plain; charset=iso-8859-1",
+        "application/ld+json; profile=\"https://example.org/profile\"",
+        "application/wasm",
+        "font/woff2",
+        "image/png",
+        "application/octet-stream",
+    ] {
+        let response = wire(Response::bytes(media, Arc::from([])), false);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], media);
+    }
+}
+
+#[cfg(feature = "inspection")]
+#[test]
+fn http_adds_utf8_only_to_textual_inventory_types() -> std::result::Result<(), String> {
+    for (path, expected) in [
+        ("NOTICE.txt", "text/plain; charset=utf-8"),
+        ("LICENSE", "text/plain; charset=utf-8"),
+        ("data.json", "application/json; charset=utf-8"),
+        ("logo.svg", "image/svg+xml; charset=utf-8"),
+        ("app.wasm", "application/wasm"),
+        ("font.woff2", "font/woff2"),
+        ("image.png", "image/png"),
+    ] {
+        let mime = crate::service_inventory::media(path)
+            .map_err(|error| format!("missing media type for {path}: {error}"))?;
+        assert!(!mime.contains(';'), "{path}");
+        let response = wire(Response::bytes(mime, Arc::from([])), false);
+        assert_eq!(response.headers()[header::CONTENT_TYPE], expected, "{path}");
+    }
+    Ok(())
+}
+
 #[test]
 fn parser_host_method_body_header_head_and_cancellation_boundaries() {
     runtime().block_on(async {
@@ -37,14 +98,17 @@ fn parser_host_method_body_header_head_and_cancellation_boundaries() {
         let good = request(address, &format!("GET /__regen/status.json HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n")).await;
         assert!(good.starts_with("HTTP/1.1 200"));
         assert!(good.contains("regen.disposable-view-status/1"));
+        assert!(good.contains("content-type: application/json; charset=utf-8\r\n"));
         assert!(good.to_ascii_lowercase().contains("x-content-type-options: nosniff"));
         assert!(good.to_ascii_lowercase().contains("cache-control: no-store"));
         let head = request(address, &format!("HEAD /__regen/status.json HTTP/1.1\r\nHost: {address}\r\n\r\n")).await;
         assert!(head.starts_with("HTTP/1.1 200")); assert!(head.split_once("\r\n\r\n").unwrap().1.is_empty());
+        assert!(head.contains("content-type: application/json; charset=utf-8\r\n"));
         assert!(head.to_ascii_lowercase().contains(&format!("content-length: {}", view.status_json().unwrap().len())));
         for method in ["POST", "PUT", "DELETE", "PATCH"] {
             let denied = request(address, &format!("{method} /__regen/rebuild HTTP/1.1\r\nHost: {address}\r\nContent-Length: 999999\r\n\r\n")).await;
             assert!(denied.starts_with("HTTP/1.1 405")); assert!(!denied.contains("launch_id"));
+            assert!(denied.contains("content-type: text/plain; charset=utf-8\r\n"));
         }
         for target in ["/%2e%2e/source", "/__regen/status.json?mode=dash", "http://evil.invalid/__regen/status.json"] {
             let denied = request(address, &format!("GET {target} HTTP/1.1\r\nHost: {address}\r\n\r\n")).await;

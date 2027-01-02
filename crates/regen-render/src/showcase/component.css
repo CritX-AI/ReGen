@@ -42,6 +42,9 @@
 @container rgs (min-width:46rem){.rgs-layout{--rgs-layout:var(--rgs-wide-layout,band)}}
 /* The results column needs the one-line layout even at the 46rem band threshold. */
 .rgs-layout[data-rgs-band]{grid-template-columns:minmax(0,1fr) minmax(25rem,1fr);column-gap:clamp(1.5rem,5cqi,4rem)}
+@container rgs (min-width:46rem) and (max-width:62rem){
+ .rgs-layout[data-rgs-band]{grid-template-columns:minmax(0,1fr) minmax(24.25rem,1.08fr);column-gap:clamp(1.25rem,3.2cqi,2.5rem)}
+}
 .rgs-layout[data-rgs-band]>.rgs-reader,.rgs-layout[data-rgs-band]>.rgs-levels{grid-column:1 / -1}
 [data-rgs-layout="auto"]{--rgs-wide-layout:band}
 [data-rgs-layout="stack"]{--rgs-wide-layout:stack}
@@ -65,7 +68,7 @@
 .rgs-result>*{grid-row:1}
 .rgs-result>.rgs-icon{grid-column:1;place-self:center}
 .rgs-result-title{grid-column:2;padding-inline-start:.75rem;font-family:var(--rgd-name-font,inherit);font-weight:600;overflow-wrap:anywhere}
-@media screen{@container rgs-results (min-width:24rem){
+@media screen{@container rgs-results (min-width:24.001rem){
  .rgs-scripted .rgs-result-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }}
 /* Counts meet at the slash in tabular figures; marks keep a column of their own. */
@@ -85,11 +88,22 @@
 .rgs-said{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Size the rows for their own column, not for the entire band. */
 .rgs-outcomes{container:rgs-results / inline-size;min-width:0}
+/* Leave room for the longest claim alongside mixed units or the marks on a small phone. */
+@media screen{@container rgs-results (max-width:21rem) or (24rem < width < 31rem){
+ .rgs-results[data-rgs-units] :is(.rgs-result-title,.rgs-count,.rgs-unit){font-stretch:semi-condensed}
+ .regen-showcase .rgs-results[data-rgs-units] .rgs-result .rgs-result-title{font-size:.875rem}
+}}
+@media screen{@container rgs-results (min-width:24.001rem) and (max-width:30rem){
+ .rgs-result-title{padding-inline-start:.5rem}
+ .rgs-count,.rgs-count>span:first-child{padding-inline-start:.75rem}
+ .rgs-marks{padding-inline-start:.625rem}
+}}
 @media screen{@container rgs-results (max-width:24rem){
  .rgs-results[data-rgs-units],.rgs-results[data-rgs-units] li{display:block}
- .rgs-results[data-rgs-units] .rgs-result{grid-template-columns:2rem auto minmax(0,1fr) auto}
+ .rgs-results[data-rgs-units] .rgs-result{grid-template-columns:1.5rem auto minmax(0,1fr) auto;padding-inline:.375rem}
  .rgs-results[data-rgs-units] .rgs-result-title{grid-column:2 / span 2}
- .rgs-results[data-rgs-units] .rgs-count{display:block;grid-area:2 / 2;padding-inline-start:.75rem}
+ .rgs-results[data-rgs-units] .rgs-count{display:block;grid-area:2 / 2}
+ .rgs-results[data-rgs-units] :is(.rgs-result-title,.rgs-count,.rgs-marks){padding-inline-start:.5rem}
  .rgs-results[data-rgs-units] .rgs-count>span{padding:0}
  .rgs-results[data-rgs-units] .rgs-unit{grid-area:2 / 3}
  .rgs-results[data-rgs-units] .rgs-marks{grid-area:1 / 4 / span 2}
@@ -110,6 +124,7 @@
 .rgs-flows{container:rgs-flows / inline-size;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 1rem;margin:1.5rem 0 0}
 .rgs-flow,.rgs-frame{--rgs-gutter:calc(1.5rem + 2px);grid-column:1 / -1;box-sizing:border-box;width:fit-content;max-width:100%;min-width:0;margin:0;padding:.75rem;overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--rgs-line) transparent;border:1px solid var(--rgs-rule);border-radius:8px;background:var(--rgs-paper)}
 @container rgs-flows (max-width:26rem){.rgs-flow,.rgs-frame{--rgs-gutter:calc(1rem + 2px);padding:.5rem}}
+@container rgs-flows (max-width:300px){.rgs-flow{--rgs-gutter:6px;padding-inline:2px}}
 .rgs-svg,.rgs-map{display:none;max-width:100%;height:auto;margin:0}
 /* Levels: a transformation opens as two models with one run per rule, its adapter one step further.
  * Without script and in print each level is a figure of its own after the lineage, in order. With
@@ -172,13 +187,17 @@
  .rgs-reader[data-rg-full]>.rgs-legend{grid-column:1;gap:.25rem .75rem;margin:0;padding:.25rem .75rem}
  .rgs-reader[data-rg-full]>.rgs-legend li{flex:none;white-space:nowrap}
  .rgs-reader[data-rg-full]>.rgs-switch{grid-column:1;justify-self:end}
- .rgs-viewport>.rgs-flows{height:100%;margin:0;display:block}
+ .rgs-viewport>.rgs-flows{position:relative;height:100%;margin:0;display:block}
  .rgs-viewport .rgs-flow{width:100%;height:round(down,100%,1px);overflow:auto;overscroll-behavior-x:contain}
  .rgs-viewport .rgs-flow.rg-input-view{overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior-x:contain!important;overscroll-behavior-y:auto!important}
  .rgs-viewport .rgs-flow.rg-input-view:is([data-rg-engaged],[data-rg-full] *){overflow:auto!important;overscroll-behavior:contain!important}
  .rgs-viewport .rgs-flow.rg-input-view[data-rg-chain]{overscroll-behavior-y:auto!important}
  .rgs-viewport .rgs-flow>.rgs-svg{height:100%;min-height:var(--rgs-floor-height);margin-inline:auto;transform:scale(var(--rgs-zoom,1));transform-origin:top left}
- .rgs-viewport .rgs-flow>.rgs-svg[data-rgs-arrangement="mid"]{min-height:0}
+ .rgs-viewport .rgs-flow>.rgs-svg[data-rgs-arrangement="tall"]{height:auto}
+ /* Keep the middle drawing readable where both pipelines first fit across the frame. */
+ .rgs-svg[data-rgs-arrangement="mid"] :is(.rgs-chip,.rgs-verb) text{font-stretch:clamp(85%,100% * var(--rgs-fit,1),100%)}
+ .rgs-svg[data-rgs-arrangement="mid"] .rgs-chip text{font-size:clamp(13px,12px / var(--rgs-fit,1),17px)}
+ .rgs-svg[data-rgs-arrangement="mid"] .rgs-verb text{font-size:clamp(13px,11px / var(--rgs-fit,1),16px)}
  .rgs-viewport:has(>dialog[open])>.rgs-flows,.rgs-viewport:has(>.rgx-dialog[open])>dialog:not(.rgx-dialog){display:none}
  .rgs-reader:has(.rgx-dialog[open])>.rgs-switch{visibility:hidden}
  /* Icon tracks do not resize on press or when the explorer borrows full screen. */
@@ -189,6 +208,17 @@
  .rgs-reader .rgs-switch>:is([data-rgs-trace],.rg-full-control):not([hidden]){padding:0}
  .rgs-reader .rgs-switch>.rg-full-control{grid-column:-2}
  @media(pointer:coarse){.rgs-reader .rgs-switch>button:not([hidden]){min-width:44px;min-height:44px}.rgs-scripted .rgs-switch{--rgs-square:44px}}
+}
+/* Keep the cues on the frame as the drawing pans underneath. */
+@media screen and (forced-colors:none){
+ .rgs-flows[data-rgs-more-above]::before,.rgs-flows[data-rgs-more-below]::after{content:"";position:absolute;z-index:1;pointer-events:none}
+ .rgs-flows[data-rgs-more-above]::before{inset:1px 1px auto;height:1.25rem;border-radius:7px 7px 0 0;background:linear-gradient(to top,transparent,var(--rgd-paper,Canvas))}
+ .rgs-flows[data-rgs-more-below]::after{inset:auto 1px 1px;height:1.5rem;border-radius:0 0 7px 7px;background:linear-gradient(to bottom,transparent,var(--rgd-paper,Canvas))}
+ .rgs-flows[data-rgs-more-below]:not([data-rgs-engaged],[data-rg-full] *)::after{
+   content:"Tap diagram to pan";display:flex;align-items:flex-end;justify-content:center;height:auto;padding:1.5rem .75rem .4rem;
+   font:500 .75rem/1.2 var(--rgd-name-font,sans-serif);color:var(--rgs-muted);
+   background:linear-gradient(to bottom,transparent,color-mix(in srgb,var(--rgd-paper,Canvas) 88%,transparent) 58%,var(--rgd-paper,Canvas))
+ }
 }
 @media screen{.rgs-scripted>[data-rgs-traced]{display:none}}
 .rgs-over,.rgs-sheet{position:static;box-sizing:border-box;margin:0;min-width:0;width:100%;height:100%;max-width:100%;max-height:100%;overflow:auto;scrollbar-width:thin;border:1px solid var(--rgs-rule);border-radius:8px;background:var(--rgd-paper,Canvas);color:var(--rgs-ink)}
@@ -214,6 +244,7 @@
 .rgs-verdict{gap:.25rem}
 .regen-showcase .rgs-viewport :is(.rgs-sheet-bar,.rgs-over-bar) :is(button,a){display:inline-flex;align-items:center;justify-content:center;min-width:2.25rem;min-height:2.25rem;height:auto;padding:.25rem .4rem;border:1px solid transparent;border-radius:6px}
 .regen-showcase .rgs-viewport :is(.rgs-sheet-bar,.rgs-over-bar) :is(button,a):hover{border-color:var(--rgs-line);background:color-mix(in srgb,var(--rgs-ink) 6%,transparent)}
+.regen-showcase .rgs-viewport :is(.rgs-sheet-bar,.rgs-over-bar) :is(button,a):focus-visible{outline:2px solid var(--rgs-focus);outline-offset:-2px!important}
 .rgs-over-bar .rgs-crumbs span{min-height:2rem}
 .rgs-over-bar .rgs-crumbs li:nth-child(2)::before{content:none}
 .rgs-verdict .rgs-count,.rgs-verdict .rgs-count>span{padding:0}

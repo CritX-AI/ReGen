@@ -246,7 +246,11 @@ A `critx.repo-graph/2` record supplies the observations. To include an architect
 
 At full depth, open a subsystem, a package and a module to reach symbols, test links, requirements and GSN evidence. Without subsystems, the book starts at packages and directories. Unassigned items remain accessible. Historical `critx.repo-graph/1` bubbles follow directories. Use `regen graph` for the occurrence ledger and path checks on a `regen.graph/1` evidence graph.
 
-Each source contributes its byte length once. Other occurrences identify the owner. Zero-byte items have a minimum visible area. The inspector shows the original key, line, byte length, digest and incoming and outgoing links where available. For annotations it compares the bound digest with the source digest or the digest of the canonical target row. A missing target or absent binding has its own status.
+Each source contributes its byte length once. Other occurrences identify the owner. Zero-byte items have a minimum visible area. In views of up to eight bubbles, ReGen enlarges small bubbles when needed to fit names and counts. Use the badges to compare sizes. A leading `~` marks a rounded value.
+
+The default palette colors a group by the artifact type with the largest combined byte count. Each empty file contributes one byte to this comparison. Ties favor the type with more files. If the file counts also match, ReGen gives priority to source code, proofs, tests, schemas, documentation and tooling in that order. Open **Color key** to check the assignment for each bubble.
+
+The inspector shows the original key, line, byte length, digest and incoming and outgoing links where available. For annotations it compares the bound digest with the source digest or the digest of the canonical target row. A missing target or absent binding has its own status.
 
 | Bubble arrow | Meaning |
 | --- | --- |

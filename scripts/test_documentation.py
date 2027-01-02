@@ -338,9 +338,6 @@ regen convert --from xml --to xhtml --input page.xml --output document
                 '<li><a href="index.html">Start</a></li><li><a href="start/index.html">Install</a></li></ul>'
                 '<details class="guide-agents"><a href="agent/index.html">Start</a></details></nav>'
                 '<nav class="page-tools">'
-                '<span class="source-tools">'
-                '<a href="#file"><span>Source file</span></a>'
-                '<a href="#path"><span>Source path</span></a></span>'
                 '<details class="doc-assurance-menu"><summary><span>Assurance</span></summary>'
                 '<ul class="doc-assurance-menu__list"><li>'
                 '<a class="doc-assurance-chip" data-assurance-claim="regen:G1" href="https://critx.ai/assurance/#argument-map-node-regen:G1">G1</a></li></ul>'
@@ -348,10 +345,7 @@ regen convert --from xml --to xhtml --input page.xml --output document
                 '<table aria-label="Reference table: Read the guide in order">'
                 '<tr><td>Read</td><td><a href="index.html">Start</a></td><td>Introduction</td></tr>'
                 '<tr><td></td><td><a href="start/index.html">Install</a></td><td>Installation</td></tr></table>')
-        install_page = ('<html{state}><nav class="page-tools">'
-                        '<span class="source-tools">'
-                        '<a href="#file"><span>Source file</span></a>'
-                        '<a href="#path"><span>Source path</span></a></span></nav>')
+        install_page = '<html{state}>'
         self.put("guide/start/index.html", install_page.format(state=' data-guide-group="read"'))
         self.put("guide/index.html", home)
         self.put("index.html", '<a class="explore-entry" href="guide/start/index.html"><span data-guide-group="read">Install</span></a>')
@@ -366,8 +360,9 @@ regen convert --from xml --to xhtml --input page.xml --output document
                 (home.replace('>Install</a></td>', '>Glossary</a></td>'), 'reading table'),
                 (home.replace('start/index.html">Install</a></li>', 'index.html">Install</a></li>'), 'route and title'),
                 (home.replace('regen:G1', 'regen:G2'), 'page tools'),
-                (home.replace('Source path', 'Old path'), 'page tools'),
-                (home.replace('source-tools', 'source-tools group-place'), 'page tools'),
+                (home.replace('class="doc-assurance-menu"', 'class="doc-assurance-links"'), 'page tools'),
+                (home.replace('<summary>', '<summary class="group-place">'), 'page tools'),
+                (home.replace('<summary>', '<summary class="badge">'), 'page tools'),
                 (home.replace('agent/index.html', 'index.html'), 'agent disclosure'),
                 (home + '<nav class="page-pager"><a href="start/index.html">Install</a></nav>', 'redundant pager'),
                 (home + '<h2 id="next">Next</h2><p>Continue.</p>', 'Next section')):
@@ -375,6 +370,25 @@ regen convert --from xml --to xhtml --input page.xml --output document
                 self.put("guide/index.html", changed)
                 with self.assertRaisesRegex(RuntimeError, reason):
                     documentation.check_reading_order(self.stage, rows)
+
+    def test_reader_page_tools_require_only_the_selected_claims(self):
+        note = '<details class="source-note"><summary>Page source and route</summary><dl><dt>Source file</dt></dl></details>'
+        for claims in (None, []):
+            self.assertTrue(documentation.page_tools_match(note, claims))
+            self.assertFalse(documentation.page_tools_match('<nav class="page-tools"></nav>', claims))
+            self.assertFalse(documentation.page_tools_match('<a data-assurance-claim="regen:G1">G1</a>', claims))
+        self.assertFalse(documentation.page_tools_match(note, ["G1"]))
+        tools = ('<nav class="page-tools"><details class="doc-assurance-menu">'
+                 '<summary><span>Assurance</span></summary><ul class="doc-assurance-menu__list">'
+                 '<li><a class="doc-assurance-chip" data-assurance-claim="regen:G1" href="#G1">G1</a></li>'
+                 '<li><a class="doc-assurance-chip" data-assurance-claim="other:G2" href="#G2">G2</a></li>'
+                 '</ul></details></nav>')
+        self.assertTrue(documentation.page_tools_match(tools + note, ["G1", "other:G2"]))
+        self.assertFalse(documentation.page_tools_match(tools, ["other:G2", "G1"]))
+        self.assertFalse(documentation.page_tools_match(tools, []))
+        for label in ("Source file", "Raw text", "Source path"):
+            link = f'<a href="#file"><span>{label}</span></a>'
+            self.assertFalse(documentation.page_tools_match(tools.replace('</nav>', link + '</nav>')))
 
     def test_no_source_scope_drops_only_source_anchors_whose_page_is_absent(self):
         api = self.stage / "api"

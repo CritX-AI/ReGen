@@ -8,11 +8,12 @@ use super::super::{
     repository::{Graph, Link, Note, Source, Style, Vertex, field, rows},
     typed_node,
 };
-use super::{MAX_EDGES, MAX_NODES, MAX_VIEWS, SCHEMA};
+use super::{BubbleTypes, MAX_EDGES, MAX_NODES, MAX_VIEWS, SCHEMA, quantity};
 use regen_core::{Cancellation, Error, Result, contracts::Limits, sha256};
 use serde_json::Value;
 
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet, VecDeque},
     fmt::Write as _,
 };
@@ -55,6 +56,14 @@ impl<'a> Unit<'a> {
             members,
             children,
         }
+    }
+    fn node_id(&self) -> Cow<'_, str> {
+        if !self.key.is_empty() {
+            return Cow::Borrowed(self.key);
+        }
+        let first = self.members.first().copied().unwrap_or("");
+        let key = format!("{}/{first}", self.label);
+        Cow::Owned(format!("-g{:.60}", sha256(key.as_bytes())))
     }
     fn expandable(&self, graph: &Graph<'_>) -> bool {
         !self.children.is_empty()
@@ -220,8 +229,11 @@ fn component(id: &str, label: &str, role: Role, bytes: u64) -> Result<Node> {
     Ok(node)
 }
 
-fn aggregate(graph: &Graph<'_>, item: &Unit<'_>) -> Result<Node> {
+fn aggregate(graph: &Graph<'_>, item: &Unit<'_>, cap: LayoutLimits) -> Result<Node> {
     let mut bytes = 0u64;
+    let parent = matches!(item.level, Level::Subsystem | Level::Package);
+    let mut types = BubbleTypes::default();
+    let mut modules = 0;
     let (mut packages, mut symbols, mut targets, mut stale) = (0, 0, 0, 0);
     let mut scopes = BTreeSet::new();
     let members: BTreeSet<_> = item.members.iter().copied().collect();
@@ -231,6 +243,15 @@ fn aggregate(graph: &Graph<'_>, item: &Unit<'_>) -> Result<Node> {
         bytes = bytes
             .checked_add(vertex.owned)
             .ok_or_else(|| Error::limit("repository byte total"))?;
+        // Only the owner contributes to a group. A reference still identifies
+        // its source type when displayed on its own.
+        if cap.bubbles
+            && (!parent || vertex.owner.is_empty() || vertex.owner == *id)
+            && let Some(source) = vertex.source()
+        {
+            types.add(field(source, "key"), vertex.owned);
+        }
+        modules += usize::from(vertex.kind() == "module");
         packages += usize::from(vertex.kind() == "package");
         symbols += rows(vertex.row, "symbols").len();
         if let Some(t) = vertex.target {
@@ -249,36 +270,15 @@ fn aggregate(graph: &Graph<'_>, item: &Unit<'_>) -> Result<Node> {
             .filter(|e| !members.contains(e.to))
             .count();
     }
-    let parent = matches!(item.level, Level::Subsystem | Level::Package);
     let own = graph.nodes.get(item.key);
-    let synthetic = format!(
-        "-g{:.60}",
-        sha256(
-            format!(
-                "{}/{}",
-                item.label,
-                item.members.first().copied().unwrap_or("")
-            )
-            .as_bytes()
-        )
-    );
     let mut node = component(
-        if item.key.is_empty() {
-            &synthetic
-        } else {
-            item.key
-        },
+        &item.node_id(),
         item.label,
         if parent { Role::Backend } else { Role::Store },
         bytes,
     )?;
     let names =
         |count, singular: &str| format!("{count} {singular}{}", if count == 1 { "" } else { "s" });
-    node.technical = clip_tech(&format!(
-        "{bytes} bytes · {} · {} · {stale} stale",
-        names(symbols, "symbol"),
-        names(targets, "target")
-    ));
     let mut detail = if parent {
         let scopes = if scopes.is_empty() {
             String::new()
@@ -296,6 +296,28 @@ fn aggregate(graph: &Graph<'_>, item: &Unit<'_>) -> Result<Node> {
     } else {
         String::new()
     };
+    let summary = format!(
+        "{bytes} bytes · {} · {} · {stale} stale",
+        names(symbols, "symbol"),
+        names(targets, "target")
+    );
+    if cap.bubbles {
+        types.assign(&mut node);
+        let mut badge = vec![quantity(bytes)];
+        if parent {
+            badge.push(if modules > 0 {
+                names(modules, "module")
+            } else {
+                names(item.members.len(), "item")
+            });
+        } else if symbols > 0 {
+            badge.push(names(symbols, "symbol"));
+        }
+        node.technical = badge.join(", ");
+        let _ = writeln!(detail, "{summary}");
+    } else {
+        node.technical = clip_tech(&summary);
+    }
     if let Some(vertex) = own {
         detail.push_str(&describe(vertex));
     }
@@ -317,6 +339,10 @@ struct LayoutLimits {
 }
 
 impl LayoutLimits {
+    fn separator(self) -> &'static str {
+        if self.bubbles { ", " } else { " · " }
+    }
+
     fn new(bubbles: bool, depth: TransformationDepth, limits: &Limits) -> Self {
         let (nodes, edges, views, levels) = if bubbles {
             (MAX_NODES, MAX_EDGES, MAX_VIEWS, 32)
@@ -408,7 +434,7 @@ fn add_note(
 ) -> Result<()> {
     let id = format!("-a{:.60}", sha256(field(note.row, "id").as_bytes()));
     let mut badge = component(&id, field(note.row, "id"), Role::Boundary, 0)?;
-    badge.technical = format!("{} · {}", note.status, field(note.row, "author"));
+    badge.technical = [note.status, field(note.row, "author")].join(cap.separator());
     badge.description = clip_desc(&note.description());
     if let Some(to) = owner {
         let (label, style) = if note.stale() {
@@ -448,7 +474,7 @@ fn add_detail(view: &mut View, vertex: &Vertex<'_>, cap: LayoutLimits) -> Result
         let line = &symbol["line"];
         let key = sha256(format!("{id}/{line}/{kind}/{name}").as_bytes());
         let mut leaf = component(&format!("-s{key:.60}"), name, Role::Store, 0)?;
-        leaf.technical = clip_tech(&format!("{kind} · line {line}"));
+        leaf.technical = clip_tech(&format!("{kind}{}line {line}", cap.separator()));
         leaf.description = clip_desc(&format!(
             "{kind} {name} · {}:{line}\n{}",
             field(&vertex.row["source"], "key"),
@@ -564,7 +590,7 @@ fn build<'a>(
         let count = tail.len();
         let first = tail.first().ok_or_else(missing)?.label;
         let page = Unit::parent(Level::Package, "", panel.title, tail);
-        let mut more = aggregate(graph, &page)?;
+        let mut more = aggregate(graph, &page, cap)?;
         more.id = "-more".into();
         more.label = format!("{count} more items");
         more.description = clip_desc(&format!("Starting with {first}. {}", more.description));
@@ -579,7 +605,7 @@ fn build<'a>(
     let mut shown = 0;
     for item in items.into_iter().take(room) {
         shown += 1;
-        let mut node = aggregate(graph, &item)?;
+        let mut node = aggregate(graph, &item, cap)?;
         for &id in &item.members {
             mapping.insert(id, view.nodes.len());
         }

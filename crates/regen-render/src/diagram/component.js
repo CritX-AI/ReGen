@@ -406,7 +406,22 @@
       if (book.contains(document.activeElement)) return;
       if (openPanel) panels.dismiss('escape'); else active.querySelector('[data-rgd-action="clear"]')?.click();
     }, {signal, capture:true});
-    book.addEventListener('rg-full-resize', event => { if (openPanel && !event.target.hasAttribute('data-rg-full')) panels.dismiss('outside'); }, {signal, capture:true});
+    // Keep a selection carried into full screen. A browser dismissal also closes
+    // a selection made there, before the frame restores focus to its control.
+    let entrySelections;
+    book.addEventListener('rg-full-resize', event => {
+      if (event.target.hasAttribute('data-rg-full')) entrySelections = new Map(selections);
+      else {
+        entrySelections = undefined;
+        if (openPanel) panels.dismiss('outside');
+      }
+    }, {signal, capture:true});
+    book.addEventListener('rg-full-dismiss', () => {
+      const selected = selections.get(active);
+      if (!openPanel && caseMode === 'diagram' && selected && key(selected) !== key(entrySelections?.get(active))) {
+        active.querySelector('[data-rgd-action="clear"]')?.click();
+      }
+    }, {signal, capture:true});
     // A book with several views, or an assurance case, reads in one frame with a top bar.
     const barred = !!book.querySelector(':scope > .rgd-index');
     const lineKeys = new Map();

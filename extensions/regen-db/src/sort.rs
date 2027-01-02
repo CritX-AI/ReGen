@@ -609,6 +609,35 @@ impl<'s, 'b, 'c> Sorter<'s, 'b, 'c> {
             let _ = scratch.cleanup();
         }
     }
+    /// Shorten the prefix of each row in place, then sort under the new keys.
+    /// Replay spilled rows one at a time through the same run allowance and
+    /// scratch ledger. Each old run stays charged until its file is removed.
+    #[cfg(any(feature = "sql-pg", feature = "sql-sqlite"))]
+    pub(crate) fn rekey(&mut self, edit: impl Fn(&mut Vec<u8>) -> Result<()>) -> Result<()> {
+        let result = (|| {
+            for row in &mut self.rows {
+                self.budget.check()?;
+                edit(row)?;
+            }
+            self.count = self.rows.len() as u64;
+            for mut run in std::mem::take(&mut self.runs) {
+                while let Some(mut row) = next(&mut run, self.budget, 0)? {
+                    edit(&mut row)?;
+                    self.push_inner(row)?;
+                }
+                drop(run.file);
+                self.scratch
+                    .as_deref_mut()
+                    .ok_or_else(limit)?
+                    .remove(&run.path)?;
+            }
+            Ok(())
+        })();
+        if result.is_err() {
+            self.abandon();
+        }
+        result
+    }
     /// Emit every admitted row in byte order, duplicates included, and return their count.
     ///
     /// # Errors

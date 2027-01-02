@@ -57,8 +57,9 @@ test('live guide keeps a readable snapshot through failure, repair and page remo
   const first = catalog();
   const snapshot = await page.locator('#open').getAttribute('href');
   assert.equal(snapshot, new URL(`g/${first}/guide/notes/index.html#more-detail`, ready.url).href);
+  await frame(page).locator('.source-note > summary').click();
   const sourceTab = context.waitForEvent('page');
-  await frame(page).getByText('Source file', {exact:true}).click();
+  await frame(page).locator('#regen-documentation-source-path a').click();
   const originalSource = await sourceTab;
   await originalSource.waitForLoadState();
   assert.match(await originalSource.locator('body').innerText(), /# Notes/);

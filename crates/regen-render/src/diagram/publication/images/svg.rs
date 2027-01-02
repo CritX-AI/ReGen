@@ -303,6 +303,9 @@ impl<'a> Writer<'a> {
             "rgd-name" => (Face::Name, "12", theme.ink),
             "rgd-group" => (Face::Name, "14", theme.ink),
             "rgd-prose" => (Face::Prose, "12", theme.ink),
+            "rgd-technical" if matches!(self.native.view.layout, Layout::BubbleGraph { .. }) => {
+                (Face::Prose, "9", theme.soft)
+            }
             "rgd-technical" => (Face::Mono, "11", theme.soft),
             "rgd-label"
                 if ctx.role == Role::Node

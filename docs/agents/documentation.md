@@ -553,10 +553,9 @@ These controls, source disclosures, artwork and animation belong to the referenc
 - The link beside the header wordmark opens the ReGen repository on GitHub.
 - Navigation: eight groups in [reading order](../../README.md#read-the-guide-in-order), current page marked; disclosures **For coding agents and integrators** and **Packages and source notes**; page outline beside the article on wide screens.
 - Order: within each language, unnumbered pages follow declaration order. Numbered pages come first, lowest `order` first, with ties by `id`. A shell can also select explicit ids to form groups.
-- **On this page** lists section headings below the page title. Each deeper heading level moves one step inward. A page with only its title has no outline. The source path still lists the title and its original byte range.
+- **On this page** lists section headings below the page title. Each deeper heading level moves one step inward. A page with only its title has no outline.
 - [Search the guide](../documentation.md#search-the-guide) finds passages in the rendered articles, including code and table cells. Opening a result reveals and highlights the match.
-- Source disclosure: downloads the page's exact Markdown; normalized HTML and heading ids are derived views.
-- **Explore this page’s source path**, on every reference guide page: native disclosures with the actual original digest and byte length, parser-derived heading byte ranges, normalized resource name and native destination. **Show all stages** and **Collapse stages** change inspection only.
+- **Page source and route** links to the retained source file and shows its byte count, SHA-256 digest and planned route relative to the guide root.
 - API reference (`full`): `api/index.html`; select a package, then the owning module or item and its rustdoc source reader. Rustdoc search covers that API collection, not authored guides or the CritX product family.
 
 ## Generic reference consumers

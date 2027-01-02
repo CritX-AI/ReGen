@@ -440,6 +440,7 @@ export async function showcaseBandAndRows(page, url) {
     const text = element => { const range = document.createRange(); range.selectNodeContents(element.firstChild); return box(range); };
     const legend = [...root.querySelectorAll('.rgs-legend svg')].map(mark => mark.innerHTML);
     return { frame:root.getBoundingClientRect().width, rem:parseFloat(getComputedStyle(document.documentElement).fontSize), band:box(band), header:box(header), heading:text(header.querySelector('h2')), paragraph:box(header.querySelector('p')), table:box(table),
+      stacked:root.closest('[data-rgs-layout]')?.dataset.rgsLayout === 'stack',
       tally:box(tally), tallyInBand:band.contains(tally), tallyInHeader:header.contains(tally),
       notes:notes && box(notes), notesInHeader:header.contains(notes),
       // A paragraph set in columns is measured by one column.
@@ -453,7 +454,8 @@ export async function showcaseBandAndRows(page, url) {
           marks:[...row.querySelectorAll('.rgs-marks svg')].map(mark => ({ left:box(mark).left, named:legend.filter(shape => shape === mark.innerHTML).length, ink:getComputedStyle(mark).fill === getComputedStyle(row.querySelector('.rgs-result-title')).color })),
           outcome:legend.filter(shape => shape === row.querySelector(':scope > svg').innerHTML).length }; }) };
   });
-  const rest = await state(), wide = rest.frame >= 46 * rest.rem, near = (a, b) => Math.abs(a - b) <= 1, unseen = row => row.tip.width <= 1 && row.tip.height <= 1;
+  // The host can request a stack at every width. Only automatic layouts switch at 46rem.
+  const rest = await state(), wide = rest.frame >= 46 * rest.rem && !rest.stacked, near = (a, b) => Math.abs(a - b) <= 1, unseen = row => row.tip.width <= 1 && row.tip.height <= 1;
   require(!rest.overflow, 'The showcase must not widen the page.');
   const fits = (item, parent) => item.width > 0 && item.height > 0 && item.left >= parent.left - 1 && item.right <= parent.right + 1 &&
     item.top >= parent.top - 1 && item.bottom <= parent.bottom + 1;

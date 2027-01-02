@@ -4991,14 +4991,17 @@ fn build_dispositions(
                 }));
             }
         }
-        if svc.restart != RestartPolicy::No {
-            if to == SpecFormat::K8s && svc.restart != RestartPolicy::Always {
-                reconstructed.push(json!({
-                    "service": svc.id,
-                    "field": "restart",
-                    "condition": "Kubernetes Deployment template always uses restartPolicy: Always"
-                }));
-            } else if to == SpecFormat::Nixos {
+        if to == SpecFormat::K8s && svc.restart != RestartPolicy::Always {
+            reconstructed.push(json!({
+                "service": svc.id,
+                "field": "restart",
+                "condition": format!(
+                    "Kubernetes Deployments enforce restartPolicy: Always. The source policy is {}.",
+                    svc.restart.as_compose()
+                )
+            }));
+        } else if svc.restart != RestartPolicy::No {
+            if to == SpecFormat::Nixos {
                 reconstructed.push(json!({
                     "service": svc.id,
                     "field": "restart",
@@ -5283,13 +5286,14 @@ pub fn project_spec(
     } else {
         spec.services.len()
     };
-    let readback_equal = readback.services.len() == expected_count
+    let matches_projection = readback.services.len() == expected_count
         && readback
             .services
             .iter()
             .zip(spec.services.iter())
             .all(|(got, want)| {
                 got.id == want.id
+                    && (target != SpecFormat::K8s || got.restart == RestartPolicy::Always)
                     && got.image == want.image
                     && got.entrypoint == want.entrypoint
                     && got.args == want.args
@@ -5299,13 +5303,19 @@ pub fn project_spec(
                     })
                     && got.read_only_rootfs == want.read_only_rootfs
             });
-    if !readback_equal {
+    if !matches_projection {
         return Err(defect(
             "projection_drift",
             "Target readback disagreed with source service declarations",
         ));
     }
 
+    // A Deployment can match the projection while changing the source restart policy.
+    let readback_equal = target != SpecFormat::K8s
+        || spec
+            .services
+            .iter()
+            .all(|svc| svc.restart == RestartPolicy::Always);
     let decision = if has_blocked {
         "partial-review-with-loss"
     } else {
@@ -5339,7 +5349,7 @@ pub fn project_spec(
         "dispositions": dispositions,
         "checks": {
             "secret_screen_passed": true,
-            "readback_equal": true,
+            "readback_equal": readback_equal,
             "port_conflicts": port_conflicts,
             "mount_conflicts": mount_conflicts
         },
@@ -5357,7 +5367,83 @@ pub fn project_spec(
 
 #[cfg(test)]
 mod tests {
-    use super::Screens;
+    use super::{ProjectOptions, Result, Screens, SpecFormat, project_spec};
+    use serde_json::json;
+
+    const COMPOSE: &str = "services:\n  app:\n    image: \"example.org/app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n";
+    const OPTIONS: ProjectOptions = ProjectOptions {
+        public_data: true,
+        projection_only: true,
+        allow_loss: false,
+    };
+
+    #[test]
+    fn deployment_restart_changes_include_the_compose_default() -> Result<()> {
+        for policy in [
+            None,
+            Some("no"),
+            Some("on-failure"),
+            Some("unless-stopped"),
+            Some("always"),
+        ] {
+            let input = policy.map_or_else(
+                || COMPOSE.to_owned(),
+                |p| format!("{COMPOSE}    restart: \"{p}\"\n"),
+            );
+            let projection = project_spec(
+                SpecFormat::Compose,
+                SpecFormat::K8s,
+                input.as_bytes(),
+                OPTIONS,
+            )?;
+            assert!(projection.candidate.is_some());
+            let receipt = &projection.receipt;
+            let effective = policy.unwrap_or("no");
+            assert_eq!(
+                receipt.pointer("/checks/readback_equal"),
+                Some(&json!(effective == "always"))
+            );
+            let changes = receipt.pointer("/dispositions/reconstructed");
+            if effective == "always" {
+                assert_eq!(changes, Some(&json!([])));
+            } else {
+                assert_eq!(
+                    changes,
+                    Some(&json!([{
+                        "service": "app",
+                        "field": "restart",
+                        "condition": format!("Kubernetes Deployments enforce restartPolicy: Always. The source policy is {effective}.")
+                    }]))
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn compose_and_quadlet_preserve_no_restart() -> Result<()> {
+        let quadlet = project_spec(
+            SpecFormat::Compose,
+            SpecFormat::Quadlet,
+            COMPOSE.as_bytes(),
+            OPTIONS,
+        )?;
+        let bytes = quadlet.candidate.as_deref().unwrap_or_default();
+        assert!(String::from_utf8_lossy(bytes).contains("Restart=no"));
+        let compose = project_spec(SpecFormat::Quadlet, SpecFormat::Compose, bytes, OPTIONS)?;
+        for projection in [&quadlet, &compose] {
+            let receipt = &projection.receipt;
+            assert_eq!(
+                receipt.pointer("/checks/readback_equal"),
+                Some(&json!(true))
+            );
+            assert_eq!(
+                receipt.pointer("/dispositions/reconstructed"),
+                Some(&json!([]))
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn delimited_pwd_keys_are_screened_without_blocking_posix_pwd() {

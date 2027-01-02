@@ -273,14 +273,20 @@
     </details>
     {% endif %}
     <main id="content" tabindex="-1"{% if page.data.terms is defined and page.data.terms %} data-regen-terms-glossary="{{ page.data.terms.glossary }}" data-regen-terms-exclude="{{ page.data.terms.exclude }}"{% endif %}>
+      {% set has_track = shared.regen_brand is defined and shared.regen_brand and (on_agent or on_package) %}
+      {% set has_features = shared.regen_brand is defined and shared.regen_brand and page.data.features is defined and page.data.features | length > 0 %}
+      {% set has_assurance = page.data.assurance is defined and page.data.assurance | length > 0 %}
+      {% if has_track or has_features or has_assurance %}
       <nav class="page-tools" aria-label="Page tools">
+        {% if has_track %}
         <span class="source-tools">
-        {% if shared.regen_brand is defined and shared.regen_brand and translation_id in shared.crates %}<span class="badge" data-track="agent" data-icon="cube">Package: agent track</span>
-        {% elif shared.regen_brand is defined and shared.regen_brand and on_package %}<span class="badge" data-track="agent" data-icon="document">Source note: agent track</span>
-        {% elif shared.regen_brand is defined and shared.regen_brand and on_agent %}<span class="badge" data-track="agent" data-icon="terminal">Agent track</span>
+        {% if translation_id in shared.crates %}<span class="badge" data-track="agent" data-icon="cube">Package: agent track</span>
+        {% elif on_package %}<span class="badge" data-track="agent" data-icon="document">Source note: agent track</span>
+        {% else %}<span class="badge" data-track="agent" data-icon="terminal">Agent track</span>
         {% endif %}
-        <a class="resource-link" data-icon="download" title="Original source" href="{{ page.data.source_url }}"><span>{% if page.data.verbatim_file is defined and page.data.verbatim_file %}Raw text{% else %}Source file{% endif %}</span></a><a class="resource-link" data-icon="flow-data" title="Explore source path" href="#regen-documentation-source-path"><span>Source path</span></a></span>
-        {% if shared.regen_brand is defined and shared.regen_brand and page.data.features %}<span class="feature-tools">
+        </span>
+        {% endif %}
+        {% if has_features %}<span class="feature-tools">
           {% set feature_page = nav_by_id | get(key="features", default=[]) | first %}
           {% for feature in page.data.features %}
           {% if feature_page %}
@@ -291,7 +297,7 @@
           <span class="feature-badge" data-feature="{{ feature }}" title="Build feature outside the default build">{{ feature }}</span>
           {% endif %}
           {% endfor %}</span>{% endif %}
-        {% if page.data.assurance is defined and page.data.assurance | length > 0 %}
+        {% if has_assurance %}
         <details class="doc-assurance-menu">
           <summary class="resource-link" data-icon="list-checked"><span>Assurance</span></summary>
           <ul class="doc-assurance-menu__list" role="list">
@@ -303,6 +309,7 @@
         </details>
         {% endif %}
       </nav>
+      {% endif %}
       {% if shared.regen_brand is defined and shared.regen_brand and translation_id == "home" %}
       {% for start in nav_by_id | get(key="start", default=[]) %}
       <aside class="readme-note" aria-label="About this page" data-icon="information">
@@ -337,37 +344,33 @@
       {% elif libraries is defined and libraries and not shared.regen_brand %}
       {{ page.data.body | replace(from='<a href="https://regen.critx.ai/guide/', to='<a rel="external" href="https://regen.critx.ai/guide/') | safe }}
       {% else %}{{ page.data.body | safe }}{% endif %}</article>
-      <details id="regen-documentation-source-path" class="source-note source-explorer" data-source-explorer>
-        <summary data-icon="flow-data">Explore this page’s source path</summary>
-        <p class="alert alert-compact" data-icon="information">Inspect the real inputs and native route behind this page. This does not execute a build or establish the source’s claims.</p>
-        <div class="explorer-controls" hidden><button class="btn btn-secondary" type="button" data-source-expand>Show all stages</button><button class="btn btn-secondary" type="button" data-source-collapse>Collapse stages</button></div>
-        <ol class="source-path">
-          <li><details><summary>Retained source</summary>
-            <p><a href="{{ page.data.source_url }}">{{ page.data.source }}</a>: {{ page.data.source_bytes }} bytes, unchanged.</p>
-            <p>SHA-256 <code>{{ page.data.source_sha256 }}</code></p>
-            <p>Captured artifact <code>{{ page.data.source_artifact }}</code></p>
-            {%- if page.data.terms.glossary_page is defined and page.data.terms.glossary_page %}
-            <p>The entries after the page’s own text come from the glossary <a href="{{ page.data.terms.glossary_page.source_url }}">{{ page.data.terms.glossary_page.source }}</a>: {{ page.data.terms.glossary_page.bytes }} bytes, SHA-256 <code>{{ page.data.terms.glossary_page.sha256 }}</code>.</p>{% endif %}
-          </details></li>
-          {%- if page.data.verbatim_file is defined and page.data.verbatim_file %}
-          <li><details><summary>UTF-8 text → verbatim page</summary>
-            <p>Native input <code>{{ page.data.normalized_resource }}</code>. Verbatim UTF-8 text wrapped without Markdown parsing; no heading byte ranges apply.</p>
-          </details></li>
-          {%- else %}
-          <li><details><summary>Markdown → normalized page</summary>
-            <p>Native input <code>{{ page.data.normalized_resource }}</code>. Original byte ranges below come from the parser, not inferred field-level equivalence.</p>
-            <ul>{% for heading in page.data.contents %}<li><a href="#{{ heading.id }}">{{ heading.title }}</a>: {% if heading.included is defined and heading.included %}included from {{ heading.included }}{% elif heading.generated is defined and heading.generated %}generated from the glossary{% else %}bytes {{ heading.source_start }}–{{ heading.source_end }} (end exclusive){% endif %}</li>{% endfor %}</ul>
-          </details></li>
+      <details class="source-note">
+        <summary>Page source and route</summary>
+        <dl id="regen-documentation-source-path">
+          <dt>Source file</dt>
+          <dd><a href="{{ page.data.source_url }}">{{ page.data.source }}</a> ({{ page.data.source_bytes }} bytes)</dd>
+          <dt>Source SHA-256</dt>
+          <dd><code>{{ page.data.source_sha256 }}</code></dd>
+          {%- if page.data.terms.glossary_page is defined and page.data.terms.glossary_page %}
+          <dt>Glossary source</dt>
+          <dd><a href="{{ page.data.terms.glossary_page.source_url }}">{{ page.data.terms.glossary_page.source }}</a> ({{ page.data.terms.glossary_page.bytes }} bytes, SHA-256 <code>{{ page.data.terms.glossary_page.sha256 }}</code>)</dd>
           {%- endif %}
-          <li><details><summary>Native site plan → this route</summary>
-            <p>Guide-relative destination: <code>{{ page.data.planned_route }}</code>.</p>
-            <p>The adapter reconciles native planned and rendered products before installation. A build with <code>--evidence complete</code> keeps the guide’s records outside the served pages; they cover the guide, not source truth, API assembly or acceptance.</p>
-          </details></li>
-        </ol>
+          <dt>Planned route</dt>
+          <dd><code>{{ page.data.planned_route }}</code></dd>
+        </dl>
       </details>
     </main>
-    <footer{% if shared.regen_brand is defined and shared.regen_brand %} class="guide-end" aria-hidden="true"{% endif %}>
-    {% if shared.regen_brand is undefined or not shared.regen_brand %}
+    {% if shared.regen_brand is defined and shared.regen_brand %}
+    <footer class="guide-footer">
+      <span>© 2027 Jan Toennemann</span>
+      <nav class="guide-footer-links" aria-label="License and notices">
+        {% set license_page = nav_by_id | get(key="license", default=[]) | first %}
+        {% if license_page %}<a href="{{ license_page.path }}"{% if translation_id == "license" %} aria-current="page"{% endif %}>License (Apache-2.0)</a>{% endif %}
+        <a href="{{ skin['newbrand/NOTICE.txt'] }}">Notices</a>
+      </nav>
+    </footer>
+    {% else %}
+    <footer>
     <p class="footer-notices">
       {% if shared.footer_notices is defined and shared.footer_notices %}
       {% for notice in shared.footer_notices %}
@@ -381,8 +384,8 @@
       {% if skin['font-notices.txt'] is defined and skin['font-notices.txt'] %}<a href="{{ skin['font-notices.txt'] }}">Font notices</a>{% endif %}
       {% endif %}
     </p>
-    {% endif %}
     </footer>
+    {% endif %}
   </div>
 </body>
 </html>

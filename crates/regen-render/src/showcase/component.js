@@ -238,7 +238,12 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     for (let node = frame; node; node = node.parentElement) observer.observe(node, {attributes:true, childList:true});
     const layerWidth = () => frame.style.setProperty('--rg-full-width', `${Math.max(innerWidth, root.clientWidth)}px`);
     window.addEventListener('resize', () => { if (frame.dataset.rgFull === 'layer') layerWidth(); check(); }, options);
-    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && frame.dataset.rgFull === 'native') finish(); }, options);
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement || frame.dataset.rgFull !== 'native') return;
+      // The browser can take Escape without delivering a key event to the page.
+      if (!current.leaving) frame.dispatchEvent(new Event('rg-full-dismiss'));
+      finish();
+    }, options);
     // A panel open inside the frame takes the first Escape (it cancels rg-full-escape); the next one leaves.
     window.addEventListener('keydown', e => {
       if (e.key !== 'Escape' || !frame.dispatchEvent(new Event('rg-full-escape', {cancelable:true}))) return;
@@ -327,31 +332,42 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const order = [...store.children], records = new Map(order.map(record => [record.dataset.rgsRecord, record]));
     const trace = root.querySelector('[data-rgs-trace]');
     let tracing = false, focused = null, selected = null, origin = null, trail = [], step = null;
-    // A constrained column can fit the diagram's action but not its full
-    // claim. Keep the claim in the accessible name, tooltip and detail view.
+    // Fit the column as a whole. Remember the width of overflowing claims
+    // while the shorter actions are visible, so their fit cannot undo the switch.
     const labels = new Map();
-    const fitLabels = entries => {
-      const changes = [];
-      for (const {target} of entries) {
-        const label = labels.get(target);
+    const needsActions = () => {
+      let available = Infinity, required = 0;
+      for (const [target, label] of labels) {
         const width = target.clientWidth;
-        if (!width) continue;
-        if (label.required) {
-          if (width >= label.required || getComputedStyle(target).whiteSpace !== 'nowrap') {
-            label.required = 0;
-            changes.push([target, label.full]);
-          }
-        } else if (target.scrollWidth > width) {
+        if (width > 0) available = Math.min(available, width);
+        if (width > 0 && target.textContent === label.full && target.scrollWidth > width) {
           label.required = target.scrollWidth;
-          changes.push([target, label.action]);
         }
+        required = Math.max(required, label.required);
       }
-      for (const [target, text] of changes) {
+      return available < required;
+    };
+    const showLabels = compact => {
+      let changed = false;
+      for (const [target, label] of labels) {
+        if (!compact) label.required = 0;
+        const text = compact ? label.action : label.full;
+        if (target.textContent === text) continue;
         const button = target.parentElement;
         target.textContent = text;
-        if (text === labels.get(target).full) button.removeAttribute('aria-label');
-        else button.setAttribute('aria-label', `${text}: ${button.title}`);
+        changed = true;
+        if (compact) button.setAttribute('aria-label', `${text}: ${button.title}`);
+        else button.removeAttribute('aria-label');
       }
+      return changed;
+    };
+    const fitLabels = entries => {
+      const nowrap = getComputedStyle(entries[0].target).whiteSpace === 'nowrap';
+      const compact = nowrap && needsActions();
+      const changed = showLabels(compact);
+      // Restoring claims can cross a font or padding breakpoint without
+      // resizing the grid cells. Measure them again before the next paint.
+      if (changed && !compact && nowrap && needsActions()) showLabels(true);
     };
     // Result rows are links without script and buttons with it.
     for (const link of root.querySelectorAll('a.rgs-result')) {
@@ -425,6 +441,23 @@ if (typeof window !== 'undefined') window.RegenFullScreen ??= (frame, strip, sig
     const over = root.querySelector('dialog[data-rgs-over]'), levelHome = part('levels'), flow = viewport.querySelector('.rgs-flow');
     window.RegenContainScroll(sheet); if (over) window.RegenContainScroll(over);
     if (flow) {
+      const flows = flow.parentElement;
+      const syncFlow = () => {
+        flows.toggleAttribute('data-rgs-more-above', flow.scrollTop > 4);
+        flows.toggleAttribute('data-rgs-more-below', flow.scrollTop + flow.clientHeight < flow.scrollHeight - 4);
+        flows.toggleAttribute('data-rgs-engaged', flow.hasAttribute('data-rg-engaged'));
+      };
+      flow.addEventListener('scroll', syncFlow, {passive:true});
+      const mid = flow.querySelector('svg[data-rgs-arrangement="mid"]');
+      const size = new ResizeObserver(() => {
+        // Use the unzoomed width so zoom still magnifies the labels.
+        if (mid?.clientWidth) mid.style.setProperty('--rgs-fit', mid.clientWidth / mid.viewBox.baseVal.width);
+        syncFlow();
+      });
+      size.observe(flow);
+      for (const svg of flow.querySelectorAll('svg.rgs-svg')) size.observe(svg);
+      // Zoom changes the scroll range without resizing the SVG.
+      new MutationObserver(syncFlow).observe(flow, {attributeFilter:['data-rg-engaged','style']});
       let zoom = 1;
       flow.tabIndex = 0;
       window.RegenViewInput(flow, undefined, factor => {

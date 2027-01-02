@@ -4,7 +4,7 @@
 use super::{
     Edge, Node, NodeData, Relation, Size, View,
     canvas::{Canvas, DrawMode, Drawing, GridSize, Marker, Point, Rect, box_at, invalid, panel},
-    text::width,
+    text::proportional_width as width,
 };
 use regen_core::{Cancellation, Result, contracts::Limits};
 use serde_json::json;
@@ -135,10 +135,18 @@ fn pack(nodes: &[Node]) -> (Vec<(&Node, Disk)>, Rect) {
             .then_with(|| a.id.cmp(&b.id))
     });
     let largest = order.first().map_or(1.0, |node| weight(node));
+    // Keep small overviews readable without making distinct weights share a radius.
+    let ratio = |node: &Node| (weight(node) / largest).sqrt();
+    let raise_minimum = (2..=8).contains(&order.len())
+        && order.last().is_some_and(|node| 108.0 * ratio(node) < 54.0);
     let mut placed = Vec::with_capacity(nodes.len());
     let (mut left, mut top, mut right, mut bottom) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
     for node in order {
-        let r = (108.0 * (weight(node) / largest).sqrt()).max(32.0);
+        let r = if raise_minimum {
+            54.0 + 54.0 * ratio(node)
+        } else {
+            (108.0 * ratio(node)).max(32.0)
+        };
         let disk = place(&placed, r);
         left = left.min(disk.x - r);
         top = top.min(disk.y - r);
@@ -183,18 +191,14 @@ fn name_size(r: f64) -> (f64, Option<&'static str>) {
     }
 }
 
-fn name_width(label: &str, size: f64) -> f64 {
-    width(label, 12.0) * (size / 12.0)
-}
-
 fn clipped(label: &str, room: f64, size: f64) -> String {
-    if name_width(label, size) <= room {
+    if width(label, size) <= room {
         return label.to_owned();
     }
-    let mut remaining = room - name_width("…", size);
+    let mut remaining = room - width("…", size);
     let mut result = String::new();
     for ch in label.chars() {
-        remaining -= name_width(ch.encode_utf8(&mut [0; 4]), size);
+        remaining -= width(ch.encode_utf8(&mut [0; 4]), size);
         if remaining < 0.0 {
             break;
         }
@@ -216,7 +220,7 @@ fn wrap_two_lines(label: &str, room: f64, size: f64) -> Option<(String, String)>
         if left.is_empty() || right.is_empty() {
             continue;
         }
-        let max_w = name_width(left, size).max(name_width(right, size));
+        let max_w = width(left, size).max(width(right, size));
         let fits = max_w <= room;
         let better = match best {
             None => true,
@@ -259,26 +263,27 @@ fn bubble(canvas: &mut Canvas<'_>, node: &Node, disk: Disk, views: &[View]) -> R
     let (size, size_attr) = name_size(r);
     let badge = r >= 36.0 && !node.technical.is_empty() && width(&node.technical, 9.0) <= r * 1.76;
     let room = if badge { r * 1.76 } else { r * 1.84 };
-    if name_width(&node.label, size) <= room {
-        canvas.name_sized(
-            x,
-            y + if badge { -3.0 } else { size * 0.34 },
-            &node.label,
-            room,
-            "middle",
-            size_attr,
-        )?;
-    } else if !badge && r >= 32.0 {
-        let lh = (size * 1.18).round();
-        let two_room = 2.0 * (r * r - (lh * 0.9).powi(2)).max(0.0).sqrt() * 0.90;
-        if let Some((top, bottom)) = wrap_two_lines(&node.label, two_room, size) {
-            let y1 = y - (lh - 0.72 * size) * 0.5;
-            canvas.name_sized(x, y1, &top, two_room, "middle", size_attr)?;
-            canvas.name_sized(x, y1 + lh, &bottom, two_room, "middle", size_attr)?;
+    let lh = (size * 1.18).round();
+    // With a subtitle the top line is farther from the center. Fit its
+    // ascenders inside the narrower chord there.
+    let extent = if badge {
+        lh - 1.0 + 0.8 * size
+    } else {
+        lh * 0.9
+    };
+    let two_room = 2.0 * (r * r - extent * extent).max(0.0).sqrt() * 0.90;
+    let wrap_radius = if badge { 46.0 } else { 32.0 };
+    if r >= wrap_radius
+        && width(&node.label, size) > room
+        && let Some((top, bottom)) = wrap_two_lines(&node.label, two_room, size)
+    {
+        let y1 = if badge {
+            y - lh + 1.0
         } else {
-            let name = clipped(&node.label, room, size);
-            canvas.name_sized(x, y + size * 0.34, &name, room, "middle", size_attr)?;
-        }
+            y - (lh - 0.72 * size) * 0.5
+        };
+        canvas.name_sized(x, y1, &top, two_room, "middle", size_attr)?;
+        canvas.name_sized(x, y1 + lh, &bottom, two_room, "middle", size_attr)?;
     } else {
         let name = clipped(&node.label, room, size);
         canvas.name_sized(
@@ -291,7 +296,7 @@ fn bubble(canvas: &mut Canvas<'_>, node: &Node, disk: Disk, views: &[View]) -> R
         )?;
     }
     if badge {
-        canvas.text(x, y + 14.0, &node.technical, "technical", "middle")?;
+        canvas.text(x, y + 15.0, &node.technical, "technical", "middle")?;
     }
     canvas.finish_node(node, disk.bounds())
 }
@@ -480,8 +485,62 @@ pub(super) fn draw(
 
 #[cfg(test)]
 mod tests {
-    use super::{GAP, Node, name_size, name_width, pack, wrap_two_lines};
+    use super::{DrawMode, GAP, Limits, Node, View, draw, name_size, pack, width, wrap_two_lines};
+    use regen_core::NeverCancel;
     use serde_json::json;
+
+    #[test]
+    fn fitted_overview_keeps_six_distinct_radii_and_all_visible_names_and_badges()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let repos = [
+            ("ReGen", 55_040, "~53.8 MiB, 1086 modules"),
+            ("critx-workflow", 33_178, "~32.4 MiB, 659 modules"),
+            ("critx-foundation", 3200, "~3.1 MiB, 173 modules"),
+            ("critx-cert", 2500, "~2.4 MiB, 85 modules"),
+            ("critx-guidelines", 1400, "~1.4 MiB, 20 modules"),
+            ("critx-integrations", 892, "892 KiB, 4 modules"),
+        ];
+        let view: View = serde_json::from_value(json!({
+            "id":"overview", "title":"Repositories", "description":"Size by source bytes.",
+            "size":"fit", "layout":{"kind":"bubble_graph","metric":"bytes"},
+            "nodes":repos.map(|(name, kib, badge)| json!({
+                "id":name,"label":name,"weight":kib * 1024,"technical":badge
+            }))
+        }))?;
+        let (disks, _) = pack(&view.nodes);
+        assert!(disks.iter().all(|(_, d)| (54.0..=108.0).contains(&d.r)));
+        assert!(disks.iter().map(|(_, d)| d.r).is_sorted_by(|a, b| a > b));
+        let drawing = draw(
+            &view,
+            "repos",
+            &Limits::bounded(),
+            &NeverCancel,
+            DrawMode::INTERACTIVE,
+        )?;
+        let svg = std::str::from_utf8(&drawing.svg)?;
+        // Inspect only the visible text. The tooltip also contains the full name and badge.
+        let text =
+            regex::Regex::new(r#"<text [^>]*class="rgd-(name|technical)"[^>]*>([^<]*)</text>"#)?;
+        for (repo, _, badge) in repos {
+            let (_, rest) = svg
+                .split_once(&format!(r#"data-node="{repo}""#))
+                .ok_or(repo)?;
+            let (group, _) = rest.split_once("</a>").ok_or(repo)?;
+            let mut name = String::new();
+            let mut badges = Vec::new();
+            for captures in text.captures_iter(group) {
+                let (_, [role, content]) = captures.extract();
+                if role == "name" {
+                    name.push_str(content);
+                } else {
+                    badges.push(content);
+                }
+            }
+            assert_eq!(name, repo);
+            assert_eq!(badges, [badge], "{repo}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn medium_and_small_bubbles_keep_common_names_unclipped() {
@@ -490,7 +549,7 @@ mod tests {
         let room = 32.0 * 1.84;
         for label in ["regen-cli", "assurance", "examples", "contracts"] {
             assert!(
-                name_width(label, size) <= room,
+                width(label, size) <= room,
                 "{label} should fit in r=32 bubble at {size}px"
             );
         }

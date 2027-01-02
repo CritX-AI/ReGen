@@ -181,7 +181,13 @@ pub const TYPED_JSONB_NESTING: u64 = 28;
 /// Refuses a row or output above the budget.
 pub fn typed(snapshot: &Snapshot, b: &Budget<'_>) -> Result<Vec<u8>> {
     let mut sink = TypedSink::new(&snapshot.schema, b)?;
-    super::stream::feed(snapshot, super::Order::Ids, b, &mut sink)?;
+    super::stream::feed(
+        &snapshot.schema,
+        &snapshot.rows,
+        super::Order::Ids,
+        b,
+        &mut sink,
+    )?;
     sink.finish()
 }
 /// Visit each element of a JSON array without collecting them.
@@ -575,7 +581,13 @@ pub fn plain(
     b: &Budget<'_>,
 ) -> Result<(Vec<u8>, Mapping, Counts)> {
     let mut sink = PlainSink::new(&snapshot.schema, emit_rows, b)?;
-    super::stream::feed(snapshot, super::Order::Names, b, &mut sink)?;
+    super::stream::feed(
+        &snapshot.schema,
+        &snapshot.rows,
+        super::Order::Names,
+        b,
+        &mut sink,
+    )?;
     sink.finish()
 }
 fn mapping_table(t: &J, pg: bool, unique: bool, b: &Budget<'_>) -> Result<Table> {

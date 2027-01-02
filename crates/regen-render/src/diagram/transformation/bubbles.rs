@@ -6,6 +6,7 @@ use super::{
     sanitize_text, str_any, subsystem_for, supplied, typed_node,
 };
 use crate::diagram::bubble_layout::{MAX_EDGES, MAX_NODES};
+use crate::diagram::palette::Scalar;
 use regen_core::{Cancellation, Error, Result, contracts::Limits};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -332,11 +333,86 @@ fn partition<'a>(files: Vec<File<'a>>, roots: &BTreeSet<&'a str>, level: usize) 
     groups
 }
 
+// Use the original repository path even after directory levels have collapsed.
+fn bubble_type(path: &str) -> &'static str {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let ext = name.rsplit_once('.').map_or("", |(_, ext)| ext);
+    let has = |parts: &[&str]| path.split('/').any(|part| parts.contains(&part));
+    if ext == "lean"
+        || has(&["proofs", "kani", "evidence"])
+        || matches!(
+            name,
+            "assurance-case.json" | "assurance-set.json" | "cert-input.json"
+        )
+    {
+        "proof"
+    } else if has(&["tests", "fuzz", "benches", "fixtures"])
+        || name.starts_with("test_")
+        || ["_test.rs", ".test.js", ".test.mjs", ".test.ts"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix))
+    {
+        "test"
+    } else if matches!(ext, "rs" | "c" | "cpp" | "cc" | "h" | "hpp" | "wasm") {
+        "rust"
+    } else if matches!(ext, "json" | "toml" | "yaml" | "yml")
+        || matches!(name, "Cargo.lock" | "critx-guidelines.lock")
+        || has(&["schemas", "rules", "profiles"])
+    {
+        "schema"
+    } else if has(&["docs", "guide", "chapters", "policies"])
+        || matches!(
+            ext,
+            "md" | "rst" | "adoc" | "html" | "tera" | "scss" | "css" | "svg"
+        )
+    {
+        "docs"
+    } else {
+        "tooling"
+    }
+}
+
+#[derive(Default)]
+struct BubbleTypes(BTreeMap<&'static str, (u128, usize)>);
+
+impl BubbleTypes {
+    fn add(&mut self, path: &str, bytes: u64) {
+        let (weight, count) = self.0.entry(bubble_type(path)).or_default();
+        // A zero-byte file still votes. These votes can exceed the u64 byte total.
+        *weight += u128::from(bytes.max(1));
+        *count += 1;
+    }
+
+    fn dominant(&self) -> Option<&'static str> {
+        // max_by_key takes the last equal score, so visit the priority list in reverse.
+        ["rust", "proof", "test", "schema", "docs", "tooling"]
+            .into_iter()
+            .rev()
+            .filter_map(|kind| self.0.get(kind).map(|score| (kind, score)))
+            .max_by_key(|&(_, score)| score)
+            .map(|(kind, _)| kind)
+    }
+
+    fn assign(&self, node: &mut Node) {
+        if let Some(kind) = self.dominant() {
+            node.metadata
+                .attributes
+                .insert("bubble_type".into(), Scalar::String(kind.into()));
+        }
+    }
+}
+
 fn quantity(bytes: u64) -> String {
     for (unit, divisor) in [("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)] {
         if bytes >= divisor {
+            if bytes.is_multiple_of(divisor) {
+                return format!("{} {unit}", bytes / divisor);
+            }
+            if divisor == 1024 {
+                return format!("~{} KiB", (bytes + 512) / 1024);
+            }
             let tenths = (u128::from(bytes) * 10 + u128::from(divisor) / 2) / u128::from(divisor);
-            return format!("{}.{} {unit}", tenths / 10, tenths % 10);
+            return format!("~{}.{} {unit}", tenths / 10, tenths % 10);
         }
     }
     format!("{bytes} B")
@@ -344,7 +420,12 @@ fn quantity(bytes: u64) -> String {
 
 fn make_bubble(group: &Group<'_>, index: usize) -> Result<Node> {
     let count = group.files.len();
+    let mut types = BubbleTypes::default();
+    if group.files.is_empty() {
+        types.add(&group.title, 0);
+    }
     let bytes = group.files.iter().try_fold(0_u64, |sum, file| {
+        types.add(file.path, file.bytes);
         sum.checked_add(file.bytes)
             .ok_or_else(|| Error::limit("bubble graph byte total"))
     })?;
@@ -355,6 +436,7 @@ fn make_bubble(group: &Group<'_>, index: usize) -> Result<Node> {
     };
     let id = safe_id("item", &group.label, index);
     let mut node = typed_node(&id, &group.label, NodeData::Component { role });
+    types.assign(&mut node);
     let weight = if bytes == 0 {
         let Ok(files) = u64::try_from(count.max(1)) else {
             return Err(Error::limit("file count"));
@@ -397,7 +479,7 @@ fn make_bubble(group: &Group<'_>, index: usize) -> Result<Node> {
         ));
         node.description = clip_desc(&group.title);
     }
-    node.technical = badge.join(" · ");
+    node.technical = badge.join(", ");
     Ok(node)
 }
 
@@ -597,4 +679,72 @@ pub(super) fn project(
     let (mut views, routes) = hierarchy(&mut graph, &title, depth, limits, cancel)?;
     connect(source, &graph, &routes, &mut views, limits, cancel)?;
     artifact_book(views, "critx.repo-graph/1", limits, cancel)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BubbleTypes, bubble_type, quantity};
+
+    #[test]
+    fn byte_totals_precede_file_counts_and_type_priority() {
+        let mut types = BubbleTypes::default();
+        types.add("lib.rs", 10);
+        types.add("README.md", 9);
+        assert_eq!(types.dominant(), Some("rust"));
+        types.add("guide/index.md", 0);
+        assert_eq!(types.dominant(), Some("docs"));
+        types.add("tests/a.rs", 11);
+        assert_eq!(types.dominant(), Some("test"));
+        types.add("proof.lean", 11);
+        assert_eq!(types.dominant(), Some("proof"));
+    }
+
+    #[test]
+    fn bubble_types_use_whole_segments_and_specific_files_before_extensions() {
+        for (path, expected) in [
+            ("tests/kani/check.rs", "proof"),
+            ("proofs/fixtures/data.json", "proof"),
+            ("evidence/result.html", "proof"),
+            ("src/Model.lean", "proof"),
+            ("assurance-case.json", "proof"),
+            ("cert-input.json", "proof"),
+            ("benches/lib.rs", "test"),
+            ("fixtures/records.yaml", "test"),
+            ("src/view.test.mjs", "test"),
+            ("src/parser_test.rs", "test"),
+            ("src/test_read.py", "test"),
+            ("contests/math.cpp", "rust"),
+            ("policy.wasm", "rust"),
+            ("Cargo.lock", "schema"),
+            ("rules/README.md", "schema"),
+            (".github/workflows/check.yml", "schema"),
+            ("chapters/intro", "docs"),
+            ("images/legend.svg", "docs"),
+            ("scripts/build.sh", "tooling"),
+            ("unknown", "tooling"),
+        ] {
+            assert_eq!(bubble_type(path), expected, "{path}");
+        }
+    }
+
+    #[test]
+    fn binary_quantities_mark_rounding_even_when_the_result_looks_exact() {
+        for (bytes, expected) in [
+            (0, "0 B"),
+            (1023, "1023 B"),
+            (1024, "1 KiB"),
+            (1535, "~1 KiB"),
+            (1536, "~2 KiB"),
+            ((1 << 20) - 1, "~1024 KiB"),
+            (1 << 20, "1 MiB"),
+            ((1 << 20) + 1, "~1.0 MiB"),
+            (215 << 18, "~53.8 MiB"),
+            ((1 << 30) - 1, "~1024.0 MiB"),
+            (1 << 30, "1 GiB"),
+            (5 << 28, "~1.3 GiB"),
+            (u64::MAX, "~17179869184.0 GiB"),
+        ] {
+            assert_eq!(quantity(bytes), expected, "{bytes} bytes");
+        }
+    }
 }

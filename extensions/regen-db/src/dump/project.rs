@@ -18,29 +18,62 @@ macro_rules! rules {
         &[$(Rule { id: $id, from: $from, to: $to, loss: $loss }),+]
     };
 }
-pub const PG_TO_SQLITE: &[Rule] = rules! {
-    "int2-to-int": "int2" => "INT", "Integer width widens to 64 bits";
-    "int4-to-int": "int4" => "INT", "Integer width widens to 64 bits";
-    "int8-to-int": "int8" => "INT", "None in the common projection";
-    "text-to-text": "text" => "TEXT", "None in the common projection";
-    "varchar-to-text": "varchar" => "TEXT", "Length constraint not carried";
-    "bytea-to-blob": "bytea" => "BLOB", "None in the common projection";
-    "numeric-to-text": "numeric" => "TEXT", "Decimal as positional text with its stored scale (3.140, -0.001); NaN, Infinity and -Infinity by name; numeric domain, precision and scale of the type and ordering not carried";
-    "float4-to-real": "float4" => "REAL", "Single precision widens exactly to double; the float4 width is not carried; the infinities are written as SQLite's overflow literals; NaN (SQLite stores it as NULL) and negative zero (SQLite stores it as zero) refuse with table, row and column";
-    "float8-to-real": "float8" => "REAL", "The same bits, written with Rust's shortest round-trip spelling and the infinities as SQLite's overflow literals; NaN (SQLite stores it as NULL) and negative zero (SQLite stores it as zero) refuse with table, row and column";
-    "date-to-text": "date" => "TEXT", "Finite dates only (PostgreSQL's infinity refuses in the reader); ISO 8601 date as text, a year before 1 as a signed astronomical year; date domain not carried";
-    "timestamp-to-text": "timestamp" => "TEXT", "Finite timestamps only; local date and time as ISO 8601 text with six fractional digits and no zone; timestamp domain and precision not carried";
-    "instant-to-text": "timestamptz" => "TEXT", "Finite timestamps only; the UTC instant as ISO 8601 text ending in Z; the input's offset spelling, timestamp domain and precision not carried";
-    "boolean-to-int": "bool" => "INT", "False and true become 0 and 1; boolean constraint not carried";
-    "uuid-to-text": "uuid" => "TEXT", "UUID domain not carried";
-    "json-to-text": "json" => "TEXT", "JSON text kept byte for byte; JSON domain not carried";
-    "jsonb-to-text": "jsonb" => "TEXT", "JSONB written again as compact JSON text (keys sorted, numbers as coefficient and exponent); the input's presentation and the JSONB domain not carried";
-};
+macro_rules! pg_to_sqlite_rules {
+    ($integer:literal, $widen:literal, $int8:literal) => {
+        rules! {
+            "int2-to-int": "int2" => $integer, $widen;
+            "int4-to-int": "int4" => $integer, $widen;
+            "int8-to-int": "int8" => $integer, $int8;
+            "text-to-text": "text" => "TEXT", "None in the common projection";
+            "varchar-to-text": "varchar" => "TEXT", "Length constraint not carried";
+            "bytea-to-blob": "bytea" => "BLOB", "None in the common projection";
+            "numeric-to-text": "numeric" => "TEXT", "Decimal as positional text with its stored scale (3.140, -0.001); NaN, Infinity and -Infinity by name; numeric domain, precision and scale of the type and ordering not carried";
+            "float4-to-real": "float4" => "REAL", "Single precision widens exactly to double; the float4 width is not carried; the infinities are written as SQLite's overflow literals; NaN (SQLite stores it as NULL) and negative zero (SQLite stores it as zero) refuse with table, row and column";
+            "float8-to-real": "float8" => "REAL", "The same bits, written with Rust's shortest round-trip spelling and the infinities as SQLite's overflow literals; NaN (SQLite stores it as NULL) and negative zero (SQLite stores it as zero) refuse with table, row and column";
+            "date-to-text": "date" => "TEXT", "Finite dates only (PostgreSQL's infinity refuses in the reader); ISO 8601 date as text, a year before 1 as a signed astronomical year; date domain not carried";
+            "timestamp-to-text": "timestamp" => "TEXT", "Finite timestamps only; local date and time as ISO 8601 text with six fractional digits and no zone; timestamp domain and precision not carried";
+            "instant-to-text": "timestamptz" => "TEXT", "Finite timestamps only; the UTC instant as ISO 8601 text ending in Z; the input's offset spelling, timestamp domain and precision not carried";
+            "boolean-to-int": "bool" => "INT", "False and true become 0 and 1; boolean constraint not carried";
+            "uuid-to-text": "uuid" => "TEXT", "UUID domain not carried";
+            "json-to-text": "json" => "TEXT", "JSON text kept byte for byte; JSON domain not carried";
+            "jsonb-to-text": "jsonb" => "TEXT", "JSONB written again as compact JSON text (keys sorted, numbers as coefficient and exponent); the input's presentation and the JSONB domain not carried";
+        }
+    };
+}
+pub const PG_TO_SQLITE: &[Rule] = pg_to_sqlite_rules!(
+    "INTEGER",
+    "Widens to 64 bits. A single-column primary key aliases the SQLite rowid",
+    "A single-column primary key aliases the SQLite rowid"
+);
+pub const PG_TO_SQLITE_EXPLICIT_KEYS: &[Rule] =
+    pg_to_sqlite_rules!("INT", "Widens to 64 bits", "None in the common projection");
+
+/// How PostgreSQL integer columns behave as single-column primary keys in SQLite.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SqliteIntegerKeys {
+    /// Declare integers as `INTEGER` so SQLite generates omitted keys.
+    #[default]
+    Rowid,
+    /// Declare integers as `INT` so inserts must supply the key.
+    Explicit,
+}
+
+impl SqliteIntegerKeys {
+    /// The PostgreSQL type rules for this choice of SQLite integer declaration.
+    #[must_use]
+    pub const fn pg_to_sqlite_rules(self) -> &'static [Rule] {
+        match self {
+            Self::Rowid => PG_TO_SQLITE,
+            Self::Explicit => PG_TO_SQLITE_EXPLICIT_KEYS,
+        }
+    }
+}
+
 /// Exact declared types first; every other declared type, and a column without one, by the
 /// affinity SQLite itself gives it.
 pub const SQLITE_TO_PG: &[Rule] = rules! {
-    "int-to-int8": "INT" => "int8", "None in the common projection; a stored value that is not an integer refuses with table, row and column";
-    "integer-to-int8": "INTEGER" => "int8", "None in the common projection; a stored value that is not an integer refuses with table, row and column";
+    "int-to-int8": "INT" => "int8", "Single-column primary-key distinction from INTEGER (non-rowid explicit key) not carried in int8; a stored value that is not an integer refuses with table, row and column";
+    "integer-to-int8": "INTEGER" => "int8", "Single-column primary-key SQLite rowid generation not carried in int8; a stored value that is not an integer refuses with table, row and column";
     "real-to-float8": "REAL" => "float8", "The same bits, infinities included; a stored value that is not a real refuses with table, row and column";
     "text-to-text": "TEXT" => "text", "None in the common projection; NUL refused; a stored value that is not text refuses with table, row and column";
     "blob-to-bytea": "BLOB" => "bytea", "None in the common projection; a stored value that is not a BLOB refuses with table, row and column";
@@ -361,6 +394,7 @@ pub type Omitted = BTreeMap<&'static str, usize>;
 #[derive(Debug)]
 pub struct Projection {
     target: Engine,
+    sqlite_integer_keys: SqliteIntegerKeys,
     classes: Classes,
     tables: BTreeMap<String, (Json, Vec<&'static Rule>)>,
     counts: BTreeMap<&'static str, u64>,
@@ -370,8 +404,19 @@ impl Projection {
     /// columns (empty for a PostgreSQL source).
     #[must_use]
     pub const fn new(target: Engine, classes: Classes) -> Self {
+        Self::with_sqlite_integer_keys(target, classes, SqliteIntegerKeys::Rowid)
+    }
+    /// Select the integer declaration for a SQLite destination. A PostgreSQL
+    /// destination always uses [`SQLITE_TO_PG`].
+    #[must_use]
+    pub const fn with_sqlite_integer_keys(
+        target: Engine,
+        classes: Classes,
+        keys: SqliteIntegerKeys,
+    ) -> Self {
         Self {
             target,
+            sqlite_integer_keys: keys,
             classes,
             tables: BTreeMap::new(),
             counts: BTreeMap::new(),
@@ -458,7 +503,11 @@ impl Projection {
         let (ns, dest, rules) = if pg {
             ("main", "public", SQLITE_TO_PG)
         } else {
-            ("public", "main", PG_TO_SQLITE)
+            (
+                "public",
+                "main",
+                self.sqlite_integer_keys.pg_to_sqlite_rules(),
+            )
         };
         let mut t = source.clone();
         let name = t.get("table_name")?.as_str()?.to_owned();
@@ -789,7 +838,7 @@ mod tests {
         assert_eq!(forward.get("int8-to-int"), Some(&0));
         let (pg, reverse, omitted) = project(&sqlite, Engine::Postgres, &b)?;
         assert_eq!(omitted.get("strict_table"), Some(&2));
-        assert_eq!(reverse.get("int-to-int8"), Some(&0));
+        assert_eq!(reverse.get("integer-to-int8"), Some(&0));
         assert_eq!(super::super::write(Engine::Postgres, &pg, &b)?, expected);
         Ok(())
     }

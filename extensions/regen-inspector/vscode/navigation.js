@@ -34,9 +34,9 @@ const landingPaths = ["libraries/regen-docs/templates/landing.html", "examples/d
 const sourceLimit = 8 * 1024 * 1024;
 const badCatalog = "Cannot read the private catalog. Build with complete evidence and attach the current catalog.";
 const changed = "The catalog or its roots changed. Check the report folder and attach the current catalog again.";
-const stale = "The preview differs from the report. Reload the latest build. For a static site, recreate the catalog and attach again.";
+const stale = "The preview differs from the report. Reload the latest build. For a static site, check that the catalog matches the build.";
 const unavailable = "No verified source here. Choose an original element or try the other modifier.";
-const missing = "This source is not registered. Include its mapping when you build the catalog and attach again.";
+const missing = "This source is not registered. Rebuild the catalog with a mapping for this source.";
 const outside = "The source is outside the approved folders. Open its real folder in this workspace and attach again.";
 const outdated = "The original file is missing, linked or changed. Save it, rebuild and reload the preview.";
 const inactive = "The live guide is not current. Check the build, then reload the latest successful preview.";
@@ -52,7 +52,7 @@ function fromKernel(operation, message, status) {
 
 // Read only the existing public status of the approved docs-dev origin. No
 // redirects, page-selected URLs, pairing credentials or ambient proxy settings.
-async function liveStatus(origin, catalog, signal) {
+async function liveStatus(origin, catalog, signal, check) {
   requireThat(validOrigin(origin), inactive);
   const timeout = AbortSignal.timeout(3000);
   const request = http.get({ host: "127.0.0.1", port: new URL(origin).port,
@@ -67,8 +67,10 @@ async function liveStatus(origin, catalog, signal) {
       requireThat(used + chunk.length <= bytes.length, inactive);
       used += chunk.copy(bytes, used);
     }
+    check?.();
     catalog.check_status(bytes.subarray(0, used));
-  } catch {
+  } catch (error) {
+    if (error instanceof Refusal) throw error;
     throw new Refusal(inactive);
   } finally {
     request.destroy();
@@ -125,61 +127,93 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
   await directory(reportRoot);
   for (const folder of folders) await directory(folder);
   const read = () => capture(file, limit, badCatalog);
-  function parse(bytes, fingerprint) {
-    const catalog = fromKernel(() => kernel.read_catalog(bytes), badCatalog);
-    const info = JSON.parse(catalog.proposals());
-    return { catalog, info, fingerprint, attempt: generation(info), sources: new Map(info.sources.map(s => [s.id, s])) };
+  function parse(bytes, fingerprint, message = badCatalog) {
+    const catalog = fromKernel(() => kernel.read_catalog(bytes), message);
+    try {
+      const info = JSON.parse(catalog.proposals());
+      return { catalog, info, fingerprint, attempt: generation(info), sources: new Map(info.sources.map(s => [s.id, s])) };
+    } catch (error) {
+      catalog.free();
+      throw error;
+    }
   }
-  const bytes = await read();
-  let current = parse(bytes, digest(bytes));
-  const initial = current.info;
-  requireThat(localPath(initial.report.root) === reportRoot,
-    "Select the exact private directory named by report.root in the catalog, then attach again.");
-  if (initial.live) requireThat(file === below(reportRoot, "editor-session.json") && validOrigin(origin), changed);
-  const roots = new Map(initial.source_roots.map(root => [root.id, root.path]));
-  if (running) {
-    requireThat(initial.live && initial.format === "regen.editor-session/3" &&
-      initial.site_id === "regen-documentation" && roots.size > 0 &&
-      [...roots.values()].every(root => folders.some(folder => inside(folder, localPath(root)))),
-    "Open all live guide source and resource roots in the workspace and restart the preview.");
-    await liveStatus(origin, current.catalog);
-  }
-  const approved = new Map();
-  for (const [id, value] of roots) {
-    const root = localPath(value);
-    if (folders.some(folder => inside(folder, root))) approved.set(id, await directory(root));
-  }
-  requireThat(initial.sources.length, missing);
-  requireThat(initial.sources.some(source => approved.has(source.root)), outside);
-
   async function index(info) {
     const data = await capture(below(reportRoot, info.report.path), limit, stale);
     requireThat(digest(data) === info.report.sha256, stale);
     return data;
   }
-  await index(initial);
+
+  const roots = new Map(), approved = new Map();
+  const bytes = await read();
+  let current = parse(bytes, digest(bytes));
+  const initial = current.info;
+  try {
+    requireThat(localPath(initial.report.root) === reportRoot,
+      "Select the exact private directory named by report.root in the catalog, then attach again.");
+    if (initial.live) requireThat(file === below(reportRoot, "editor-session.json") && validOrigin(origin), changed);
+    for (const root of initial.source_roots) roots.set(root.id, root.path);
+    if (running) {
+      requireThat(initial.live && initial.format === "regen.editor-session/3" &&
+        initial.site_id === "regen-documentation" && roots.size > 0 &&
+        [...roots.values()].every(root => folders.some(folder => inside(folder, localPath(root)))),
+      "Open all live guide source and resource roots in the workspace and restart the preview.");
+      await liveStatus(origin, current.catalog);
+    }
+    for (const [id, value] of roots) {
+      const root = localPath(value);
+      if (folders.some(folder => inside(folder, root))) approved.set(id, await directory(root));
+    }
+    requireThat(initial.sources.length, missing);
+    requireThat(initial.sources.some(source => approved.has(source.root)), outside);
+    await index(initial);
+    const template = initial.sources.find(s => landingPaths.includes(s.path));
+    if (initial.live && template && approved.has(template.root)) setupShowcase(template, approved.get(template.root));
+  } catch (error) {
+    current.catalog.free();
+    throw error;
+  }
+
+  // Keep bindings through omissions, within one catalog's byte budget for the attachment.
+  const bindingSize = ({ id, root, path }) => Buffer.byteLength(JSON.stringify({ id, root, path }));
+  const seenSources = new Map(initial.sources.map(s => [s.id, { root: s.root, path: s.path }]));
+  let seenBytes = initial.sources.reduce((total, source) => total + bindingSize(source), 0);
 
   async function refresh(control) {
     const data = await read();
     control?.check();
     const hash = digest(data);
     if (hash === current.fingerprint) return current;
-    requireThat(current.info.live, changed);
-    const next = parse(data, hash), info = next.info;
+    const previous = current;
+    const next = parse(data, hash, changed), info = next.info;
+    const added = [];
+    let nextBytes = seenBytes;
     try {
-      requireThat(info.live && info.format === initial.format && next.attempt > current.attempt &&
+      requireThat(info.live === initial.live && info.format === initial.format &&
+        (info.live ? next.attempt > current.attempt : info.report.path === initial.report.path) &&
         info.session_id === initial.session_id && info.site_id === initial.site_id && info.report.root === initial.report.root &&
-        info.source_roots.length === roots.size && info.source_roots.every(root => roots.get(root.id) === root.path), changed);
+        info.source_roots.length === roots.size && info.source_roots.every(root => roots.get(root.id) === root.path) &&
+        info.sources.length > 0 && info.sources.some(source => approved.has(source.root)), changed);
       for (const source of info.sources) {
-        const prior = current.sources.get(source.id);
-        requireThat(!prior || (prior.root === source.root && prior.path === source.path), changed);
+        const prior = seenSources.get(source.id);
+        if (prior) {
+          requireThat(prior.root === source.root && prior.path === source.path, changed);
+        } else {
+          nextBytes += bindingSize(source);
+          requireThat(nextBytes <= limit, changed);
+          added.push(source);
+        }
       }
+      await index(info);
+      control?.check();
+      requireThat(current === previous, changed);
     } catch (error) {
       next.catalog.free();
       throw error;
     }
     current.catalog.free();
     current = next;
+    for (const { id, root, path } of added) seenSources.set(id, { root, path });
+    seenBytes = nextBytes;
     return current;
   }
 
@@ -253,7 +287,7 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
       control?.check();
       requireThat(current === session, changed);
     }
-    if (info.live) await liveStatus(origin, catalog, control?.signal);
+    if (info.live) await liveStatus(origin, catalog, control?.signal, check);
     check();
     const { page, shardFile, shardDigest, landing } = await bind(request, session, check);
     const candidates = [];
@@ -316,7 +350,7 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
       }
       requireThat(digest(await capture(shardFile, limit, stale)) === shardDigest, stale);
       if (normalized) requireThat(digest(await capture(normalized.path, limit, stale)) === normalized.sha256, stale);
-      if (info.live) await liveStatus(origin, catalog, control?.signal);
+      if (info.live) await liveStatus(origin, catalog, control?.signal, check);
       const data = await chosen.saved();
       requireThat(digest(data) === chosen.source.sha256, outdated);
       requireThat(digest(await read()) === fingerprint, changed);
@@ -360,12 +394,14 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
   locate.inspect = (request, control) => locate(request, null, control, "inspect");
   locate.edit = (request, control) => locate(request, null, control, "edit");
 
-  const template = initial.sources.find(s => landingPaths.includes(s.path));
-  if (initial.live && template && approved.has(template.root)) {
-    const root = approved.get(template.root);
+  function setupShowcase(template, root) {
     locate.landingFile = below(root, template.path);
-    locate.showcase = async (choose, check) => {
+    locate.showcase = async (choose, checkAttachment) => {
       const session = await refresh();
+      function check() {
+        checkAttachment();
+        requireThat(current === session, changed);
+      }
       const { info, catalog, sources, fingerprint } = session;
       const source = sources.get(template.id);
       requireThat(source?.root === template.root && source.path === template.path, changed);
@@ -377,8 +413,7 @@ async function authorize(kernel, { catalog: file, reportRoot, folders, origin, r
       requireThat(record?.format === "regen.showcase-sources/1" && record.files && typeof record.files === "object", stale);
       const verify = async () => {
         check();
-        requireThat(current === session, changed);
-        await liveStatus(origin, catalog);
+        await liveStatus(origin, catalog, undefined, check);
         await withLanding(session, check, async (landing, _, input) => {
           requireThat(input.id === source.id && landing.fingerprint === record.catalog_sha256, stale);
           await index(landing.info);

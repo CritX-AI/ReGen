@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import agent_index
 import check_guide_pages as pages
@@ -38,9 +39,6 @@ SPECIFICATION = table(('REQ-LOCK-1', 'Engage the lock', 'Lock engaged', 'V2'))
 
 class GuidePageCheck(unittest.TestCase):
     page_tools = ('<nav class="page-tools">'
-                  '<span class="source-tools">'
-                  '<a href="index.html"><span>Source file</span></a>'
-                  '<a href="index.html"><span>Source path</span></a></span>'
                   '<details class="doc-assurance-menu"><summary><span>Assurance</span></summary>'
                   '<ul class="doc-assurance-menu__list"><li>'
                   '<a class="doc-assurance-chip" data-assurance-claim="regen:G1" href="https://critx.ai/assurance/#argument-map-node-regen:G1">G1</a></li></ul>'
@@ -160,6 +158,14 @@ class GuidePageCheck(unittest.TestCase):
         result = pages.check(self.root, self.capabilities)
         self.assertEqual(result["outcome"], "passed", result)
         self.assertEqual(result["missing"], 0)
+
+    def test_reader_toolbar_is_optional_but_must_contain_assurance_chips(self):
+        page_id, route, _ = pages.HUMAN_PAGES[0]
+        page = (self.root / route).read_text(encoding="utf-8")
+        self.put(route, page.replace(self.page_tools, ""))
+        self.assertEqual(self.missing(), set())
+        self.put(route, page.replace('class="doc-assurance-chip"', 'class="badge"'))
+        self.assertEqual(self.missing(), {f"human page {page_id}"})
 
     def test_local_links_resolve_in_the_destination_document(self):
         self.put("guide/extra/index.html", '<a id="local" href="#local">Here</a>'
@@ -410,9 +416,28 @@ class AgentIndex(unittest.TestCase):
 
     def test_default_build_requires_opt_in_for_executable_operations(self):
         index = json.loads((agent_index.ROOT / agent_index.INDEX / agent_index.JSON_NAME).read_text(encoding="utf-8"))
+        self.assertEqual(index["build"]["feature_profile"], "default")
         self.assertNotIn("executable", index["build"]["features"])
         operation = next(row for row in index["operations"] if row["id"] == "regen.executable")
         self.assertEqual(operation["requires"], "feature executable")
+
+    def test_feature_mismatch_distinguishes_release_and_custom_builds_from_version_drift(self):
+        root = agent_index.ROOT
+        build = json.loads((root / agent_index.INDEX / agent_index.JSON_NAME).read_bytes())["build"]
+        for features, profile in [(build["features"] + ["executable"], "release-executable"),
+                                  (["workload", "yaml", "executable"], "custom")]:
+            capabilities = {"version": build["version"], "features": features, "operations": []}
+            with patch.object(agent_index, "capabilities_of", return_value=capabilities):
+                problems, details = agent_index.compare(root, Path("regen"))
+                self.assertEqual(len(problems), 1)
+                self.assertIn("feature profile mismatch", problems[0])
+                self.assertEqual(details, {"outcome": "profile_mismatch",
+                                           "committed_profile": "default", "committed_features": build["features"],
+                                           "observed_profile": profile, "observed_features": features})
+                capabilities["version"] = "0.0.0"
+                problems, details = agent_index.compare(root, Path("regen"))
+                self.assertIn("version is stale", problems[0])
+                self.assertEqual(details, {})
 
     def test_plain_text_form_lists_every_entry_once(self):
         index = json.loads((agent_index.ROOT / agent_index.INDEX / agent_index.JSON_NAME).read_text(encoding="utf-8"))

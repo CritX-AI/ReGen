@@ -2960,6 +2960,10 @@ fn footer_notices_stay_out_of_guide_navigation() -> Result<(), Box<dyn std::erro
         .and_then(serde_json::Value::as_object_mut)
         .ok_or("data")?;
     data.insert("verbatim_file".into(), true.into());
+    data.insert("source_url".into(), "notice.txt".into());
+    data.insert("source".into(), "NOTICE.txt".into());
+    data.insert("source_bytes".into(), 42.into());
+    data.insert("planned_route".into(), "notice.html".into());
     data.insert(
         "contents".into(),
         serde_json::json!([{"id":"verbatim-notice","level":1,"title":"Notices","source_start":0,"source_end":0}]),
@@ -2992,19 +2996,43 @@ fn footer_notices_stay_out_of_guide_navigation() -> Result<(), Box<dyn std::erro
             assert!(nav.contains(">Introduction</a>"));
             assert!(!nav.contains("aria-current") && !nav.contains("More guides"));
             assert!(!nav.contains("notice.html") && !nav.contains("all.txt"));
-            let stages = html
-                .split_once(r#"id="regen-documentation-source-path""#)
-                .and_then(|(_, tail)| tail.split_once("</ol>"))
-                .ok_or("missing source path")?
+            assert_eq!(
+                html.contains(r#"<nav class="page-tools""#),
+                template == skill
+            );
+            assert!(html.contains("<summary>Page source and route</summary>"));
+            let source = html
+                .split_once(r#"<dl id="regen-documentation-source-path">"#)
+                .and_then(|(_, tail)| tail.split_once("</dl>"))
+                .ok_or("missing source and route")?
                 .0;
-            assert!(stages.contains("<summary>UTF-8 text → verbatim page</summary>"));
-            assert!(stages.contains("without Markdown parsing; no heading byte ranges apply."));
-            assert!(!stages.contains("Markdown → normalized page"));
-            assert!(!stages.contains("#verbatim-notice"));
+            assert!(source.contains(r#"<a href="notice.txt">NOTICE.txt</a> (42 bytes)"#));
+            assert!(source.contains("<dt>Source SHA-256</dt>"));
+            assert!(!source.contains("<dt>Glossary source</dt>"));
+            assert!(source.contains("<code>notice.html</code>"));
             let footer = html.split_once("<footer>").ok_or("missing footer")?.1;
             assert!(footer.contains(r#"<a href="notice.html" aria-current="page">Notices</a>"#));
             assert!(!footer.contains("NOTICE.txt"));
         }
+    }
+    let (_, mut branded) = guide_shell(false)?;
+    branded.insert("translation_id", "license");
+    branded.insert(
+        "navigation",
+        &serde_json::json!([{"id":"license","path":"license.html","title":"Licenses"}]),
+    );
+    for template in [page.as_str(), skill] {
+        let html = tera::Tera::one_off(template, &branded, true)?;
+        let footer = html
+            .split_once(r#"<footer class="guide-footer">"#)
+            .and_then(|(_, tail)| tail.split_once("</footer>"))
+            .ok_or("missing branded footer")?
+            .0;
+        assert!(footer.contains("© 2027 Jan Toennemann"));
+        assert!(
+            footer.contains(r#"href="license.html" aria-current="page">License (Apache-2.0)</a>"#)
+        );
+        assert!(footer.contains(r#"href="newbrand&#x2F;NOTICE.txt">Notices</a>"#));
     }
     Ok(())
 }
@@ -3065,6 +3093,7 @@ fn skill_shell_escapes_metadata_and_keeps_the_article_for_markdown()
             .and_then(serde_json::Value::as_object_mut)
             .ok_or("data")?;
         data.insert("body".into(), "<h1>Build</h1>".into());
+        data.insert("assurance".into(), serde_json::json!(["G1"]));
         data.insert("skill".into(), serde_json::json!({
             "name":"build<test>", "description":"Inspect <script> & files", "license":"MIT & BSD"
         }));
@@ -3078,11 +3107,12 @@ fn skill_shell_escapes_metadata_and_keeps_the_article_for_markdown()
             r#"<code class="skill-id">build&lt;test&gt;</code>"#,
             r#"<span class="badge skill-license">MIT &amp; BSD</span>"#,
             r#"<p class="skill-description">Inspect &lt;script&gt; &amp; files</p>"#,
-            ">Source file</span>",
-            ">Source path</span>",
+            r#"data-assurance-claim="regen:G1""#,
         ] {
             assert!(header.contains(expected), "{expected}");
         }
+        assert!(!header.contains(">Source file</span>"));
+        assert!(!header.contains(">Source path</span>"));
         assert_eq!(html.contains(r#"<p class="footer-notices">"#), library);
         assert_eq!(html.contains(">Terminess license</a>"), library);
     }

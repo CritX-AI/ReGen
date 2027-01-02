@@ -8,6 +8,100 @@ import {chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync}
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
+import {runInNewContext} from 'node:vm';
+import {pageControls} from './firefox-transport.mjs';
+
+function controls(document, act) {
+  const evaluate = async (body, ...args) =>
+    runInNewContext(`(function(){${body}})(...args)`, {document, args, innerWidth: 800, innerHeight: 600});
+  return pageControls({evaluate, act});
+}
+
+test('locator.textContent reads the nested match and preserves whitespace', async () => {
+  const leaf = {textContent: '  Diagram  '};
+  const root = {querySelectorAll: s => s === 'span' ? [leaf] : []};
+  const document = {querySelectorAll: s => s === 'section' ? [root] : []};
+  const {locator} = controls(document);
+  assert.equal(await locator('section').locator('span').textContent(), leaf.textContent);
+});
+
+test('locator.count resolves all descendants and applies first and nth at their position in the chain', async () => {
+  const shared = {textContent: 'Second'};
+  const sections = [
+    {querySelectorAll: () => [{textContent: 'First'}, shared]},
+    {querySelectorAll: () => [shared]},
+  ];
+  const {locator} = controls({querySelectorAll: s => s === 'section' ? sections : []});
+  const roots = locator('section'), rows = roots.locator('span');
+  assert.equal(await locator('missing').locator('span').count(), 0);
+  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.first().count(), 1);
+  assert.equal(await roots.first().locator('span').count(), 2);
+  assert.equal(await roots.nth(1).locator('span').count(), 1);
+  assert.equal(await rows.nth(1).textContent(), 'Second');
+  assert.equal(await rows.nth(2).count(), 0);
+  assert.equal(await rows.filter({hasText: 'second'}).first().textContent(), 'Second');
+  sections.push({querySelectorAll: () => [{textContent: 'Third'}]});
+  assert.equal(await rows.count(), 3);
+});
+
+test('locator.isVisible and visibility filters distinguish hidden, empty and missing matches', async () => {
+  const item = (visible, height) => ({
+    checkVisibility: ({visibilityProperty}) => visibilityProperty && visible,
+    getBoundingClientRect: () => ({width: 10, height}),
+  });
+  const {locator} = controls({querySelectorAll: () => [item(false, 10), item(true, 0), item(true, 10)]});
+  const rows = locator('li');
+  assert.equal(await rows.first().isVisible(), false);
+  assert.equal(await rows.nth(1).isVisible(), false);
+  assert.equal(await rows.nth(2).isVisible(), true);
+  assert.equal(await rows.nth(3).isVisible(), false);
+  assert.equal(await rows.filter({visible: true}).count(), 1);
+  assert.equal(await rows.first().filter({visible: true}).count(), 0);
+  assert.equal(await rows.filter({visible: true}).first().isVisible(), true);
+});
+
+test('locator.dblclick sends one double click at the painted target', async () => {
+  const button = {
+    getBoundingClientRect: () => ({left: 20, right: 60, top: 10, bottom: 30}),
+    closest: () => null, contains: node => node === button,
+  };
+  const events = [];
+  const {locator} = controls({querySelectorAll: () => [button], elementFromPoint: () => button},
+    async pointer => events.push(pointer.actions));
+  await locator('button').first().dblclick();
+  assert.deepEqual(events, [[
+    {type: 'pointerMove', x: 40, y: 20, duration: 0},
+    {type: 'pointerDown', button: 0}, {type: 'pointerUp', button: 0},
+    {type: 'pointerDown', button: 0}, {type: 'pointerUp', button: 0},
+  ]]);
+});
+
+test('mouse.click moves first and uses the same button for press and release', async () => {
+  const events = [];
+  const {mouse} = pageControls({act: async pointer => {
+    assert.equal(pointer.parameters.pointerType, 'mouse');
+    events.push(...pointer.actions);
+  }});
+  await mouse.click(12.6, 25.2);
+  await mouse.click(42, 17, {button: 'middle'});
+  assert.deepEqual(events, [
+    {type: 'pointerMove', x: 13, y: 25, duration: 0},
+    {type: 'pointerDown', button: 0}, {type: 'pointerUp', button: 0},
+    {type: 'pointerMove', x: 42, y: 17, duration: 0},
+    {type: 'pointerDown', button: 1}, {type: 'pointerUp', button: 1},
+  ]);
+});
+
+test('mouse.wheel sends one immediate delta at the last click position', async () => {
+  const wheels = [];
+  const {mouse} = pageControls({act: async source => {
+    if (source.type === 'wheel') wheels.push(...source.actions);
+  }});
+  await mouse.click(12.6, 25.2);
+  await mouse.wheel(4, -120);
+  assert.deepEqual(wheels, [{type: 'scroll', x: 13, y: 25, deltaX: 4, deltaY: -120, duration: 0}]);
+});
 
 const skip = process.platform === 'win32' && 'The helper relies on POSIX process groups';
 const helper = new URL('./firefox-transport.mjs', import.meta.url).href;

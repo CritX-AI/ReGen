@@ -979,19 +979,20 @@ fn route(
             .enumerate()
             .filter_map(|(index, link)| (link.to == item).then_some(index))
             .collect();
-        // Grow the receiving face for each additional port so the wires
-        // stay the same distance apart all the way through the labels.
-        let spread = if down {
-            0.0
-        } else {
-            into.iter().skip(1).map(|_| PORT_PITCH).sum()
-        };
-        let size = if down {
-            (CHIP_HEIGHT, chip.width)
-        } else {
-            (chip.width, CHIP_HEIGHT.max(spread + 2.0 * CORNER))
-        };
         let labels = into.iter().map(|&index| tag(index).1).fold(0.0, f64::max);
+        // Reserve the distance between the outer ports plus a half-label
+        // at either end, before the source lanes determine the port order.
+        let (size, spread) = if down && into.len() > 1 {
+            // Each run must clear the facing half of the neighboring label.
+            let ports = into.iter().map(|_| 1.0).sum::<f64>();
+            let width = chip.width.max((labels / 2.0 + 5.0) * ports);
+            ((CHIP_HEIGHT, width), width - width / ports)
+        } else if down {
+            ((CHIP_HEIGHT, chip.width), 0.0)
+        } else {
+            let spread = into.iter().skip(1).map(|_| PORT_PITCH).sum::<f64>();
+            ((chip.width, CHIP_HEIGHT.max(spread + 2.0 * CORNER)), spread)
+        };
         broad[row] = broad[row].max(size.1).max(spread + labels);
         incoming.push((into, size));
     }
@@ -1835,14 +1836,20 @@ fn occupied(plan: &Plan) -> Vec<Area> {
 /// Try every populated rank from the top. Each overlapping rank interval
 /// excludes a range of horizontal offsets. The first free offset is either
 /// the left margin or the right boundary of one of those ranges.
-fn pocket(seated: &[Area], ranks: &[f64], plan: &Plan, width: f64, deep: f64) -> (f64, f64) {
+fn pocket(
+    seated: &[Area],
+    ranks: &[f64],
+    plan: &Plan,
+    width: f64,
+    extent: (f64, f64),
+) -> (f64, f64) {
     let incoming = occupied(plan);
     for &top in ranks {
         let mut excluded = Vec::new();
         for &(y, x, h, w) in &incoming {
             for &(row, left, height, span) in seated {
                 if top + y < row + height + 12.0 && row < top + y + h + 12.0 {
-                    excluded.push((left - x - w - 16.0, left + span - x + 16.0));
+                    excluded.push((left - x - w - 12.0, left + span - x + 12.0));
                 }
             }
         }
@@ -1857,10 +1864,23 @@ fn pocket(seated: &[Area], ranks: &[f64], plan: &Plan, width: f64, deep: f64) ->
             return (top, shift);
         }
     }
-    (deep + 16.0, 0.0)
+    // Only a new band below all occupied ranks can move freely across the drawing.
+    (extent.0 + 16.0, ((extent.1 - plan.extent.1) / 2.0).max(0.0))
 }
 
 impl Plan {
+    // Labels on the outermost ports can extend beyond either edge of a chip.
+    fn include_labels(&mut self) {
+        let mut shift = 0.0_f64;
+        for &(_, across, _, size) in &self.spots {
+            shift = shift.max(4.0 - across);
+            self.extent.1 = self.extent.1.max(across + size + 4.0);
+        }
+        if shift > 0.0 {
+            self.translate(0.0, shift);
+        }
+    }
+
     fn translate(&mut self, down: f64, across: f64) {
         for area in self.boxes.iter_mut().chain(&mut self.spots) {
             area.0 += down;
@@ -1889,7 +1909,8 @@ fn packed_down(chips: &[Chip<'_>], links: &[Link<'_>], part: &[usize]) -> Plan {
         groups.entry(group).or_default().push(item);
     }
     let mut groups: Vec<_> = groups.into_values().collect();
-    groups.sort_by_key(|items| std::cmp::Reverse(items.len()));
+    // Keep pipelines in declared order and fill their gaps with isolated pairs last.
+    groups.sort_by_key(|items| items.len() <= 2);
     let mut result = Plan {
         cost: 0.0,
         extent: (0.0, 0.0),
@@ -1900,7 +1921,7 @@ fn packed_down(chips: &[Chip<'_>], links: &[Link<'_>], part: &[usize]) -> Plan {
     };
     let mut cells = Vec::new();
     let mut rows = Vec::new();
-    let mut width = 600.0_f64;
+    let mut width = MID_WIDTH;
     for items in groups {
         let local = |item: &usize| items.binary_search(item).ok();
         let subset: Vec<_> = items
@@ -1932,10 +1953,11 @@ fn packed_down(chips: &[Chip<'_>], links: &[Link<'_>], part: &[usize]) -> Plan {
             &vec![0; count],
             true,
         );
+        plan.include_labels();
         if cells.is_empty() {
             width = width.max(plan.extent.1);
         } else {
-            let (top, shift) = pocket(&cells, &rows, &plan, width, result.extent.0);
+            let (top, shift) = pocket(&cells, &rows, &plan, width, result.extent);
             plan.translate(top, shift);
         }
         rows.extend(plan.boxes.iter().map(|area| area.0 - 4.0));
@@ -1981,22 +2003,14 @@ fn layered(chips: &[Chip<'_>], links: &[Link<'_>], down: bool) -> Drawing {
         .enumerate()
         .min_by_key(|(_, value)| *value)
         .map(|(index, _)| index);
-    let mut best = if down {
+    let best = if down {
         packed_down(chips, links, &part)
     } else {
         fold_entries(&mut rank, &part, links);
-        settle(chips, links, &rank, &turn, &part, false)
+        let mut plan = settle(chips, links, &rank, &turn, &part, false);
+        plan.include_labels();
+        plan
     };
-    // Two joints sharing the outermost target enter through separate ports.
-    // Their labels can extend past the chip at either edge of the drawing.
-    let mut shift = 0.0_f64;
-    for &(_, across, _, size) in &best.spots {
-        shift = shift.max(4.0 - across);
-        best.extent.1 = best.extent.1.max(across + size + 4.0);
-    }
-    if shift > 0.0 {
-        best.translate(0.0, shift);
-    }
     layered_drawing(&best, links, &rank, entry, down)
 }
 
@@ -2917,11 +2931,9 @@ fn render(
             let natural = (drawing.width * TEXT_FLOOR).ceil() + 26.0;
             // Keep the queries ordered even for a short chain whose wide
             // arrangement would itself fit inside a narrow column.
-            let breakpoint = match drawings.get(index + 1).map(|(next, _)| *next) {
-                Some("tall") => 520.0,
-                Some("mid") if drawings.last().is_some_and(|(last, _)| *last == "tall") => {
-                    natural.max(520.0)
-                }
+            let breakpoint = match (*name, drawings.get(index + 1).map(|(next, _)| *next)) {
+                ("mid", Some("tall")) => 520.0,
+                (_, Some("mid" | "tall")) => natural.max(520.0),
                 _ => natural,
             };
             let rule = format!(
@@ -4338,10 +4350,9 @@ mod tests {
             }
         }
     }
-    #[test]
-    fn underpass_preserves_the_folded_entry_and_clears_two_exit_turns()
-    -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let chips = ["Raw", "Clean", "First", "Last", "Both", "Up", "Down"].map(|label| Chip {
+
+    fn test_chip(label: &str) -> Chip<'_> {
+        Chip {
             key: label,
             target: label.into(),
             label,
@@ -4349,7 +4360,13 @@ mod tests {
             width: 80.0,
             quiet: false,
             kind: None,
-        });
+        }
+    }
+
+    #[test]
+    fn underpass_preserves_the_folded_entry_and_clears_two_exit_turns()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let chips = ["Raw", "Clean", "First", "Last", "Both", "Up", "Down"].map(test_chip);
         let links: Vec<_> = [
             (vec![0], 1, "Fold"),
             (vec![1], 2, "Read"),
@@ -4401,17 +4418,16 @@ mod tests {
     }
 
     #[test]
-    fn figure_draws_every_related_artifact_in_each_arrangement() {
+    fn figure_draws_every_related_artifact_in_each_arrangement()
+    -> std::result::Result<(), &'static str> {
         let html = render(&lineage());
         let figure = between(&html, "<figure class=\"rgs-flow\">", "</figure>");
         // Layers left to right, layers top down and the tree; nothing switches views.
-        assert_eq!(
-            drawings(&html)
-                .iter()
-                .map(|drawing| drawing.0)
-                .collect::<Vec<_>>(),
-            ["wide", "mid", "tall"]
-        );
+        let shown = drawings(&html);
+        let [("wide", _), ("mid", mid), ("tall", _)] = shown.as_slice() else {
+            return Err("expected wide, mid and tall arrangements");
+        };
+        traceable(mid);
         // Eight related artifacts and six transformations, once per arrangement.
         assert_eq!(figure.matches("<a class=\"rgs-chip").count(), 24);
         assert_eq!(figure.matches("<a class=\"rgs-edge\"").count(), 18);
@@ -4457,6 +4473,7 @@ mod tests {
         let mut long = lineage();
         long["artifacts"][0]["label"] = json!("x".repeat(81));
         assert!(attempt(&long).is_err());
+        Ok(())
     }
 
     /// Four inputs prepared into one packet, three examinations out of it, one analysis each.
@@ -4629,6 +4646,76 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn adjacent_lanes_clear_measured_labels_on_multiple_ports()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let chips = ["a", "b", "c"].map(test_chip);
+        let measure = Measure {
+            covered: 2,
+            total: 2,
+            unit: "records".into(),
+        };
+        let links: Vec<_> = [
+            (1, "Check schema"),
+            (1, "Verify rules"),
+            (2, "Transform it"),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(step, (to, verb))| Link {
+            step,
+            from: vec![0],
+            to,
+            verb,
+            outcome: Outcome::Held,
+            target: String::new(),
+            caption: String::new(),
+            spoken: String::new(),
+            share: Some(&measure),
+            turn: None,
+            into: None,
+        })
+        .collect();
+        // Keep b next to c so the optimizer cannot insert a lane between them.
+        let rank = [0, 1, 1];
+        let lanes = [0, 1, 0];
+        let turn = turns(chips.len(), &links);
+        for (name, down) in [("wide", false), ("mid", true)] {
+            let plan = route(&chips, &links, &rank, &lanes, &turn, down);
+            let drawing = layered_drawing(&plan, &links, &rank, Some(0), down);
+            let mut out = regen_core::BoundedBytes::new(Limits::bounded().output_bytes);
+            draw(&mut out, name, "Checks", &chips, &links, &drawing)?;
+            traceable(&String::from_utf8(out.into_bytes())?);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn wide_keeps_its_text_floor_without_a_mid_arrangement()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        // A broad join makes the top-down layout wider than the horizontal one.
+        let mut case = lineage();
+        let mut relations: Vec<_> = ["in", "out", "back", "null", "refusal", "template", "spare"]
+            .into_iter()
+            .map(|from| json!({"from":from,"to":"report","label":"Collect"}))
+            .collect();
+        relations.push(json!({"from":"report","to":"check","label":"Verify"}));
+        *case.get_mut("relations").ok_or("missing relations")? =
+            serde_json::Value::Array(relations);
+        let html = render(&case);
+        let shown = drawings(&html);
+        let [("wide", wide), ("tall", _)] = shown.as_slice() else {
+            return Err("expected only wide and tall arrangements".into());
+        };
+        let width = between(wide, "width=\"", "\"").parse::<f64>()?;
+        let natural = (width * TEXT_FLOOR).ceil() + 26.0;
+        assert!(natural > 520.0);
+        assert!(html.contains(&format!(
+            "@container rgs-flows (min-width:{natural}px){{[id=\"case-1\"] [data-rgs-arrangement=\"wide\"]"
+        )));
+        Ok(())
+    }
+
     const DEPLOYMENT: &str =
         include_str!("../../../examples/documentation/showcase/deployment-review.json");
 
@@ -4754,6 +4841,15 @@ mod tests {
             let positions = areas(mid, "<a class=\"rgs-chip");
             if deployment {
                 assert_eq!(positions.len(), 13);
+                let height = between(mid, "height=\"", "\"").parse::<f64>()?;
+                assert!(height <= 560.0, "deployment height {height}");
+                let &[sqlite] = areas(mid, "aria-label=\"SQLite\"").as_slice() else {
+                    return Err("missing SQLite".into());
+                };
+                let &[commonmark] = areas(mid, "aria-label=\"CommonMark\"").as_slice() else {
+                    return Err("missing CommonMark".into());
+                };
+                assert!(sqlite.0 < commonmark.0);
                 let width = between(wide, "width=\"", "\"").parse::<f64>()?;
                 assert!(width <= 1080.0, "deployment width {width}");
             } else {

@@ -444,7 +444,7 @@ fn rules_command(args: &Args, limits: &Limits, served: Option<&dyn Served>) -> R
                 declared(&table.target, &table.source).as_ref(),
             ))?;
             #[cfg(feature = "sql")]
-            let report = sql::rule_report(report, adapter.source, adapter.target)?;
+            let report = sql::rule_report(report, adapter.id)?;
             Ok(report)
         })
         .collect::<Result<Vec<_>>>()?;

@@ -6,8 +6,8 @@
     "subject": "ReGen 2.2 format conversions, checked chains, policy derivation, reversible UTF-8 edits, rendering, deployment analysis and file installation for the selected fixtures",
     "root_goal": "G1",
     "revision": {
-      "number": 50,
-      "predecessor_sha256": "sha256:4e22ea33856746bebb5884408eedd3746e86256a4d36cf698c3d1197f26dbacd"
+      "number": 52,
+      "predecessor_sha256": "sha256:121d5678960b34d79febbb2382f5c23c3a49e1ecd55e01d99137571eee55cbd0"
     },
     "modules": []
   },
@@ -60,7 +60,7 @@
         },
         {
           "path": "docs/data/format-matrix.json",
-          "sha256": "sha256:2a853090481d91cffe2c054afbd4636cf2b4be69d4cfbdb38d5f7482dfec667e"
+          "sha256": "sha256:09764318a8739e1ccc2f601ed6b2f55281f75e9871c171693501a2cd47745953"
         },
         {
           "path": "proof-tools.toml",
@@ -458,7 +458,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/in_process/mcp_parity.rs",
-        "sha256": "sha256:8779e18b2089b7aee771c5590acdc5413a69d32ecd21dce7cabf355cef34a500",
+        "sha256": "sha256:70ce2231c1d4d00fac3d7ed1813526d7956e90d08950c61a00934504fafb76ad",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -568,7 +568,7 @@
         },
         {
           "path": "crates/regen-formats/tests/workload_spec.rs",
-          "sha256": "sha256:fbd09c368a3acecf80433bb16ef4dcf441aac091016af7a19463550e841b8a61"
+          "sha256": "sha256:3926eaad30e6f9e6919d69348d22458ad57b6292f3066424a5b70cefa1833c77"
         },
         {
           "path": "proofs/lean/stack.json",
@@ -690,7 +690,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-cli/tests/workload_extended_and_industrial_map.rs",
-        "sha256": "sha256:8451530a5d046a8acb9a4f9c462764e7e498e2569bcee76900e4b40b01340920",
+        "sha256": "sha256:0e978295d249e23705734bb214d43a686cca8f2ef8a01d4c61101fd487eaf979",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"
@@ -735,7 +735,7 @@
       "uninstantiated": false,
       "evidence": {
         "path": "crates/regen-formats/tests/workload_spec.rs",
-        "sha256": "sha256:fbd09c368a3acecf80433bb16ef4dcf441aac091016af7a19463550e841b8a61",
+        "sha256": "sha256:3926eaad30e6f9e6919d69348d22458ad57b6292f3066424a5b70cefa1833c77",
         "kind": "design",
         "dimension": "evidence_linked",
         "class": "design_record"

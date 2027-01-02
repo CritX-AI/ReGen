@@ -700,23 +700,28 @@ class _LandingEntries(HTMLParser):
             raise RuntimeError("index.html: supply complete exploration links to the guide")
 
 
-def page_tools_match(page, claims=None):
-    """Check the reader toolbar and, when selected, the ordered assurance links."""
+def page_tools_match(page: str, claims: list[str] | None = None) -> bool:
+    """Reader pages have a toolbar only for selected assurance claims."""
+    if 'class="doc-assurance-links"' in page:
+        return False
+    toolbars = re.findall(r'<nav\s+class="page-tools"', page)
+    if not toolbars:
+        return not claims and 'data-assurance-claim=' not in page
+    if claims == [] or len(toolbars) != 1:
+        return False
     tools = re.search(r'<nav\s+class="page-tools"[^>]*>(.*?)</nav>', page, re.S)
-    if (not tools or 'group-place' in tools[1] or 'class="badge"' in tools[1]
-            or 'class="doc-assurance-links"' in page):
+    if not tools or 'group-place' in tools[1] or 'class="badge"' in tools[1]:
         return False
-    source = tools[1].partition('<span class="source-tools">')[2].partition('</a></span>')[0]
-    links = re.findall(r'<a\b[^>]*\bhref="[^"]+"[^>]*>\s*<span>([^<]+)</span>', source)
-    if links != ['Source file', 'Source path']:
-        return False
+    for link in re.findall(r'<a\b[^>]*>(.*?)</a>', tools[1], re.S):
+        if _guide_text(link) in ('Source file', 'Raw text', 'Source path'):
+            return False
     menu = re.search(r'<details class="doc-assurance-menu"[^>]*>(.*?)</details>', tools[1], re.S)
-    if claims == []:
-        return not menu and 'data-assurance-claim=' not in page
     if not menu or '>Assurance</span>' not in menu[1] or 'class="doc-assurance-menu__list"' not in menu[1]:
         return False
-    tags = re.findall(r'<a class="doc-assurance-chip" data-assurance-claim="([^"]+)" href="[^"]+"', menu[1])
-    return bool(tags) and (claims is None or tags == [c if ':' in c else 'regen:' + c for c in claims])
+    tags = re.findall(r'<a class="doc-assurance-chip" data-assurance-claim="([^":]+:[^":]+)" href="[^"]+"', menu[1])
+    if not tags or len(tags) != page.count('data-assurance-claim=') or len(tags) != tools[1].count('class="doc-assurance-chip"'):
+        return False
+    return claims is None or tags == [c if ':' in c else 'regen:' + c for c in claims]
 
 
 def check_reading_order(stage, page_rows):
@@ -773,7 +778,7 @@ def check_reading_order(stage, page_rows):
         if not root or re.findall(r'\sdata-guide-group="([^"]*)"', root[0]) != [groups[route]]:
             raise RuntimeError(f"{route}: set the page's guide group to {groups[route]!r}, as listed in the sidebar")
         if not page_tools_match(page, claims[route]):
-            raise RuntimeError(f"{route}: keep the source links and selected Assurance menu in page tools")
+            raise RuntimeError(f"{route}: show page tools only for the selected Assurance claims, in order")
         if '<nav class="page-pager"' in page or '<h2 id="next">Next</h2>' in page:
             raise RuntimeError(f"{route}: remove the redundant pager or Next section")
     return rows

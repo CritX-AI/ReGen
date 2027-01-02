@@ -694,6 +694,10 @@ fn repository_bubbles_follow_directories_and_aggregate_only_at_the_divergence()
     );
     assert_eq!(crates.weight, Some(420.0));
     assert_eq!(docs.weight, Some(1.0));
+    assert_eq!(
+        docs.metadata.attributes.get("bubble_type"),
+        Some(&diagram::palette::Scalar::String("docs".into()))
+    );
     assert!(
         matches!(root.edges.as_slice(), [edge] if edge.from == docs.id && edge.to == crates.id)
     );
@@ -717,7 +721,7 @@ fn repository_bubbles_follow_directories_and_aggregate_only_at_the_divergence()
     assert!(leaves.nodes.iter().any(|node| node.label == "lib.rs"
         && node.child.is_none()
         && node.description.contains("in core")
-        && node.technical.contains("1 symbol")));
+        && node.technical == "100 B, 1 symbol"));
     Ok(())
 }
 
@@ -748,6 +752,13 @@ fn umbrella_bubbles_preserve_direction_and_render_the_same_book_in_every_input_o
     };
     assert_eq!(left.weight, Some(2048.0));
     assert_eq!(right.weight, Some(512.0));
+    assert_eq!(left.technical, "2 KiB, 2 files");
+    assert_eq!(right.technical, "512 B, 1 file");
+    // Equal bytes and file counts give Rust priority over the manifest.
+    assert_eq!(
+        left.metadata.attributes.get("bubble_type"),
+        Some(&diagram::palette::Scalar::String("rust".into()))
+    );
     assert!(left.child.is_some() && right.child.is_some());
     assert_eq!(root.edges.len(), 2);
     assert!(root.edges.iter().any(|e| e.from == left.id
@@ -791,6 +802,80 @@ fn umbrella_bubbles_preserve_direction_and_render_the_same_book_in_every_input_o
     for format in [Format::Tikz, Format::Cetz] {
         let figures = publication::render(&original, &config, format, &limits, &NeverCancel)?;
         assert_eq!(figures.len(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn repository_bubbles_keep_their_type_slots_and_badges_in_either_order()
+-> Result<(), Box<dyn std::error::Error>> {
+    use diagram::publication::{self, Format};
+
+    // Palette order deliberately differs from repository order and byte weight.
+    let cases = [
+        ("ReGen", "src/lib.rs", 55_040_u64, "~53.8 MiB", "rust"),
+        ("critx-foundation", "guide/a", 3200, "~3.1 MiB", "docs"),
+        ("critx-cert", "proofs/case.rs", 2500, "~2.4 MiB", "proof"),
+        ("critx-workflow", "fuzz/a.rs", 33_178, "~32.4 MiB", "test"),
+        ("critx-guidelines", "goals.json", 1400, "~1.4 MiB", "schema"),
+        ("critx-integrations", "ci.sh", 892, "892 KiB", "tooling"),
+    ];
+    let labels = [
+        "Rust source",
+        "Documentation & guides",
+        "Formal proofs & assurance",
+        "Tests & fuzzing",
+        "Schemas & policy",
+        "Tooling & CI",
+    ];
+    let graph = json!({
+        "format":"critx.repo-graph/1",
+        "include_roots": cases.map(|(repo, ..)| repo),
+        "nodes": cases.map(|(repo, path, kib, ..)| json!({
+            "id":repo, "kind":"file", "path":format!("{repo}/{path}"), "byte_len":kib * 1024
+        }))
+    });
+    let mut book = bubbles(&graph)?;
+    let limits = Limits::bounded();
+    for _ in 0..2 {
+        let compiled = diagram::compile(&book, diagram::default_palette(), &limits, &NeverCancel)?;
+        let colors = compiled.views.first().ok_or("overview colors")?;
+        let frame = colors.frames.first().ok_or("unselected frame")?;
+        let root = book.views.first_mut().ok_or("overview")?;
+        assert_eq!(root.nodes.len(), cases.len());
+        assert_eq!(
+            frame.paints.iter().collect::<BTreeSet<_>>().len(),
+            cases.len()
+        );
+        for (slot, ((repo, _, _, size, kind), label)) in cases.into_iter().zip(labels).enumerate() {
+            let (i, node) = root
+                .nodes
+                .iter()
+                .enumerate()
+                .find(|(_, n)| n.label == repo)
+                .ok_or(repo)?;
+            assert_eq!(node.technical, format!("{size}, 1 file"));
+            assert_eq!(
+                node.metadata.attributes.get("bubble_type"),
+                Some(&diagram::palette::Scalar::String(kind.into()))
+            );
+            assert_eq!(colors.base_slots.get(i), Some(&Some(slot)));
+            assert_eq!(frame.reasons.get(i), Some(&format!("{label}, slot {slot}")));
+            assert!(frame.explanations.get(i).is_some_and(|s| s.contains(label)));
+        }
+        root.nodes.reverse();
+    }
+    let data = serde_json::to_vec(&book)?;
+    let config = serde_json::from_value(json!({
+        "format":"regen.diagram-config/1","theme":"critx-ai-2026","view":book.root
+    }))?;
+    for (format, second_line) in [
+        (Format::Tikz, "{integrations};"),
+        (Format::Cetz, r#""integrations"))"#),
+    ] {
+        let figures = publication::render(&data, &config, format, &limits, &NeverCancel)?;
+        let source = std::str::from_utf8(&figures.first().ok_or("overview")?.source)?;
+        assert!(source.contains(second_line), "{format:?}");
     }
     Ok(())
 }
@@ -924,6 +1009,21 @@ fn drill<'a>(book: &'a diagram::Book, view: &diagram::View, id: &str) -> Option<
     book.views.iter().find(|v| v.id == *child)
 }
 
+fn assert_bubble_line_styles(html: &str) {
+    for term in [
+        "Line styles",
+        "Solid arrows show observed",
+        "Dashed arrows show declared",
+        "Dotted arrows show implementation",
+        "Dash-dot arrows show stale",
+        r#"stroke-dasharray="8 5""#,
+        r#"stroke-dasharray="2 4""#,
+        r#"stroke-dasharray="9 3 2 3""#,
+    ] {
+        assert!(html.contains(term), "{term}");
+    }
+}
+
 #[test]
 fn semantic_views_join_bindings_and_preserve_distinct_arrows()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -952,10 +1052,31 @@ fn semantic_views_join_bindings_and_preserve_distinct_arrows()
         assert!(root.edges.iter().any(|edge| edge.label == "DeclaredLink"));
         let group = drill(book, root, "group").ok_or("subsystem")?;
         let pkg = drill(book, group, "pkg").ok_or("package")?;
-        assert!(pkg.nodes.iter().any(|n| n.id == "module"
-            && n.weight == Some(17.)
-            && n.description.contains("src/lib.rs")));
+        let module = pkg
+            .nodes
+            .iter()
+            .find(|n| n.id == "module")
+            .ok_or("module")?;
+        assert_eq!(module.weight, Some(17.));
+        assert!(module.description.contains("src/lib.rs"));
         let detail = drill(book, pkg, "module").ok_or("module detail")?;
+        if bubbles {
+            assert_eq!(module.technical, "17 B, 1 symbol");
+            assert_eq!(
+                module.metadata.attributes.get("bubble_type"),
+                Some(&diagram::palette::Scalar::String("rust".into()))
+            );
+            assert!(root.nodes.iter().any(|n| n.technical == "17 B, 1 module"));
+            assert!(
+                book.views
+                    .iter()
+                    .flat_map(|v| &v.nodes)
+                    .all(|n| !n.technical.contains('·'))
+            );
+        } else {
+            assert!(module.technical.starts_with("17 bytes · 1 symbol"));
+            assert!(!module.metadata.attributes.contains_key("bubble_type"));
+        }
         assert!(
             detail
                 .nodes
@@ -993,18 +1114,7 @@ fn semantic_views_join_bindings_and_preserve_distinct_arrows()
             &NeverCancel,
         )?)?;
         if bubbles {
-            for term in [
-                "Line styles",
-                "Solid arrows show observed",
-                "Dashed arrows show declared",
-                "Dotted arrows show implementation",
-                "Dash-dot arrows show stale",
-                r#"stroke-dasharray="8 5""#,
-                r#"stroke-dasharray="2 4""#,
-                r#"stroke-dasharray="9 3 2 3""#,
-            ] {
-                assert!(html.contains(term), "{term}");
-            }
+            assert_bubble_line_styles(&html);
         }
     }
     Ok(())

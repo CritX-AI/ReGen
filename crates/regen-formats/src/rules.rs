@@ -1530,7 +1530,7 @@ mod tests {
         4 + 5 * usize::from(cfg!(feature = "yaml"))
             + 3 * usize::from(cfg!(feature = "jsonl"))
             + (crate::CSV_CONVERSIONS.len() + 2) * usize::from(cfg!(feature = "csv"))
-            + 22 * usize::from(cfg!(feature = "sql"))
+            + 23 * usize::from(cfg!(feature = "sql"))
             + usize::from(cfg!(feature = "html-convert"))
             + crate::TOML_RECORD_CONVERSIONS
                 .iter()

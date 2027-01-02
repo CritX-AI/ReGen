@@ -176,6 +176,18 @@ const root = process.env.REGEN_VSIX_ROOT;
 const { digest } = require(join(root, 'local.js'));
 const { authorize } = require(join(root, 'navigation.js'));
 
+function trackCatalogs(t) {
+  const kernel = require(join(root, 'kernel/inspector.js'));
+  const catalogs = [];
+  function read_catalog(bytes) {
+    const catalog = kernel.read_catalog(bytes);
+    t.mock.method(catalog, 'free');
+    catalogs.push(catalog);
+    return catalog;
+  }
+  return {kernel:{...kernel, read_catalog}, catalogs};
+}
+
 // Load the installed extension with just the desktop API and poll clock supplied by the test.
 function desktop(t, folders) {
   const commands = {}, links = [], prompts = [], errors = [], state = new Map(), subscriptions = [];
@@ -275,14 +287,15 @@ test('parent and multiple roots find the same unique live markers and skip exclu
   assert.equal((await host.candidateFolders([parent])).size, 65);
 });
 
-async function liveGuide(t, host, folder, resource, session_id) {
+async function liveGuide(t, host, folder, resource, session_id, serve) {
   const generation = session_id + '-1';
-  const server = http.createServer((request, response) => {
+  function status(request, response) {
     assert.equal(request.url, '/__regen/status.json');
     response.end(JSON.stringify({format:'regen.service-status/1', session_id, generation, kind:'development',
       last_good:generation, attempt:1, latest_attempt:'installed', diagnostic:'complete_inventory',
       last_installed:{build_id:generation, entry:`/g/${generation}/`, inventory_sha256:token}}));
-  });
+  }
+  const server = http.createServer(serve ?? status);
   server.listen(0, '127.0.0.1');
   t.after(() => server.close());
   await once(server, 'listening');
@@ -301,11 +314,40 @@ async function liveGuide(t, host, folder, resource, session_id) {
 test('custom live sessions require every resource root under some workspace folder', {skip:!POSIX_PAIRING}, async t => {
   const {parent, folders} = await workspace(t);
   const guide = await liveGuide(t, desktop(t, folders), folders[1], folders[0], 'foundation');
-  const kernel = require(join(root, 'kernel/inspector.js'));
+  const {kernel, catalogs} = trackCatalogs(t);
   const check = folders => authorize(kernel, {...guide, folders, running:true});
   await assert.rejects(check([folders[1]]), /resource roots/);
+  assert.equal(catalogs[0].free.mock.callCount(), 1);
   assert.equal(typeof await check(folders), 'function');
   assert.equal(typeof await check([parent]), 'function');
+});
+
+test('a pending status read refuses a superseded catalog before calling WASM', {skip:!POSIX_PAIRING}, async t => {
+  const {folders} = await workspace(t);
+  const {kernel, catalogs} = trackCatalogs(t);
+  const pending = Promise.withResolvers();
+  let hold = true;
+  const guide = await liveGuide(t, desktop(t, folders), folders[0], folders[0], 'guide', (_, response) => {
+    if (!hold) return response.writeHead(503).end();
+    response.write('{');
+    pending.resolve(response);
+  });
+  const locate = await authorize(kernel, {...guide, folders});
+  const status = t.mock.method(catalogs[0], 'check_status');
+  const first = locate.inspect({});
+  const response = await Promise.race([pending.promise, first]);
+  hold = false;
+  const next = JSON.parse(await fs.readFile(guide.catalog));
+  next.generation = 'guide-2';
+  next.report.path = 'generations/guide-2/guide/regen-site.json';
+  await fs.mkdir(join(guide.reportRoot, 'generations/guide-2/guide'), {recursive:true});
+  await fs.writeFile(join(guide.reportRoot, next.report.path), '{}');
+  await fs.writeFile(guide.catalog, JSON.stringify(next));
+  await assert.rejects(locate.inspect({}), /live guide is not current/);
+  assert.equal(catalogs[0].free.mock.callCount(), 1);
+  response.end('}');
+  await assert.rejects(first, /catalog or its roots changed/);
+  assert.equal(status.mock.callCount(), 0);
 });
 
 test('watcher pairs once, follows launches and stops, and retains manual attachments', {
@@ -378,40 +420,66 @@ test('read-only Markdown inspection withholds source and rejects edits', async t
   }
 });
 
-test('paired edits bind the original JSON span, reject conflicts and save without reveal', async t => {
-  const {parent, folders:[folder]} = await workspace(t);
-  const host = desktop(t, [parent]);
-  const {body, report, html, source, profile, original} = structuredClone(require('./case.json'));
+async function staticSite(t) {
+  const {parent, folders} = await workspace(t);
+  const {original} = require('./case.json');
+  const file = join(folders[0], 'source.json'), catalog = join(parent, 'editor-session.json');
+  await fs.mkdir(join(parent, 'regen-site-pages'));
+  await fs.writeFile(file, original, {mode:0o640});
+
   function output(destination, data, profile) {
     const id = 'site-' + digest(destination);
     return {destination, artifact:{id, role:id, bytes:Buffer.byteLength(data), profile, sha256:digest(data),
       media_type:destination.endsWith('html') ? 'text/html' : 'application/json', display_name:null}};
   }
-  body.configuration = report.configuration = {...source, id:'configuration'};
-  body.sources = [[source.id, source.sha256]];
-  body.profiles = [source.profile];
-  body.page.context_artifact = source;
-  const shard = output('regen-site-pages/home-de.json', JSON.stringify(body), profile);
-  report.payloads = [output('index.html', html, source.profile), shard];
-  report.page_reports[0].report = shard;
-  report.resources = [{logical_name:'source.json', kind:'data', artifact:source}];
-  const file = join(folder, 'source.json'), catalog = join(parent, 'editor-session.json');
-  await fs.mkdir(join(parent, 'regen-site-pages'));
-  await fs.writeFile(join(parent, shard.destination), JSON.stringify(body));
-  await fs.writeFile(join(parent, 'regen-site.json'), JSON.stringify(report));
-  await fs.writeFile(file, original, {mode:0o640});
-  await fs.writeFile(catalog, JSON.stringify({format:'regen.editor-session/2', session_id:'test', generation:'test-1',
-    live:false, site_id:'sample', source_roots:[{id:'src', path:folder}],
-    sources:[{id:'de', root:'src', path:'source.json', format:'json', sha256:source.sha256}],
-    report:{root:parent, path:'regen-site.json', sha256:digest(JSON.stringify(report))}}));
+  async function build(generation) {
+    const {body, report, source, profile} = structuredClone(require('./case.json'));
+    const data = await fs.readFile(file);
+    const html = `<a href="/">${JSON.parse(data).name}</a>`;
+    const delta = data.length - source.bytes;
+    source.bytes = data.length;
+    source.sha256 = digest(data);
+    body.spans[0][2] += delta;
+    body.spans[1][1] += delta;
+    body.spans[1][2] += delta;
+    body.configuration = report.configuration = {...source, id:'configuration'};
+    body.sources = [[source.id, source.sha256]];
+    body.profiles = [source.profile];
+    body.page.context_artifact = source;
+    body.page.dom_sha256 = digest('dom:' + html);
+    const shard = output('regen-site-pages/home-de.json', JSON.stringify(body), profile);
+    report.payloads = [output('index.html', html, source.profile), shard];
+    report.page_reports[0].report = shard;
+    report.resources = [{logical_name:'source.json', kind:'data', artifact:source}];
+    await fs.writeFile(join(parent, 'index.html'), html);
+    await fs.writeFile(join(parent, shard.destination), JSON.stringify(body));
+    await fs.writeFile(join(parent, 'regen-site.json'), JSON.stringify(report));
+    await fs.writeFile(catalog + '.next', JSON.stringify({format:'regen.editor-session/2', session_id:'test', generation,
+      live:false, site_id:'sample', source_roots:[{id:'src', path:folders[0]}],
+      sources:[{id:'de', root:'src', path:'source.json', format:'json', sha256:source.sha256}],
+      report:{root:parent, path:'regen-site.json', sha256:digest(JSON.stringify(report))}}));
+    await fs.rename(catalog + '.next', catalog);
+    return {op:'inspect', pathname:'/', sha256:digest(html), bytes:Buffer.byteLength(html),
+      dom_sha256:body.page.dom_sha256, path:[0,0], tag:'a', mode:'content', attachment:'exact'};
+  }
+  return {parent, folders, file, catalog, original, build, inspect:await build('test-1')};
+}
+
+async function pairedSite(t) {
+  const site = await staticSite(t);
+  const host = desktop(t, [site.parent]);
   host.activate(host.context);
-  await host.commands['regen.attach']({origin, catalog, reportRoot:parent});
+  await host.commands['regen.attach']({origin, catalog:site.catalog, reportRoot:site.parent});
   assert.deepEqual(host.errors, []);
   const session = await host.session();
   const {send, tabs:[tab]} = inspector();
   await send({op:'connect', code:JSON.stringify(session)});
-  const inspect = {op:'inspect', id:await send({op:'observe'}, tab), pathname:'/', sha256:digest(html),
-    bytes:html.length, dom_sha256:body.page.dom_sha256, path:[0,0], tag:'a', mode:'content', attachment:'exact'};
+  site.inspect.id = await send({op:'observe'}, tab);
+  return {...site, host, session, send, tab};
+}
+
+test('paired edits bind the original JSON span, reject conflicts and save without reveal', async t => {
+  const {parent, original, file, host, session, send, tab, inspect} = await pairedSite(t);
   const descriptor = await send(inspect, tab);
   assert.equal(descriptor?.editable, true, JSON.stringify(descriptor));
   assert.equal(descriptor.file, 'regen/source.json');
@@ -419,7 +487,7 @@ test('paired edits bind the original JSON span, reject conflicts and save withou
   assert.equal(descriptor.sourceSlice, '"Tom"');
   assert.equal(JSON.stringify(descriptor).includes(parent), false);
   const replacement = JSON.stringify('𝄞 {a: [1]} "x":\n\\');
-  const save = {...inspect, op:'save', artifact:'de', source_sha256:source.sha256, byte_start:8, byte_end:13, replacement};
+  const save = {...inspect, op:'save', artifact:'de', source_sha256:digest(original), byte_start:8, byte_end:13, replacement};
   assert.equal(await send({...save, id:'expired'}, tab), null);
   const {op, id, ...fields} = save;
   const raw = JSON.stringify({format:'regen.edit/1', origin, ...fields});
@@ -452,6 +520,135 @@ test('paired edits bind the original JSON span, reject conflicts and save withou
   };
   assert.equal((await send(save, tab)).saved, true);
   assert.equal(await fs.readFile(file, 'utf8'), updated);
+});
+
+test('one static pairing traces and edits the rebuilt page with its new source range', async t => {
+  const {build, file, host, send, tab, inspect} = await pairedSite(t);
+  async function edit(page, generation, before, after) {
+    const d = await send(page, tab);
+    assert.equal(d.editable, true, JSON.stringify(d));
+    assert.equal(d.generation, generation);
+    assert.equal(d.live, false);
+    assert.equal(d.pointer, '/name');
+    assert.equal(d.sourceSlice, JSON.stringify(before));
+    assert.equal(d.sourceSha256, digest(await fs.readFile(file)));
+    const result = await send({...page, op:'save', artifact:d.artifact, source_sha256:d.sourceSha256,
+      byte_start:d.byteStart, byte_end:d.byteEnd, replacement:JSON.stringify(after)}, tab);
+    assert.equal(result.saved, true, JSON.stringify(result));
+    assert.equal(result.generation, generation);
+    assert.equal(result.live, false);
+    assert.equal(await fs.readFile(file, 'utf8'), JSON.stringify({name:after, other:'Hi'}));
+  }
+  await edit(inspect, 'test-1', 'Tom', 'Grace');
+  const rebuilt = await build('test-2');
+  assert.notEqual(rebuilt.sha256, inspect.sha256);
+  assert.equal(await send({op:'observe'}, tab), inspect.id);
+  await edit({...rebuilt, id:inspect.id}, 'test-2', 'Grace', 'Ada');
+  assert.equal(host.prompts.length, 1);
+  assert.deepEqual(host.errors, []);
+});
+
+test('a source ID cannot move to another file after a build omits it', async t => {
+  const {parent, folders, file, catalog, inspect} = await staticSite(t);
+  const kernel = require(join(root, 'kernel/inspector.js'));
+  const info = JSON.parse(await fs.readFile(catalog));
+  const a = {...info.sources[0], id:'a'};
+  info.sources[0].path = 'stable.json';
+  await fs.copyFile(file, join(folders[0], 'stable.json'));
+  await fs.copyFile(file, join(folders[0], 'other.json'));
+  const write = (generation, ...extra) => fs.writeFile(catalog,
+    JSON.stringify({...info, generation, sources:[...info.sources, ...extra]}));
+  await write('gen-1', a);
+  const locate = await authorize(kernel, {catalog, reportRoot:parent, folders});
+  await write('gen-2');
+  assert.equal((await locate.inspect(inspect)).generation, 'gen-2');
+  await write('gen-3', {...a, path:'other.json'});
+  await assert.rejects(locate.inspect(inspect), /catalog or its roots changed/);
+  await write('gen-3', a);
+  assert.equal((await locate.inspect(inspect)).generation, 'gen-3');
+});
+
+test('overlapping refreshes free the losing catalog and retain only the winning bindings', async t => {
+  const {parent, folders, catalog, inspect} = await staticSite(t);
+  const {kernel, catalogs} = trackCatalogs(t);
+  const info = JSON.parse(await fs.readFile(catalog));
+  const write = (generation, path) => fs.writeFile(catalog, JSON.stringify({...info, generation,
+    sources:[...info.sources, {...info.sources[0], id:'new', path}]}));
+  const locate = await authorize(kernel, {catalog, reportRoot:parent, folders});
+
+  // Hold the first candidate at its index read until the second commits.
+  const blocked = Promise.withResolvers(), resume = Promise.withResolvers();
+  const open = fs.open;
+  const pause = t.mock.method(fs, 'open', async (file, ...args) => {
+    if (file === join(parent, info.report.path)) {
+      pause.mock.restore();
+      blocked.resolve();
+      await resume.promise;
+    }
+    return open(file, ...args);
+  });
+  await write('gen-2', 'loser.json');
+  const first = locate.inspect(inspect);
+  await Promise.race([blocked.promise, first]);
+  try {
+    await write('gen-3', 'winner.json');
+    assert.equal((await locate.inspect(inspect)).generation, 'gen-3');
+  } finally {
+    resume.resolve();
+  }
+  await assert.rejects(first, /catalog or its roots changed/);
+  assert.deepEqual(catalogs.map(c => c.free.mock.callCount()), [1, 1, 0]);
+  assert.equal((await locate.inspect(inspect)).generation, 'gen-3');
+  await write('gen-4', 'loser.json');
+  await assert.rejects(locate.inspect(inspect), /catalog or its roots changed/);
+});
+
+test('static refresh rejects changed authority and keeps the previous catalog through a partial rebuild', async t => {
+  const {parent, folders, catalog, inspect} = await staticSite(t);
+  const kernel = require(join(root, 'kernel/inspector.js'));
+  const info = JSON.parse(await fs.readFile(catalog));
+  info.source_roots.push({id:'other', path:folders[1]}, {id:'outside', path:folders[2]});
+  const write = data => fs.writeFile(catalog, JSON.stringify(data));
+  await write(info);
+  const locate = await authorize(kernel, {catalog, reportRoot:parent, folders:folders.slice(0,2)});
+  const target = await locate(inspect, choices => choices[0]);
+  for (const [field, mutate] of Object.entries({
+    live: c => c.live = true,
+    'live catalog': c => {
+      c.live = true;
+      c.report.path = 'generations/test-1/guide/regen-site.json';
+    },
+    format: c => c.format = 'regen.editor-session/3',
+    session_id: c => c.session_id = 'other',
+    site_id: c => c.site_id = 'other',
+    'report.root': c => c.report.root = folders[0],
+    'report.path': c => c.report.path = 'other/regen-site.json',
+    source_roots: c => c.source_roots.pop(),
+    'source_roots.path': c => c.source_roots[0].path = parent,
+    'source.root': c => c.sources[0].root = 'other',
+    'source.path': c => c.sources[0].path = 'other.json',
+    empty: c => c.sources = [],
+    unapproved: c => Object.assign(c.sources[0], {id:'other', root:'outside'})
+  })) {
+    const next = structuredClone(info);
+    mutate(next);
+    await write(next);
+    await assert.rejects(locate.inspect(inspect), /catalog or its roots changed/, field);
+  }
+  const next = {...info, generation:'test-2'};
+  await write({...next, report:{...info.report, sha256:digest('pending')}});
+  await assert.rejects(locate.inspect(inspect), /preview differs from the report/);
+  await write(info);
+  await target.checkFresh();
+  assert.equal((await locate.inspect(inspect)).sourceSlice, '"Tom"');
+
+  await write(next);
+  let checks = 0;
+  await assert.rejects(locate.inspect(inspect, {check() {
+    if (++checks === 2) throw Error('cancelled');
+  }}), /cancelled/);
+  await write(info);
+  await target.checkFresh();
 });
 
 const {elementHierarchy, canEditDescriptor, prepareEditBindings, serializeEditedElement} = require('../extension/wysiwyg');
@@ -727,7 +924,8 @@ test('code spans, highlighted fences and scalar strings use plain text', () => {
 });
 
 // Run the content script's event handlers with a paired, single-block preview.
-async function preview(tag, slice, parent, {adopted = false, paired = true, readOnlyReason} = {}) {
+async function preview(tag, slice, parent, {adopted = false, paired = true, readOnlyReason,
+  location = new URL(origin + '/'), saveResult, fetchStatus, globals} = {}) {
   const events = {}, shadow = [], inserted = [];
   const root = {append:(...kids) => shadow.push(...kids), prepend:item => shadow.unshift(item)};
   if (adopted === true) root.adoptedStyleSheets = [];
@@ -741,10 +939,13 @@ async function preview(tag, slice, parent, {adopted = false, paired = true, read
   const rect = {left:20, top:150, bottom:200, width:240, height:50};
   const noop = () => {};
   function part(localName) {
-    return {localName, childNodes:[], dataset:{}, style:{}, classList:{toggle:noop},
-      setAttribute:noop, addEventListener:noop, prepend:noop, append(...kids) { this.childNodes.push(...kids); },
-      replaceChildren() { this.childNodes = []; }, attachShadow:() => root,
-      getBoundingClientRect:() => ({width:160, height:60})};
+    const el = node(localName);
+    Object.defineProperty(el, 'textContent', {value:'', writable:true});
+    return Object.assign(el, {dataset:{}, style:{}, classList:{toggle:noop},
+      setAttribute:noop, addEventListener(type, fn) { this[type] = fn; },
+      prepend:noop, append(...kids) { this.childNodes.push(...kids); },
+      replaceChildren() { this.childNodes.length = 0; }, attachShadow:() => root,
+      getBoundingClientRect:() => ({width:160, height:60})});
   }
   function block() {
     const el = node(tag, 'text');
@@ -752,17 +953,18 @@ async function preview(tag, slice, parent, {adopted = false, paired = true, read
     return Object.assign(el, {isConnected:true, isEqualNode:() => true, cloneNode:block,
       attributes:[], focus:noop, style:{setProperty:noop}, getBoundingClientRect:() => rect,
       contains:child => child === el || child === el.firstChild,
+      replaceChildren(fragment) { el.childNodes.splice(0, el.childNodes.length, ...fragment.childNodes); },
       append(child) { child.parentElement.childNodes.shift(); el.childNodes.push(child); child.parentElement = el; }});
   }
   const target = block();
   if (parent) node(parent, target);
   const selection = {rangeCount:1, getRangeAt() { return this.range; },
     removeAllRanges:noop, addRange(range) { this.range = range; }};
-  const location = new URL(origin + '/'), window = {location};
+  const window = {location};
   window.parent = window.top = window;
   const document = {defaultView:window, URL:location.href, readyState:'loading', contentType:'text/html',
     childNodes:[target], documentElement:node('html'), createElement:part, createElementNS:(_, tag) => part(tag),
-    createDocumentFragment:() => ({append(child) { child.parentElement.childNodes.shift(); }}),
+    createDocumentFragment:() => ({childNodes:[], append(child) { this.childNodes.push(child.parentElement.childNodes.shift()); }}),
     createRange:() => ({
       setStart(node, offset) { this.commonAncestorContainer = node; this.offset = offset; },
       selectNodeContents(node) { this.commonAncestorContainer = node; },
@@ -771,11 +973,13 @@ async function preview(tag, slice, parent, {adopted = false, paired = true, read
     }),
     addEventListener(type, fn) { this.readyState = 'interactive'; fn(); }};
   document.documentElement.append = noop;
-  const browser = {runtime:{onMessage:{addListener:noop}, sendMessage:async ({op}) =>
-    op === 'observe' ? (paired ? 'paired' : null) : {ok:true, file:'guide.md',
-      ...(readOnlyReason ? {editable:false, readOnlyReason} : markdown(slice))}},
+  const browser = {runtime:{onMessage:{addListener:noop}, async sendMessage({op}) {
+    if (op === 'observe') return paired ? 'paired' : null;
+    if (op === 'save') return saveResult;
+    return {ok:true, file:'guide.md', ...(readOnlyReason ? {editable:false, readOnlyReason} : markdown(slice))};
+  }},
     storage:{sync:{get:async () => ({})}, onChanged:{addListener:noop}}};
-  const resolve = {...require('../extension/resolve'), path:() => [0], bounded:async () => new Uint8Array(),
+  const resolve = {...require('../extension/resolve'), path:() => [0],
     load:async () => ({marker:{isConnected:true}, markerPath:'[0]', page:{paths:() => '[]'}}),
     target:() => ({source:'guide.md', start:0, end:4}),
     domHash:async (_, positions) => { positions?.set(target, 0); return token; }, hash:async () => token,
@@ -788,14 +992,90 @@ async function preview(tag, slice, parent, {adopted = false, paired = true, read
       observe() { events.theme = this.fn; }
       disconnect() { delete events.theme; }
     },
-    ResizeObserver:class { observe() {} disconnect() {} }, URL, TextDecoder, AbortSignal, clearTimeout,
-    fetch:async () => ({status:200, headers:{get:() => 'text/html'}}), getSelection:() => selection,
-    addEventListener:(type, fn) => events[type] = fn, innerWidth:800, innerHeight:600
+    ResizeObserver:class { observe() {} disconnect() {} }, URL, TextDecoder, TextEncoder, AbortSignal, clearTimeout,
+    fetch:async url => url === location.href.split('#', 1)[0]
+      ? new Response('text', {headers:{'Content-Type':'text/html'}}) : fetchStatus(url),
+    getSelection:() => selection,
+    addEventListener:(type, fn) => events[type] = fn, innerWidth:800, innerHeight:600, ...globals
   });
   const fire = (type, options = {}) => events[type]({type, target, isTrusted:true, composedPath:() => [target],
     preventDefault:noop, stopImmediatePropagation:noop, ...options});
   return {fire, target, document, selection, inserted, rect, shadow, root};
 }
+
+async function savedPreview(responses, {path = '/news/public-release/?view=all#details', live = false, text = 'edit'} = {}) {
+  const location = new URL(path, origin);
+  const storage = new Map(), requests = [], cancelled = [], navigations = [], scrolls = [];
+  location.reload = () => navigations.push({reload:location.href});
+  location.replace = url => navigations.push({replace:url});
+  let now = 0;
+  const load = () => preview('p', 'text', null, {
+    location, saveResult:{ok:true, saved:true, live, generation:'test-1'},
+    fetchStatus(url) {
+      requests.push(url);
+      const data = responses.shift() ?? 404;
+      if (typeof data === 'number') return {status:data, body:{cancel:async () => cancelled.push(data)}};
+      return Response.json(data);
+    },
+    globals:{
+      performance:{now:() => now}, setTimeout(done, ms) { now += ms; queueMicrotask(done); },
+      sessionStorage:{getItem:key => storage.get(key), setItem:(key, value) => storage.set(key, value),
+        removeItem:key => storage.delete(key)},
+      scrollX:37, scrollY:812, requestAnimationFrame:fn => fn(), scrollTo:(x, y) => scrolls.push([x, y])
+    }
+  });
+  const {fire, target, shadow:[,,bar]} = await load();
+  await fire('dblclick', {ctrlKey:true});
+  target.firstChild.data = text;
+  bar.querySelectorAll('button').find(button => button.textContent === 'Approve & Save').click({isTrusted:true});
+  await new Promise(setImmediate);
+  assert.equal(bar.childNodes.at(-1).textContent, 'Saved to disk');
+  return {load, requests, cancelled, navigations, storage, scrolls, elapsed:now};
+}
+
+const installed = build_id => ({latest_attempt:'installed', last_installed:{build_id}});
+test('a watched static save reloads even with a fragment and restores scroll once', async () => {
+  const building = Array(24).fill({...installed('test-2'), latest_attempt:'building'});
+  const page = await savedPreview([503, ...building,
+    installed('test-1'), installed('../other'), installed('test-2')]);
+  assert.deepEqual(page.requests, Array(building.length + 4).fill(origin + '/__regen/status.json'));
+  assert.deepEqual(page.cancelled, [503]);
+  assert.deepEqual(page.navigations, [{reload:origin + '/news/public-release/?view=all#details'}]);
+  assert.deepEqual(JSON.parse(page.storage.get('regen.inspector.scroll')), {path:'/news/public-release/', x:37, y:812});
+  assert.deepEqual(page.scrolls, []);
+  await page.load();
+  assert.deepEqual(page.scrolls, [[37, 812]]);
+  assert.equal(page.storage.size, 0);
+});
+
+test('a watched save stops after 12 seconds if the installed build never advances', async () => {
+  const page = await savedPreview(Array(40).fill(installed('test-1')));
+  assert.equal(page.elapsed, 12000);
+  assert.equal(page.requests.length, Math.floor(12000 / 350));
+  assert.deepEqual(page.navigations, []);
+  assert.equal(page.storage.size, 0);
+});
+
+test('a static 404 ends polling and an unchanged save skips the status request', async () => {
+  const plain = await savedPreview([404, installed('test-2')]);
+  assert.deepEqual(plain.requests, [origin + '/__regen/status.json']);
+  assert.deepEqual(plain.cancelled, [404]);
+  assert.deepEqual(plain.navigations, []);
+  assert.equal(plain.storage.size, 0);
+  const unchanged = await savedPreview([installed('test-2')], {text:'text'});
+  assert.deepEqual(unchanged.requests, []);
+  assert.deepEqual(unchanged.navigations, []);
+});
+
+test('a live save rewrites only the current generation prefix', async () => {
+  const page = await savedPreview([404, installed('test-2')], {live:true, path:'/g/test-1/guide/?lang=en#part'});
+  assert.deepEqual(page.cancelled, [404]);
+  assert.deepEqual(page.navigations, [{replace:origin + '/g/test-2/guide/?lang=en#part'}]);
+  assert.deepEqual(JSON.parse(page.storage.get('regen.inspector.scroll')), {path:'/g/test-2/guide/', x:37, y:812});
+  const other = await savedPreview([installed('test-2')], {live:true});
+  assert.deepEqual(other.requests, []);
+  assert.deepEqual(other.navigations, []);
+});
 
 test('floating bar stays within the viewport for tall and scrolled blocks', async () => {
   const {fire, rect, shadow:[,,bar]} = await preview('p', 'text');

@@ -664,7 +664,14 @@ fn base_facts(view: &View) -> Result<Vec<Facts>> {
         metadata_facts(&mut f, &node.metadata);
         put(&mut f, "id", &node.id);
         let (kind, subtype) = match &node.data {
-            NodeData::Component { role } => ("component", Some(enum_name(role))),
+            NodeData::Component { role } => match node.metadata.attributes.get("bubble_type") {
+                Some(Scalar::String(kind))
+                    if matches!(view.layout, Layout::BubbleGraph { .. }) && !kind.is_empty() =>
+                {
+                    (kind.as_str(), None)
+                }
+                _ => ("component", Some(enum_name(role))),
+            },
             NodeData::Host { host_type, .. } => ("host", Some(enum_name(host_type))),
             NodeData::Start {} => ("start", None),
             NodeData::End {} => ("end", None),
@@ -908,7 +915,27 @@ fn topology_inputs(predicate: &Predicate) -> u8 {
         Predicate::Not { condition } => topology_inputs(condition),
     }
 }
-fn color_explanation(kind: Target, by: Dimension, values: Option<&Vec<Scalar>>) -> String {
+fn bubble_color(kind: &str) -> Option<(usize, &'static str)> {
+    Some(match kind {
+        "rust" => (0, "Rust source"),
+        "docs" => (1, "Documentation & guides"),
+        "proof" => (2, "Formal proofs & assurance"),
+        "test" => (3, "Tests & fuzzing"),
+        "schema" => (4, "Schemas & policy"),
+        "tooling" => (5, "Tooling & CI"),
+        _ => return None,
+    })
+}
+
+fn color_explanation(
+    kind: Target,
+    by: Dimension,
+    values: Option<&Vec<Scalar>>,
+    bubble_label: Option<&str>,
+) -> String {
+    if let Some(label) = bubble_label {
+        return format!("This bubble uses the color for {label}.");
+    }
     let subject = if kind == Target::Node { "node" } else { "edge" };
     let property = match by {
         Dimension::Selection => "selection",
@@ -1015,16 +1042,25 @@ pub fn compile(
             })
         }));
         let mut facts = base_facts(view)?;
-        let case_slots: Vec<_> = view
+        let type_slots: Vec<_> = view
             .nodes
             .iter()
-            .map(|n| {
+            .zip(&facts)
+            .map(|(n, facts)| {
+                if palette.by != Dimension::Type {
+                    return None;
+                }
+                if matches!(view.layout, Layout::BubbleGraph { .. })
+                    && let Some([Scalar::String(kind)]) = facts.get("type").map(Vec::as_slice)
+                {
+                    return bubble_color(kind).map(|(slot, label)| (slot, Some(label)));
+                }
                 n.data.case().map(|data| {
                     let challenge = view
                         .edges
                         .iter()
                         .any(|e| e.relation == Relation::Challenges && e.from == n.id);
-                    case_outline::kind(data.kind, challenge).2
+                    (case_outline::kind(data.kind, challenge).2, None)
                 })
             })
             .collect();
@@ -1039,18 +1075,17 @@ pub fn compile(
             for (i, (element, facts)) in elements.iter().zip(&facts).enumerate() {
                 let values = facts.get(palette.by.field());
                 let key = serde_json::to_vec(&values).map_err(|e| invalid(e.to_string()))?;
-                let slot = (numeric::hash(&key) % colors.len() as u64) as usize;
-                let slot = if palette.by == Dimension::Type {
-                    case_slots
-                        .get(i)
-                        .copied()
-                        .flatten()
-                        .map_or(slot, |i| i % colors.len())
-                } else {
-                    slot
-                };
+                let (slot, bubble_label) =
+                    if let Some((slot, label)) = type_slots.get(i).copied().flatten() {
+                        (slot % colors.len(), label)
+                    } else {
+                        let slot = (numeric::hash(&key) % colors.len() as u64) as usize;
+                        (slot, None)
+                    };
                 let mut color = colors[slot];
-                let mut reason = if matches!(view.layout, Layout::AssuranceCase {})
+                let mut reason = if let Some(label) = bubble_label {
+                    format!("{label}, slot {slot}")
+                } else if matches!(view.layout, Layout::AssuranceCase {})
                     && palette.by == Dimension::Type
                     && let Some([Scalar::String(kind)]) = values.map(Vec::as_slice)
                 {
@@ -1172,8 +1207,9 @@ pub fn compile(
                 if reason.len() > 32_768 {
                     return Err(Error::limit("palette explanation bytes"));
                 }
-                let explanation = explanation
-                    .unwrap_or_else(|| color_explanation(element.kind, palette.by, values));
+                let explanation = explanation.unwrap_or_else(|| {
+                    color_explanation(element.kind, palette.by, values, bubble_label)
+                });
                 retained += (reason.len() + explanation.len()) as u64 + 32;
                 if retained > limits.output_bytes.min(limits.memory_bytes / 32) {
                     return Err(Error::limit("compiled palette selection frames"));

@@ -24,10 +24,7 @@ class MapOrder(unittest.TestCase):
                 '<html data-guide-group="transform"><nav aria-label="Documentation">'
                 '<p class="nav-group" id="nav-transform">Transform</p><ul><li><a\n href="index.html">What ReGen does</a\n></li></ul>'
                 '<p class="nav-group" id="nav-lookup">Look up</p><ul><li><a href="map/index.html">Guide map</a></li></ul>'
-                '</nav><nav class="page-tools">'
-                '<span class="source-tools">'
-                '<a href="#file"><span>Source file</span></a>'
-                '<a href="#path"><span>Source path</span></a></span></nav>'
+                '</nav>'
                 '<table aria-label="Reference table: Read the guide in order">'
                 '<tr><td>Transform</td><td><a href="index.html">What ReGen does</a></td><td>Your first <code>file</code></td></tr>'
                 '<tr><td>Look up</td><td><a href="map/index.html">Guide map</a></td><td>Tasks &amp; examples</td></tr></table>')
@@ -47,10 +44,7 @@ class MapOrder(unittest.TestCase):
                                     (home, reference.replace('Tasks &amp; examples', 'Different task')),
                                     (home, reference.replace('id="outcome-map"', 'id="outcome-home"'))]:
                 with self.subTest(trunk=trunk, district=district):
-                    page.write_text('<html data-guide-group="lookup"><nav class="page-tools">'
-                                    '<span class="source-tools">'
-                                    '<a href="#file"><span>Source file</span></a>'
-                                    '<a href="#path"><span>Source path</span></a></span></nav>'
+                    page.write_text('<html data-guide-group="lookup">'
                                     f'<nav class="route-map"><h2 id="map-transform">Transform</h2>'
                                     f'<ol>{trunk}</ol><h2 id="map-lookup">Look up</h2>'
                                     f'<ul>{district}</ul></nav>', encoding='utf-8')

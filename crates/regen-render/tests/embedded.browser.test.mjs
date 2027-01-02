@@ -226,6 +226,36 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
       assert.equal(await selected.count(), 0);
     });
   });
+  await t.test('a vertical scrollbar gutter keeps the embedded opening camera stable', async () => {
+    const check = async reader => withClosed(await reader.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'}), async page => {
+      await page.goto(framePages[4]);
+      const samples = await page.locator('.rgd-scroll.rgv-viewport').evaluate(async host => {
+        const {width,height} = host.querySelector('.rgd-svg').viewBox.baseVal;
+        // The drawing fits exactly across the frame until vertical overflow reserves a gutter.
+        host.style.width = `${width}px`;
+        host.style.height = `${Math.round(.8 * height)}px`;
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        await frame();
+        const samples = [];
+        for (let i=0; i<6; i++) {
+          await frame();
+          samples.push({width, outer:host.offsetWidth, inner:host.clientWidth, ratio:host.clientHeight/height,
+            pannable:host.dataset.rgvPannable, scale:host.regenViewport.scale()});
+        }
+        return samples;
+      });
+      for (const s of samples) {
+        assert.equal(s.outer, s.width);
+        assert.ok(s.ratio >= .72 && s.ratio < 1);
+        assert.equal(s.pannable, 'true', JSON.stringify(samples));
+        assert.equal(s.scale, 1);
+        if (gecko) assert.ok(s.inner < s.width, 'Expected classic scrollbars in Firefox');
+      }
+    });
+    // The overlay scrollbar preference applies to the whole Firefox session.
+    if (gecko) await withClosed(await engine.launch({executablePath:gecko,classicScrollbars:true}), check);
+    else await check(browser);
+  });
   await t.test('Enter selects two visible boxes without changing a fitted camera', async () => {
     await withClosed(await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'}), async page => {
       await page.goto(framePages[3]); await page.waitForFunction(()=>document.querySelector('.rgd-book[data-rgd-mounted]'));
@@ -1614,7 +1644,9 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         await key(node,'Enter');
         assert.equal(await first('.rgd-focus-cue').count(),0);
         await capture('detail');
-        await fullScreen('book',host,()=>first(`${node}[data-selected]`).getAttribute('data-node'));
+        const selectedNode=()=>first(`${node}[data-selected]`);
+        // Selecting the same node again must survive a browser-initiated exit.
+        await fullScreen('book',host,()=>selectedNode().getAttribute('data-node'),()=>selectedNode().click());
         const inside=()=>first(`${node}[data-selected]`).evaluate(e=>{
           const r=e.getBoundingClientRect(),p=e.closest('.rgv-viewport').getBoundingClientRect();
           return r.left>=p.left-1 && r.top>=p.top-1 && r.right<=p.right+1 && r.bottom<=p.bottom+1;
@@ -1841,6 +1873,8 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
         assert.equal(await find.evaluate(e=>e.value),'input/5');
         for(const expanded of [false,true]){
           if(expanded){
+            // Firefox takes Escape in native full screen. Use the layer so the explorer receives it.
+            if(gecko)await page.evaluate(()=>{Object.defineProperty(document,'fullscreenEnabled',{value:false});});
             await first('.rgx-bar .rg-full-control').press('Enter');
             await page.waitForFunction(()=>!!document.querySelector('[data-rg-full]'));
           }
@@ -1851,6 +1885,7 @@ test('embedded reader interactions stay inside the figure', {skip, timeout:proce
           assert.equal(await first('.rgx-stage').getAttribute('data-pose'),'artifact');
           await page.keyboard.press('Escape');
           if(expanded){
+            assert.equal(await first('.rgx-stage').getAttribute('data-pose'),'overview');
             await first('.rgx-bar .rg-full-control').press('Enter');
             await page.waitForFunction(()=>!document.querySelector('[data-rg-full]'));
           }

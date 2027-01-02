@@ -6,8 +6,7 @@ use super::{Budget, Json, Result, bad, budget};
 use crate::{schema::Schema, sort::Sorter};
 use std::collections::BTreeMap;
 
-/// How rows are grouped: by schema and table name, the order of a written dump and of plain
-/// rows, or by table id, the order of the typed form.
+/// Group rows by schema and table name, or by table id for the typed form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order {
     Names,
@@ -32,9 +31,13 @@ fn prefix(order: Order, table: &Json) -> Result<Vec<u8>> {
     }
     Ok(key)
 }
-/// A writer of one representation, fed table by table in the collector's order. A table
-/// without rows is still begun and ended.
+/// A writer fed one table at a time, including tables without rows.
 pub trait Sink {
+    /// Schema indices in load order when the output needs a specific table sequence.
+    /// Otherwise the collector's grouping determines the order.
+    fn table_order(&self) -> Option<&[usize]> {
+        None
+    }
     /// # Errors
     /// Refuses what the representation cannot hold.
     fn begin(&mut self, table: &Json) -> Result<()>;
@@ -52,6 +55,49 @@ pub trait Sink {
     /// Refuses what the representation cannot hold.
     fn end(&mut self, table: &Json) -> Result<()>;
 }
+fn ordered_tables<'a>(schema: &'a Schema, order: Order, sink: &dyn Sink) -> Result<Vec<&'a Json>> {
+    let tables = schema.tables()?;
+    if let Some(indices) = sink.table_order() {
+        if indices.len() != tables.len() {
+            return Err(bad("table order differs from schema inventory"));
+        }
+        let mut available: Vec<_> = tables.iter().map(Some).collect();
+        return indices
+            .iter()
+            .map(|&i| {
+                available
+                    .get_mut(i)
+                    .and_then(Option::take)
+                    .ok_or_else(|| bad("unknown or repeated table in load order"))
+            })
+            .collect();
+    }
+    let mut tables: Vec<_> = tables.iter().collect();
+    if order == Order::Ids {
+        tables.sort_by_key(|t| t.get("id").and_then(Json::as_str).unwrap_or(""));
+    }
+    Ok(tables)
+}
+
+fn table_key(
+    line: &[u8],
+    order: Order,
+    index: &BTreeMap<Vec<u8>, usize>,
+) -> Result<(usize, usize)> {
+    // The prefix ends at the first NUL (ids) or the second (names).
+    let end = line
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| **b == 0)
+        .nth(usize::from(order == Order::Names))
+        .map(|(n, _)| n + 1)
+        .ok_or_else(|| bad("a sorted row has no table prefix"))?;
+    let rank = *index
+        .get(line.split_at(end).0)
+        .ok_or_else(|| bad("a sorted row belongs to no table of the schema"))?;
+    Ok((rank, end))
+}
+
 /// Refill short scalar cells directly from the sorter's own canonical bytes.
 /// Escapes and richer type tags go through the general bounded JSON decoder.
 fn flat_row(bytes: &[u8], row: &mut Json, columns: usize) -> Option<()> {
@@ -116,21 +162,13 @@ impl<'s, 'b, 'c> Collector<'s, 'b, 'c> {
             .push(key)
             .map_err(|e| Self::refusal_of(budget, e, spills, allowance))
     }
-    /// Hand every table of `schema` to `sink` in the collector's order, with its rows in the
+    /// Hand every table of `schema` to `sink` in load order, with its rows in the
     /// order of their canonical encoding.
     ///
     /// # Errors
     /// Refuses a row of a table outside `schema`, and the sink's or the sorter's error.
     pub fn drain(self, schema: &Schema, sink: &mut dyn Sink) -> Result<()> {
-        let mut tables: Vec<&Json> = schema.tables()?.iter().collect();
-        if self.order == Order::Ids {
-            tables.sort_by(|a, b| {
-                a.get("id")
-                    .and_then(Json::as_str)
-                    .unwrap_or("")
-                    .cmp(b.get("id").and_then(Json::as_str).unwrap_or(""))
-            });
-        }
+        let tables = ordered_tables(schema, self.order, sink)?;
         let index: BTreeMap<Vec<u8>, usize> = tables
             .iter()
             .enumerate()
@@ -142,23 +180,30 @@ impl<'s, 'b, 'c> Collector<'s, 'b, 'c> {
         let spills = self.sorter.spills();
         let allowance = self.allowance;
         let refuse = |e| Self::refusal_of(budget, e, spills, allowance);
-        let self_order_names = self.order == Order::Names;
+        // A dump can add foreign keys after the rows. Replace the name prefix
+        // only if the completed schema requires a different table sequence.
+        let ranked = !index.values().is_sorted();
+        let mut sorter = self.sorter;
+        if ranked {
+            sorter
+                .rekey(|line| {
+                    let (rank, end) = table_key(line, self.order, &index)?;
+                    let rank = u32::try_from(rank).map_err(|_overflow| crate::limit())?;
+                    line.splice(..end, rank.to_be_bytes());
+                    Ok(())
+                })
+                .map_err(refuse)?;
+        }
         let mut row = Json::Array(Vec::new());
-        self.sorter
+        sorter
             .finish(|line| {
-                // The prefix ends at the first NUL (ids) or the second (names).
-                let names = usize::from(self_order_names);
-                let end = line
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, b)| **b == 0)
-                    .nth(names)
-                    .map(|(n, _)| n + 1)
-                    .ok_or_else(|| bad("a sorted row has no table prefix"))?;
-                let (p, rest) = line.split_at(end);
-                let i = *index
-                    .get(p)
-                    .ok_or_else(|| bad("a sorted row belongs to no table of the schema"))?;
+                let (i, rest) = if ranked {
+                    let (key, rest) = line.split_first_chunk().ok_or_else(crate::limit)?;
+                    (u32::from_be_bytes(*key) as usize, rest)
+                } else {
+                    let (i, end) = table_key(line, self.order, &index)?;
+                    (i, line.split_at(end).1)
+                };
                 if open != Some(i) {
                     if let Some(o) = open {
                         sink.end(tables.get(o).ok_or_else(crate::limit)?)?;
@@ -247,29 +292,19 @@ impl<'s, 'b, 'c> Collector<'s, 'b, 'c> {
         }
     }
 }
-/// Hand rows held in memory to `sink` as a collector would: each table in `order`, its rows
-/// in the order of their canonical encoding.
+/// Feed rows held in memory in the same table and row order as the collector.
 ///
 /// # Errors
 /// Refuses a table without its rows, and the sink's error.
 pub(super) fn feed(
-    snapshot: &super::Snapshot,
+    schema: &Schema,
+    data: &BTreeMap<String, Vec<Json>>,
     order: Order,
     budget: &Budget<'_>,
     sink: &mut dyn Sink,
 ) -> Result<()> {
-    let mut tables: Vec<&Json> = snapshot.schema.tables()?.iter().collect();
-    if order == Order::Ids {
-        tables.sort_by(|a, b| {
-            a.get("id")
-                .and_then(Json::as_str)
-                .unwrap_or("")
-                .cmp(b.get("id").and_then(Json::as_str).unwrap_or(""))
-        });
-    }
-    for table in tables {
-        let rows = snapshot
-            .rows
+    for table in ordered_tables(schema, order, sink)? {
+        let rows = data
             .get(table.get("id")?.as_str()?)
             .ok_or_else(|| bad("missing table rows"))?;
         let mut ordered = rows

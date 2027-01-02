@@ -71,7 +71,8 @@ export async function readCase(page,url,width,theme){
   await click(control('Diagram'));
   const top=await node('G1').evaluate(geometry);
   const offset=await track.evaluate(n=>n.scrollTop);
-  assert(top.inside && top.font>=12 && offset===0,`opening goal starts at the top at reading size: ${JSON.stringify({...top,offset})}`);
+  // Firefox reports fractional scroll positions even at the opening pixel.
+  assert(top.inside && top.font>=12 && Math.abs(offset)<=.5,`opening goal starts at the top at reading size: ${JSON.stringify({...top,offset})}`);
   // The one Key in the top bar shows the shown view's line styles beside the case key.
   const about=page.locator('.rgd-case-frame .rgd-location > .rgd-key'), key=page.locator('.rgd-case-frame .rgd-key-panel');
   await about.scrollIntoViewIfNeeded();
@@ -121,11 +122,14 @@ export async function readCase(page,url,width,theme){
   await click(page.locator('.rgd-case-frame .rgd-location > .rgd-key'));
   assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.rgd-case-key>div')].map(group=>
     [group.querySelector('strong').textContent,...[...group.querySelectorAll('button')].map(b=>b.dataset.caseKey)])),
-    [['Status','Supported'],['Element types','Assumption','Context','Goal','Solution','Strategy']]);
+    [['Status','Supported','Challenged'],['Challenges','Defeated challenge'],
+      ['Element types','Assumption','Context','Goal','Solution','Strategy']]);
   const members=selector=>page.evaluate(selector=>[...document.querySelectorAll(selector)].map(row=>row.dataset.caseNode).sort(),selector);
   const matches=()=>members('[data-case-node][data-case-match]');
   await click(page.locator('[data-case-key="Supported"]'));
-  assert.deepEqual(await matches(),await members('[data-case-node]'));
+  const challenges=['CG1','CG2','CG3'];
+  assert.deepEqual(await members('[data-case-states="Challenged|Defeated challenge"]'),challenges);
+  assert.deepEqual(await matches(),(await members('[data-case-node]')).filter(id=>!challenges.includes(id)));
   await click(page.locator('.rgd-case-frame .rgd-location > .rgd-key'));
   const solutionKey=page.locator('[data-case-key="Solution"]');
   await solutionKey.scrollIntoViewIfNeeded();
