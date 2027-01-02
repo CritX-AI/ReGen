@@ -46,7 +46,7 @@ const free = async () => {
   return port;
 };
 export const firefox = {
-  async launch({ executablePath, reducedMotion = true, startupMs = STARTUP_MS }) {
+  async launch({ executablePath, reducedMotion = true, classicScrollbars = false, startupMs = STARTUP_MS }) {
     watch();
     // The driver first binds ephemeral ports of its own choosing and reports the WebDriver port on its output,
     // so the driver this helper talks to is its own child. A driver that rejects port 0 and exits before it
@@ -161,6 +161,7 @@ export const firefox = {
                 "layout.css.stylo-threads": 1,
                 "layers.acceleration.disabled": true,
                 "ui.prefersReducedMotion": Number(reducedMotion),
+                ...(classicScrollbars && {"ui.useOverlayScrollbars": 0}),
                 "general.smoothScroll": false,
                 "apz.fling_min_velocity_threshold": "10000",
                 "dom.w3c_touch_events.enabled": 1,

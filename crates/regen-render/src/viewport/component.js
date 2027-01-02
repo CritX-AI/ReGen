@@ -407,7 +407,9 @@
       maxZoom = embedded ? Math.max(2*frameFit,1.5)/fit : Math.max(8,(read ? 2*read.scale : 1)/fit);
       if (target !== null) homeZoom = zoom = Math.max(1, target/fit);
       if (embedded && pristine) {
-        const autoFit = read.traverse || (width > Math.max(1, host.clientWidth - 2*inset) && fit >= 0.72 * read.scale);
+        // Panning reserves a scrollbar gutter. Let the borderless frame decide
+        // whether to fit so the resulting change in clientWidth cannot reverse it.
+        const autoFit = read.traverse || (width > Math.max(1, host.offsetWidth - 2*inset) && fit >= 0.72 * read.scale);
         homeZoom = zoom = autoFit ? 1 : Math.max(1, read.scale / fit); complete = zoom <= 1;
         const anchor = !complete && read.anchor();
         center = anchor ? [anchor[0]+anchor[2]/2,anchor[1]+anchor[3]/2] : [wx+width/2,wy+height/2];
